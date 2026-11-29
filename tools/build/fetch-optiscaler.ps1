@@ -21,11 +21,11 @@ $releaseDir = Join-Path $optiCacheDir 'release'
 $licenseOut = Join-Path $optiCacheDir 'OptiScaler_LICENSE.txt'
 New-Item -ItemType Directory -Force -Path $downloadsDir, $optiCacheDir | Out-Null
 
-$DefaultPinnedArchiveSha = 'a0db9c2f17845cef483fb7af6b6013d1bb7441bf115c0a161aebdcd447b5390b'
-$PinnedArchiveName = 'OptiScaler_v10.0.0-pre1_20261125_a1e0e193.7z'
-$PinnedArchiveUrl  = 'https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261125/OptiScaler_v10.0.0-pre1_20261125_a1e0e193.7z'
+$DefaultPinnedArchiveSha = '57d2384c65d2fc66c924e6fd10c050e2148b0abd9050a2b9d636745f4652ce2f'
+$PinnedArchiveName = 'OptiScaler_v10.0.0-pre1_20261129_5685a918.7z'
+$PinnedArchiveUrl  = 'https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261129/OptiScaler_v10.0.0-pre1_20261129_5685a918.7z'
 $PinnedArchiveSha  = $DefaultPinnedArchiveSha
-$PinnedLicenseUrl  = 'https://raw.githubusercontent.com/optiscaler/OptiScaler/a1e0e19335c1da2366d12ee2fdb9276daec7d080/LICENSE'
+$PinnedLicenseUrl  = 'https://raw.githubusercontent.com/optiscaler/OptiScaler/5685a918a1e404d4146d9492725db5500050af57/LICENSE'
 $PinnedLicenseSha  = '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986'
 $EffectiveManifest = [ordered]@{}
 $pinsPath = Join-Path $PSScriptRoot 'upstream-pins.json'
@@ -51,7 +51,7 @@ $DefaultPinnedReleaseManifest = [ordered]@{
     'Licenses/FidelityFX_v1_LICENSE.md'                 = 'a335c2bb2bd28184b9a30b6e35b0c7e4aa7826abd1c388fc2aa02405e9d04f03'
     'Licenses/FidelityFX_v2_LICENSE.md'                 = 'faeb8ef30681785235183e6393c920ad070955c2d2cae6c4b3a91b6a712767b7'
     'Licenses/XeSS_LICENSE.txt'                         = '784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df'
-    'OptiScaler.dll'                                    = 'c4754484827305ebb66f63eebe5bd27151cb977b306a27293156364d82d8aaef'
+    'OptiScaler.dll'                                    = '41714652dd165428f3ab52dd845abab6befda06287508d1d5e16def13986a098'
     'OptiScaler.ini'                                    = 'bfe51f70670fd158ce3fe69f654be7e9d1590317cf233e28fc50f816786cb981'
     'OptiScaler/amd_fidelityfx_framegeneration_dx12.dll'= 'e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6'
     'OptiScaler/amd_fidelityfx_framegeneration_vk.dll'  = 'd002dabff8c5e71eaa715fc99438cd4dc81230262a7897b16bc402efec3498b4'

@@ -779,6 +779,10 @@ static class LauncherSmoke
         var invalid = Path.Combine(settingsDirectory, "invalid.ini");
         File.WriteAllText(invalid, "not an ini");
         Check(!(bool)Call("RunAsiProfileAction", identity, "import", "Invalid", invalid), "invalid dlssnr profile rejected");
+        var dlssnrWithLog = Path.Combine(settingsDirectory, "dlssnr-amd.ini");
+        File.WriteAllText(dlssnrWithLog, "[Network]\r\nModel=CC_SMALL_FP8_OPTIMIZED\r\n[Log]\r\nEnabled=1\r\n");
+        Check(!(bool)Call("ImportIniProfile", dlssnrWithLog, "Wrong dlssnr"), "dlssnr-amd.ini rejected by OptiScaler profile import even with [Log]");
+        Check(!(bool)Call("RunAsiProfileAction", identity, "import", "Wrong opti", opti), "OptiScaler.ini rejected by dlssnr profile import");
         Check(((ComboBox)Find("AsiProfileCombo")).Items.Count == 2 + builtInCount && ((ComboBox)Find("IniProfileCombo")).Items.Count == 2, "failed import preserves both stores");
         var combo = (ComboBox)Find("AsiProfileCombo");
         combo.SelectedIndex = 1;

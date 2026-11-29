@@ -196,15 +196,49 @@ namespace OptScalerNR.Launcher
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
 
+        static readonly Regex DlssnrExclusiveSection = new Regex(
+            @"(?im)^\s*\[(Network|Preprocess|RenoDX|wilsjo2|Layer[1-9]|NRControl|D3D12Passthrough|DlssNr|NR)\][ \t]*(?:[;#][^\r\n]*)?\r?$");
+        static readonly Regex OpenRrExclusiveSection = new Regex(
+            @"(?im)^\s*\[OpenRR\][ \t]*(?:[;#][^\r\n]*)?\r?$");
+        static readonly Regex ReShadeExclusiveKey = new Regex(
+            @"(?im)^\s*(EffectSearchPaths|TextureSearchPaths|PresetPath)\s*=");
+        static readonly Regex OptiScalerExclusiveSection = new Regex(
+            @"(?im)^\s*\[(OptiScaler|Upscalers|FrameGen|Plugins|Spoofing|NvApi|Fsr|XeSS|DLSS|CAS|Sharpness|OutputScaling|InitFlags|Libraries|Inputs|QualityOverrides|Framerate)\][ \t]*(?:[;#][^\r\n]*)?\r?$");
+        static readonly Regex OptiScalerKnownSection = new Regex(
+            @"(?im)^\s*\[(OptiScaler|Upscalers|FrameGen|Plugins|Menu|Spoofing|NvApi|Fsr|XeSS|DLSS|CAS|Sharpness|OutputScaling|InitFlags|Hotkeys|Overlay|Libraries|Inputs|HDR|Hooks|QualityOverrides|Framerate)\][ \t]*(?:[;#][^\r\n]*)?\r?$");
+
+        public static string DetectIniKindFromFile(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return "";
+            try { return DetectIniKind(Document.Read(File.ReadAllBytes(path)).Text); }
+            catch { return ""; }
+        }
+
+        public static string DetectIniKind(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOf('\0') >= 0) return "";
+            if (DlssnrExclusiveSection.IsMatch(text)) return "dlssnr";
+            if (OpenRrExclusiveSection.IsMatch(text)) return "openrr";
+            if (ReShadeExclusiveKey.IsMatch(text)) return "reshade";
+            if (OptiScalerExclusiveSection.IsMatch(text)) return "optiscaler";
+            return "";
+        }
+
         void Validate(string text)
         {
+            if (text.IndexOf('\0') >= 0 || !Regex.IsMatch(text, @"(?m)^\s*\[[^\]\r\n]+\]") || !Regex.IsMatch(text, @"(?m)^\s*[^;#\[\r\n=]+=[^\r\n]*\r?$"))
+                throw new IniProfileException("invalid");
+            var detected = DetectIniKind(text);
+            if (detected == "reshade") throw new IniProfileException("wrong-reshade");
             if (_asi)
             {
-                if (text.IndexOf('\0') >= 0 || !Regex.IsMatch(text, @"(?m)^\s*\[[^\]\r\n]+\]") || !Regex.IsMatch(text, @"(?m)^\s*[^;#\[\r\n=]+=[^\r\n]*\r?$"))
-                    throw new IniProfileException("invalid");
+                if (detected == "optiscaler") throw new IniProfileException("wrong-optiscaler");
+                if (detected == "openrr") throw new IniProfileException("wrong-openrr");
                 return;
             }
-            if (text.IndexOf('\0') >= 0 || !Regex.IsMatch(text, @"(?im)^\s*\[(OptiScaler|DlssNr|Upscalers|FrameGen|Plugins|Menu|Spoofing|NvApi|Fsr|XeSS|DLSS|CAS|Sharpness|OutputScaling|InitFlags|Hotkeys|Log|Overlay)\][ \t]*(?:[;#][^\r\n]*)?\r?$") || !Regex.IsMatch(text, @"(?m)^\s*[^;#\[\r\n=]+=[^\r\n]*\r?$"))
+            if (detected == "dlssnr") throw new IniProfileException("wrong-dlssnr");
+            if (detected == "openrr") throw new IniProfileException("wrong-openrr");
+            if (!OptiScalerKnownSection.IsMatch(text))
                 throw new IniProfileException("invalid");
         }
         static void WriteNew(string path, byte[] bytes)
