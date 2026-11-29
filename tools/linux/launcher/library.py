@@ -253,7 +253,19 @@ def read_manifest(folder: Path) -> list:
         text = (Path(folder) / MANIFEST).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return []
-    return [line.strip() for line in text.splitlines() if line.strip()]
+    out = []
+    for raw in text.splitlines():
+        line = raw.lstrip("\ufeff").strip()
+        if not line or line.startswith("#"):
+            continue
+        if len(line) >= 3 and line[1] == " " and line[0] in ("F", "D", "M", "L", "B"):
+            kind, rel = line[0], line[2:].strip()
+            if kind == "B" or not rel:
+                continue
+            out.append(rel + "/" if kind in ("D", "M") and not rel.endswith("/") else rel)
+        else:
+            out.append(line)
+    return out
 
 
 def ini_value(text: str, section: str, key: str) -> str | None:

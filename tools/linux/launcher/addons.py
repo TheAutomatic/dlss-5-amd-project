@@ -27,11 +27,12 @@ from .package import Package
 
 MANIFEST = "dlssnr-amd-install.txt"
 OPENRR_MANIFEST_ENTRIES = (
-    "openrr-amd/",
-    "openrr-amd.ini",
-    "openrr-amd.log",
-    "openrr-control.bin",
-    "openrr-amd-crash.dmp",
+    "D openrr-amd",
+    "F openrr-amd.ini",
+    "F openrr-amd.log",
+    "F openrr-control.bin",
+    "F openrr-amd-crash.dmp",
+    "F OptiScaler/plugins/openrr-amd.asi",
 )
 
 
@@ -366,18 +367,18 @@ def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, st
             return proc.returncode
 
     rel = root / "optiscaler" / "release"
-    entries = [MANIFEST]
+    entries = ["F " + MANIFEST]
 
     def put_file(src: Path, dst_rel: str) -> None:
         dst = game / dst_rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
-        entries.append(dst_rel)
+        entries.append("F " + dst_rel)
 
     put_file(rel / "OptiScaler.dll", "dxgi.dll")
     put_file(rel / "OptiScaler.ini", "OptiScaler.ini")
     shutil.copytree(rel / "OptiScaler", game / "OptiScaler", dirs_exist_ok=True)
-    entries.append("OptiScaler/")
+    entries.append("D OptiScaler")
     if (rel / "Licenses").is_dir():
         shutil.copytree(rel / "Licenses", game / "OptiScaler" / "Licenses", dirs_exist_ok=True)
     opti_lic = root / "optiscaler" / "OptiScaler_LICENSE.txt"
@@ -402,7 +403,7 @@ def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, st
         if proc.returncode != 0:
             return proc.returncode
 
-    entries.append("OptiScaler.log")
+    entries.append("F OptiScaler.log")
     manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
     log("out", "Installed the optiscaler route into: %s" % game)
     log("out", 'Steam launch options: WINEDLLOVERRIDES="dxgi=n,b" %command%')
@@ -494,6 +495,7 @@ def apply_optiscaler_addons(
             log("err", "OptiPatcher.asi is not bundled in this package (x86_64 only).")
             return 1
         shutil.copy2(root / "optiscaler" / "asi" / "OptiPatcher.asi", plugins / "OptiPatcher.asi")
+        _append_manifest(game, ("F OptiScaler/plugins/OptiPatcher.asi",))
         log("out", "OptiPatcher.asi installed into OptiScaler/plugins/.")
 
     ini_path = game / "OptiScaler.ini"

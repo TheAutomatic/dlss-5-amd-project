@@ -263,6 +263,26 @@ class TestDetection(unittest.TestCase):
             "optipatcher": False, "openrrSpoof": "full",
         })
 
+    def test_typed_manifest_v2(self):
+        d = self.mk(
+            "typed",
+            [
+                "# format=v2-per-file",
+                "F dlssnr-amd-install.txt",
+                "B dxgi.dll",
+                "F dxgi.dll",
+                "F OptiScaler.ini",
+                "M OptiScaler",
+                "D dlssnr-amd",
+            ],
+            ["dxgi.dll", "OptiScaler.ini", "OptiScaler/", "dlssnr-amd/"],
+            ini="[Network]\nModel = CC_SMALL_FP8_OPTIMIZED\n",
+        )
+        entries = library.read_manifest(d)
+        self.assertEqual(entries, ["dlssnr-amd-install.txt", "dxgi.dll", "OptiScaler.ini", "OptiScaler/", "dlssnr-amd/"])
+        s = library.detect_install(d)
+        self.assertEqual((s["installed"], s["route"], s["model"]), (True, "optiscaler", "CC_SMALL_FP8_OPTIMIZED"))
+
 
 class TestOutputParsing(unittest.TestCase):
     def test_install_output(self):
