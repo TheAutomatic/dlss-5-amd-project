@@ -47,15 +47,19 @@ const STR = {
     m_CC_SMALL_FP8: 'CC_SMALL_FP8 — default (310.9.16)', m_CC_SMALL_FP8_OPTIMIZED: 'CC_SMALL_FP8_OPTIMIZED — faster (RX 7000 / 9000)',
     m_CC_SILVER_AARDWOLD: 'CC_SILVER_AARDWOLD — 310.8.0 network', m_CC_SILVER_AARDWOLD_OPTIMIZED: 'CC_SILVER_AARDWOLD_OPTIMIZED — faster (RX 7000 / 9000)',
     sec_presets: 'Built-in presets (dlssnr-amd.ini)',
-    preset_row_t: 'Al菲比 curated presets',
-    preset_need_ini: 'Install Mochizuki NR first to generate dlssnr-amd.ini before applying a preset.',
-    preset_apply: 'Apply', preset_export: 'Export…',
-    preset_dlg_t: 'Apply built-in preset',
+    preset_row_t: 'Built-in Preset Library (Al菲比)',
+    preset_row_d: 'Browse {n} curated presets by game category (Optimized Ultra Performance; auto-fallback on RX 7000).',
+    preset_need_ini: 'Install Mochizuki NR first to generate dlssnr-amd.ini before applying; you can still browse or export INI.',
+    preset_lib_btn: 'Preset Library ({n})…',
+    preset_lib_btn_m: 'Preset Library ({n} · {cat})…',
+    preset_apply: 'Apply to game', preset_export: 'Export INI…',
+    preset_dlg_t: 'Built-in Preset Library',
+    preset_lib_sub: '{n} curated presets by Al菲比 (Optimized Ultra Performance, automatic RX 7000 fallback). Switch categories freely at any time.',
     preset_author: 'Preset author: {author}',
     preset_missing_t: 'Missing model files',
     preset_missing_d: '{files} not found in dlssnr-amd/ (applying does not replace the network; install or extract the model first).',
     preset_keep_note: 'Your existing hotkeys and language settings are preserved, and the current dlssnr-amd.ini is backed up automatically (restart the game to take effect).',
-    preset_ok_btn: 'Apply preset',
+    preset_ok_btn: 'Apply to game',
     preset_applied: 'Preset applied',
     preset_applied_d: 'Applied "{title}". Restart the game to take effect. Original backup: {backup}',
     preset_exported: 'Exported dlssnr-amd.ini',
@@ -144,15 +148,19 @@ const STR = {
     m_CC_SMALL_FP8: 'CC_SMALL_FP8 —— 默认（310.9.16）', m_CC_SMALL_FP8_OPTIMIZED: 'CC_SMALL_FP8_OPTIMIZED —— 更快（RX 7000 / 9000）',
     m_CC_SILVER_AARDWOLD: 'CC_SILVER_AARDWOLD —— 310.8.0 网络', m_CC_SILVER_AARDWOLD_OPTIMIZED: 'CC_SILVER_AARDWOLD_OPTIMIZED —— 更快（RX 7000 / 9000）',
     sec_presets: '内置画面预设（dlssnr-amd.ini）',
-    preset_row_t: 'Al菲比 特调与通用预设',
-    preset_need_ini: '请先安装 Mochizuki NR 生成 dlssnr-amd.ini 后再应用预设。',
-    preset_apply: '应用', preset_export: '导出…',
-    preset_dlg_t: '应用内置预设',
+    preset_row_t: '内置预设库（Al菲比）',
+    preset_row_d: '按游戏分类浏览并一键应用 {n} 套精选预设（统一 Optimized 极致性能档，RX 7000 自动安全回退）。',
+    preset_need_ini: '尚未生成 dlssnr-amd.ini，请先安装 Mochizuki NR 后再应用；现在也可打开浏览或导出 INI。',
+    preset_lib_btn: '预设库 ({n})…',
+    preset_lib_btn_m: '预设库 ({n} · 含{cat}特调)…',
+    preset_apply: '应用到当前游戏', preset_export: '导出为 INI…',
+    preset_dlg_t: '内置预设库',
+    preset_lib_sub: '收录 {n} 套 Al菲比 调校预设（统一 Optimized 极致性能档，RX 7000 自动安全回退）；可随时按顶部分类自由切换。',
     preset_author: '预设作者：{author}',
     preset_missing_t: '缺少模型文件',
     preset_missing_d: '游戏 dlssnr-amd/ 中未找到 {files}（应用预设不会自动替换网络；请先安装或提取对应模型）。',
     preset_keep_note: '应用后将保留你原有的快捷键与语言设置，并自动备份当前 dlssnr-amd.ini（重启游戏后生效）。',
-    preset_ok_btn: '确认应用',
+    preset_ok_btn: '应用到当前游戏',
     preset_applied: '已应用内置预设',
     preset_applied_d: '已应用「{title}」，重启游戏后生效。原文件备份：{backup}',
     preset_exported: '已导出 dlssnr-amd.ini',
@@ -328,6 +336,7 @@ function shortStatus(g) {
 }
 
 const presetsList = () => (S.info && Array.isArray(S.info.presets) ? S.info.presets : []);
+const presetCategories = () => (S.info && Array.isArray(S.info.presetCategories) ? S.info.presetCategories : []);
 
 function formFor(g) {
   if (!S.forms[g.id]) {
@@ -558,25 +567,20 @@ function renderDetail() {
         <div class="ctl"><button class="switch" role="switch" aria-checked="${!opti && f.lumenite}" data-act="lumenite" ${opti ? 'disabled' : ''}><span class="lbl">${esc(!opti && f.lumenite ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
     </div>`;
 
-  // built-in presets (dlssnr-amd.ini)
+  // built-in presets (dlssnr-amd.ini) — Option A: clean Preset Library button opening categorized modal
   const presets = presetsList();
   let presetsSec = '';
   if (presets.length && (wantNr || g.hasDlssnrIni)) {
-    const curPreset = presets.find((pr) => pr.id === f.presetId) || presets[0];
-    if (curPreset && f.presetId !== curPreset.id) f.presetId = curPreset.id;
     const isZh = S.lang === 'zh';
-    const presetOptLabel = (pr) => `${isZh ? '[预设] ' + pr.titleZh : '[Preset] ' + pr.titleEn} (${pr.author})`;
-    const presetDesc = g.hasDlssnrIni
-      ? (isZh ? curPreset.subtitleZh : curPreset.subtitleEn)
-      : t('preset_need_ini');
-    const canApplyPreset = !!g.hasDlssnrIni && !g.missing && !running;
+    const cats = presetCategories();
+    const matchedCat = g.presetCategory ? cats.find((c) => c.id === g.presetCategory && c.id !== 'all' && c.id !== 'universal') : null;
+    const libBtnLabel = matchedCat
+      ? t('preset_lib_btn_m', { n: presets.length, cat: isZh ? matchedCat.labelZh : matchedCat.labelEn })
+      : t('preset_lib_btn', { n: presets.length });
+    const presetDesc = g.hasDlssnrIni ? t('preset_row_d', { n: presets.length }) : t('preset_need_ini');
     presetsSec = `<section class="section"><div class="section-head"><h3>${esc(t('sec_presets'))}</h3></div>
-      <div class="card"><div class="row stack">${icon('wand')}<div><div class="t">${esc(t('preset_row_t'))}</div><div class="d">${esc(presetDesc)}</div></div>
-        <div class="full">
-          <select class="select" id="sel-preset" style="flex:1;min-width:0" aria-label="${esc(t('sec_presets'))}">${presets.map((pr) => `<option value="${esc(pr.id)}" ${pr.id === curPreset.id ? 'selected' : ''}>${esc(presetOptLabel(pr))}</option>`).join('')}</select>
-          <button class="btn" data-act="export-preset" ${running ? 'disabled' : ''}>${esc(t('preset_export'))}</button>
-          <button class="btn" data-act="apply-preset" ${canApplyPreset ? '' : 'disabled'}>${esc(t('preset_apply'))}</button>
-        </div>
+      <div class="card"><div class="row">${icon('wand')}<div><div class="t">${esc(t('preset_row_t'))}</div><div class="d">${esc(presetDesc)}</div></div>
+        <div class="ctl"><button class="btn primary" data-act="open-preset-lib" ${running ? 'disabled' : ''}>${esc(libBtnLabel)}</button></div>
       </div></div></section>`;
   }
 
@@ -698,49 +702,81 @@ function renderDialog() {
   let box = root.querySelector('.dialog');
   const fresh = !box || root._dlg !== d;
   if (fresh) {
-    root.innerHTML = `<div class="overlay" data-act="backdrop"><div class="dialog${d.type === 'browse' ? ' wide' : ''}" role="dialog" aria-modal="true" tabindex="-1"></div></div>`;
+    const extraCls = d.type === 'browse' ? ' wide' : (d.type === 'preset' ? ' plib' : '');
+    root.innerHTML = `<div class="overlay" data-act="backdrop"><div class="dialog${extraCls}" role="dialog" aria-modal="true" tabindex="-1"></div></div>`;
     box = root.querySelector('.dialog');
     root._dlg = d;
   }
-  const scrollers = fresh ? [] : [...box.querySelectorAll('.dialog-body, .fb-list')].map((el) => el.scrollTop);
+  const scrollers = fresh ? [] : [...box.querySelectorAll('.dialog-body, .fb-list, .plib-list, .plib-detail')].map((el) => el.scrollTop);
   if (d.type === 'confirm') {
     box.innerHTML = `<div class="dialog-head"><h2>${esc(d.title)}</h2></div>
       <div class="dialog-body"><p>${esc(d.text)}</p></div>
       <div class="dialog-foot"><button class="btn" data-act="dlg-cancel">${esc(t('cancel'))}</button><button class="btn danger" data-act="dlg-ok">${esc(d.ok)}</button></div>`;
   } else if (d.type === 'preset') {
-    box.innerHTML = presetConfirmHtml(d);
+    box.innerHTML = presetLibraryHtml(d);
   } else if (d.type === 'settings') {
     box.innerHTML = settingsHtml();
   } else if (d.type === 'browse') {
     box.innerHTML = browseHtml(d);
   }
-  if (scrollers.length) box.querySelectorAll('.dialog-body, .fb-list').forEach((el, i) => { el.scrollTop = scrollers[i] || 0; });
+  if (scrollers.length) box.querySelectorAll('.dialog-body, .fb-list, .plib-list, .plib-detail').forEach((el, i) => { el.scrollTop = scrollers[i] || 0; });
   // Focus the dialog itself (keeps keyboard Tab/Esc inside it without a heavy ring on a button).
   if (fresh) setTimeout(() => { if (root._dlg === d) box.focus({ preventScroll: true }); }, 0);
 }
 
-function presetConfirmHtml(d) {
-  const pr = d.preset;
+function presetLibraryHtml(d) {
+  const presets = presetsList();
+  const cats = presetCategories();
   const g = d.game;
   const isZh = S.lang === 'zh';
-  const title = isZh ? pr.titleZh : pr.titleEn;
-  const summary = isZh ? pr.summaryZh : pr.summaryEn;
-  const notice = isZh ? pr.gameNoticeZh : pr.gameNoticeEn;
-  const tips = isZh ? pr.tipsZh : pr.tipsEn;
+  const matched = (g && g.presetCategory) || '';
+  const activeCat = d.cat || 'all';
+  const filtered = activeCat === 'all' ? presets : presets.filter((p) => p.category === activeCat);
+  let pr = filtered.find((p) => p.id === d.presetId) || filtered[0] || presets[0];
+  if (pr) d.presetId = pr.id;
+  const title = pr ? (isZh ? pr.titleZh : pr.titleEn) : '';
+  const summary = pr ? (isZh ? pr.summaryZh : pr.summaryEn) : '';
+  const notice = pr ? (isZh ? pr.gameNoticeZh : pr.gameNoticeEn) : '';
+  const tips = pr ? (isZh ? pr.tipsZh : pr.tipsEn) : '';
   const haveModels = new Set((g && g.dlssnrModels) || []);
-  const missing = (pr.requiredModels || []).filter((m) => !haveModels.has(m));
+  const missing = pr ? (pr.requiredModels || []).filter((m) => !haveModels.has(m)) : [];
+  const canApply = !!(g && g.hasDlssnrIni && !g.missing && !busy() && pr);
+  const catPills = cats.map((c) => {
+    const cnt = c.id === 'all' ? presets.length : presets.filter((p) => p.category === c.id).length;
+    const star = matched && c.id === matched ? ' ★' : '';
+    return `<button class="plib-cat${c.id === activeCat ? ' on' : ''}" data-act="plib-cat" data-cat="${esc(c.id)}">${esc((isZh ? c.labelZh : c.labelEn) + ' (' + cnt + ')' + star)}</button>`;
+  }).join('');
+  const listHtml = filtered.map((item) => {
+    const sel = pr && item.id === pr.id;
+    const itTitle = isZh ? item.titleZh : item.titleEn;
+    const itModel = isZh ? item.modelTagZh : item.modelTagEn;
+    const itScene = isZh ? item.badgeZh : item.badgeEn;
+    return `<button class="plib-item${sel ? ' sel' : ''}" data-act="plib-pick" data-id="${esc(item.id)}">
+      <div class="plib-item-t">${esc(itTitle)}</div>
+      <div class="plib-tags">${itModel ? `<span class="plib-tag">${esc(itModel)}</span>` : ''}${itScene ? `<span class="plib-tag scene">${esc(itScene)}</span>` : ''}</div>
+    </button>`;
+  }).join('');
   return `<div class="dialog-head"><h2>${esc(t('preset_dlg_t'))}</h2><button class="icon-btn sm" data-act="dlg-cancel" aria-label="${esc(t('close'))}">${icon('x')}</button></div>
     <div class="dialog-body">
-      ${notice ? infobar('warn', '', esc(notice)) : ''}
-      <div class="preset-title">${esc(title)}</div>
-      <div class="preset-meta">${esc(t('preset_author', { author: pr.author }))} · ${esc(summary)}</div>
-      ${missing.length ? infobar('warn', t('preset_missing_t'), esc(t('preset_missing_d', { files: missing.join(', ') }))) : ''}
-      ${tips ? `<div class="preset-tips">${esc(tips)}</div>` : ''}
-      <div class="preset-note">${esc(t('preset_keep_note'))}</div>
+      <div class="plib-sub">${esc(t('preset_lib_sub', { n: presets.length }))}</div>
+      <div class="plib-cats">${catPills}</div>
+      <div class="plib-split">
+        <div class="plib-list">${listHtml}</div>
+        <div class="plib-detail">
+          ${notice ? infobar('warn', '', esc(notice)) : ''}
+          <div class="preset-title">${esc(title)}</div>
+          <div class="preset-meta">${esc(t('preset_author', { author: pr ? pr.author : '' }))} · ${esc(summary)}</div>
+          ${missing.length ? infobar('warn', t('preset_missing_t'), esc(t('preset_missing_d', { files: missing.join(', ') }))) : ''}
+          ${tips ? `<div class="preset-tips">${esc(tips)}</div>` : ''}
+          ${g && !g.hasDlssnrIni ? infobar('info', '', esc(t('preset_need_ini'))) : ''}
+          <div class="preset-note">${esc(t('preset_keep_note'))}</div>
+        </div>
+      </div>
     </div>
     <div class="dialog-foot">
-      <button class="btn" data-act="dlg-cancel">${esc(t('cancel'))}</button>
-      <button class="btn primary" data-act="dlg-ok">${esc(t('preset_ok_btn'))}</button>
+      <button class="btn" data-act="plib-export" ${pr ? '' : 'disabled'}>${esc(t('preset_export'))}</button>
+      <button class="btn" data-act="dlg-cancel">${esc(t('close'))}</button>
+      <button class="btn primary" data-act="dlg-ok" ${canApply ? '' : 'disabled'}>${esc(t('preset_ok_btn'))}</button>
     </div>`;
 }
 
@@ -993,35 +1029,52 @@ const ACT = {
       onOk: () => { delete S.flash[g.id]; startJob('/api/uninstall', { id: g.id }); } });
   },
   async logs() { const g = selected(); delete S.flash[g.id]; startJob('/api/logs', { id: g.id }); },
-  async 'apply-preset'() {
+  async 'open-preset-lib'() {
     const g = selected();
     if (!g) return;
-    const f = formFor(g);
-    const pr = presetsList().find((p) => p.id === f.presetId) || presetsList()[0];
-    if (!pr) return;
-    openDialog({
-      type: 'preset', game: g, preset: pr,
-      onOk: async () => {
-        try {
-          const r = await api('/api/preset/apply', { id: g.id, presetId: pr.id });
-          if (r.game) {
-            const idx = S.games.findIndex((x) => x.id === g.id);
-            if (idx >= 0) S.games[idx] = r.game;
-          }
-          const title = S.lang === 'zh' ? pr.titleZh : pr.titleEn;
-          S.flash[g.id] = { ok: true, title: t('preset_applied'), text: t('preset_applied_d', { title, backup: r.backup || '' }) };
-          renderLibrary(); renderDetail();
-          toast(t('preset_applied'));
-        } catch (e) { toast(errText(e), true); }
-      },
-    });
+    const presets = presetsList();
+    if (!presets.length) return;
+    const initCat = g.presetCategory || 'all';
+    const firstMatch = (initCat === 'all' ? presets : presets.filter((p) => p.category === initCat))[0] || presets[0];
+    const dlg = {
+      type: 'preset',
+      game: g,
+      cat: initCat,
+      presetId: firstMatch.id,
+    };
+    dlg.onOk = async () => {
+      const pid = dlg.presetId || firstMatch.id;
+      const pr = presetsList().find((p) => p.id === pid) || firstMatch;
+      if (!pr) return;
+      try {
+        const r = await api('/api/preset/apply', { id: g.id, presetId: pr.id });
+        if (r.game) {
+          const idx = S.games.findIndex((x) => x.id === g.id);
+          if (idx >= 0) S.games[idx] = r.game;
+        }
+        const title = S.lang === 'zh' ? pr.titleZh : pr.titleEn;
+        S.flash[g.id] = { ok: true, title: t('preset_applied'), text: t('preset_applied_d', { title, backup: r.backup || '' }) };
+        renderLibrary(); renderDetail();
+        toast(t('preset_applied'));
+      } catch (e) { toast(errText(e), true); }
+    };
+    openDialog(dlg);
   },
-  async 'export-preset'() {
-    const g = selected();
-    if (!g) return;
-    const f = formFor(g);
-    const pr = presetsList().find((p) => p.id === f.presetId) || presetsList()[0];
-    if (!pr) return;
+  'plib-cat'(el) {
+    if (!S.dialog || S.dialog.type !== 'preset') return;
+    S.dialog.cat = el.dataset.cat || 'all';
+    renderDialog();
+  },
+  'plib-pick'(el) {
+    if (!S.dialog || S.dialog.type !== 'preset') return;
+    S.dialog.presetId = el.dataset.id || '';
+    renderDialog();
+  },
+  async 'plib-export'() {
+    if (!S.dialog || S.dialog.type !== 'preset') return;
+    const g = S.dialog.game || selected();
+    const pr = presetsList().find((p) => p.id === S.dialog.presetId) || presetsList()[0];
+    if (!g || !pr) return;
     try {
       const url = `/api/preset/export?id=${encodeURIComponent(g.id)}&preset=${encodeURIComponent(pr.id)}`;
       const res = await fetch(url, { headers: { 'X-NR-Token': TOKEN }, cache: 'no-store' });

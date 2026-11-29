@@ -760,10 +760,29 @@ static class LauncherSmoke
         var asiStore = Member(_controller, "_asiProfiles");
         var optiStore = Member(_controller, "_iniProfiles");
         Check((string)Member(asiStore, "RootDirectory") != (string)Member(optiStore, "RootDirectory"), "profile stores have independent folders");
-        var builtInPresets = (Array)_controller.GetType().Assembly.GetType("OptScalerNR.Launcher.BuiltInAsiPresets", true).GetField("All").GetValue(null);
-        int builtInCount = builtInPresets.Length;
-        Check(builtInCount == 4, "four built-in Al菲比 presets registered");
-        Check(((ComboBox)Find("IniProfileCombo")).Items.Count == 2 && ((ComboBox)Find("AsiProfileCombo")).Items.Count == 2 + builtInCount, "both independent profile lists retained with built-in presets");
+        var builtInType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.BuiltInAsiPresets", true);
+        var builtInPresets = (Array)builtInType.GetField("All").GetValue(null);
+        Check(builtInPresets.Length == 12, "twelve built-in Al菲比 presets registered");
+        var shareType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.MochizukiShareCode", true);
+        var decodeMethod = shareType.GetMethod("Decode", new[] { typeof(string) });
+        foreach (var presetObj in builtInPresets)
+        {
+            var code = (string)presetObj.GetType().GetMethod("GetShareCode").Invoke(presetObj, null);
+            var decoded = decodeMethod.Invoke(null, new object[] { code });
+            Check(decoded != null && !string.IsNullOrEmpty(code), "built-in preset encodes/decodes cleanly: " + presetObj.GetType().GetField("Id").GetValue(presetObj));
+        }
+        var detectCat = builtInType.GetMethod("DetectCategory", new[] { typeof(string), typeof(string), typeof(string), typeof(string) });
+        Check((string)detectCat.Invoke(null, new object[] { "3513350", "", "", "" }) == "wuwa", "DetectCategory matches WuWa by Steam AppID");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Games\HT-Win64-Shipping.exe", "", "" }) == "nte", "DetectCategory matches NTE by unique EXE");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Games\Cyberpunk2077.exe", "", "" }) == "cp2077", "DetectCategory matches Cyberpunk 2077 by EXE");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Games\ForzaHorizon6.exe", "", "" }) == "fh6", "DetectCategory matches FH6 by EXE");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\NetEase\yysls.exe", "", "" }) == "wwm", "DetectCategory matches WWM CN by yysls.exe");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Steam\Engine\Binaries\Win64r\wwm.exe", "", "" }) == "wwm", "DetectCategory matches WWM Global by wwm.exe");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Games\SomeOtherUEGame\Client-Win64-Shipping.exe", @"D:\Games\SomeOtherUEGame", "Some Other Game" }) == "", "DetectCategory does not false-match generic Client-Win64-Shipping.exe");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\鸣潮\Wuthering Waves Game\Client-Win64-Shipping.exe", @"D:\鸣潮", "鸣潮" }) == "wuwa", "DetectCategory matches WuWa CN by path/title");
+        var presetLibBtn = (Button)Find("PresetLibraryButton");
+        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("12"), "PresetLibraryButton visible with 12-preset count");
+        Check(((ComboBox)Find("IniProfileCombo")).Items.Count == 2 && ((ComboBox)Find("AsiProfileCombo")).Items.Count == 2, "both profile dropdowns stay pure (current + user profiles)");
         var changed = "[NR]\r\nEnabled=false\r\n";
         File.WriteAllText(asi, changed);
         Check((bool)Call("ApplyAsiProfile"), "dlssnr profile applies through guarded controller");
@@ -783,14 +802,11 @@ static class LauncherSmoke
         File.WriteAllText(dlssnrWithLog, "[Network]\r\nModel=CC_SMALL_FP8_OPTIMIZED\r\n[Log]\r\nEnabled=1\r\n");
         Check(!(bool)Call("ImportIniProfile", dlssnrWithLog, "Wrong dlssnr"), "dlssnr-amd.ini rejected by OptiScaler profile import even with [Log]");
         Check(!(bool)Call("RunAsiProfileAction", identity, "import", "Wrong opti", opti), "OptiScaler.ini rejected by dlssnr profile import");
-        Check(((ComboBox)Find("AsiProfileCombo")).Items.Count == 2 + builtInCount && ((ComboBox)Find("IniProfileCombo")).Items.Count == 2, "failed import preserves both stores");
+        Check(((ComboBox)Find("AsiProfileCombo")).Items.Count == 2 && ((ComboBox)Find("IniProfileCombo")).Items.Count == 2, "failed import preserves both stores");
         var combo = (ComboBox)Find("AsiProfileCombo");
         combo.SelectedIndex = 1;
         Check((string)Member(_controller, "_asiSelectedProfile") == "Shared look", "main dropdown selects dlssnr profile");
-        combo.SelectedIndex = 2;
-        var builtInTag = (string)Member(_controller, "_asiSelectedProfile");
-        Check(builtInTag.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase), "main dropdown selects built-in preset");
-        Check(!((Button)Find("AsiProfileRenameButton")).IsEnabled && !((Button)Find("AsiProfileDeleteButton")).IsEnabled, "built-in preset disables rename and delete");
+        var builtInTag = "builtin:al-feibi-wuwa-hyperreal";
         Check(!(bool)Call("RunAsiProfileAction", identity, "delete", "", builtInTag), "built-in preset rejects delete");
         var presetExport = Path.Combine(settingsDirectory, "preset-export.ini");
         Check((bool)Call("RunAsiProfileAction", identity, "export", presetExport, builtInTag) && File.ReadAllText(presetExport).Contains("CC_SMALL_FP8_OPTIMIZED"), "built-in preset exports applied INI");

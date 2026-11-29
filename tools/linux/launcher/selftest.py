@@ -472,7 +472,8 @@ class TestApiSecurity(unittest.TestCase):
     def test_presets_api(self):
         status, info = self.c.call("/api/info")
         self.assertEqual(status, 200)
-        self.assertEqual(len(info["presets"]), 4)
+        self.assertEqual(len(info["presets"]), 12)
+        self.assertTrue(len(info["presetCategories"]) >= 7)
         self.assertTrue(all(p["author"] == "Al菲比" for p in info["presets"]))
 
         # Applying without dlssnr-amd.ini returns no_dlssnr_ini
@@ -522,8 +523,9 @@ class TestApiSecurity(unittest.TestCase):
 
 
 class TestPresets(unittest.TestCase):
-    def test_all_four_presets_merge_and_metadata(self):
-        self.assertEqual(len(presets.PRESETS), 4)
+    def test_all_twelve_presets_merge_and_metadata(self):
+        self.assertEqual(len(presets.PRESETS), 12)
+        valid_cats = {c["id"] for c in presets.CATEGORIES} - {"all"}
         base = (
             b"; header comment\r\n"
             b"[Network]\r\nModel = CC_SMALL_FP8\r\nHotkey = Ctrl+F11\r\n"
@@ -532,19 +534,22 @@ class TestPresets(unittest.TestCase):
             b"[Preprocess]\r\nEnabled = 1\r\n"
             b"[RenoDX]\r\nEnabled = 0\r\nNRToggleKey = F7\r\n"
             b"[HudFix]\r\nMode = auto\r\n"
-            b"[NRControl]\r\nMenuKey = F10\r\nLanguage = zh-CN\r\nLayers = 0\r\n"
+            b"[NRControl]\r\nMenuKey = F10\r\nLanguage = zh-CN\nLayers = 0\r\n"
             b"[Layer3]\r\nToggleKey = F12\r\nEnabled = 1\r\nProcessing = RenoDX\r\n"
         )
         for pr in presets.PRESETS:
             self.assertEqual(pr["author"], "Al菲比")
-            if "wuwa" in pr["id"]:
-                self.assertIn("本预设为《鸣潮》特调", pr["gameNoticeZh"])
-                self.assertIn("-643K", pr["tipsZh"])
-            elif "nte" in pr["id"]:
-                self.assertIn("本预设为《异环》特调", pr["gameNoticeZh"])
-            else:
+            self.assertIn(pr["category"], valid_cats)
+            if pr["category"] == "universal":
                 self.assertEqual(pr["gameNoticeZh"], "")
                 self.assertIn("人物阴影过黑", pr["tipsZh"])
+            else:
+                self.assertTrue(bool(pr["gameNoticeZh"]))
+                self.assertTrue(bool(pr["gameNoticeEn"]))
+            if pr["category"] == "wuwa":
+                self.assertIn("-643K", pr["tipsZh"])
+            elif pr["category"] == "wwm":
+                self.assertIn("DLSS5专用风格", pr["tipsZh"])
             out = presets.apply_preset_bytes(base, pr).decode("utf-8")
             self.assertIn("\r\n", out)
             self.assertIn("; header comment", out)
@@ -553,13 +558,27 @@ class TestPresets(unittest.TestCase):
             self.assertIn("Language = zh-CN", out)
             self.assertNotIn("NRToggleKey = Home", out)
             self.assertNotIn("NRToggleKey=Home", out)
-            expected_net = "CC_SILVER_AARDWOLD_OPTIMIZED" if pr["id"].endswith("-old") else "CC_SMALL_FP8_OPTIMIZED"
+            expected_net = pr["requiredModels"][0][:-4]
             self.assertIn("Model=" + expected_net, out)
             self.assertIn("Network=" + expected_net, out)
             self.assertIn("[CC_SMALL_FP8_OPTIMIZED]\r\nLayers=3", out)
             self.assertIn("[CC_SILVER_AARDWOLD_OPTIMIZED]\r\nLayers=3", out)
             self.assertIn("; [Layer3] retired; local settings kept (inactive)", out)
             self.assertIn("; ToggleKey = F12", out)
+
+    def test_detect_category(self):
+        self.assertEqual(presets.detect_category({"id": "steam:3513350"}), "wuwa")
+        self.assertEqual(presets.detect_category({"appid": "4508340"}), "nte")
+        self.assertEqual(presets.detect_category({"appid": "1091500"}), "cp2077")
+        self.assertEqual(presets.detect_category({"appid": "2483190"}), "fh6")
+        self.assertEqual(presets.detect_category({"appid": "3564740"}), "wwm")
+        self.assertEqual(presets.detect_category({"exe": "/games/HT-Win64-Shipping.exe"}), "nte")
+        self.assertEqual(presets.detect_category({"exe": "C:\\NetEase\\yysls.exe"}), "wwm")
+        self.assertEqual(presets.detect_category({"exe": "/steam/Engine/Binaries/Win64r/wwm.exe"}), "wwm")
+        self.assertEqual(presets.detect_category({"exe": "/games/ForzaHorizon6.exe"}), "fh6")
+        self.assertEqual(presets.detect_category({"exe": "/games/Cyberpunk2077.exe"}), "cp2077")
+        self.assertEqual(presets.detect_category({"exe": "/games/OtherUE/Client-Win64-Shipping.exe", "name": "Other UE"}), "")
+        self.assertEqual(presets.detect_category({"exe": "/games/鸣潮/Client-Win64-Shipping.exe", "name": "鸣潮"}), "wuwa")
 
 
 class TestDesktopEntry(unittest.TestCase):

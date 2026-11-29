@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace OptScalerNR.Launcher
@@ -20,7 +21,7 @@ namespace OptScalerNR.Launcher
         TextBox _iniSearchBox;
         TextBlock _iniProfileStatus;
         Button _iniSaveButton, _iniQuickSaveButton, _iniImportButton, _iniExportButton, _iniRenameButton, _iniDeleteButton, _iniApplyButton, _iniFolderButton;
-        Button _iniAsiExportButton, _iniAsiImportButton;
+        Button _iniAsiExportButton, _iniAsiImportButton, _presetLibraryButton;
         string[] _iniProfileNames = new string[0];
         string _iniSelectedProfile = "";
         bool _iniUpdating, _iniInitialized;
@@ -300,6 +301,8 @@ namespace OptScalerNR.Launcher
         {
             try { _asiProfiles = new IniProfiles(_settingsDir, "dlssnr-amd.ini"); }
             catch (Exception ex) { IniFailure(ex); }
+            _presetLibraryButton = _window.FindName("PresetLibraryButton") as Button;
+            if (_presetLibraryButton != null) _presetLibraryButton.Click += delegate { OpenPresetLibraryDialog(); };
             _asiProfileCombo = (ComboBox)_window.FindName("AsiProfileCombo");
             _asiProfileCombo.SelectionChanged += delegate {
                 if (_asiUpdating) return;
@@ -308,15 +311,9 @@ namespace OptScalerNR.Launcher
                 if (item == null || !CanUseAsiProfileGame(game)) return;
                 try {
                     var tag = (string)item.Tag ?? "";
-                    var preset = BuiltInAsiPresets.FindByTag(tag);
-                    if (preset != null) {
-                        _asiSelectedProfile = tag;
-                        SetIniStatus("preset-pending", L(preset.TitleZh, preset.TitleEn));
-                    } else {
-                        _asiProfiles.SetSelection(game.Key, tag);
-                        _asiSelectedProfile = tag;
-                        SetIniStatus("pending", "");
-                    }
+                    _asiProfiles.SetSelection(game.Key, tag);
+                    _asiSelectedProfile = tag;
+                    SetIniStatus("pending", "");
                 } catch (Exception ex) { IniFailure(ex); }
                 RefreshAsiProfiles();
             };
@@ -347,6 +344,29 @@ namespace OptScalerNR.Launcher
         {
             return game == null ? null : DlssnrLocalData.ResolveActiveDlssnrIni(game.Directory, _selectedGame == null ? null : _selectedGame.Exe);
         }
+        void UpdatePresetLibraryButtonLabel(bool available)
+        {
+            if (_presetLibraryButton == null) return;
+            bool zh = L("zh", "en") == "zh";
+            var total = BuiltInAsiPresets.All.Length;
+            var matchedCat = BuiltInAsiPresets.FindCategory(BuiltInAsiPresets.DetectCategory(_selectedGame));
+            if (matchedCat != null && matchedCat.Id != "all" && matchedCat.Id != "universal")
+            {
+                _presetLibraryButton.Content = zh
+                    ? "预设库 (" + total + " · 含" + matchedCat.LabelZh + "特调)…"
+                    : "Preset Library (" + total + " · " + matchedCat.LabelEn + ")…";
+            }
+            else
+            {
+                _presetLibraryButton.Content = zh
+                    ? "预设库 (" + total + ")…"
+                    : "Preset Library (" + total + ")…";
+            }
+            _presetLibraryButton.ToolTip = L(
+                "按游戏分类浏览并一键应用内置预设（Al菲比 调校，保留原有快捷键与语言）",
+                "Browse and apply built-in presets by game category (tuned by Al菲比; preserves hotkeys and language)");
+            _presetLibraryButton.IsEnabled = available;
+        }
         void RefreshAsiProfiles()
         {
             if (_asiProfileCombo == null) return;
@@ -354,8 +374,7 @@ namespace OptScalerNR.Launcher
             var available = _asiProfiles != null && !IniBusy();
             var path = ActiveAsiProfilePath(game);
             var hasIni = available && path != null && File.Exists(path);
-            var isBuiltIn = BuiltInAsiPresets.IsBuiltInTag(_asiSelectedProfile);
-            bool zh = L("zh", "en") == "zh";
+            UpdatePresetLibraryButtonLabel(!IniBusy());
             _asiUpdating = true;
             try {
                 _asiProfileCombo.Items.Clear();
@@ -367,107 +386,359 @@ namespace OptScalerNR.Launcher
                     _asiProfileCombo.Items.Add(item);
                     if (name == _asiSelectedProfile) _asiProfileCombo.SelectedItem = item;
                 }
-                foreach (var preset in BuiltInAsiPresets.All) {
-                    var item = new ComboBoxItem {
-                        Content = preset.DropdownLabel(zh),
-                        Tag = preset.Tag,
-                        ToolTip = zh ? preset.SubtitleZh : preset.SubtitleEn
-                    };
-                    _asiProfileCombo.Items.Add(item);
-                    if (string.Equals(preset.Tag, _asiSelectedProfile, StringComparison.OrdinalIgnoreCase))
-                        _asiProfileCombo.SelectedItem = item;
-                }
             } catch (Exception ex) { IniFailure(ex); }
             finally { _asiUpdating = false; }
             _asiProfileCombo.IsEnabled = hasIni;
             foreach (var name in new[] { "AsiProfileApplyButton", "AsiProfileSaveButton", "AsiProfileQuickSaveButton", "IniAsiImportButton", "IniAsiExportButton" })
                 ((Button)_window.FindName(name)).IsEnabled = hasIni;
             foreach (var name in new[] { "AsiProfileRenameButton", "AsiProfileDeleteButton" })
-                ((Button)_window.FindName(name)).IsEnabled = hasIni && !string.IsNullOrEmpty(_asiSelectedProfile) && !isBuiltIn;
+                ((Button)_window.FindName(name)).IsEnabled = hasIni && !string.IsNullOrEmpty(_asiSelectedProfile) && !BuiltInAsiPresets.IsBuiltInTag(_asiSelectedProfile);
             ((Button)_window.FindName("AsiProfileFolderButton")).IsEnabled = available;
         }
-        bool ConfirmBuiltInAsiPreset(IniGameIdentity game, BuiltInAsiPreset preset)
+        void OpenPresetLibraryDialog()
         {
+            if (IniBusy()) { SetIniStatus("busy", ""); return; }
             bool zh = L("zh", "en") == "zh";
-            var decoded = MochizukiShareCode.Decode(preset.GetShareCode());
-            var dialog = DialogTheme.Create(_window, L("应用内置预设", "Apply built-in preset"), 560);
-            var panel = new StackPanel { Margin = new Thickness(22) };
-            var notice = zh ? preset.GameNoticeZh : preset.GameNoticeEn;
-            if (!string.IsNullOrEmpty(notice)) {
-                var noticeBorder = new Border {
-                    Background = TryFindResourceString("ThemeWarningBg"),
-                    BorderBrush = TryFindResourceString("ThemeWarning"),
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(12, 9, 12, 9),
-                    Margin = new Thickness(0, 0, 0, 12)
-                };
-                noticeBorder.Child = new TextBlock {
-                    Text = "⚠ " + notice,
-                    Foreground = TryFindResourceString("ThemeWarning"),
-                    FontWeight = FontWeights.SemiBold,
-                    TextWrapping = TextWrapping.Wrap
-                };
-                panel.Children.Add(noticeBorder);
+            var game = CaptureIniGame();
+            var targetPath = ActiveAsiProfilePath(game);
+            var hasIni = game != null && targetPath != null && File.Exists(targetPath);
+            var matchedCategory = BuiltInAsiPresets.DetectCategory(_selectedGame);
+            var activeCategory = string.IsNullOrEmpty(matchedCategory) ? "all" : matchedCategory;
+
+            var presets = BuiltInAsiPresets.All;
+            if (presets.Length == 0) return;
+
+            BuiltInAsiPreset selectedPreset = presets[0];
+            for (var i = 0; i < presets.Length; i++)
+            {
+                if (activeCategory == "all" || string.Equals(presets[i].Category, activeCategory, StringComparison.OrdinalIgnoreCase))
+                {
+                    selectedPreset = presets[i];
+                    break;
+                }
             }
-            panel.Children.Add(new TextBlock {
-                Text = zh ? preset.TitleZh : preset.TitleEn,
-                FontSize = 14,
-                FontWeight = FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = TryFindResourceString("ThemeInk")
-            });
-            panel.Children.Add(new TextBlock {
-                Text = L("预设作者：", "Preset author: ") + preset.Author + "  ·  " + MochizukiShareCode.Summary(decoded, zh),
+
+            var dialog = DialogTheme.Create(_window, L("内置预设库", "Built-in Preset Library"), 760);
+            var root = new StackPanel { Margin = new Thickness(20) };
+
+            root.Children.Add(new TextBlock {
+                Text = L(
+                    "收录 " + presets.Length + " 套 Al菲比 调校预设（统一 Optimized 极致性能档，RX 7000 自动安全回退）；可随时按顶部分类自由切换。",
+                    presets.Length + " curated presets by Al菲比 (Optimized Ultra Performance with automatic RX 7000 fallback). Switch categories freely at any time."),
                 FontSize = 11.5,
                 Foreground = TryFindResourceString("ThemeMuted"),
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 3, 0, 10)
+                Margin = new Thickness(0, 0, 0, 10)
             });
-            var missingWarning = MissingModelWarning(game.Directory, decoded).TrimStart('\r', '\n');
-            if (!string.IsNullOrEmpty(missingWarning)) {
-                panel.Children.Add(new TextBlock {
-                    Text = missingWarning,
-                    Foreground = TryFindResourceString("ThemeWarning"),
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 0, 0, 10)
-                });
-            }
-            var tips = zh ? preset.TipsZh : preset.TipsEn;
-            if (!string.IsNullOrEmpty(tips)) {
-                var tipsBorder = new Border {
-                    Background = TryFindResourceString("ThemeLayer"),
-                    BorderBrush = TryFindResourceString("ThemeBorder"),
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(12, 10, 12, 10),
-                    Margin = new Thickness(0, 0, 0, 12)
-                };
-                tipsBorder.Child = new TextBlock {
-                    Text = tips,
-                    FontSize = 12,
-                    LineHeight = 19,
-                    TextWrapping = TextWrapping.Wrap,
-                    Foreground = TryFindResourceString("ThemeInk")
-                };
-                panel.Children.Add(tipsBorder);
-            }
-            panel.Children.Add(new TextBlock {
-                Text = L("应用后将保留你原有的快捷键与语言设置，并自动备份当前 dlssnr-amd.ini（重启游戏后生效）。",
-                         "Your existing hotkeys and language settings are preserved, and the current dlssnr-amd.ini is backed up automatically (restart the game to take effect)."),
-                FontSize = 11.5,
-                Foreground = TryFindResourceString("ThemeMuted"),
-                TextWrapping = TextWrapping.Wrap
-            });
+
+            var catPanel = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+            root.Children.Add(catPanel);
+
+            var split = new Grid { Height = 390 };
+            split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(255) });
+            split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+            split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var listPanel = new StackPanel();
+            var listScroll = new ScrollViewer {
+                Content = listPanel,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
+            var listBorder = new Border {
+                Background = TryFindResourceString("ThemeLayer"),
+                BorderBrush = TryFindResourceString("ThemeBorder"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(6),
+                Child = listScroll
+            };
+            Grid.SetColumn(listBorder, 0);
+            split.Children.Add(listBorder);
+
+            var detailPanel = new StackPanel();
+            var detailScroll = new ScrollViewer {
+                Content = detailPanel,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
+            var detailBorder = new Border {
+                Background = TryFindResourceString("ThemeCardBg"),
+                BorderBrush = TryFindResourceString("ThemeBorder"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(14),
+                Child = detailScroll
+            };
+            Grid.SetColumn(detailBorder, 2);
+            split.Children.Add(detailBorder);
+            root.Children.Add(split);
+
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            var cancel = new Button { Content = L("取消", "Cancel"), IsCancel = true, MinWidth = 85, Margin = new Thickness(4) };
-            var accept = new Button { Content = L("确认应用", "Apply preset"), MinWidth = 100, Margin = new Thickness(4) };
-            accept.Click += delegate { dialog.DialogResult = true; };
-            DialogTheme.Primary(dialog, accept);
-            buttons.Children.Add(cancel);
-            buttons.Children.Add(accept);
-            DialogTheme.SetContent(dialog, panel, buttons);
-            return dialog.ShowDialog() == true;
+            var exportBtn = new Button { Content = L("导出为 INI…", "Export INI…"), MinWidth = 100, Margin = new Thickness(4) };
+            var closeBtn = new Button { Content = L("关闭", "Close"), IsCancel = true, MinWidth = 85, Margin = new Thickness(4) };
+            var applyBtn = new Button { Content = L("应用到当前游戏", "Apply to game"), MinWidth = 120, Margin = new Thickness(4), IsEnabled = hasIni };
+            DialogTheme.Primary(dialog, applyBtn);
+            buttons.Children.Add(exportBtn);
+            buttons.Children.Add(closeBtn);
+            buttons.Children.Add(applyBtn);
+
+            Action renderDetail = null;
+            Action renderList = null;
+            Action renderCategories = null;
+
+            renderDetail = delegate {
+                detailPanel.Children.Clear();
+                if (selectedPreset == null) return;
+                var notice = zh ? selectedPreset.GameNoticeZh : selectedPreset.GameNoticeEn;
+                if (!string.IsNullOrEmpty(notice))
+                {
+                    var noticeBorder = new Border {
+                        Background = TryFindResourceString("ThemeWarningBg"),
+                        BorderBrush = TryFindResourceString("ThemeWarning"),
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(8),
+                        Padding = new Thickness(10, 8, 10, 8),
+                        Margin = new Thickness(0, 0, 0, 10)
+                    };
+                    noticeBorder.Child = new TextBlock {
+                        Text = "⚠ " + notice,
+                        Foreground = TryFindResourceString("ThemeWarning"),
+                        FontWeight = FontWeights.SemiBold,
+                        FontSize = 12,
+                        TextWrapping = TextWrapping.Wrap
+                    };
+                    detailPanel.Children.Add(noticeBorder);
+                }
+
+                detailPanel.Children.Add(new TextBlock {
+                    Text = zh ? selectedPreset.TitleZh : selectedPreset.TitleEn,
+                    FontSize = 15,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = TryFindResourceString("ThemeInk"),
+                    TextWrapping = TextWrapping.Wrap
+                });
+
+                var summaryText = L("预设作者：", "Author: ") + selectedPreset.Author;
+                try {
+                    var decoded = MochizukiShareCode.Decode(selectedPreset.GetShareCode());
+                    summaryText += "  ·  " + MochizukiShareCode.Summary(decoded, zh);
+                    if (game != null)
+                    {
+                        var missingWarning = MissingModelWarning(game.Directory, decoded).TrimStart('\r', '\n');
+                        if (!string.IsNullOrEmpty(missingWarning))
+                        {
+                            detailPanel.Children.Add(new TextBlock {
+                                Text = summaryText,
+                                FontSize = 11.5,
+                                Foreground = TryFindResourceString("ThemeMuted"),
+                                TextWrapping = TextWrapping.Wrap,
+                                Margin = new Thickness(0, 3, 0, 8)
+                            });
+                            summaryText = null;
+                            detailPanel.Children.Add(new TextBlock {
+                                Text = missingWarning,
+                                FontSize = 12,
+                                Foreground = TryFindResourceString("ThemeWarning"),
+                                TextWrapping = TextWrapping.Wrap,
+                                Margin = new Thickness(0, 0, 0, 10)
+                            });
+                        }
+                    }
+                } catch { }
+                if (summaryText != null)
+                {
+                    detailPanel.Children.Add(new TextBlock {
+                        Text = summaryText,
+                        FontSize = 11.5,
+                        Foreground = TryFindResourceString("ThemeMuted"),
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 3, 0, 10)
+                    });
+                }
+
+                var tips = zh ? selectedPreset.TipsZh : selectedPreset.TipsEn;
+                if (!string.IsNullOrEmpty(tips))
+                {
+                    var tipsBorder = new Border {
+                        Background = TryFindResourceString("ThemeLayer"),
+                        BorderBrush = TryFindResourceString("ThemeBorder"),
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(8),
+                        Padding = new Thickness(11, 9, 11, 9),
+                        Margin = new Thickness(0, 0, 0, 10)
+                    };
+                    tipsBorder.Child = new TextBlock {
+                        Text = tips,
+                        FontSize = 12,
+                        LineHeight = 19,
+                        TextWrapping = TextWrapping.Wrap,
+                        Foreground = TryFindResourceString("ThemeInk")
+                    };
+                    detailPanel.Children.Add(tipsBorder);
+                }
+
+                if (!hasIni)
+                {
+                    detailPanel.Children.Add(new TextBlock {
+                        Text = L("当前游戏尚未生成 dlssnr-amd.ini，请先安装 Mochizuki NR 后再应用；您也可以直接点击下方「导出为 INI…」。",
+                                 "This game does not have dlssnr-amd.ini yet. Install Mochizuki NR first to apply, or click \"Export INI…\" below."),
+                        FontSize = 11.5,
+                        Foreground = TryFindResourceString("ThemeWarning"),
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 0, 0, 6)
+                    });
+                }
+
+                detailPanel.Children.Add(new TextBlock {
+                    Text = L("应用后将保留你原有的快捷键与语言设置，并自动备份当前 dlssnr-amd.ini（重启游戏后生效）。",
+                             "Your existing hotkeys and language settings are preserved, and the current dlssnr-amd.ini is backed up automatically (restart the game to take effect)."),
+                    FontSize = 11.5,
+                    Foreground = TryFindResourceString("ThemeMuted"),
+                    TextWrapping = TextWrapping.Wrap
+                });
+            };
+
+            renderList = delegate {
+                listPanel.Children.Clear();
+                var filtered = new List<BuiltInAsiPreset>();
+                for (var i = 0; i < presets.Length; i++)
+                {
+                    if (activeCategory == "all" || string.Equals(presets[i].Category, activeCategory, StringComparison.OrdinalIgnoreCase))
+                        filtered.Add(presets[i]);
+                }
+                if (filtered.Count == 0) return;
+                if (selectedPreset == null || !filtered.Contains(selectedPreset))
+                    selectedPreset = filtered[0];
+
+                foreach (var preset in filtered)
+                {
+                    var captured = preset;
+                    var isSel = captured == selectedPreset;
+                    var itemContent = new StackPanel();
+                    itemContent.Children.Add(new TextBlock {
+                        Text = zh ? captured.TitleZh : captured.TitleEn,
+                        FontSize = 12.5,
+                        FontWeight = isSel ? FontWeights.SemiBold : FontWeights.Normal,
+                        Foreground = TryFindResourceString("ThemeInk"),
+                        TextWrapping = TextWrapping.Wrap
+                    });
+                    var meta = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+                    var modelLabel = zh ? captured.ModelTagZh : captured.ModelTagEn;
+                    var sceneLabel = zh ? captured.BadgeZh : captured.BadgeEn;
+                    if (!string.IsNullOrEmpty(modelLabel))
+                    {
+                        meta.Children.Add(new Border {
+                            Background = TryFindResourceString("ThemeSubtle"),
+                            BorderBrush = TryFindResourceString("ThemeBorder"),
+                            BorderThickness = new Thickness(1),
+                            CornerRadius = new CornerRadius(4),
+                            Padding = new Thickness(5, 1, 5, 1),
+                            Margin = new Thickness(0, 0, 5, 0),
+                            Child = new TextBlock { Text = modelLabel, FontSize = 10.5, Foreground = TryFindResourceString("ThemeMuted") }
+                        });
+                    }
+                    if (!string.IsNullOrEmpty(sceneLabel))
+                    {
+                        meta.Children.Add(new Border {
+                            Background = isSel ? TryFindResourceString("ThemeAccentSoft") : TryFindResourceString("ThemeSubtle"),
+                            BorderBrush = isSel ? TryFindResourceString("ThemeAccentBorder") : TryFindResourceString("ThemeBorder"),
+                            BorderThickness = new Thickness(1),
+                            CornerRadius = new CornerRadius(4),
+                            Padding = new Thickness(5, 1, 5, 1),
+                            Child = new TextBlock { Text = sceneLabel, FontSize = 10.5, Foreground = isSel ? TryFindResourceString("ThemeAccentText") : TryFindResourceString("ThemeMuted") }
+                        });
+                    }
+                    itemContent.Children.Add(meta);
+
+                    var card = new Border {
+                        Background = isSel ? TryFindResourceString("ThemeCardBg") : Brushes.Transparent,
+                        BorderBrush = isSel ? TryFindResourceString("ThemeAccent") : Brushes.Transparent,
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(7),
+                        Padding = new Thickness(9, 7, 9, 7),
+                        Margin = new Thickness(0, 0, 0, 4),
+                        Cursor = System.Windows.Input.Cursors.Hand,
+                        Child = itemContent
+                    };
+                    card.MouseLeftButtonUp += delegate {
+                        if (selectedPreset == captured) return;
+                        selectedPreset = captured;
+                        renderList();
+                        renderDetail();
+                    };
+                    listPanel.Children.Add(card);
+                }
+            };
+
+            renderCategories = delegate {
+                catPanel.Children.Clear();
+                foreach (var cat in BuiltInAsiPresets.Categories)
+                {
+                    var capturedCat = cat;
+                    var count = 0;
+                    for (var i = 0; i < presets.Length; i++)
+                        if (capturedCat.Id == "all" || string.Equals(presets[i].Category, capturedCat.Id, StringComparison.OrdinalIgnoreCase))
+                            count++;
+                    var isActive = string.Equals(activeCategory, capturedCat.Id, StringComparison.OrdinalIgnoreCase);
+                    var isMatched = !string.IsNullOrEmpty(matchedCategory) && string.Equals(matchedCategory, capturedCat.Id, StringComparison.OrdinalIgnoreCase);
+                    var label = (zh ? capturedCat.LabelZh : capturedCat.LabelEn) + " (" + count + ")" + (isMatched ? " ★" : "");
+                    var btn = new Button {
+                        Content = label,
+                        Height = 28,
+                        Padding = new Thickness(10, 0, 10, 0),
+                        Margin = new Thickness(0, 0, 6, 6),
+                        FontSize = 12,
+                        FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
+                        Background = TryFindResourceString(isActive ? "ThemeAccent" : "ThemeControl"),
+                        Foreground = TryFindResourceString(isActive ? "ThemeOnAccent" : "ThemeInk"),
+                        BorderBrush = TryFindResourceString(isActive ? "ThemeAccent" : "ThemeBorder"),
+                        BorderThickness = new Thickness(1)
+                    };
+                    btn.Click += delegate {
+                        activeCategory = capturedCat.Id;
+                        renderCategories();
+                        renderList();
+                        renderDetail();
+                    };
+                    catPanel.Children.Add(btn);
+                }
+            };
+
+            exportBtn.Click += delegate {
+                if (selectedPreset == null) return;
+                var picker = new SaveFileDialog {
+                    Title = L("导出内置预设为 dlssnr-amd.ini", "Export built-in preset as dlssnr-amd.ini"),
+                    FileName = "dlssnr-amd.ini",
+                    Filter = "INI (*.ini)|*.ini",
+                    OverwritePrompt = true,
+                    RestoreDirectory = true
+                };
+                if (picker.ShowDialog(dialog) != true) return;
+                try
+                {
+                    byte[] bytes;
+                    if (hasIni && File.Exists(targetPath))
+                        bytes = MochizukiShareCode.Apply(File.ReadAllBytes(targetPath), selectedPreset.GetShareCode());
+                    else
+                        bytes = System.Text.Encoding.UTF8.GetBytes(selectedPreset.IniSource);
+                    File.WriteAllBytes(picker.FileName, bytes);
+                    SetIniStatus("asi-exported", Path.GetFileName(picker.FileName));
+                }
+                catch (Exception ex) { IniFailure(ex); }
+            };
+
+            applyBtn.Click += delegate {
+                if (!hasIni || selectedPreset == null) return;
+                if (RunAsiProfileAction(game, "apply", "", selectedPreset.Tag))
+                    dialog.DialogResult = true;
+            };
+
+            renderCategories();
+            renderList();
+            renderDetail();
+            DialogTheme.SetContent(dialog, root, buttons);
+            dialog.ShowDialog();
         }
         static string ApplyBuiltInAsiPresetBytes(string target, BuiltInAsiPreset preset)
         {
@@ -510,11 +781,6 @@ namespace OptScalerNR.Launcher
                 value = picker.FileName;
             } else if (operation == "delete" && DialogTheme.Show(_window,
                 L("删除已保存方案？游戏 INI 不会改变。", "Delete this saved profile? The game INI will not change."), L("删除配置", "Delete profile"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            else if (operation == "apply" && builtIn != null) {
-                var target = ActiveAsiProfilePath(game);
-                if (target == null || !File.Exists(target)) { SetIniStatus("noasi", ""); return; }
-                if (!ConfirmBuiltInAsiPreset(game, builtIn)) return;
-            }
             RunAsiProfileAction(game, operation, value, source);
         }
         bool RunAsiProfileAction(IniGameIdentity game, string operation, string value, string source)

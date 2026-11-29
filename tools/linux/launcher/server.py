@@ -105,6 +105,7 @@ class App:
         out["bitsMismatch"] = bool(g.get("exeBits") and g["exeBits"] != self.pkg.bits)
         folder = Path(g["folder"]) if g.get("folder") else None
         out["hasDlssnrIni"] = bool(folder and (folder / "dlssnr-amd.ini").is_file())
+        out["presetCategory"] = presets.detect_category(g)
         out["dlssnrModels"] = [
             name for name in ("CC_SMALL_FP8.bin", "CC_SMALL_FP8_OPTIMIZED.bin",
                               "CC_SILVER_AARDWOLD.bin", "CC_SILVER_AARDWOLD_OPTIMIZED.bin")
@@ -332,6 +333,7 @@ class App:
                                                                     "ready": False, "complete": False},
             "dlssd": self.pkg.dlssd_status() if self.pkg.ok else {"cached": False, "path": None},
             "presets": presets.public_list(),
+            "presetCategories": presets.public_categories(),
             "settings": snap["settings"],
             "defaultLang": default_lang(),
             "desktopInstalled": d_path.exists(),
