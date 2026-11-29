@@ -352,8 +352,10 @@ namespace OptScalerNR.Launcher
             var matchedCat = BuiltInAsiPresets.FindCategory(BuiltInAsiPresets.DetectCategory(_selectedGame));
             if (matchedCat != null && matchedCat.Id != "all" && matchedCat.Id != "universal")
             {
+                var catZh = matchedCat.LabelZh ?? "";
+                var sep = catZh.Length > 0 && catZh[catZh.Length - 1] < 128 ? " " : "";
                 _presetLibraryButton.Content = zh
-                    ? "预设库 (" + total + " · 含" + matchedCat.LabelZh + "特调)…"
+                    ? "预设库 (" + total + " · 含" + catZh + sep + "特调)…"
                     : "Preset Library (" + total + " · " + matchedCat.LabelEn + ")…";
             }
             else
@@ -524,10 +526,10 @@ namespace OptScalerNR.Launcher
                     TextWrapping = TextWrapping.Wrap
                 });
 
-                var summaryText = L("预设作者：", "Author: ") + selectedPreset.Author;
+                var summaryText = FormatPresetMeta(selectedPreset, null, zh);
                 try {
                     var decoded = MochizukiShareCode.Decode(selectedPreset.GetShareCode());
-                    summaryText += "  ·  " + MochizukiShareCode.Summary(decoded, zh);
+                    summaryText = FormatPresetMeta(selectedPreset, decoded, zh);
                     if (game != null)
                     {
                         var missingWarning = MissingModelWarning(game.Directory, decoded).TrimStart('\r', '\n');
@@ -744,6 +746,57 @@ namespace OptScalerNR.Launcher
             renderDetail();
             DialogTheme.SetContent(dialog, root, buttons);
             return dialog;
+        }
+        static string FormatPresetMeta(BuiltInAsiPreset preset, MochizukiShareCode.DecodedCode decoded, bool zh)
+        {
+            var parts = new List<string>();
+            parts.Add((zh ? "预设作者：" : "Author: ") + preset.Author);
+            parts.Add(zh ? "ASI 画面" : "ASI look");
+            if (decoded == null) return string.Join("  ·  ", parts.ToArray());
+
+            var activeLayers = new List<int>();
+            var layerInfo = new List<string>();
+            string firstModel = "";
+            if (decoded.LayerCount > 0)
+            {
+                foreach (var layerNum in decoded.LayerNumbers)
+                {
+                    bool enabled = true;
+                    string proc = "", place = "", net = "";
+                    foreach (var e in decoded.Entries)
+                    {
+                        if (e.Layer != layerNum) continue;
+                        if (string.Equals(e.Key, "Enabled", StringComparison.OrdinalIgnoreCase))
+                            enabled = !string.Equals(e.Value, "false", StringComparison.OrdinalIgnoreCase) && e.Value != "0";
+                        else if (string.Equals(e.Key, "Processing", StringComparison.OrdinalIgnoreCase))
+                            proc = e.Value;
+                        else if (string.Equals(e.Key, "Placement", StringComparison.OrdinalIgnoreCase))
+                            place = e.Value;
+                        else if (string.Equals(e.Key, "Network", StringComparison.OrdinalIgnoreCase))
+                            net = e.Value;
+                    }
+                    if (!enabled) continue;
+                    activeLayers.Add(layerNum);
+                    if (firstModel.Length == 0 && !string.IsNullOrEmpty(net)) firstModel = net;
+                    if (!string.IsNullOrEmpty(proc))
+                    {
+                        var placeLabel = "";
+                        if (string.Equals(place, "present", StringComparison.OrdinalIgnoreCase)) placeLabel = "Present";
+                        else if (string.Equals(place, "before", StringComparison.OrdinalIgnoreCase)) placeLabel = "Before";
+                        else if (string.Equals(place, "after", StringComparison.OrdinalIgnoreCase)) placeLabel = "After";
+                        else if (!string.IsNullOrEmpty(place)) placeLabel = place;
+                        layerInfo.Add(placeLabel.Length > 0 ? proc + " (" + placeLabel + ")" : proc);
+                    }
+                    if (!decoded.LayersEnabled) break;
+                }
+            }
+            if (firstModel.Length == 0) firstModel = decoded.Network;
+            if (!string.IsNullOrEmpty(firstModel)) parts.Add(firstModel);
+            if (activeLayers.Count > 0)
+                parts.Add(zh ? activeLayers.Count + " 个图层" : activeLayers.Count + (activeLayers.Count == 1 ? " layer" : " layers"));
+            if (layerInfo.Count > 0)
+                parts.Add(string.Join(" + ", layerInfo.ToArray()));
+            return string.Join("  ·  ", parts.ToArray());
         }
         static string ApplyBuiltInAsiPresetBytes(string target, BuiltInAsiPreset preset)
         {

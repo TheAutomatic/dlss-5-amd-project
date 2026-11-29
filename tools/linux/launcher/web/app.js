@@ -574,8 +574,11 @@ function renderDetail() {
     const isZh = S.lang === 'zh';
     const cats = presetCategories();
     const matchedCat = g.presetCategory ? cats.find((c) => c.id === g.presetCategory && c.id !== 'all' && c.id !== 'universal') : null;
+    const matchedCatText = matchedCat
+      ? (isZh ? (matchedCat.labelZh + (/[A-Za-z0-9]$/.test(matchedCat.labelZh) ? ' ' : '')) : matchedCat.labelEn)
+      : '';
     const libBtnLabel = matchedCat
-      ? t('preset_lib_btn_m', { n: presets.length, cat: isZh ? matchedCat.labelZh : matchedCat.labelEn })
+      ? t('preset_lib_btn_m', { n: presets.length, cat: matchedCatText })
       : t('preset_lib_btn', { n: presets.length });
     const presetDesc = g.hasDlssnrIni ? t('preset_row_d', { n: presets.length }) : t('preset_need_ini');
     presetsSec = `<section class="section"><div class="section-head"><h3>${esc(t('sec_presets'))}</h3></div>
