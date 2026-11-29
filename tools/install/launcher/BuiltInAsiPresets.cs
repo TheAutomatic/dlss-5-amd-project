@@ -132,7 +132,7 @@ namespace OptScalerNR.Launcher
             new KeyValuePair<string, string>("neverness-to-everness", "nte"),
             new KeyValuePair<string, string>("异环", "nte"),
             new KeyValuePair<string, string>("異環", "nte"),
-            new KeyValuePair<string, string>("\ht\binaries\win64", "nte"),
+            new KeyValuePair<string, string>("\\ht\\binaries\\win64", "nte"),
             new KeyValuePair<string, string>("cyberpunk 2077", "cp2077"),
             new KeyValuePair<string, string>("cyberpunk2077", "cp2077"),
             new KeyValuePair<string, string>("赛博朋克", "cp2077"),
@@ -1664,8 +1664,8 @@ namespace OptScalerNR.Launcher
                 if (!string.IsNullOrEmpty(exeName) && ExeToCategory.TryGetValue(exeName, out cat))
                     return cat;
             }
-            var normExe = string.IsNullOrEmpty(exePath) ? "" : exePath.Replace('/', '\');
-            var normRoot = string.IsNullOrEmpty(rootDir) ? "" : rootDir.Replace('/', '\');
+            var normExe = string.IsNullOrEmpty(exePath) ? "" : exePath.Replace('/', '\\');
+            var normRoot = string.IsNullOrEmpty(rootDir) ? "" : rootDir.Replace('/', '\\');
             var title = displayName ?? "";
             for (var i = 0; i < PathAndTitleTokens.Length; i++)
             {
