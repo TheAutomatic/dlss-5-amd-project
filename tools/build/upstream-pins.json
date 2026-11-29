@@ -33,22 +33,22 @@
     }
   },
   "dlssnr": {
-    "version": "0.1.0m3",
-    "archiveName": "DLSSNR-AMD-Vulkan-Windows-0.1.0m3-preview-x86_64.zip",
-    "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m3/DLSSNR-AMD-Vulkan-Windows-0.1.0m3-preview-x86_64.zip",
-    "archiveSha256": "4240df3139ed2dd05cea458c5008860f1662b7f43675f311b3246e1944c1568c",
-    "archive32Name": "DLSSNR-AMD-Vulkan-Windows-0.1.0m3-preview-i686.zip",
-    "archive32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m3/DLSSNR-AMD-Vulkan-Windows-0.1.0m3-preview-i686.zip",
-    "archive32Sha256": "d7267a6fc0c9cdeeeccc8827a1859029bd2b89316ea1ee0e50ff7922a0a1e47c",
-    "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.0.zip",
-    "langArchiveUrl": "https://gitlab.com/api/v4/projects/88319462/packages/generic/dlssnr-amd/0.1.0/DLSSNR-AMD-lang-CJK-0.1.0.zip",
-    "langArchiveSha256": "8b55d25590caf4bbef726fa27c1bf0379c7d8a59a4a4809bf6ebecae45c0598f"
+    "version": "0.1.0m6",
+    "archiveName": "DLSSNR-AMD-Vulkan-Windows-0.1.0m6-preview-x86_64.zip",
+    "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m6/DLSSNR-AMD-Vulkan-Windows-0.1.0m6-preview-x86_64.zip",
+    "archiveSha256": "364655a25fa4a16b78c19755526073347643deeca11d6e7a39583a1212cd6bda",
+    "archive32Name": "DLSSNR-AMD-Vulkan-Windows-0.1.0m6-preview-i686.zip",
+    "archive32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m6/DLSSNR-AMD-Vulkan-Windows-0.1.0m6-preview-i686.zip",
+    "archive32Sha256": "77afaa1341fc13bd098cfafaca7a7d25be496fedeae2586bc390bfe8090d5637",
+    "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
+    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m6/DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
+    "langArchiveSha256": "7412f8b3752fc1ea0c51f1c75e5c622c94a156e812c5e9bf01b65871809b31b3"
   },
   "openrr": {
-    "version": "0.1.7.1plus2",
-    "archiveName": "OpenRR-v0.1.7.1plus2-OptiScaler.zip",
-    "archiveUrl": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v0.1.7.1plus2/OpenRR-v0.1.7.1plus2-OptiScaler.zip",
-    "archiveSha256": "ddbaf57be91d94ae53008900da273bd195c3022ba8d9a17dab819aeb087fa36d"
+    "version": "0.1.7.1plus3",
+    "archiveName": "OpenRR-v0.1.7.1plus3-OptiScaler.zip",
+    "archiveUrl": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v0.1.7.1plus3/OpenRR-v0.1.7.1plus3-OptiScaler.zip",
+    "archiveSha256": "34121ca602073d6dce4574c473ae35f6648a3fbe759b22148951d2761b9a0cfd"
   },
   "optipatcher": {
     "fileName": "OptiPatcher.asi",
@@ -69,22 +69,22 @@
     }
   },
   "mochizukiLinux": {
-    "version": "0.1.0m3",
-    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m3",
+    "version": "0.1.0m6",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m6",
     "archives": {
       "x86_64": {
-        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.0m3-x86_64.tar.gz",
-        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m3/DLSSNR-AMD-Vulkan-Linux-0.1.0m3-x86_64.tar.gz",
-        "archiveSha256": "59191c18ca6c005b8c917a45779940c0fabe519400513d1dcecc385d70744b76"
+        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.0m6-x86_64.tar.gz",
+        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m6/DLSSNR-AMD-Vulkan-Linux-0.1.0m6-x86_64.tar.gz",
+        "archiveSha256": "2a8f4b0202e89fd342231afa5fd0c0305832b93413a9784e2937fd2c73212e70"
       },
       "i686": {
-        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.0m3-i686.tar.gz",
-        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m3/DLSSNR-AMD-Vulkan-Linux-0.1.0m3-i686.tar.gz",
-        "archiveSha256": "0f9e5f8df234607e106feb3797d2b44a29e666698227f622c61dc8929816fd86"
+        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.0m6-i686.tar.gz",
+        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m6/DLSSNR-AMD-Vulkan-Linux-0.1.0m6-i686.tar.gz",
+        "archiveSha256": "abeb91725d67838128b1cafbd8e53eaecbe9a738b405fa4f278280f6c5c4bba5"
       }
     },
-    "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.0.zip",
-    "langArchiveUrl": "https://gitlab.com/api/v4/projects/88319462/packages/generic/dlssnr-amd/0.1.0/DLSSNR-AMD-lang-CJK-0.1.0.zip",
-    "langArchiveSha256": "8b55d25590caf4bbef726fa27c1bf0379c7d8a59a4a4809bf6ebecae45c0598f"
+    "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
+    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m6/DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
+    "langArchiveSha256": "7412f8b3752fc1ea0c51f1c75e5c622c94a156e812c5e9bf01b65871809b31b3"
   }
 }

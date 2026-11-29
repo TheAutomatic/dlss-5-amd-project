@@ -58,12 +58,27 @@ if ($productVersion -match '^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?') {
     $numericVersion = "$vMaj.$vMin.$vPat.$vRev"
 }
 $escapedInfoVersion = $productVersion.Replace('\', '\\').Replace('"', '\"')
+$pinsFile = Join-Path $root 'tools/build/upstream-pins.json'
+$pins = if (Test-Path -LiteralPath $pinsFile -PathType Leaf) { Get-Content -LiteralPath $pinsFile -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
+$dlssnrVersion = if ($pins -and $pins.dlssnr -and $pins.dlssnr.version) { ([string]$pins.dlssnr.version).Trim() } else { '0.1.0m6' }
+$openRrVersion = if ($pins -and $pins.openrr -and $pins.openrr.version) { ([string]$pins.openrr.version).Trim() } else { '0.1.7.1plus3' }
+$escapedDlssnrVersion = $dlssnrVersion.Replace('\', '\\').Replace('"', '\"')
+$escapedOpenRrVersion = $openRrVersion.Replace('\', '\\').Replace('"', '\"')
 $verInfoCs = Join-Path $obj 'AssemblyVersionInfo.cs'
 @(
     'using System.Reflection;'
     "[assembly: AssemblyVersion(`"$numericVersion`")]"
     "[assembly: AssemblyFileVersion(`"$numericVersion`")]"
     "[assembly: AssemblyInformationalVersion(`"$escapedInfoVersion`")]"
+    ''
+    'namespace OptScalerNR.Launcher'
+    '{'
+    '    internal static class BundledVersions'
+    '    {'
+    "        public const string Dlssnr = `"$escapedDlssnrVersion`";"
+    "        public const string OpenRr = `"$escapedOpenRrVersion`";"
+    '    }'
+    '}'
 ) | Set-Content -LiteralPath $verInfoCs -Encoding UTF8
 $cs += $verInfoCs
 $refs = @(
@@ -116,6 +131,7 @@ Copy-Item -LiteralPath (Join-Path $root 'tools/install/install-capabilities.ps1'
 Copy-Item -LiteralPath (Join-Path $root 'tools/install/xess-compat.ps1') -Destination $OutDir -Force
 $srcFiles = Get-ChildItem -LiteralPath $src -File | Where-Object { $_.Extension -match '\.(cs|xaml|manifest|ico|md|ps1)$' }
 if (Test-Path -LiteralPath $versionFile -PathType Leaf) { $srcFiles += Get-Item -LiteralPath $versionFile }
+if (Test-Path -LiteralPath $pinsFile -PathType Leaf) { $srcFiles += Get-Item -LiteralPath $pinsFile }
 $srcFiles += Get-Item -LiteralPath (Join-Path $root 'assets/compatibility/proxy-profiles.json')
 $srcFiles += Get-Item -LiteralPath $overrideCatalogPath
 $srcFiles += Get-Item -LiteralPath (Join-Path $root 'tools/install/launcher-worker.ps1')

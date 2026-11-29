@@ -684,6 +684,61 @@ namespace OptScalerNR.Launcher
             return stem + "_" + h.ToString("x8");
         }
 
+        static string NormalizeDirKey(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            var norm = path.Trim().Replace('/', '\\');
+            if (norm.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+                norm = @"\\" + norm.Substring(8);
+            else if (norm.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase))
+                norm = norm.Substring(4);
+            while (norm.Length > 1 && norm[norm.Length - 1] == '\\' && !(norm.Length == 3 && norm[1] == ':'))
+                norm = norm.Substring(0, norm.Length - 1);
+            return norm;
+        }
+
+        // Mirrors DLSSNR-AMD v0.1.0m4+ (nr_path_win.hpp writable_folder_of): read-only game folders
+        // redirect dlssnr-amd.ini, logs, and dlssnr-amd\ into Documents\DLSSNR-AMD\<stem>[ (2..9)]
+        // claimed by game-folder.txt naming the game directory.
+        public static string ResolveDocumentsAppDir(string gameDir, string exePath)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(gameDir) || string.IsNullOrEmpty(exePath)) return null;
+                var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                if (string.IsNullOrEmpty(docs)) return null;
+                var baseDir = Path.Combine(docs, "DLSSNR-AMD");
+                if (!Directory.Exists(baseDir)) return null;
+
+                var rawStem = Path.GetFileNameWithoutExtension(exePath) ?? "";
+                var sb = new StringBuilder();
+                foreach (var c in rawStem)
+                {
+                    if (c < 32 || "<>:\"/\\|?*".IndexOf(c) >= 0) sb.Append('_');
+                    else sb.Append(c);
+                }
+                var stem = sb.Length > 0 ? sb.ToString() : "game";
+                var wantKey = NormalizeDirKey(Path.GetFullPath(gameDir));
+
+                for (int n = 1; n <= 9; n++)
+                {
+                    var candidate = Path.Combine(baseDir, n == 1 ? stem : (stem + " (" + n + ")"));
+                    var mark = Path.Combine(candidate, "game-folder.txt");
+                    if (!File.Exists(mark)) continue;
+                    try
+                    {
+                        var named = File.ReadAllText(mark, Encoding.UTF8).TrimEnd('\r', '\n');
+                        if (!string.IsNullOrEmpty(named) &&
+                            string.Equals(NormalizeDirKey(named), wantKey, StringComparison.OrdinalIgnoreCase))
+                            return candidate;
+                    }
+                    catch { }
+                }
+                return null;
+            }
+            catch { return null; }
+        }
+
         public static string ResolveAppDir(string gameDir, string exePath)
         {
             try
@@ -699,15 +754,19 @@ namespace OptScalerNR.Launcher
 
         public static string ResolveActiveDlssnrIni(string gameDir, string exePath)
         {
+            var docDir = ResolveDocumentsAppDir(gameDir, exePath);
+            var docIni = !string.IsNullOrEmpty(docDir) ? Path.Combine(docDir, "dlssnr-amd.ini") : null;
             var appDir = ResolveAppDir(gameDir, exePath);
             var appIni = !string.IsNullOrEmpty(appDir) ? Path.Combine(appDir, "dlssnr-amd.ini") : null;
             var gameIni = !string.IsNullOrEmpty(gameDir) ? Path.Combine(gameDir, "dlssnr-amd.ini") : null;
             if (!string.IsNullOrEmpty(gameDir) && IsProtectedDirectory(gameDir))
             {
+                if (!string.IsNullOrEmpty(docIni) && File.Exists(docIni)) return docIni;
                 if (!string.IsNullOrEmpty(appIni) && File.Exists(appIni)) return appIni;
-                return gameIni ?? appIni;
+                return gameIni ?? docIni ?? appIni;
             }
             if (!string.IsNullOrEmpty(gameIni) && File.Exists(gameIni)) return gameIni;
+            if (!string.IsNullOrEmpty(docIni) && File.Exists(docIni)) return docIni;
             if (!string.IsNullOrEmpty(appIni) && File.Exists(appIni)) return appIni;
             return gameIni;
         }
@@ -724,18 +783,37 @@ namespace OptScalerNR.Launcher
             try
             {
                 var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                if (string.IsNullOrEmpty(localApp)) return list.ToArray();
-                var baseDir = Path.Combine(localApp, "DLSSNR-AMD");
-                add(Path.Combine(baseDir, "models"));
-                add(Path.Combine(baseDir, "dlssnr-amd"));
-                add(baseDir);
-                var appsDir = Path.Combine(baseDir, "apps");
-                if (Directory.Exists(appsDir))
+                if (!string.IsNullOrEmpty(localApp))
                 {
-                    foreach (var sub in Directory.GetDirectories(appsDir))
+                    var baseDir = Path.Combine(localApp, "DLSSNR-AMD");
+                    add(Path.Combine(baseDir, "models"));
+                    add(Path.Combine(baseDir, "dlssnr-amd"));
+                    add(baseDir);
+                    var appsDir = Path.Combine(baseDir, "apps");
+                    if (Directory.Exists(appsDir))
                     {
-                        add(sub);
-                        add(Path.Combine(sub, "dlssnr-amd"));
+                        foreach (var sub in Directory.GetDirectories(appsDir))
+                        {
+                            add(sub);
+                            add(Path.Combine(sub, "dlssnr-amd"));
+                        }
+                    }
+                }
+            }
+            catch { }
+            try
+            {
+                var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                if (!string.IsNullOrEmpty(docs))
+                {
+                    var docsBase = Path.Combine(docs, "DLSSNR-AMD");
+                    if (Directory.Exists(docsBase))
+                    {
+                        foreach (var sub in Directory.GetDirectories(docsBase))
+                        {
+                            add(sub);
+                            add(Path.Combine(sub, "dlssnr-amd"));
+                        }
                     }
                 }
             }

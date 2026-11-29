@@ -120,12 +120,12 @@ namespace OptScalerNR.Launcher
             {
                 Text = L(
                     "压缩包包含以下内容：\n" +
-                    "• 游戏目录（含受保护目录的 LocalAppData）下的 OptiScaler / mochizuki / OpenRR / ReShade 运行日志、崩溃转储与 INI 配置文件\n" +
+                    "• 游戏目录（含受保护目录的 Documents / LocalAppData）下的 OptiScaler / mochizuki / OpenRR / ReShade 运行日志、崩溃转储与 INI 配置文件\n" +
                     "• 启动器安装日志、系统硬件概况（显卡型号、驱动版本、内存容量）\n" +
                     "• 近两天的显卡驱动超时重置 (TDR) 与游戏崩溃记录\n\n" +
                     "向开发者反馈问题时，请直接发送该压缩包。",
                     "The archive contains:\n" +
-                    "• OptiScaler / mochizuki / OpenRR / ReShade runtime logs, crash dumps, and INI configs (including LocalAppData for protected folders)\n" +
+                    "• OptiScaler / mochizuki / OpenRR / ReShade runtime logs, crash dumps, and INI configs (including Documents / LocalAppData for protected folders)\n" +
                     "• Launcher install log and system summary (GPU, driver version, RAM capacity)\n" +
                     "• Graphics driver timeout reset (TDR) and game crash events from the past 2 days\n\n" +
                     "When reporting an issue to the developer, please share this archive directly."
@@ -223,6 +223,13 @@ namespace OptScalerNR.Launcher
                 // A DLL anchor or a folder is not a process name. Never enumerate
                 // other apps' data to guess the missing executable.
                 if (!string.Equals(Path.GetExtension(exe), ".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                var docsApp = DlssnrLocalData.ResolveDocumentsAppDir(dir, exe);
+                if (docsApp != null)
+                {
+                    var docsDest = Path.Combine(dest, "documents", Path.GetFileName(docsApp));
+                    copied += CopyGlobs(docsApp, docsDest, HostLogs);
+                    copied += CopyGlobs(Path.Combine(docsApp, "dlssnr-amd"), Path.Combine(docsDest, "dlssnr-amd"), ResourceLogs);
+                }
                 foreach (var preferred in new[] { dir, resources })
                 {
                     var local = DlssnrLocalData.ResolveAppDir(preferred, exe);
