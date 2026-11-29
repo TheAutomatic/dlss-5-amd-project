@@ -70,3 +70,125 @@ jobs:
             exports/launcher/OptiScalerNRLauncher.exe
           retention-days: 7
           if-no-files-found: warn
+
+  linux-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install Playwright Python driver (uses preinstalled Chrome)
+        run: |
+          python3 -m pip install --quiet playwright
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk >/dev/null
+
+      - name: Capture Linux launcher Preset Library previews (ZH/EN x light/dark)
+        run: |
+          mkdir -p exports/linux-preview
+          python3 -B - <<'PY'
+          import json, pathlib, struct, sys, tempfile, threading
+          from playwright.sync_api import sync_playwright
+
+          sys.path.insert(0, str(pathlib.Path("tools/linux").resolve()))
+          from launcher.package import Package
+          from launcher.server import App, make_server, url_for
+          from launcher.state import State
+
+          def make_pe64(path: pathlib.Path):
+              path.parent.mkdir(parents=True, exist_ok=True)
+              buf = bytearray(0x200)
+              buf[0:2] = b"MZ"
+              struct.pack_into("<I", buf, 0x3C, 0x80)
+              buf[0x80:0x84] = b"PE\x00\x00"
+              struct.pack_into("<H", buf, 0x84, 0x8664)
+              path.write_bytes(bytes(buf))
+
+          with tempfile.TemporaryDirectory(prefix="nr-linux-preview-") as td:
+              root = pathlib.Path(td)
+              pkg_dir = root / "pkg"
+              (pkg_dir / "optiscaler" / "asi").mkdir(parents=True)
+              (pkg_dir / "dlssnr-amd").mkdir(parents=True)
+              (pkg_dir / "reshade").mkdir(parents=True)
+              (pkg_dir / "install.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+              (pkg_dir / "reshade" / "dlssnr_amd.addon64").write_bytes(b"\x00" * 16)
+              (pkg_dir / "OptiScaler-NR-package.json").write_text(json.dumps({
+                  "version": "2.1.1",
+                  "arch": "x86_64",
+                  "bits": 64,
+                  "upstreamVersion": "0.1.0m6",
+                  "openrrVersion": "0.1.7.1plus3",
+              }), encoding="utf-8")
+              make_pe64(pkg_dir / "optiscaler" / "asi" / "openrr-amd.asi")
+              make_pe64(pkg_dir / "optiscaler" / "asi" / "OptiPatcher.asi")
+              (pkg_dir / "dlssnr-amd" / "CC_SMALL_FP8_OPTIMIZED.bin").write_bytes(b"\x00" * 16)
+
+              game_dir = root / "Wuthering Waves"
+              make_pe64(game_dir / "Client-Win64-Shipping.exe")
+              (game_dir / "dlssnr-amd.ini").write_text(
+                  "[Network]\nModel = CC_SMALL_FP8_OPTIMIZED\n[NRControl]\nMenuKey = End\nLanguage = zh-CN\n",
+                  encoding="utf-8",
+              )
+              (game_dir / "dlssnr-amd").mkdir(exist_ok=True)
+              (game_dir / "dlssnr-amd" / "CC_SMALL_FP8_OPTIMIZED.bin").write_bytes(b"\x00" * 16)
+
+              state = State(root / "state.json")
+              state.update(lambda d: d["manual"].append(str(game_dir)))
+              app = App(Package(pkg_dir), state, home=root)
+              srv = make_server(app)
+              t = threading.Thread(target=srv.serve_forever, daemon=True)
+              t.start()
+              try:
+                  url = url_for(app)
+                  chrome = "/usr/bin/google-chrome"
+                  out_dir = pathlib.Path("exports/linux-preview")
+                  with sync_playwright() as pw:
+                      browser = pw.chromium.launch(executable_path=chrome, headless=True)
+                      page = browser.new_page(viewport={"width": 1280, "height": 840}, device_scale_factor=1)
+                      page.goto(url, wait_until="networkidle")
+                      page.wait_for_selector('[data-act="open-preset-lib"]', timeout=15000)
+
+                      for theme in ("dark", "light"):
+                          for lang in ("zh", "en"):
+                              page.click('[data-act="settings"]')
+                              page.wait_for_selector('[data-act="set-lang"]', timeout=5000)
+                              page.click(f'[data-act="set-lang"][data-v="{lang}"]')
+                              page.click(f'[data-act="set-theme"][data-v="{theme}"]')
+                              page.click('[data-act="dlg-cancel"]')
+                              page.wait_for_timeout(200)
+
+                              btn = page.locator('[data-act="open-preset-lib"]')
+                              btn.scroll_into_view_if_needed()
+                              page.wait_for_timeout(150)
+                              if theme == "dark":
+                                  page.screenshot(path=str(out_dir / f"linux-main-presets-{theme}-{lang}.png"))
+
+                              btn.click()
+                              page.wait_for_selector('.dialog.plib', timeout=5000)
+                              page.wait_for_timeout(250)
+                              page.screenshot(path=str(out_dir / f"linux-preset-lib-{theme}-{lang}.png"))
+                              if theme == "dark":
+                                  page.click('[data-act="plib-cat"][data-cat="all"]')
+                                  page.wait_for_timeout(150)
+                                  page.screenshot(path=str(out_dir / f"linux-preset-lib-all-{theme}-{lang}.png"))
+                              page.click('[data-act="dlg-cancel"]')
+                              page.wait_for_timeout(150)
+                      browser.close()
+              finally:
+                  srv.shutdown()
+          PY
+          ls -lh exports/linux-preview/
+
+      - name: Upload Linux previews
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: linux-launcher-ui-preview
+          path: exports/linux-preview/*.png
+          retention-days: 7
+          if-no-files-found: warn

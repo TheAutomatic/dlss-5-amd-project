@@ -397,7 +397,12 @@ namespace OptScalerNR.Launcher
         }
         void OpenPresetLibraryDialog()
         {
-            if (IniBusy()) { SetIniStatus("busy", ""); return; }
+            var dialog = BuildPresetLibraryDialog();
+            if (dialog != null) dialog.ShowDialog();
+        }
+        Window BuildPresetLibraryDialog()
+        {
+            if (IniBusy()) { SetIniStatus("busy", ""); return null; }
             bool zh = L("zh", "en") == "zh";
             var game = CaptureIniGame();
             var targetPath = ActiveAsiProfilePath(game);
@@ -406,7 +411,7 @@ namespace OptScalerNR.Launcher
             var activeCategory = string.IsNullOrEmpty(matchedCategory) ? "all" : matchedCategory;
 
             var presets = BuiltInAsiPresets.All;
-            if (presets.Length == 0) return;
+            if (presets.Length == 0) return null;
 
             BuiltInAsiPreset selectedPreset = presets[0];
             for (var i = 0; i < presets.Length; i++)
@@ -738,7 +743,7 @@ namespace OptScalerNR.Launcher
             renderList();
             renderDetail();
             DialogTheme.SetContent(dialog, root, buttons);
-            dialog.ShowDialog();
+            return dialog;
         }
         static string ApplyBuiltInAsiPresetBytes(string target, BuiltInAsiPreset preset)
         {

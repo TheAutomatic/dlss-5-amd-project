@@ -233,6 +233,39 @@ static class LauncherSmoke
             foreach (var theme in new[] { "light", "dark" }) { Invoke("SetTheme", theme); Pump(500); Preview("preview-" + theme + "-zh"); }
             Invoke("SetLanguage", "en");
             foreach (var theme in new[] { "light", "dark" }) { Invoke("SetTheme", theme); Pump(500); Preview("preview-" + theme + "-en"); }
+
+            // Preset Library dialog & main-card previews (light/dark x zh/en).
+            foreach (var theme in new[] { "light", "dark" })
+            {
+                Invoke("SetTheme", theme);
+                foreach (var lang in new[] { "zh", "en" })
+                {
+                    Invoke("SetLanguage", lang);
+                    Pump(250);
+                    var presetDialog = (Window)Call("BuildPresetLibraryDialog");
+                    Check(presetDialog != null, "BuildPresetLibraryDialog produced a window: " + theme + "-" + lang);
+                    if (presetDialog != null)
+                    {
+                        presetDialog.WindowStartupLocation = WindowStartupLocation.Manual;
+                        presetDialog.Left = -3000; presetDialog.Top = -3000;
+                        presetDialog.Show();
+                        Pump(300);
+                        ShotWindow(presetDialog, "win-preset-lib-" + theme + "-" + lang);
+                        presetDialog.Close();
+                        Pump(100);
+                    }
+                }
+            }
+            var shareBar = Find("StyleShareBar") as FrameworkElement;
+            if (shareBar != null) shareBar.BringIntoView();
+            Invoke("SetTheme", "dark");
+            foreach (var lang in new[] { "zh", "en" })
+            {
+                Invoke("SetLanguage", lang);
+                if (shareBar != null) shareBar.BringIntoView();
+                Pump(300);
+                Shot("win-presets-card-dark-" + lang, false);
+            }
             Invoke("SetTheme", "light");
             Invoke("SetLanguage", "zh");
             ((RadioButton)Find("ModeOptiScalerRadio")).IsChecked = true;
@@ -974,6 +1007,30 @@ static class LauncherSmoke
             {
                 var bg = _window.Background as SolidColorBrush;
                 // Mica/transparent canvases render as the solid fallback colour.
+                dc.DrawRectangle(bg != null && bg.Color.A > 0 ? (Brush)bg : (_window.FindResource("ThemeBackground") as Brush), null, new Rect(0, 0, w, h));
+                dc.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, w, h));
+            }
+            var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(dv);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(rtb));
+            using (var fs = File.Create(Path.Combine(_out, name + ".png"))) enc.Save(fs);
+        }
+        catch (Exception ex) { Fail("screenshot " + name + ": " + ex.Message); }
+    }
+
+    static void ShotWindow(Window win, string name)
+    {
+        try
+        {
+            var root = win.Content as FrameworkElement;
+            if (root == null) return;
+            int w = (int)Math.Ceiling(root.ActualWidth), h = (int)Math.Ceiling(root.ActualHeight);
+            if (w < 1 || h < 1) return;
+            var dv = new DrawingVisual();
+            using (var dc = dv.RenderOpen())
+            {
+                var bg = win.Background as SolidColorBrush;
                 dc.DrawRectangle(bg != null && bg.Color.A > 0 ? (Brush)bg : (_window.FindResource("ThemeBackground") as Brush), null, new Rect(0, 0, w, h));
                 dc.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, w, h));
             }
