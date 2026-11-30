@@ -3589,6 +3589,19 @@ if ($wantOpenRr) {
                     }
                 }
             }
+            $rrCjkFontDst = Join-Path $rrDir 'lang\fonts\NotoSansCJKsc-Regular.ttf'
+            if (-not (Test-Path -LiteralPath $rrCjkFontDst -PathType Leaf)) {
+                $sharedCjkFontSrc = Find-FirstFile @(
+                    (Join-Path $Root 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+                    (Join-Path $release 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+                    (Join-Path $game 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
+                )
+                if ($sharedCjkFontSrc) {
+                    $rrCjkFontDir = Split-Path -Parent $rrCjkFontDst
+                    if ($rrCjkFontDir) { [void][IO.Directory]::CreateDirectory($rrCjkFontDir) }
+                    Copy-Item -LiteralPath $sharedCjkFontSrc -Destination $rrCjkFontDst -Force
+                }
+            }
             if ($gameHasRootDlssd31091) {
                 Write-Host 'Using game-bundled nvngx_dlssd.dll (310.9.1) beside OptiScaler; skipped redundant copy into openrr-amd\.' -ForegroundColor Green
             } elseif ($rrDlssdStage -and (Test-Path -LiteralPath $rrDlssdStage -PathType Leaf)) {

@@ -466,6 +466,12 @@ with zipfile.ZipFile(src) as z:
         elif n.startswith("openrr-amd/"):
             if len(parts) >= 2 and parts[1] == "aco":
                 continue
+            # Deduplicate CJK font (~13 MB saved): dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf is
+            # kept as the single canonical copy and copied into openrr-amd/lang/fonts/ at install time.
+            if n == "openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" and os.path.isfile(
+                os.path.join(stage, "dlssnr-amd", "lang", "fonts", "NotoSansCJKsc-Regular.ttf")
+            ):
+                continue
             target = os.path.join(stage, *parts)
         else:
             continue
@@ -547,6 +553,8 @@ if arch == "x86_64":
     ]
     if os.path.isdir(os.path.join(stage, "openrr-amd", "aco")):
         sys.exit("x86_64 Linux package unexpectedly contains Windows-only openrr-amd/aco/")
+    if os.path.exists(os.path.join(stage, "openrr-amd", "lang", "fonts", "NotoSansCJKsc-Regular.ttf")):
+        sys.exit("x86_64 Linux package unexpectedly duplicates openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf")
 else:
     required += ["reshade/dlssnr_amd.addon32"]
     if os.path.isdir(os.path.join(stage, "optiscaler")):

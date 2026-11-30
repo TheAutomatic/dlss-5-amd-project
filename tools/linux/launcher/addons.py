@@ -480,8 +480,18 @@ def apply_optiscaler_addons(
         if not dlssd_installed:
             log("out", "Note: nvngx_dlssd.dll (310.9.1.0) was not found; place or import it into openrr-amd/ for Ray Reconstruction.")
 
-        # Configure OpenRR's bundled CJK font in OptiScaler.ini whenever OpenRR is installed (regardless of language).
+        # Populate OpenRR's CJK font from the shared dlssnr-amd copy when deduplicated in the package,
+        # then configure OptiScaler.ini whenever OpenRR is installed (regardless of language).
         cjk_font = game / "openrr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf"
+        if not cjk_font.is_file():
+            for shared_font in (
+                root / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf",
+                game / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf",
+            ):
+                if shared_font.is_file():
+                    cjk_font.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(shared_font, cjk_font)
+                    break
         if cjk_font.is_file():
             cjk_font_path = _to_wine_path(cjk_font)
 

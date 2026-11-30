@@ -720,6 +720,10 @@ fi
 if [[ "$want_openrr" == "on" ]]; then
     put_tree "$here/openrr-amd" "openrr-amd"
     rm -rf -- "$game/openrr-amd/aco"
+    if [[ ! -f "$game/openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" && -f "$here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" ]]; then
+        mkdir -p -- "$game/openrr-amd/lang/fonts"
+        cp -f -- "$here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" "$game/openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf"
+    fi
     rr_ini_fresh=0
     if [[ $is_update == 1 && $overwrite_ini == 0 && -n "$ini_preserve_tmp" && -f "$ini_preserve_tmp/openrr-amd.ini" ]]; then
         put_file "$ini_preserve_tmp/openrr-amd.ini" "openrr-amd.ini"
