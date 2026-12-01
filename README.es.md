@@ -53,7 +53,7 @@ La serie `2.x` deja atrás las compilaciones modificadas de `OptiScaler.dll` y a
    - **[☑] `dlssnr-amd.asi` (DLSS Neural Rendering · Mochizuki)**:
      - La primera vez, pulse **"Import model source file…"** y elija su `nvngx_dlssnr.dll` (`310.9.16` o `310.8.0`). El lanzador lo copiará en su carpeta y extraerá los modelos automáticamente para todos los juegos futuros.
    - **[☑] `openrr-amd.asi` (OpenRR Ray Reconstruction)**:
-     - Compatible con juegos con Ray Reconstruction nativo. Si ya existe `nvngx_dlssd.dll` `310.9.1.0` en algún juego instalado, se detecta automáticamente; si se solicita, pulse **"Import nvngx_dlssd.dll…"** una vez y elija `nvngx_dlssd.dll` versión **`310.9.1.0`**.
+     - Compatible con juegos con Ray Reconstruction nativo. Si ya existe `nvngx_dlssd.dll` `310.9.1.0` o `310.9.16.0` en algún juego instalado, se detecta automáticamente; si se solicita, pulse **"Import nvngx_dlssd.dll…"** una vez y elija `nvngx_dlssd.dll` versión **`310.9.1.0` o `310.9.16.0`**.
    - **[☐] Instalar OptiPatcher (Opcional)**: Desbloquea opciones DLSS nativas en más de 270 juegos.
 5. **Instalar en un clic**: Pulse **"Install OptiScaler NR"** (o **"Update OptiScaler NR"**) arriba a la derecha.
 
@@ -74,7 +74,7 @@ En las **Opciones de lanzamiento** de Steam, copie la línea mostrada por el lan
 ## 3. Capacidades de los dos plugins `.asi`
 
 - **`dlssnr-amd.asi` (Mochizuki · DLSS Neural Rendering)**: Soporta **RX 9000 (RDNA4)** y **RX 7000 / 700M / 800M / 8000S (RDNA3 / RDNA3.5)** en las 4 redes (`CC_SMALL_FP8`, `CC_SMALL_FP8_OPTIMIZED`, `CC_SILVER_AARDWOLD`, `CC_SILVER_AARDWOLD_OPTIMIZED` con INT4), con ejecución **D3D12 Direct-ELF**, **puente D3D11→D3D12** y **Vulkan**.
-- **`openrr-amd.asi` (OpenRR · DLSS Ray Reconstruction)**: Soporta **RDNA4 (probado)** y **RDNA3 / RDNA3.5 (experimental)** (con `nvngx_dlssd.dll` `310.9.1.0`), ejecutando reconstrucción de rayos neuronal en **D3D12 Direct-ELF** y **Vulkan** sin conflictos con `dlssnr-amd.asi` ni ReShade / RenoDX, además de compatibilidad con Linux / Proton (`vkd3d-proton`, Mesa RADV ≥ 26.3).
+- **`openrr-amd.asi` (OpenRR · DLSS Ray Reconstruction)**: Soporta **RDNA4 (probado)** y **RDNA3 / RDNA3.5 (experimental)** (con `nvngx_dlssd.dll` `310.9.1.0` o `310.9.16.0`), ejecutando reconstrucción de rayos neuronal en **D3D12 Direct-ELF** y **Vulkan** sin conflictos con `dlssnr-amd.asi` ni ReShade / RenoDX, además de compatibilidad con Linux / Proton (`vkd3d-proton`, Mesa RADV ≥ 26.3).
 
 ---
 

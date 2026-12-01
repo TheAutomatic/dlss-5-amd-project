@@ -55,7 +55,7 @@ Version `2.x` retires custom-patched `OptiScaler.dll` builds in favor of a decou
    - **[☑] `dlssnr-amd.asi` (DLSS Neural Rendering · Mochizuki)**:
      - On first use, if prompted for a model source, click **"Import model source file…"** and select your `nvngx_dlssnr.dll` (`310.9.16` [both small & original models] or `310.8.0` [original model]). The launcher saves it into the launcher folder and extracts/synthesizes the weights during installation for reuse across all games.
    - **[☑] `openrr-amd.asi` (OpenRR Ray Reconstruction)**:
-     - Supported in games with native NVIDIA Ray Reconstruction. If a `310.9.1.0` `nvngx_dlssd.dll` is already present in an installed game folder, it is detected automatically; if prompted, click **"Import nvngx_dlssd.dll…"** once to select `nvngx_dlssd.dll` (`310.9.1.0`) for reuse across all games.
+     - Supported in games with native NVIDIA Ray Reconstruction. If a `310.9.1.0` or `310.9.16.0` `nvngx_dlssd.dll` is already present in an installed game folder, it is detected automatically; if prompted, click **"Import nvngx_dlssd.dll…"** once to select `nvngx_dlssd.dll` (`310.9.1.0` or `310.9.16.0`) for reuse across all games.
    - **[☐] Install OptiPatcher (Optional)**: Auto-selected via Wiki and built-in game coverage to unlock native DLSS options in 270+ games.
 5. **One-Click Install**: Click **"Install OptiScaler NR"** (or **"Update OptiScaler NR"**) at the top right to deploy.
 
@@ -93,7 +93,7 @@ WINEDLLOVERRIDES="dxgi=n,b" %command%
 - **Dual Processing Styles**: Supports **RenoDX style** (default) and **wilsjo2 style**, with one-click **`MZ5` style share code** import/export in the launcher.
 
 ### 2. `openrr-amd.asi` (OpenRR · DLSS Ray Reconstruction)
-- **Supported GPUs**: **AMD Radeon RX 9000 Series (RDNA4, tested)** and **RX 7000 / 700M / 800M / 8000S Series (RDNA3 / RDNA3.5, experimental)**; requires `nvngx_dlssd.dll` (`310.9.1.0`).
+- **Supported GPUs**: **AMD Radeon RX 9000 Series (RDNA4, tested)** and **RX 7000 / 700M / 800M / 8000S Series (RDNA3 / RDNA3.5, experimental)**; requires `nvngx_dlssd.dll` (`310.9.1.0` or `310.9.16.0`).
 - **Core Capability**: Intercepts `NVSDK_NGX_Feature_RayReconstruction` (DLSS Ray Reconstruction) calls in titles with native Ray Reconstruction (such as *Cyberpunk 2077*, *Alan Wake 2*, *Indiana Jones*, *Minecraft RTX Remix*, etc.) to run neural ray reconstruction denoising natively on AMD.
 - **Dual Backends & Coexistence**: Supports **D3D12 Direct-ELF** and **Vulkan**; coexists smoothly with `dlssnr-amd.asi` and ReShade / RenoDX, and supports Linux / Proton (`vkd3d-proton`, Mesa RADV ≥ 26.3).
 - **GPU Spoofing Policy**: Defaults per game to `auto` (setting `[Spoofing]` `Dxgi = auto` while keeping `Vulkan = true` and `VulkanExtensionSpoofing = true` in `OptiScaler.ini`), which still spoofs NVIDIA by default on AMD/Intel GPUs to unlock Ray Reconstruction while respecting OptiScaler's built-in `CheckQuirks` safeguards and OptiPatcher (avoiding software-RT fallback in games with DXGI spoofing quirks). If a specific title still needs to force global DXGI spoofing and override quirks, check **"Force global DXGI GPU spoofing (override quirks)"** on the OpenRR card (Windows `-OpenRrSpoof full|auto` / Linux `--openrr-spoof full|auto`) to set `Dxgi = true` (`full`; disabling OpenRR resets all three keys to `auto`). Preserving an existing `OptiScaler.ini` updates only those three keys while leaving all other custom settings intact; CLI runs without an explicit flag reuse the previously recorded policy.

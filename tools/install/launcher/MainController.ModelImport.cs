@@ -60,7 +60,7 @@ namespace OptScalerNR.Launcher
         static readonly System.Collections.Generic.Dictionary<string, Tuple<long, long, bool>> DlssdVersionCache =
             new System.Collections.Generic.Dictionary<string, Tuple<long, long, bool>>(StringComparer.OrdinalIgnoreCase);
 
-        static bool IsDlssd310_9_1(string path)
+        static bool IsSupportedOpenRrDlssd(string path)
         {
             if (string.IsNullOrEmpty(path)) return false;
             try
@@ -77,7 +77,11 @@ namespace OptScalerNR.Launcher
                         return cached.Item3;
                 }
                 var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(full);
-                var ok = v != null && v.FileMajorPart == 310 && v.FileMinorPart == 9 && v.FileBuildPart == 1;
+                var ok = v != null &&
+                         v.FileMajorPart == 310 &&
+                         v.FileMinorPart == 9 &&
+                         (v.FileBuildPart == 1 || v.FileBuildPart == 16) &&
+                         (string.IsNullOrEmpty(v.ProductName) || v.ProductName.IndexOf("Ray Reconstruction", StringComparison.OrdinalIgnoreCase) >= 0);
                 lock (DlssdVersionCache)
                 {
                     if (DlssdVersionCache.Count > 64) DlssdVersionCache.Clear();
@@ -86,6 +90,14 @@ namespace OptScalerNR.Launcher
                 return ok;
             }
             catch { return false; }
+        }
+
+        static bool IsDlssdFileName(string path)
+        {
+            var name = Path.GetFileName(path);
+            return !string.IsNullOrEmpty(name) &&
+                   name.StartsWith("nvngx_dlssd", StringComparison.OrdinalIgnoreCase) &&
+                   name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
         }
 
         static readonly Dictionary<string, Tuple<long, long, bool>> DlssnrHashCache =
@@ -194,7 +206,7 @@ namespace OptScalerNR.Launcher
                     bool hasOrig = NonEmptyFile(destOrigPack);
                     var destDlssd = Path.Combine(root, "nvngx_dlssd.dll");
                     var destDlssdSub = Path.Combine(root, "openrr-amd", "nvngx_dlssd.dll");
-                    bool hasDlssd = IsDlssd310_9_1(destDlssd) || IsDlssd310_9_1(destDlssdSub);
+                    bool hasDlssd = IsSupportedOpenRrDlssd(destDlssd) || IsSupportedOpenRrDlssd(destDlssdSub);
 
                     if (hasNr && hasSmall && hasOrig && hasDlssd)
                     {
@@ -253,20 +265,20 @@ namespace OptScalerNR.Launcher
                             foreach (var rel in new[] { "nvngx_dlssd.dll", @"openrr-amd\nvngx_dlssd.dll", @"opennr-rr\nvngx_dlssd.dll" })
                             {
                                 var cand = Path.Combine(dir, rel);
-                                if (IsDlssd310_9_1(cand))
+                                if (IsSupportedOpenRrDlssd(cand))
                                 {
                                     try { File.Copy(cand, destDlssd, true); copiedAny = true; break; } catch { }
                                 }
                             }
-                            if (!IsDlssd310_9_1(destDlssd))
+                            if (!IsSupportedOpenRrDlssd(destDlssd))
                             {
                                 var nativeCand = FindGameNativeDlssdPath(dir);
-                                if (!string.IsNullOrEmpty(nativeCand) && IsDlssd310_9_1(nativeCand))
+                                if (!string.IsNullOrEmpty(nativeCand) && IsSupportedOpenRrDlssd(nativeCand))
                                 {
-                                    try { File.Copy(nativeCand, destDlssd, true); copiedAny = true; } catch { }
+                                    try { File.Copy(nativeCand, destDlssd, true); copiedAny = true; break; } catch { }
                                 }
                             }
-                            if (IsDlssd310_9_1(destDlssd)) break;
+                            if (IsSupportedOpenRrDlssd(destDlssd)) break;
                         }
                     }
                     _autoScannedRoot = root;
@@ -294,16 +306,16 @@ namespace OptScalerNR.Launcher
             if (!string.IsNullOrEmpty(root))
             {
                 EnsureSharedModelSources(root);
-                if (IsDlssd310_9_1(Path.Combine(root, "nvngx_dlssd.dll"))) return true;
-                if (IsDlssd310_9_1(Path.Combine(root, "openrr-amd", "nvngx_dlssd.dll")) || IsDlssd310_9_1(Path.Combine(root, "opennr-rr", "nvngx_dlssd.dll"))) return true;
+                if (IsSupportedOpenRrDlssd(Path.Combine(root, "nvngx_dlssd.dll"))) return true;
+                if (IsSupportedOpenRrDlssd(Path.Combine(root, "openrr-amd", "nvngx_dlssd.dll")) || IsSupportedOpenRrDlssd(Path.Combine(root, "opennr-rr", "nvngx_dlssd.dll"))) return true;
             }
             if (_selectedGame != null && !string.IsNullOrEmpty(_selectedGame.Exe))
             {
                 var gameDir = Path.GetDirectoryName(_selectedGame.Exe);
                 if (!string.IsNullOrEmpty(gameDir))
                 {
-                    if (IsDlssd310_9_1(Path.Combine(gameDir, "openrr-amd", "nvngx_dlssd.dll")) || IsDlssd310_9_1(Path.Combine(gameDir, "opennr-rr", "nvngx_dlssd.dll"))) return true;
-                    if (IsDlssd310_9_1(Path.Combine(gameDir, "nvngx_dlssd.dll"))) return true;
+                    if (IsSupportedOpenRrDlssd(Path.Combine(gameDir, "openrr-amd", "nvngx_dlssd.dll")) || IsSupportedOpenRrDlssd(Path.Combine(gameDir, "opennr-rr", "nvngx_dlssd.dll"))) return true;
+                    if (IsSupportedOpenRrDlssd(Path.Combine(gameDir, "nvngx_dlssd.dll"))) return true;
                 }
             }
             return false;
@@ -316,7 +328,7 @@ namespace OptScalerNR.Launcher
             if (_mochiCheck != null && _mochiCheck.IsChecked == true && BackendHintsContain(FindBackend("mochizuki"), "mochi-source", "mochi-unsupported-source"))
                 wanted += (wanted.Length == 0 ? "" : " / ") + L("nvngx_dlssnr.dll（Mochizuki 模型源，310.9.16 或 310.8.0）", "nvngx_dlssnr.dll (Mochizuki model source, 310.9.16 or 310.8.0)");
             if (IsOptiScalerSelectedMode() && !IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true && !HasValidOpenRrDlssd())
-                wanted += (wanted.Length == 0 ? "" : " / ") + L("nvngx_dlssd.dll（OpenRR 光线重建模型源，310.9.1.0）", "nvngx_dlssd.dll (OpenRR model source, 310.9.1.0)");
+                wanted += (wanted.Length == 0 ? "" : " / ") + L("nvngx_dlssd.dll（OpenRR 光线重建模型源，310.9.1.0 或 310.9.16.0）", "nvngx_dlssd.dll (OpenRR model source, 310.9.1.0 or 310.9.16.0)");
             if (wanted.Length == 0) return false;
             message = L("缺少模型源：", "Missing model source: ") + wanted +
                       L("。点击右侧按钮导入，文件会复制到启动器目录，对所有游戏生效。", ". Import it with the button on the right; the file is copied into the launcher folder and applies to every game.");
@@ -357,10 +369,10 @@ namespace OptScalerNR.Launcher
             }
             else
             {
-                _openRrStatusText.Text = L("缺少 nvngx_dlssd.dll (310.9.1.0)", "Missing nvngx_dlssd.dll (310.9.1.0)");
+                _openRrStatusText.Text = L("缺少 nvngx_dlssd.dll (310.9.1 / 310.9.16)", "Missing nvngx_dlssd.dll (310.9.1 / 310.9.16)");
                 _openRrStatusText.ToolTip = isPlaceholderAsi
-                    ? L("openrr.asi 是占位文件，请替换后导入 nvngx_dlssd.dll (310.9.1.0)。", "openrr.asi is a placeholder; replace it and import nvngx_dlssd.dll (310.9.1.0).")
-                    : L("需要 nvngx_dlssd.dll (310.9.1.0)，可点击下方导入或放入启动器目录。", "Requires nvngx_dlssd.dll (310.9.1.0); import below or place in the launcher folder.");
+                    ? L("openrr.asi 是占位文件，请替换后导入 nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0)。", "openrr.asi is a placeholder; replace it and import nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0).")
+                    : L("需要 nvngx_dlssd.dll (310.9.1.0 或 310.9.16.0)，可点击下方导入或放入启动器目录。", "Requires nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0); import below or place in the launcher folder.");
                 _openRrStatusText.Foreground = WarningBrush;
             }
             if (_openRrImportButton != null)
@@ -464,8 +476,8 @@ namespace OptScalerNR.Launcher
             }
             bool openRrMissing = _selectedGame != null && _selectedGame.HasExecutable && IsOptiScalerSelectedMode() && !IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true && !HasValidOpenRrDlssd();
             ((DockPanel)_window.FindName("OpenRrModelImportRow")).Visibility = openRrMissing ? Visibility.Visible : Visibility.Collapsed;
-            SetLabel("OpenRrModelImportText", "缺少 OpenRR 模型源（需要 nvngx_dlssd.dll 310.9.1.0）", "OpenRR model source missing (needs nvngx_dlssd.dll 310.9.1.0)");
-            ((TextBlock)_window.FindName("OpenRrModelImportText")).ToolTip = "nvngx_dlssd.dll 310.9.1.0";
+            SetLabel("OpenRrModelImportText", "缺少 OpenRR 模型源（需要 nvngx_dlssd.dll 310.9.1.0 或 310.9.16.0）", "OpenRR model source missing (needs nvngx_dlssd.dll 310.9.1.0 or 310.9.16.0)");
+            ((TextBlock)_window.FindName("OpenRrModelImportText")).ToolTip = "nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0)";
             bool locked = _selectedGame != null && _selectedGame.HasExecutable && IsOpenRrUnsupportedLocked();
             ((Border)_window.FindName("OpenRrUnsupportedBar")).Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
             SetLabel("BeforeInstallHeading", "还差这几步", "Before you install");
@@ -481,24 +493,26 @@ namespace OptScalerNR.Launcher
             if (IniBusyLike()) return;
             var directory = _selectedGame != null && !string.IsNullOrEmpty(_selectedGame.Exe) ? Path.GetDirectoryName(_selectedGame.Exe) : null;
             var picker = new OpenFileDialog {
-                Title = L("选择 nvngx_dlssd.dll (310.9.1.0) — 复制到启动器目录供所有游戏使用", "Choose nvngx_dlssd.dll (310.9.1.0) — copied into launcher folder for all games"),
-                Filter = "nvngx_dlssd.dll (310.9.1.0)|nvngx_dlssd.dll|DLL (*.dll)|*.dll",
+                Title = L("选择 nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) — 复制到启动器目录供所有游戏使用", "Choose nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) — copied into launcher folder for all games"),
+                Filter = "nvngx_dlssd*.dll (310.9.1 / 310.9.16)|nvngx_dlssd*.dll|DLL (*.dll)|*.dll",
                 CheckFileExists = true, RestoreDirectory = true
             };
             if (!string.IsNullOrEmpty(directory)) picker.InitialDirectory = directory;
             if (picker.ShowDialog(_window) != true) return;
             try {
                 var source = picker.FileName;
-                if (!string.Equals(Path.GetFileName(source), "nvngx_dlssd.dll", StringComparison.OrdinalIgnoreCase))
-                    throw new IOException(L("请选择名为 nvngx_dlssd.dll 的文件。", "Please choose a file named nvngx_dlssd.dll."));
+                if (!IsDlssdFileName(source))
+                    throw new IOException(L("请选择 nvngx_dlssd.dll（或 nvngx_dlssd*.dll）文件。", "Please choose an nvngx_dlssd.dll (or nvngx_dlssd*.dll) file."));
                 ValidateModelSourcePe(source);
+                if (!IsSupportedOpenRrDlssd(source))
+                    throw new IOException(L("OpenRR 需要 nvngx_dlssd.dll 310.9.1.0 或 310.9.16.0 版本。", "OpenRR requires nvngx_dlssd.dll version 310.9.1.0 or 310.9.16.0."));
                 var root = ResolveImportRoot();
                 var destination = Path.Combine(root, "nvngx_dlssd.dll");
                 if (!string.Equals(Path.GetFullPath(source), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase)) {
                     Directory.CreateDirectory(root);
                     File.Copy(source, destination, true);
                 }
-                if (_statusText != null) SetStatus("已导入 nvngx_dlssd.dll (310.9.1.0)，OpenRR 就绪。", "Imported nvngx_dlssd.dll (310.9.1.0); OpenRR is ready.");
+                if (_statusText != null) SetStatus("已导入 nvngx_dlssd.dll (310.9.1 / 310.9.16)，OpenRR 就绪。", "Imported nvngx_dlssd.dll (310.9.1 / 310.9.16); OpenRR is ready.");
                 RefreshModelImportBar();
                 if (_selectedGame != null && _selectedGame.HasExecutable) InspectGame(_selectedGame);
             } catch (Exception ex) {
@@ -572,8 +586,8 @@ namespace OptScalerNR.Launcher
                 var machine = reader.ReadUInt16();
                 if (machine != 0x8664) throw new IOException(L("不是 x64 文件。", "Not an AMD64 image."));
             }
-            if (string.Equals(Path.GetFileName(path), "nvngx_dlssd.dll", StringComparison.OrdinalIgnoreCase) && !IsDlssd310_9_1(path))
-                throw new IOException(L("OpenRR 需要 nvngx_dlssd.dll 310.9.1.0 版本。", "OpenRR requires nvngx_dlssd.dll version 310.9.1.0."));
+            if (IsDlssdFileName(path) && !IsSupportedOpenRrDlssd(path))
+                throw new IOException(L("OpenRR 需要 nvngx_dlssd.dll 310.9.1.0 或 310.9.16.0 版本。", "OpenRR requires nvngx_dlssd.dll version 310.9.1.0 or 310.9.16.0."));
         }
 
         static bool SameFileContent(string a, string b)

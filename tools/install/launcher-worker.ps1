@@ -525,7 +525,7 @@ if ($openRrExplicitlyRequested) {
         if ($cand -and (Test-Path -LiteralPath $cand -PathType Leaf)) {
             try {
                 $v = (Get-Item -LiteralPath $cand).VersionInfo
-                if ($v.FileMajorPart -eq 310 -and $v.FileMinorPart -eq 9 -and $v.FileBuildPart -eq 1) {
+                if ($v -and $v.FileMajorPart -eq 310 -and $v.FileMinorPart -eq 9 -and ($v.FileBuildPart -eq 1 -or $v.FileBuildPart -eq 16) -and ((-not $v.ProductName) -or ($v.ProductName -match 'Ray Reconstruction'))) {
                     $hasValidDlssd = $true
                     break
                 }
@@ -535,7 +535,7 @@ if ($openRrExplicitlyRequested) {
     if (-not $hasValidDlssd) {
         $script:needed += @{
             id = 'openRrDlssd'
-            prompt = 'OpenRR requires nvngx_dlssd.dll (310.9.1.0). Provide nvngx_dlssd.dll or uncheck OpenRR.'
+            prompt = 'OpenRR requires nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0). Provide nvngx_dlssd.dll or uncheck OpenRR.'
             options = @('import','cancel')
         }
     }

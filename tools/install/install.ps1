@@ -1528,6 +1528,17 @@ if ($wantOpenRr -and (-not $launcherDecisions) -and (-not (Test-GameHasNativeDls
     $wantOpenRr = $false
     Write-Host 'Skipping OpenRR ASI plugin (no native nvngx_dlssd.dll found in game folder; game may not support DLSS Ray Reconstruction).' -ForegroundColor Cyan
 }
+function Test-SupportedOpenRrDlssdVersion([string]$Path) {
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    try {
+        $v = (Get-Item -LiteralPath $Path).VersionInfo
+        if (-not $v) { return $false }
+        if ($v.FileMajorPart -ne 310 -or $v.FileMinorPart -ne 9) { return $false }
+        if ($v.FileBuildPart -ne 1 -and $v.FileBuildPart -ne 16) { return $false }
+        if ($v.ProductName -and ($v.ProductName -notmatch 'Ray Reconstruction')) { return $false }
+        return $true
+    } catch { return $false }
+}
 $userDlssd = $null
 if ($wantOpenRr) {
     foreach ($cand in @(
@@ -1539,25 +1550,20 @@ if ($wantOpenRr) {
         (Join-Path $game 'opennr-rr\nvngx_dlssd.dll'),
         (Join-Path $game 'nvngx_dlssd.dll')
     )) {
-        if (Test-Path -LiteralPath $cand -PathType Leaf) {
-            try {
-                $v = (Get-Item -LiteralPath $cand).VersionInfo
-                if ($v.FileMajorPart -eq 310 -and $v.FileMinorPart -eq 9 -and $v.FileBuildPart -eq 1) {
-                    $userDlssd = $cand
-                    break
-                }
-            } catch { }
+        if (Test-SupportedOpenRrDlssdVersion $cand) {
+            $userDlssd = $cand
+            break
         }
     }
     if (-not $userDlssd) {
         if ($openRrExplicit) {
-            Fail 'OpenRR model preparation failed: put nvngx_dlssd.dll (310.9.1.0) beside Setup.bat (or import it in the Launcher), or uncheck OpenRR.'
+            Fail 'OpenRR model preparation failed: put nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0) beside Setup.bat (or import it in the Launcher), or uncheck OpenRR.'
         } elseif ($Backend -ieq 'none' -or (-not $installMochizuki)) {
             $wantOpenRr = $false
-            Write-Host 'Skipping OpenRR ASI plugin (nvngx_dlssd.dll 310.9.1.0 is not present).' -ForegroundColor Cyan
+            Write-Host 'Skipping OpenRR ASI plugin (nvngx_dlssd.dll 310.9.1.0 / 310.9.16.0 is not present).' -ForegroundColor Cyan
         } else {
             $wantOpenRr = $false
-            Write-Host 'Skipping OpenRR ASI plugin (nvngx_dlssd.dll 310.9.1.0 is not present; put nvngx_dlssd.dll 310.9.1.0 beside Setup.bat to enable OpenRR).' -ForegroundColor Cyan
+            Write-Host 'Skipping OpenRR ASI plugin (nvngx_dlssd.dll 310.9.1.0 / 310.9.16.0 is not present; put nvngx_dlssd.dll beside Setup.bat to enable OpenRR).' -ForegroundColor Cyan
         }
     }
 }
@@ -3427,7 +3433,7 @@ if ($isOptiMode -and -not $isRtxRemixMc) {
     }
 }
 
-# OpenRR ASI plugin (openrr-amd.asi + openrr-amd.ini + openrr-amd/{shaders,shaders-gfx11,aco,lang} + optional nvngx_dlssd.dll 310.9.1)
+# OpenRR ASI plugin (openrr-amd.asi + openrr-amd.ini + openrr-amd/{shaders,shaders-gfx11,aco,lang} + optional nvngx_dlssd.dll 310.9.1 / 310.9.16)
 $openRrPluginDir = try { Get-PluginsTargetDirectory $game $gameIni } catch { Join-Path $game 'OptiScaler\plugins' }
 $gameFullPrefixForRr = [IO.Path]::GetFullPath($game).TrimEnd('\', '/') + '\'
 
@@ -3521,14 +3527,9 @@ if ($wantOpenRr) {
     if ($openRrAssetsSrc -or $openRrShadersSrc) {
         if (-not $userDlssd) {
             foreach ($cand in @((Join-Path $Root 'nvngx_dlssd.dll'), (Join-Path $release 'nvngx_dlssd.dll'), (Join-Path $Root 'openrr-amd\nvngx_dlssd.dll'), (Join-Path $Root 'opennr-rr\nvngx_dlssd.dll'), (Join-Path $game 'openrr-amd\nvngx_dlssd.dll'), (Join-Path $game 'opennr-rr\nvngx_dlssd.dll'), (Join-Path $game 'nvngx_dlssd.dll'))) {
-                if (Test-Path -LiteralPath $cand -PathType Leaf) {
-                    try {
-                        $v = (Get-Item -LiteralPath $cand).VersionInfo
-                        if ($v.FileMajorPart -eq 310 -and $v.FileMinorPart -eq 9 -and $v.FileBuildPart -eq 1) {
-                            $userDlssd = $cand
-                            break
-                        }
-                    } catch { }
+                if (Test-SupportedOpenRrDlssdVersion $cand) {
+                    $userDlssd = $cand
+                    break
                 }
             }
         }
@@ -3539,8 +3540,7 @@ if ($wantOpenRr) {
         if (Test-Path -LiteralPath $existingRrDlssd -PathType Leaf) {
             $staleRrDlssd = $true
             try {
-                $ev = (Get-Item -LiteralPath $existingRrDlssd).VersionInfo
-                if ($ev.FileMajorPart -eq 310 -and $ev.FileMinorPart -eq 9 -and $ev.FileBuildPart -eq 1) {
+                if (Test-SupportedOpenRrDlssdVersion $existingRrDlssd) {
                     $staleRrDlssd = $false
                     $rrDlssdStage = Join-Path $game ('.openrr-dlssd-' + [guid]::NewGuid().ToString('N') + '.dll')
                     Move-Item -LiteralPath $existingRrDlssd -Destination $rrDlssdStage -Force -ErrorAction Stop
@@ -3553,13 +3553,8 @@ if ($wantOpenRr) {
             }
         }
         $gameHasRootDlssd31091 = $false
-        if ((-not $staleRrDlssd) -and (-not (Test-Path -LiteralPath (Join-Path $game '_storage_') -PathType Container)) -and (Test-Path -LiteralPath $gameRootDlssd -PathType Leaf)) {
-            try {
-                $gv = (Get-Item -LiteralPath $gameRootDlssd).VersionInfo
-                if ($gv.FileMajorPart -eq 310 -and $gv.FileMinorPart -eq 9 -and $gv.FileBuildPart -eq 1) {
-                    $gameHasRootDlssd31091 = $true
-                }
-            } catch { }
+        if ((-not $staleRrDlssd) -and (-not (Test-Path -LiteralPath (Join-Path $game '_storage_') -PathType Container)) -and (Test-SupportedOpenRrDlssdVersion $gameRootDlssd)) {
+            $gameHasRootDlssd31091 = $true
         }
         $rrDir = Join-Path $game 'openrr-amd'
         $legacyOpenRrManifest = Join-Path $game 'openrr-shaders-install.txt'
@@ -3606,14 +3601,14 @@ if ($wantOpenRr) {
                 }
             }
             if ($gameHasRootDlssd31091) {
-                Write-Host 'Using game-bundled nvngx_dlssd.dll (310.9.1) beside OptiScaler; skipped redundant copy into openrr-amd\.' -ForegroundColor Green
+                Write-Host 'Using game-bundled nvngx_dlssd.dll (310.9.1 / 310.9.16) beside OptiScaler; skipped redundant copy into openrr-amd\.' -ForegroundColor Green
             } elseif ($rrDlssdStage -and (Test-Path -LiteralPath $rrDlssdStage -PathType Leaf)) {
                 Move-Item -LiteralPath $rrDlssdStage -Destination (Join-Path $rrDir 'nvngx_dlssd.dll') -Force -ErrorAction Stop
                 $rrDlssdStage = $null
-                Write-Host 'Reused existing openrr-amd\nvngx_dlssd.dll (310.9.1).' -ForegroundColor Green
+                Write-Host 'Reused existing openrr-amd\nvngx_dlssd.dll (310.9.1 / 310.9.16).' -ForegroundColor Green
             } elseif ($userDlssd) {
                 Install-One $userDlssd 'openrr-amd\nvngx_dlssd.dll'
-                Write-Host "Installed user-supplied nvngx_dlssd.dll (310.9.1) into openrr-amd\nvngx_dlssd.dll." -ForegroundColor Green
+                Write-Host "Installed user-supplied nvngx_dlssd.dll (310.9.1 / 310.9.16) into openrr-amd\nvngx_dlssd.dll." -ForegroundColor Green
             }
             Write-Host 'Installed OpenRR resources (openrr-amd\shaders, shaders-gfx11, aco, lang).' -ForegroundColor Green
         } finally {

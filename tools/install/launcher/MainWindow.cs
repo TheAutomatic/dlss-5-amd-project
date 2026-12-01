@@ -727,7 +727,7 @@ namespace OptScalerNR.Launcher
                     "强制全局 DXGI 显卡伪装（覆盖兼容保护）",
                     "Force global DXGI GPU spoofing (override quirks)");
                 RefreshOpenRrCard();
-                if (_openRrToggle != null) _openRrToggle.ToolTip = L("勾选时部署 openrr-amd.asi 与 openrr-amd/（shaders / aco / lang），并在检测到您自备或导入的 nvngx_dlssd.dll (310.9.1.0) 时放入 openrr-amd/。取消勾选时移除 openrr-amd.asi。", "Installs openrr-amd.asi and openrr-amd/ (shaders / aco / lang), and places your supplied/imported nvngx_dlssd.dll (310.9.1.0) into openrr-amd/. When unchecked, removes openrr-amd.asi.");
+                if (_openRrToggle != null) _openRrToggle.ToolTip = L("勾选时部署 openrr-amd.asi 与 openrr-amd/（shaders / aco / lang），并在检测到您自备或导入的 nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) 时放入 openrr-amd/。取消勾选时移除 openrr-amd.asi。", "Installs openrr-amd.asi and openrr-amd/ (shaders / aco / lang), and places your supplied/imported nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) into openrr-amd/. When unchecked, removes openrr-amd.asi.");
                 if (_scanOnStartup != null) _scanOnStartup.Content = isZh ? "启动时自动扫描游戏库" : "Scan game library on startup";
 
                 SetLabel("LocalGamesHeading", "游戏库", "Library");
@@ -2468,8 +2468,8 @@ namespace OptScalerNR.Launcher
         {
             var directory = _selectedGame != null && !string.IsNullOrEmpty(_selectedGame.Exe) ? Path.GetDirectoryName(_selectedGame.Exe) : null;
             var picker = new OpenFileDialog {
-                Title = L("缺少 OpenRR 模型源：选择 nvngx_dlssd.dll（需 310.9.1.0）", "OpenRR model source missing: select nvngx_dlssd.dll (310.9.1.0)"),
-                Filter = "nvngx_dlssd.dll (310.9.1.0)|nvngx_dlssd.dll|DLL (*.dll)|*.dll", CheckFileExists = true,
+                Title = L("缺少 OpenRR 模型源：选择 nvngx_dlssd.dll（需 310.9.1.0 或 310.9.16.0）", "OpenRR model source missing: select nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0)"),
+                Filter = "nvngx_dlssd*.dll (310.9.1 / 310.9.16)|nvngx_dlssd*.dll|DLL (*.dll)|*.dll", CheckFileExists = true,
                 FileName = "nvngx_dlssd.dll", RestoreDirectory = true
             };
             if (!string.IsNullOrEmpty(directory)) picker.InitialDirectory = directory;
@@ -2477,9 +2477,11 @@ namespace OptScalerNR.Launcher
             try
             {
                 var source = picker.FileName;
+                if (!IsDlssdFileName(source))
+                    throw new IOException(L("请选择 nvngx_dlssd.dll（或 nvngx_dlssd*.dll）文件。", "Please choose an nvngx_dlssd.dll (or nvngx_dlssd*.dll) file."));
                 ValidateModelSourcePe(source);
-                if (!IsDlssd310_9_1(source))
-                    throw new IOException(L("所选文件不是 310.9.1.0 版本的 nvngx_dlssd.dll。OpenRR 仅支持 310.9.1.0。", "The selected file is not nvngx_dlssd.dll version 310.9.1.0. OpenRR requires 310.9.1.0."));
+                if (!IsSupportedOpenRrDlssd(source))
+                    throw new IOException(L("所选文件不是 310.9.1.0 或 310.9.16.0 版本的 nvngx_dlssd.dll。OpenRR 仅支持 310.9.1.0 / 310.9.16.0。", "The selected file is not nvngx_dlssd.dll version 310.9.1.0 or 310.9.16.0. OpenRR requires 310.9.1.0 / 310.9.16.0."));
                 var root = ResolveImportRoot();
                 Directory.CreateDirectory(root);
                 var destination = Path.Combine(root, "nvngx_dlssd.dll");

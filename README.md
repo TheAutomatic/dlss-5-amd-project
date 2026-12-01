@@ -55,7 +55,7 @@
    - **[☑] `dlssnr-amd.asi`（DLSS 神经渲染 · Mochizuki）**：
      - 首次使用时，若提示缺少模型源，点击 **“导入模型源文件…”** 选择自备的 `nvngx_dlssnr.dll`（支持 `310.9.16`［含新旧双模型］或 `310.8.0`［含原版模型］）。启动器会将其保存至启动器目录，并在安装时自动提取与合成模型权重，后续给其他游戏安装直接复用。
    - **[☑] `openrr-amd.asi`（OpenRR 光线重建）**：
-     - 仅支持原生包含 NVIDIA 光线重建的游戏。若本机游戏目录中已含 `310.9.1.0` 版 `nvngx_dlssd.dll` 会自动识别复用；若提示缺少模型源，点击卡片右侧 **“导入 nvngx_dlssd.dll…”** 选择一次 **`310.9.1.0`** 版 `nvngx_dlssd.dll` 即可全局复用。
+     - 仅支持原生包含 NVIDIA 光线重建的游戏。若本机游戏目录中已含 `310.9.1.0` 或 `310.9.16.0` 版 `nvngx_dlssd.dll` 会自动识别复用；若提示缺少模型源，点击卡片右侧 **“导入 nvngx_dlssd.dll…”** 选择一次 **`310.9.1.0` 或 `310.9.16.0`** 版 `nvngx_dlssd.dll` 即可全局复用。
    - **[☐] 安装 OptiPatcher（可选）**：按 Wiki 与内置支持表自动预选，用于解锁 270+ 款游戏的原生 DLSS 选项。
 5. **一键安装**：点击右上角的 **“安装 OptiScaler NR”**（或 **“更新 OptiScaler NR”**）按钮即可完成部署。
 
@@ -93,7 +93,7 @@ WINEDLLOVERRIDES="dxgi=n,b" %command%
 - **双后处理风格**：支持 **RenoDX 风格**（默认，还原 RenoDX 色调映射）与 **wilsjo2 风格**（原版 OptiScaler-NR 风格），支持在启动器中一键导入/导出 **`MZ5` 画风分享码**。
 
 ### 二、`openrr-amd.asi`（OpenRR · DLSS 光线重建）
-- **支持显卡**：**AMD Radeon RX 9000 系列（RDNA4，已实测）** 与 **RX 7000 / 700M / 800M / 8000S 系列（RDNA3 / RDNA3.5，实验性）**，需搭配 `nvngx_dlssd.dll`（`310.9.1.0`）。
+- **支持显卡**：**AMD Radeon RX 9000 系列（RDNA4，已实测）** 与 **RX 7000 / 700M / 800M / 8000S 系列（RDNA3 / RDNA3.5，实验性）**，需搭配 `nvngx_dlssd.dll`（`310.9.1.0` 或 `310.9.16.0`）。
 - **核心功能**：接管游戏的 `NVSDK_NGX_Feature_RayReconstruction`（DLSS 光线重建）调用，在原生支持路径追踪 / 光线重建的游戏（如《赛博朋克 2077》《心灵杀手 2》《夺宝奇兵：古老之圈》《Minecraft RTX Remix》等）中运行神经网络光线重建降噪。
 - **双后端与无缝共存**：支持 **D3D12 Direct-ELF** 与 **Vulkan**；与 `dlssnr-amd.asi`、ReShade / RenoDX 良好共存，并兼容 Linux / Proton（`vkd3d-proton`，需 Mesa RADV ≥ 26.3）。
 - **显卡伪装（Spoofing）策略**：默认按游戏使用 `auto` 策略（将 `OptiScaler.ini` 中 `[Spoofing]` 的 `Dxgi` 设为 `auto`，同时保持 `Vulkan = true` 与 `VulkanExtensionSpoofing = true`），在为 AMD/Intel 显卡默认开启伪装以解锁光线重建的同时，遵循 OptiScaler 内置的 `CheckQuirks` 兼容保护与 OptiPatcher（避免部分游戏因强行伪装而回退至软件光追）；若极少数游戏需要绕过兼容保护强制全局伪装，可在 OpenRR 卡片勾选 **“强制全局 DXGI 显卡伪装（覆盖兼容保护）”**（命令行对应 Windows `-OpenRrSpoof full|auto` / Linux `--openrr-spoof full|auto`），将 `Dxgi` 强制设为 `true`（`full`；关闭 OpenRR 时三项均恢复为 `auto`）。选择保留现有 `OptiScaler.ini` 时也仅更新这三项，不改动其余自定义配置；命令行未显式指定时自动沿用上次记录的策略。

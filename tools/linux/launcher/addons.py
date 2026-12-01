@@ -645,7 +645,7 @@ def apply_optiscaler_addons(
                     log("out", "Copied nvngx_dlssd.dll to openrr-amd/ (from %s)." % cand)
                     break
         if not dlssd_installed:
-            log("out", "Note: nvngx_dlssd.dll (310.9.1.0) was not found; place or import it into openrr-amd/ for Ray Reconstruction.")
+            log("out", "Note: nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) was not found; place or import it into openrr-amd/ for Ray Reconstruction.")
 
         # Populate OpenRR's CJK font from the shared dlssnr-amd copy when deduplicated in the package,
         # then configure OptiScaler.ini whenever OpenRR is installed (regardless of language).
