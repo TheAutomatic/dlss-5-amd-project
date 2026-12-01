@@ -1975,24 +1975,222 @@ PRESETS = (
 )
 
 _BY_ID = {p["id"]: p for p in PRESETS}
+BASE_REVISION = 2026120101
+
+_ALLOWED_REQUIRED_MODELS = frozenset({
+    "CC_SMALL_FP8_OPTIMIZED.bin",
+    "CC_SILVER_AARDWOLD_OPTIMIZED.bin",
+    "CC_SMALL_FP8.bin",
+    "CC_SILVER_AARDWOLD.bin",
+})
+_PRESET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
+_CATEGORY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+_ALLOWED_INI_SECTIONS = frozenset({
+    "network", "cc_small_fp8_optimized", "cc_silver_aardwold_optimized",
+    "preprocess", "renodx", "wilsjo2", "hudfix", "nrcontrol",
+    "layer1", "layer2", "layer3", "layer4", "layer5", "layer6", "layer7", "layer8",
+})
+_OVERLAY_CACHE: dict = {}
 
 
-def detect_category(game: Optional[dict]) -> str:
+def _validate_ini_source(src: str) -> bool:
+    if not isinstance(src, str) or not src.strip() or len(src.encode("utf-8", errors="ignore")) > 32768:
+        return False
+    if "\x00" in src:
+        return False
+    seen_section = False
+    for raw in src.splitlines():
+        if any(ord(ch) < 0x20 and ch not in ("\t",) for ch in raw):
+            return False
+        s = raw.strip()
+        if not s or s[0] in ";#":
+            continue
+        hm = _HEADER_RE.match(s)
+        if hm:
+            sec = hm.group(1).strip().casefold()
+            if sec not in _ALLOWED_INI_SECTIONS:
+                return False
+            seen_section = True
+            continue
+        if not seen_section or not _ASSIGN_RE.match(s):
+            return False
+    return seen_section
+
+
+def validate_overlay(doc: dict) -> Optional[dict]:
+    """Strictly validate a downloaded ``presets-overlay.json`` payload. Returns normalized dict or ``None``."""
+    if not isinstance(doc, dict) or doc.get("schema") != 1:
+        return None
+    try:
+        rev = int(doc.get("revision") or 0)
+    except (TypeError, ValueError):
+        return None
+    if rev < BASE_REVISION:
+        return None
+
+    raw_cats = doc.get("categories") or []
+    raw_presets = doc.get("presets") or []
+    if not isinstance(raw_cats, list) or not isinstance(raw_presets, list):
+        return None
+    if len(raw_cats) > 50 or len(raw_presets) > 100:
+        return None
+
+    valid_cat_ids = {c["id"] for c in CATEGORIES if c["id"] != "all"}
+    cats = []
+    for c in raw_cats:
+        if not isinstance(c, dict):
+            return None
+        cid = str(c.get("id") or "").strip().lower()
+        if cid == "all" or not _CATEGORY_ID_RE.match(cid):
+            return None
+        lzh = str(c.get("labelZh") or "").strip()
+        len_ = str(c.get("labelEn") or "").strip()
+        if not lzh or not len_ or len(lzh) > 64 or len(len_) > 64:
+            return None
+        cats.append({"id": cid, "labelZh": lzh, "labelEn": len_})
+        valid_cat_ids.add(cid)
+
+    app_ids = {}
+    raw_appids = doc.get("appIds") or {}
+    if not isinstance(raw_appids, dict) or len(raw_appids) > 200:
+        return None
+    for k, v in raw_appids.items():
+        ks = str(k).strip()
+        vs = str(v).strip().lower()
+        if ks.isdigit() and vs in valid_cat_ids:
+            app_ids[ks] = vs
+
+    exes = {}
+    raw_exes = doc.get("exes") or {}
+    if not isinstance(raw_exes, dict) or len(raw_exes) > 200:
+        return None
+    for k, v in raw_exes.items():
+        ks = str(k).strip().casefold()
+        vs = str(v).strip().lower()
+        if ks.endswith(".exe") and "/" not in ks and "\\" not in ks and vs in valid_cat_ids:
+            exes[ks] = vs
+
+    tokens = []
+    raw_tokens = doc.get("tokens") or []
+    if not isinstance(raw_tokens, list) or len(raw_tokens) > 200:
+        return None
+    for item in raw_tokens:
+        if isinstance(item, list) and len(item) == 2:
+            tok = str(item[0]).strip().casefold()
+            cat = str(item[1]).strip().lower()
+            if len(tok) >= 2 and len(tok) <= 64 and cat in valid_cat_ids:
+                tokens.append((tok, cat))
+
+    merged_presets = []
+    for p in raw_presets:
+        if not isinstance(p, dict):
+            return None
+        pid = str(p.get("id") or "").strip().lower()
+        cat = str(p.get("category") or "").strip().lower()
+        if not _PRESET_ID_RE.match(pid) or cat == "all" or cat not in valid_cat_ids:
+            return None
+        req_models = p.get("requiredModels")
+        if not isinstance(req_models, list) or not req_models or any(m not in _ALLOWED_REQUIRED_MODELS for m in req_models):
+            return None
+        ini_src = p.get("iniSource")
+        if not _validate_ini_source(ini_src):
+            return None
+        tzh = str(p.get("titleZh") or "").strip()
+        ten = str(p.get("titleEn") or "").strip()
+        if not tzh or not ten:
+            return None
+        merged_presets.append({
+            "id": pid,
+            "category": cat,
+            "author": str(p.get("author") or "Al菲比").strip()[:48],
+            "badgeZh": str(p.get("badgeZh") or "").strip()[:32],
+            "badgeEn": str(p.get("badgeEn") or "").strip()[:32],
+            "modelTagZh": str(p.get("modelTagZh") or "").strip()[:32],
+            "modelTagEn": str(p.get("modelTagEn") or "").strip()[:32],
+            "titleZh": tzh[:96],
+            "titleEn": ten[:96],
+            "subtitleZh": str(p.get("subtitleZh") or "").strip()[:160],
+            "subtitleEn": str(p.get("subtitleEn") or "").strip()[:160],
+            "summaryZh": str(p.get("summaryZh") or "").strip()[:160],
+            "summaryEn": str(p.get("summaryEn") or "").strip()[:160],
+            "gameNoticeZh": str(p.get("gameNoticeZh") or "").strip()[:240],
+            "gameNoticeEn": str(p.get("gameNoticeEn") or "").strip()[:240],
+            "tipsZh": str(p.get("tipsZh") or "").strip()[:1500],
+            "tipsEn": str(p.get("tipsEn") or "").strip()[:1500],
+            "requiredModels": tuple(req_models),
+            "iniSource": ini_src,
+        })
+
+    return {
+        "revision": rev,
+        "categories": cats,
+        "appIds": app_ids,
+        "exes": exes,
+        "tokens": tokens,
+        "presets": merged_presets,
+    }
+
+
+def _load_overlay(overlay_path: Optional[Path]) -> Optional[dict]:
+    if not overlay_path:
+        return None
+    p = Path(overlay_path)
+    try:
+        if p.is_symlink() or not p.is_file():
+            return None
+        st = p.stat()
+        if st.st_size > 512 * 1024:
+            return None
+        key = str(p)
+        cached = _OVERLAY_CACHE.get(key)
+        if cached and cached[0] == (st.st_mtime_ns, st.st_size):
+            return cached[1]
+        import json
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        val = validate_overlay(doc)
+        _OVERLAY_CACHE[key] = ((st.st_mtime_ns, st.st_size), val)
+        return val
+    except (OSError, ValueError):
+        return None
+
+
+def _merged_presets(overlay_path: Optional[Path] = None) -> tuple[list[dict], dict[str, dict]]:
+    ov = _load_overlay(overlay_path)
+    if not ov or not ov["presets"]:
+        return list(PRESETS), _BY_ID
+    by_id = dict(_BY_ID)
+    order = [p["id"] for p in PRESETS]
+    for p in ov["presets"]:
+        if p["id"] not in by_id:
+            order.append(p["id"])
+        by_id[p["id"]] = p
+    return [by_id[pid] for pid in order], by_id
+
+
+def detect_category(game: Optional[dict], overlay_path: Optional[Path] = None) -> str:
     """Fast O(1) AppID/EXE lookup with lightweight literal path/title fallback (returns '' if unmatched)."""
     if not game:
         return ""
+    ov = _load_overlay(overlay_path)
+    app_map = dict(_APPID_TO_CATEGORY)
+    exe_map = dict(_EXE_TO_CATEGORY)
+    tok_list = list(_PATH_AND_TITLE_TOKENS)
+    if ov:
+        app_map.update(ov["appIds"])
+        exe_map.update(ov["exes"])
+        tok_list.extend(ov["tokens"])
     appid = str(game.get("appid") or "").strip()
     if not appid:
         gid = str(game.get("id") or "").strip()
         if gid.lower().startswith("steam:"):
             appid = gid[6:].strip()
-    if appid and appid in _APPID_TO_CATEGORY:
-        return _APPID_TO_CATEGORY[appid]
+    if appid and appid in app_map:
+        return app_map[appid]
     exe = str(game.get("exe") or "").strip()
     if exe:
         exe_name = os.path.basename(exe.replace("\\", "/")).casefold()
-        if exe_name in _EXE_TO_CATEGORY:
-            return _EXE_TO_CATEGORY[exe_name]
+        if exe_name in exe_map:
+            return exe_map[exe_name]
     hay = "\n".join(
         part.replace("\\", "/").casefold()
         for part in (
@@ -2007,14 +2205,15 @@ def detect_category(game: Optional[dict]) -> str:
     )
     if not hay:
         return ""
-    for token, cat in _PATH_AND_TITLE_TOKENS:
+    for token, cat in tok_list:
         if token in hay:
             return cat
     return ""
 
 
-def get_preset(preset_id: str) -> Optional[dict]:
-    return _BY_ID.get((preset_id or "").strip())
+def get_preset(preset_id: str, overlay_path: Optional[Path] = None) -> Optional[dict]:
+    _, by_id = _merged_presets(overlay_path)
+    return by_id.get((preset_id or "").strip())
 
 
 def public_preset(preset: dict) -> dict:
@@ -2040,12 +2239,21 @@ def public_preset(preset: dict) -> dict:
     }
 
 
-def public_list() -> list[dict]:
-    return [public_preset(p) for p in PRESETS]
+def public_list(overlay_path: Optional[Path] = None) -> list[dict]:
+    items, _ = _merged_presets(overlay_path)
+    return [public_preset(p) for p in items]
 
 
-def public_categories() -> list[dict]:
-    return [dict(c) for c in CATEGORIES]
+def public_categories(overlay_path: Optional[Path] = None) -> list[dict]:
+    out = [dict(c) for c in CATEGORIES]
+    ov = _load_overlay(overlay_path)
+    if ov and ov["categories"]:
+        seen = {c["id"] for c in out}
+        for c in ov["categories"]:
+            if c["id"] not in seen:
+                out.append(dict(c))
+                seen.add(c["id"])
+    return out
 
 
 def _layer_number(section_name: str) -> Optional[int]:
@@ -2186,9 +2394,9 @@ def missing_models(game_dir: Path, preset: dict) -> list[str]:
     return [name for name in preset["requiredModels"] if not (model_dir / name).is_file()]
 
 
-def apply_preset_to_game(game_dir: Path, preset_id: str) -> dict:
+def apply_preset_to_game(game_dir: Path, preset_id: str, overlay_path: Optional[Path] = None) -> dict:
     """Atomically back up and update ``<game_dir>/dlssnr-amd.ini`` with a built-in preset."""
-    preset = get_preset(preset_id)
+    preset = get_preset(preset_id, overlay_path=overlay_path)
     if preset is None:
         raise ValueError("unknown preset: %s" % preset_id)
     game = Path(game_dir)

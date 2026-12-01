@@ -32,7 +32,13 @@ def state_file() -> Path:
 DEFAULTS = {
     "schema": 1,
     # lang: "zh" | "en" | None (None = follow $LANG); theme: "light" | "dark" | "system"
-    "settings": {"lang": None, "theme": "system"},
+    "settings": {
+        "lang": None,
+        "theme": "system",
+        "autoCheckUpdates": True,
+        "includePrerelease": None,
+        "githubMirror": "",
+    },
     # manually added game folders (absolute paths)
     "manual": [],
     # game id -> folder chosen by the user instead of the auto-detected exe folder

@@ -117,6 +117,33 @@ const STR = {
     e_dll_invalid: 'That is not an nvngx_dlssnr.dll or .zip file.', e_folder_missing: 'The game folder does not exist.',
     bits: '{b}-bit', exe: 'exe', manualAdded: 'Game added', desktopAdded: 'Menu entry added', desktopRemoved: 'Menu entry removed',
     override_on: 'custom folder',
+    upd_pill_tip: 'Update available: v{ver} · Click to view',
+    upd_sec: 'Updates & Online Data',
+    upd_ver_lbl: 'Launcher',
+    upd_st_ok: 'Up to date', upd_st_avail: 'v{ver} available', upd_st_pre: 'Pre-release v{ver}',
+    upd_st_checking: 'Checking…', upd_st_offline: 'Offline', upd_st_err: 'Check failed',
+    upd_checked: 'Last checked: {time}', upd_never: 'Not checked yet',
+    upd_just_now: 'just now', upd_mins_ago: '{n}m ago', upd_hours_ago: '{n}h ago', upd_days_ago: '{n}d ago',
+    upd_check: 'Check now', upd_recheck: 'Check again', upd_download: 'Download',
+    upd_auto: 'Check for updates on startup', upd_pre: 'Include pre-release builds',
+    upd_hot_head: 'Online data & components', upd_all: 'Update all',
+    upd_op_title: 'OptiPatcher.asi',
+    upd_op_only64: 'x86_64 only',
+    upd_op_bundled: 'Bundled · {sha}', upd_op_override: 'Hot-updated ({date}) · {sha}',
+    upd_op_avail: 'Update available ({ver})',
+    upd_pr_title: 'Preset Library (Al菲比)',
+    upd_pr_meta: '{n} presets · rev {rev}', upd_pr_override: 'Hot-updated · {n} presets (rev {rev})',
+    upd_pr_avail: 'Update available (rev {rev})',
+    upd_btn: 'Update', upd_updating: 'Updating…', upd_reset: 'Reset',
+    upd_mirror_lbl: 'GitHub mirror (optional)', upd_mirror_direct: 'Direct', upd_mirror_custom: 'Custom',
+    upd_mirror_ph: 'https://mirror.example.com/ (blank = direct)',
+    upd_mirror_save: 'Save', upd_mirror_clear: 'Clear',
+    upd_mirror_hint: 'Download prefix only; SHA-256 verification stays enforced.',
+    upd_mirror_saved: 'GitHub mirror updated',
+    upd_toast_n: 'Updated {n} online item(s)', upd_toast_none: 'All online data is up to date',
+    upd_toast_reset: 'Restored bundled copy',
+    upd_toast_avail: 'New version available: v{ver}', upd_toast_ok: 'Launcher is up to date',
+    e_bad_mirror: 'Mirror must be a valid public https:// URL.',
   },
   zh: {
     search: '搜索游戏', library: '游戏库', addGame: '添加游戏文件夹', rescan: '重新扫描游戏库',
@@ -216,6 +243,33 @@ const STR = {
     e_dll_invalid: '这不是 nvngx_dlssnr.dll 或 .zip 文件。', e_folder_missing: '游戏文件夹不存在。',
     bits: '{b} 位', exe: 'exe', manualAdded: '已添加游戏', desktopAdded: '已添加菜单项', desktopRemoved: '已移除菜单项',
     override_on: '自定义文件夹',
+    upd_pill_tip: '发现新版本 v{ver} · 点击查看更新',
+    upd_sec: '更新与在线资料',
+    upd_ver_lbl: '启动器',
+    upd_st_ok: '已是最新', upd_st_avail: '新版本 v{ver}', upd_st_pre: '预览版 v{ver}',
+    upd_st_checking: '检查中…', upd_st_offline: '网络不可达', upd_st_err: '检查失败',
+    upd_checked: '上次检查：{time}', upd_never: '尚未检查更新',
+    upd_just_now: '刚刚', upd_mins_ago: '{n} 分钟前', upd_hours_ago: '{n} 小时前', upd_days_ago: '{n} 天前',
+    upd_check: '检查更新', upd_recheck: '重新检查', upd_download: '前往下载',
+    upd_auto: '启动时检查更新', upd_pre: '接收预览版更新 (Pre-release)',
+    upd_hot_head: '在线热更新资料', upd_all: '全部更新',
+    upd_op_title: 'OptiPatcher.asi',
+    upd_op_only64: '仅 x86_64',
+    upd_op_bundled: '内置版本 · {sha}', upd_op_override: '已热更新 ({date}) · {sha}',
+    upd_op_avail: '可更新至 {ver}',
+    upd_pr_title: '内置预设库 (Al菲比)',
+    upd_pr_meta: '{n} 套预设 · 版本 {rev}', upd_pr_override: '已热更新 · {n} 套预设（版本 {rev}）',
+    upd_pr_avail: '有新预设扩展（版本 {rev}）',
+    upd_btn: '更新', upd_updating: '更新中…', upd_reset: '还原',
+    upd_mirror_lbl: 'GitHub 加速前缀（可选）', upd_mirror_direct: '直连 GitHub', upd_mirror_custom: '已自定义',
+    upd_mirror_ph: 'https://gh-proxy.com/（留空直连）',
+    upd_mirror_save: '保存', upd_mirror_clear: '清除',
+    upd_mirror_hint: '仅加速下载，仍强制执行 SHA-256 校验。',
+    upd_mirror_saved: '已保存加速前缀',
+    upd_toast_n: '已更新 {n} 项在线资料', upd_toast_none: '所有在线资料均已是最新',
+    upd_toast_reset: '已还原为内置版本',
+    upd_toast_avail: '发现新版本 v{ver}', upd_toast_ok: '启动器已是最新',
+    e_bad_mirror: '加速前缀必须为有效的公网 https:// 地址。',
   },
 };
 const ROUTE_KEY = { 'optiscaler': 'optiscaler', 'reshade-feeder': 'reshade', 'reshade-feeder-vulkan': 'vulkan', 'reshade-feeder-dx9': 'dx9' };
@@ -270,6 +324,7 @@ const S = {
   info: null, games: [], loaded: false, scanning: false, selId: null, search: '',
   lang: 'en', themePref: 'system', forms: {}, job: null, jobLines: [], handled: new Set(), firstJobEvent: true,
   flash: {}, dialog: null, stopped: false, connected: true, status: null,
+  updates: null, updChecking: false, updBusy: '', mirrorOpen: false, mirrorDraft: '',
 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -378,6 +433,29 @@ function inferredLaunch(route) {
     : 'WINEDLLOVERRIDES="dxgi=n,b" %command%';
 }
 
+function fmtRelativeTime(ts) {
+  if (!ts) return '';
+  const diff = Math.max(0, Math.floor(Date.now() / 1000) - Number(ts));
+  if (diff < 60) return t('upd_just_now');
+  if (diff < 3600) return t('upd_mins_ago', { n: Math.floor(diff / 60) });
+  if (diff < 86400) return t('upd_hours_ago', { n: Math.floor(diff / 3600) });
+  return t('upd_days_ago', { n: Math.floor(diff / 86400) });
+}
+function updatePillHtml() {
+  const lu = S.updates && S.updates.launcher;
+  if (!lu || !lu.available || !lu.latest) return '';
+  return `<button class="upd-pill" id="btn-upd-pill" data-act="open-updates" title="${esc(t('upd_pill_tip', { ver: lu.latest }))}">↑ v${esc(lu.latest)}</button>`;
+}
+function renderUpdatePill() {
+  const actions = $('.topbar .actions');
+  if (!actions) return;
+  const old = $('#btn-upd-pill', actions);
+  const html = updatePillHtml();
+  if (!html) { if (old) old.remove(); return; }
+  if (old) old.outerHTML = html;
+  else actions.insertAdjacentHTML('afterbegin', html);
+}
+
 /* ------------------------------------------------------------------------------------- rendering */
 function renderShell() {
   const p = pkg();
@@ -388,6 +466,7 @@ function renderShell() {
         <span class="arch" id="arch" title="Linux ${esc(p.arch)}">Linux ${esc(p.arch)}</span></div>
       <label class="search">${icon('search')}<input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(t('search'))}" value="${esc(S.search)}"><span class="kbd">Ctrl F</span></label>
       <div class="actions">
+        ${updatePillHtml()}
         <button class="icon-btn ${S.scanning ? 'spin' : ''}" id="btn-rescan" data-act="rescan" title="${esc(t('rescan'))}" aria-label="${esc(t('rescan'))}">${icon('refresh')}</button>
         <button class="icon-btn" data-act="lang" title="${esc(t('language'))}" aria-label="${esc(t('language'))}"><span class="lang-badge">${S.lang === 'zh' ? '中' : 'EN'}</span></button>
         <button class="icon-btn" data-act="theme" title="${esc(t('theme'))} · ${esc(t(S.themePref))}" aria-label="${esc(t('theme'))}">${icon('theme')}</button>
@@ -783,6 +862,111 @@ function presetLibraryHtml(d) {
     </div>`;
 }
 
+function updatesCardHtml() {
+  const info = S.info || {};
+  const set = info.settings || {};
+  const p = pkg();
+  const u = S.updates || info.updates || {};
+  const lu = u.launcher || {};
+  const items = u.items || {};
+  const op = items.optipatcher || {};
+  const pr = items.presetsOverlay || {};
+  const curVer = u.currentVersion || p.version || '—';
+
+  // Zone 1 status pill
+  let stCls = 'ok', stHtml = esc(t('upd_st_ok')), stTip = '';
+  if (S.updChecking) {
+    stCls = 'checking';
+    stHtml = `<span class="upd-spinner" aria-hidden="true"></span>${esc(t('upd_st_checking'))}`;
+  } else if (lu.available && lu.latest) {
+    stCls = 'avail';
+    stHtml = esc(t(lu.isPrerelease ? 'upd_st_pre' : 'upd_st_avail', { ver: lu.latest }));
+  } else if (u.state === 'offline') {
+    stCls = 'warn'; stHtml = esc(t('upd_st_offline')); stTip = u.error || '';
+  } else if (u.state === 'error') {
+    stCls = 'warn'; stHtml = esc(t('upd_st_err')); stTip = u.error || '';
+  } else if (!u.checkedAt) {
+    stCls = 'checking'; stHtml = esc(t('upd_never'));
+  }
+
+  const rawSummary = S.lang === 'zh' ? (lu.summaryZh || lu.summaryEn || '') : (lu.summaryEn || lu.summaryZh || '');
+  const summary = rawSummary.replace(/^(?:预览版[：:]\s*|Pre-release:\s*)/i, '');
+  const metaText = (lu.available && summary)
+    ? summary
+    : (u.checkedAt ? t('upd_checked', { time: fmtRelativeTime(u.checkedAt) }) : t('upd_never'));
+  const metaTip = (lu.available && rawSummary) ? `v${lu.latest}: ${rawSummary}` : metaText;
+
+  const autoOn = set.autoCheckUpdates !== false;
+  const preOn = typeof set.includePrerelease === 'boolean' ? set.includePrerelease : !!info.effectiveIncludePrerelease;
+  const mirrorVal = S.mirrorDraft !== null && S.mirrorOpen ? S.mirrorDraft : (set.githubMirror || '');
+  const hasMirror = !!(set.githubMirror && set.githubMirror.trim());
+  const updDisabled = S.updChecking || !!S.updBusy || busy();
+
+  // Zone 3: OptiPatcher row
+  let opMeta = '';
+  if (!op.supported) opMeta = t('upd_op_only64');
+  else if (op.updateAvailable) opMeta = t('upd_op_avail', { ver: op.remoteVersion || op.remoteSha || '' });
+  else if (op.hasOverride) opMeta = t('upd_op_override', { date: op.overrideUpdated || 'cached', sha: op.localSha || '' });
+  else opMeta = t('upd_op_bundled', { sha: op.localSha || '—' });
+
+  let opCtl = '';
+  if (!op.supported) {
+    opCtl = `<span class="upd-quiet">${esc(t('upd_op_only64'))}</span>`;
+  } else {
+    const busyOp = S.updBusy === 'optipatcher' || S.updBusy === 'all';
+    const resetLink = op.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="optipatcher" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
+    const btnCls = op.updateAvailable ? 'btn sm accent-soft' : 'btn sm';
+    opCtl = `${resetLink}<button class="${btnCls}" data-act="upd-apply" data-target="optipatcher" ${updDisabled ? 'disabled' : ''}>${esc(busyOp ? t('upd_updating') : t('upd_btn'))}</button>`;
+  }
+
+  // Zone 3: Presets overlay row
+  const prCount = pr.totalCount || presetsList().length;
+  const prRev = pr.activeRevision || 0;
+  let prMeta = '';
+  if (pr.updateAvailable) prMeta = t('upd_pr_avail', { rev: pr.remoteRevision });
+  else if (pr.hasOverride) prMeta = t('upd_pr_override', { n: prCount, rev: prRev });
+  else prMeta = t('upd_pr_meta', { n: prCount, rev: prRev });
+  const busyPr = S.updBusy === 'presetsOverlay' || S.updBusy === 'all';
+  const prReset = pr.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
+  const prBtnCls = pr.updateAvailable ? 'btn sm accent-soft' : 'btn sm';
+
+  const launcherCtl = lu.available && lu.latest
+    ? `<div class="upd-actions">
+        <button class="btn sm icon-only" data-act="upd-check" title="${esc(t('upd_recheck'))}" aria-label="${esc(t('upd_recheck'))}" ${updDisabled ? 'disabled' : ''}>${icon('refresh', 'sm')}</button>
+        <button class="btn sm primary" data-act="upd-download" data-tag="${esc(lu.tag || '')}">${esc(t('upd_download'))}</button>
+      </div>`
+    : `<div class="upd-actions"><button class="btn sm" data-act="upd-check" ${updDisabled ? 'disabled' : ''}>${esc(S.updChecking ? t('upd_st_checking') : t('upd_check'))}</button></div>`;
+
+  const chevronSvg = '<svg class="upd-mirror-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
+
+  return `<div class="settings-group" id="settings-updates"><div class="lbl">${esc(t('upd_sec'))}</div><div class="card upd-card">
+    <div class="row">${icon('download')}<div>
+      <div class="upd-head"><span class="t">${esc(t('upd_ver_lbl'))}</span><span class="upd-cur-ver">v${esc(curVer)}</span><span class="upd-status ${stCls}" title="${esc(stTip)}">${stHtml}</span></div>
+      <div class="upd-meta" title="${esc(metaTip)}">${esc(metaText)}</div>
+    </div><div class="ctl">${launcherCtl}</div></div>
+    <div class="row compact">${icon('checkCircle')}<div class="t">${esc(t('upd_auto'))}</div>
+      <div class="ctl"><button class="switch" role="switch" aria-checked="${autoOn}" data-act="upd-toggle-auto"><span class="lbl">${esc(autoOn ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
+    <div class="row compact">${icon('layers')}<div class="t">${esc(t('upd_pre'))}</div>
+      <div class="ctl"><button class="switch" role="switch" aria-checked="${preOn}" data-act="upd-toggle-pre"><span class="lbl">${esc(preOn ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
+    <div class="upd-subhead"><span>${esc(t('upd_hot_head'))}</span>
+      <button class="btn sm subtle" data-act="upd-apply-all" ${updDisabled ? 'disabled' : ''}>${icon('refresh', 'sm')}${esc(S.updBusy === 'all' ? t('upd_updating') : t('upd_all'))}</button></div>
+    <div class="upd-item"><div><div class="t">${esc(t('upd_op_title'))}</div><div class="d" title="${esc(opMeta)}">${esc(opMeta)}</div></div><div class="upd-item-ctl">${opCtl}</div></div>
+    <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d" title="${esc(prMeta)}">${esc(prMeta)}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" data-act="upd-apply" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(busyPr ? t('upd_updating') : t('upd_btn'))}</button></div></div>
+    <button class="upd-mirror-toggle" data-act="upd-mirror-toggle" aria-expanded="${S.mirrorOpen}">
+      <span class="upd-mirror-lbl">${chevronSvg}<span>${esc(t('upd_mirror_lbl'))}</span></span>
+      <span class="upd-mirror-badge ${hasMirror ? 'on' : ''}">${esc(hasMirror ? t('upd_mirror_custom') : t('upd_mirror_direct'))}</span>
+    </button>
+    ${S.mirrorOpen ? `<div class="upd-mirror-body">
+      <div class="upd-mirror-row">
+        <input class="input mono" id="upd-mirror" spellcheck="false" placeholder="${esc(t('upd_mirror_ph'))}" value="${esc(mirrorVal)}">
+        <button class="btn sm" data-act="upd-mirror-save">${esc(t('upd_mirror_save'))}</button>
+        ${(hasMirror || mirrorVal) ? `<button class="btn sm subtle" data-act="upd-mirror-clear">${esc(t('upd_mirror_clear'))}</button>` : ''}
+      </div>
+      <div class="upd-mirror-hint">${esc(t('upd_mirror_hint'))}</div>
+    </div>` : ''}
+  </div></div>`;
+}
+
 function settingsHtml() {
   const info = S.info || {};
   const p = pkg();
@@ -806,6 +990,7 @@ function settingsHtml() {
         <div class="row">${icon('globe')}<div class="t">${esc(t('set_lang'))}</div><div class="ctl">${seg('set-lang', S.lang, [['zh', '中文'], ['en', 'English']])}</div></div>
         <div class="row">${icon('theme')}<div class="t">${esc(t('set_theme'))}</div><div class="ctl">${seg('set-theme', S.themePref, [['light', t('light')], ['dark', t('dark')], ['system', t('system')]])}</div></div>
       </div></div>
+      ${updatesCardHtml()}
       <div class="settings-group"><div class="lbl">${esc(t('set_pkg'))}</div><div class="card"><dl class="kv">
         <dt>${esc(t('set_ver'))}</dt><dd>${esc(p.version || '—')}</dd>
         <dt>${esc(t('set_arch'))}</dt><dd>Linux ${esc(p.arch)} · ${esc(t('bits', { b: p.bits }))}</dd>
@@ -877,7 +1062,35 @@ async function loadInfo() {
   const s = S.info.settings || {};
   S.lang = OPT.lang || s.lang || S.info.defaultLang || 'en';
   S.themePref = OPT.theme || s.theme || 'system';
+  S.updates = S.info.updates || null;
+  S.mirrorDraft = s.githubMirror || '';
   applyTheme();
+}
+async function checkUpdates(force, silent) {
+  if (S.updChecking) return;
+  S.updChecking = true;
+  if (S.dialog && S.dialog.type === 'settings') renderDialog();
+  try {
+    const r = await api('/api/updates/check', { force: !!force });
+    S.updates = r.updates || null;
+    if (S.info) S.info.updates = S.updates;
+    renderUpdatePill();
+    if (!silent) {
+      const lu = S.updates && S.updates.launcher;
+      if (S.updates && (S.updates.state === 'offline' || S.updates.state === 'error')) {
+        toast(S.updates.error || t('upd_st_offline'), true);
+      } else if (lu && lu.available && lu.latest) {
+        toast(t('upd_toast_avail', { ver: lu.latest }));
+      } else {
+        toast(t('upd_toast_ok'));
+      }
+    }
+  } catch (e) {
+    if (!silent) toast(errText(e), true);
+  } finally {
+    S.updChecking = false;
+    if (S.dialog && S.dialog.type === 'settings') renderDialog();
+  }
 }
 async function loadGames(refresh) {
   S.scanning = true; const b = $('#btn-rescan'); if (b) b.classList.add('spin');
@@ -989,7 +1202,116 @@ const ACT = {
   async rescan() { await loadGames(true); },
   async lang() { S.lang = S.lang === 'zh' ? 'en' : 'zh'; saveSettings({ lang: S.lang }); renderShell(); renderDialog(); },
   async theme() { const order = ['light', 'dark', 'system']; S.themePref = order[(order.indexOf(S.themePref) + 1) % 3]; applyTheme(); saveSettings({ theme: S.themePref }); renderShell(); toast(`${t('theme')}: ${t(S.themePref)}`); },
-  async settings() { try { S.info = await api('/api/info'); } catch (e) { /* stale ok */ } openDialog({ type: 'settings' }); },
+  async settings() { try { S.info = await api('/api/info'); S.updates = S.info.updates || S.updates; } catch (e) { /* stale ok */ } openDialog({ type: 'settings' }); },
+  async 'open-updates'() {
+    await ACT.settings();
+    requestAnimationFrame(() => { const el = $('#settings-updates'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+  },
+  async 'upd-check'() { await checkUpdates(true, false); },
+  async 'upd-download'(el) {
+    try { await api('/api/open', { target: 'release', tag: el.dataset.tag || '' }); }
+    catch (e) { toast(errText(e), true); }
+  },
+  async 'upd-toggle-auto'() {
+    const cur = S.info && S.info.settings ? S.info.settings.autoCheckUpdates !== false : true;
+    try {
+      const r = await api('/api/settings', { autoCheckUpdates: !cur });
+      if (S.info) { S.info.settings = r.settings; S.info.updates = r.updates; }
+      S.updates = r.updates || S.updates;
+      renderDialog();
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'upd-toggle-pre'() {
+    const cur = S.info && S.info.settings && typeof S.info.settings.includePrerelease === 'boolean'
+      ? S.info.settings.includePrerelease : !!(S.info && S.info.effectiveIncludePrerelease);
+    try {
+      const r = await api('/api/settings', { includePrerelease: !cur });
+      if (S.info) {
+        S.info.settings = r.settings;
+        S.info.effectiveIncludePrerelease = r.effectiveIncludePrerelease;
+        S.info.updates = r.updates;
+      }
+      S.updates = r.updates || S.updates;
+      renderUpdatePill(); renderDialog();
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'upd-apply'(el) {
+    const target = el.dataset.target || '';
+    if (!target || S.updBusy) return;
+    S.updBusy = target; renderDialog();
+    try {
+      const r = await api('/api/updates/apply', { target });
+      S.updates = r.updates || S.updates;
+      if (S.info) {
+        S.info.updates = S.updates;
+        if (Array.isArray(r.presets)) S.info.presets = r.presets;
+        if (Array.isArray(r.presetCategories)) S.info.presetCategories = r.presetCategories;
+      }
+      renderUpdatePill(); renderDetail();
+      toast(r.updated && r.updated.length ? t('upd_toast_n', { n: r.updated.length }) : t('upd_toast_none'));
+    } catch (e) { toast(errText(e), true); }
+    finally { S.updBusy = ''; renderDialog(); }
+  },
+  async 'upd-apply-all'() {
+    if (S.updBusy) return;
+    S.updBusy = 'all'; renderDialog();
+    try {
+      const r = await api('/api/updates/apply', { target: 'all' });
+      S.updates = r.updates || S.updates;
+      if (S.info) {
+        S.info.updates = S.updates;
+        if (Array.isArray(r.presets)) S.info.presets = r.presets;
+        if (Array.isArray(r.presetCategories)) S.info.presetCategories = r.presetCategories;
+      }
+      renderUpdatePill(); renderDetail();
+      const n = (r.updated || []).length;
+      const errKeys = Object.keys(r.errors || {});
+      if (n > 0) toast(t('upd_toast_n', { n }));
+      else if (errKeys.length) toast(r.errors[errKeys[0]], true);
+      else toast(t('upd_toast_none'));
+    } catch (e) { toast(errText(e), true); }
+    finally { S.updBusy = ''; renderDialog(); }
+  },
+  async 'upd-reset'(el) {
+    const target = el.dataset.target || '';
+    if (!target || S.updBusy) return;
+    S.updBusy = target; renderDialog();
+    try {
+      const r = await api('/api/updates/reset', { target });
+      S.updates = r.updates || S.updates;
+      if (S.info) {
+        S.info.updates = S.updates;
+        if (Array.isArray(r.presets)) S.info.presets = r.presets;
+        if (Array.isArray(r.presetCategories)) S.info.presetCategories = r.presetCategories;
+      }
+      renderDetail(); toast(t('upd_toast_reset'));
+    } catch (e) { toast(errText(e), true); }
+    finally { S.updBusy = ''; renderDialog(); }
+  },
+  'upd-mirror-toggle'() {
+    S.mirrorOpen = !S.mirrorOpen;
+    if (S.mirrorOpen) S.mirrorDraft = (S.info && S.info.settings && S.info.settings.githubMirror) || '';
+    renderDialog();
+    if (S.mirrorOpen) { const inp = $('#upd-mirror'); if (inp) inp.focus(); }
+  },
+  async 'upd-mirror-save'() {
+    const inp = $('#upd-mirror');
+    const val = inp ? inp.value.trim() : S.mirrorDraft.trim();
+    try {
+      const r = await api('/api/settings', { githubMirror: val });
+      if (S.info) S.info.settings = r.settings;
+      S.mirrorDraft = r.settings.githubMirror || '';
+      renderDialog(); toast(t('upd_mirror_saved'));
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'upd-mirror-clear'() {
+    try {
+      const r = await api('/api/settings', { githubMirror: '' });
+      if (S.info) S.info.settings = r.settings;
+      S.mirrorDraft = '';
+      renderDialog(); toast(t('upd_mirror_saved'));
+    } catch (e) { toast(errText(e), true); }
+  },
   async 'set-lang'(el) { S.lang = el.dataset.v; saveSettings({ lang: S.lang }); renderShell(); renderDialog(); },
   async 'set-theme'(el) { S.themePref = el.dataset.v; applyTheme(); saveSettings({ theme: S.themePref }); renderShell(); renderDialog(); },
   async route(el) { const g = selected(); formFor(g).route = el.dataset.route; renderDetail(); },
@@ -1155,6 +1477,7 @@ document.addEventListener('click', (ev) => {
 document.addEventListener('input', (ev) => {
   const id = ev.target.id;
   if (id === 'search') { S.search = ev.target.value; renderLibrary(); }
+  else if (id === 'upd-mirror') { S.mirrorDraft = ev.target.value; }
   else if (id === 'dlssd') {
     const g = selected(); if (g) formFor(g).dlssd = ev.target.value;
   }
@@ -1176,6 +1499,7 @@ document.addEventListener('change', (ev) => {
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && S.dialog) { closeDialog(); return; }
+  if (ev.key === 'Enter' && ev.target.id === 'upd-mirror') { ACT['upd-mirror-save'](); return; }
   if (ev.key === 'Enter' && ev.target.id === 'fb-path') { browse(S.dialog, ev.target.value.trim()); return; }
   if ((ev.ctrlKey && ev.key.toLowerCase() === 'f') || (ev.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(ev.target.tagName))) {
     ev.preventDefault(); const s = $('#search'); if (s) { s.focus(); s.select(); } return;
@@ -1214,5 +1538,8 @@ async function boot() {
   if (OPT.dialog === 'settings') ACT.settings();
   else if (OPT.dialog === 'confirm' && selected()) ACT.uninstall();
   else if (OPT.dialog === 'browse') openBrowser('model', S.info.home, () => {});
+  if (S.info && S.info.settings && S.info.settings.autoCheckUpdates !== false) {
+    setTimeout(() => { checkUpdates(false, true); }, 800);
+  }
 }
 boot();

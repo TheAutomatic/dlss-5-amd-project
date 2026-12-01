@@ -38,6 +38,8 @@
     <Compile Include="MainController.LogPack.cs"/>
     <Compile Include="IniProfiles.cs"/>
     <Compile Include="LocalArtwork.cs"/>
+    <Compile Include="LauncherUpdates.cs"/>
+    <Compile Include="MainController.Updates.cs"/>
     <EmbeddedResource Include="MainWindow.xaml"><LogicalName>OptScalerNR.Launcher.MainWindow.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="App.xaml"><LogicalName>OptScalerNR.Launcher.App.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="DialogTheme.xaml"><LogicalName>OptScalerNR.Launcher.DialogTheme.xaml</LogicalName></EmbeddedResource>

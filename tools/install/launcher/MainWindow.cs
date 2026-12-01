@@ -290,6 +290,7 @@ namespace OptScalerNR.Launcher
             InitDiagnostics();
             InitLibraryActions();
             InitRecommendations();
+            InitUpdates();
             InitProfiles();
 
             _decisions.ExistingInstall = "overwrite";
@@ -598,6 +599,7 @@ namespace OptScalerNR.Launcher
             {
                 RunScan(_allGames.Count > 0);
             }
+            ScheduleStartupUpdateCheck();
         }
 
         void WriteStartupMeasure()
@@ -1043,7 +1045,12 @@ namespace OptScalerNR.Launcher
                     _diagnosticPackageRoot = rec.PackageRoot;
                     if (_packageRootBox != null) _packageRootBox.Text = _diagnosticPackageRoot;
                 }
+                _autoCheckUpdates = rec.AutoCheckUpdates.HasValue ? rec.AutoCheckUpdates.Value : true;
+                _includePrereleaseSetting = rec.IncludePrerelease;
+                try { _githubMirror = LauncherUpdateManager.SanitizeMirror(rec.GithubMirror); }
+                catch { _githubMirror = ""; }
             }
+            SyncUpdatesControlsFromSettings();
         }
 
         void SaveSettings()
@@ -1073,7 +1080,10 @@ namespace OptScalerNR.Launcher
                     GameLumenite = _gameLumenite,
                     GameLumeniteZips = _gameLumeniteZips,
                     McMochiUnlockedByGame = _mcMochiUnlockedByGame,
-                    OpenRrForceUnlockedByGame = _openRrForceUnlockedByGame
+                    OpenRrForceUnlockedByGame = _openRrForceUnlockedByGame,
+                    AutoCheckUpdates = _autoCheckUpdates,
+                    IncludePrerelease = _includePrereleaseSetting,
+                    GithubMirror = string.IsNullOrEmpty(_githubMirror) ? null : _githubMirror
                 };
                 JsonUtil.WriteFile(_settingsPath, set);
             }
@@ -1183,6 +1193,9 @@ namespace OptScalerNR.Launcher
             [System.Runtime.Serialization.DataMember(Name = "gameLumeniteZips", EmitDefaultValue = false)] public Dictionary<string, string> GameLumeniteZips;
             [System.Runtime.Serialization.DataMember(Name = "mcMochiUnlockedByGame", EmitDefaultValue = false)] public Dictionary<string, bool> McMochiUnlockedByGame;
             [System.Runtime.Serialization.DataMember(Name = "openRrForceUnlockedByGame", EmitDefaultValue = false)] public Dictionary<string, bool> OpenRrForceUnlockedByGame;
+            [System.Runtime.Serialization.DataMember(Name = "autoCheckUpdates", EmitDefaultValue = false)] public bool? AutoCheckUpdates;
+            [System.Runtime.Serialization.DataMember(Name = "includePrerelease", EmitDefaultValue = false)] public bool? IncludePrerelease;
+            [System.Runtime.Serialization.DataMember(Name = "githubMirror", EmitDefaultValue = false)] public string GithubMirror;
         }
 
         [System.Runtime.Serialization.DataContract]
@@ -3350,6 +3363,7 @@ namespace OptScalerNR.Launcher
             if (!e.Cancel) {
                 if (_folderScan != null) _folderScan.Cancel();
                 if (_recommendations != null) _recommendations.Dispose();
+                if (_updates != null) _updates.Dispose();
                 ReleaseLock();
             }
         }

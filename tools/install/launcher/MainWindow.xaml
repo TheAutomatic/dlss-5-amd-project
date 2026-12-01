@@ -436,6 +436,24 @@
 
       <!-- Tools -->
       <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+        <Button x:Name="UpdateAvailablePill" Visibility="Collapsed" Height="24" MinHeight="24" Margin="0,0,6,0" Padding="9,0" Cursor="Hand"
+                Background="{DynamicResource ThemeAccentSoft}" BorderBrush="{DynamicResource ThemeAccentBorder}" BorderThickness="1"
+                Foreground="{DynamicResource ThemeAccentText}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                FocusVisualStyle="{x:Null}" WindowChrome.IsHitTestVisibleInChrome="True">
+          <Button.Template>
+            <ControlTemplate TargetType="Button">
+              <Grid x:Name="PillRoot" SnapsToDevicePixels="True">
+                <Border x:Name="Bg" CornerRadius="12" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
+                <Border x:Name="Hover" CornerRadius="12" Background="{TemplateBinding Foreground}" Opacity="0" IsHitTestVisible="False"/>
+                <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.08"/></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter TargetName="PillRoot" Property="Opacity" Value="0.82"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Button.Template>
+        </Button>
         <Button x:Name="RefreshButton" Style="{DynamicResource IconButton}" local:DialogTheme.Icon="M 13.25 8 A 5.25 5.25 0 1 1 11.71 4.29 M 12.25 1.75 V 4.75 H 9.25" Margin="0,0,2,0" WindowChrome.IsHitTestVisibleInChrome="True"/>
         <Border Visibility="Collapsed">
           <StackPanel Orientation="Horizontal">
@@ -1077,7 +1095,7 @@
               <Button x:Name="SettingsCloseButton" Style="{DynamicResource GhostButton}" HorizontalAlignment="Right" MinWidth="96" Height="32"/>
             </Border>
             <TextBlock x:Name="SettingsHeading" DockPanel.Dock="Top" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource ThemeInk}" Margin="24,20,24,14"/>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,0,20,18">
+            <ScrollViewer x:Name="SettingsScrollViewer" VerticalScrollBarVisibility="Auto" Padding="24,0,20,18">
             <StackPanel>
               <Border x:Name="SettingsOptionsPanel" Style="{StaticResource Card}" Padding="0">
               <StackPanel>
@@ -1114,6 +1132,133 @@
               </Grid>
               </StackPanel>
               </Border>
+
+              <!-- ===== Updates & Online Data ===== -->
+              <TextBlock x:Name="UpdatesSectionHeading" Style="{StaticResource SectionHeader}" FontSize="13" Margin="2,18,0,8"/>
+              <Border x:Name="UpdatesCard" Style="{StaticResource Card}" Padding="0">
+                <StackPanel>
+                  <!-- Zone 1: Launcher version & status -->
+                  <Border Padding="16,12">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <TextBlock x:Name="UpdatesLauncherLabel" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ThemeInk}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                          <TextBlock x:Name="UpdatesCurrentVer" FontSize="12.5" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                          <Border x:Name="UpdatesStatusBadge" CornerRadius="10" Padding="8,2" BorderThickness="1" VerticalAlignment="Center"
+                                  Background="{DynamicResource ThemeSubtle}" BorderBrush="Transparent">
+                            <TextBlock x:Name="UpdatesStatusText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ThemeMuted}"/>
+                          </Border>
+                        </WrapPanel>
+                        <TextBlock x:Name="UpdatesMetaText" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UpdatesRecheckButton" Style="{DynamicResource GhostButton}" Width="28" Height="28" MinHeight="28" Padding="0" Margin="0,0,6,0" Visibility="Collapsed"
+                                local:DialogTheme.Icon="M 13.25 8 A 5.25 5.25 0 1 1 11.71 4.29 M 12.25 1.75 V 4.75 H 9.25"/>
+                        <Button x:Name="UpdatesDownloadButton" Style="{DynamicResource DialogPrimary}" Height="28" MinHeight="28" Padding="12,0" FontSize="12" Visibility="Collapsed"/>
+                        <Button x:Name="UpdatesCheckButton" Style="{DynamicResource GhostButton}" Height="28" MinHeight="28" Padding="11,0" FontSize="12"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Background="{DynamicResource ThemeBorder}" Height="1" Margin="16,0"/>
+
+                  <!-- Zone 2: Update preferences -->
+                  <Border Padding="16,9">
+                    <CheckBox x:Name="AutoCheckUpdatesToggle" Style="{DynamicResource ToggleSwitch}" FontSize="12.5" VerticalAlignment="Center"/>
+                  </Border>
+                  <Border Background="{DynamicResource ThemeBorder}" Height="1" Margin="16,0"/>
+                  <Border Padding="16,9">
+                    <CheckBox x:Name="IncludePrereleaseToggle" Style="{DynamicResource ToggleSwitch}" FontSize="12.5" VerticalAlignment="Center"/>
+                  </Border>
+                  <Border Background="{DynamicResource ThemeBorder}" Height="1" Margin="16,0"/>
+
+                  <!-- Zone 3: Online data & hot-updates -->
+                  <Border Padding="16,9,10,4">
+                    <DockPanel>
+                      <Button x:Name="UpdatesAllButton" DockPanel.Dock="Right" Style="{DynamicResource CardAction}" Height="24" MinHeight="24" Padding="8,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}"
+                              local:DialogTheme.Icon="M 13.25 8 A 5.25 5.25 0 1 1 11.71 4.29 M 12.25 1.75 V 4.75 H 9.25"/>
+                      <TextBlock x:Name="UpdatesHotHeading" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                  </Border>
+
+                  <!-- Row: OptiPatcher.asi -->
+                  <Border Padding="16,7">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="UpdatesOptiPatcherTitle" Text="OptiPatcher.asi" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesOptiPatcherMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UpdatesOptiPatcherReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                        <Button x:Name="UpdatesOptiPatcherButton" Style="{DynamicResource GhostButton}" Height="26" MinHeight="26" Padding="10,0" FontSize="11.5"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
+
+                  <!-- Row: Built-in Preset Library -->
+                  <Border Padding="16,7">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="UpdatesPresetsTitle" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesPresetsMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UpdatesPresetsReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                        <Button x:Name="UpdatesPresetsButton" Style="{DynamicResource GhostButton}" Height="26" MinHeight="26" Padding="10,0" FontSize="11.5"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
+
+                  <!-- Row: Proxy Recommendations Overrides -->
+                  <Border Padding="16,7,16,9">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="UpdatesOverridesTitle" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesOverridesMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UpdatesOverridesReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                        <Button x:Name="UpdatesOverridesButton" Style="{DynamicResource GhostButton}" Height="26" MinHeight="26" Padding="10,0" FontSize="11.5"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+
+                  <!-- Zone 4: Collapsible GitHub Mirror -->
+                  <Border Background="{DynamicResource ThemeBorder}" Height="1" Margin="16,0"/>
+                  <Button x:Name="UpdatesMirrorToggle" Style="{DynamicResource CardAction}" Height="34" MinHeight="34" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Grid Width="{Binding ActualWidth, ElementName=UpdatesMirrorToggle}">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,8,0">
+                        <Path x:Name="UpdatesMirrorChevron" Data="M 4 2 L 9 7 L 4 12" Stroke="{DynamicResource ThemeFaint}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="10" Height="10" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+                        <TextBlock x:Name="UpdatesMirrorLabel" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"/>
+                      </StackPanel>
+                      <TextBlock x:Name="UpdatesMirrorBadge" Grid.Column="1" FontSize="11.5" Foreground="{DynamicResource ThemeFaint}" VerticalAlignment="Center" Margin="8,0,16,0"/>
+                    </Grid>
+                  </Button>
+                  <StackPanel x:Name="UpdatesMirrorPanel" Visibility="Collapsed" Margin="16,2,16,12">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBox x:Name="UpdatesMirrorBox" Grid.Column="0" Height="28" VerticalContentAlignment="Center" Padding="8,0" FontSize="11.5" FontFamily="Cascadia Mono, Consolas, Segoe UI"/>
+                      <Button x:Name="UpdatesMirrorSave" Grid.Column="1" Style="{DynamicResource GhostButton}" Height="28" MinHeight="28" Padding="10,0" Margin="6,0,0,0" FontSize="11.5"/>
+                      <Button x:Name="UpdatesMirrorClear" Grid.Column="2" Style="{DynamicResource SubtleButton}" Height="28" MinHeight="28" Padding="8,0" Margin="4,0,0,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                    </Grid>
+                    <TextBlock x:Name="UpdatesMirrorHint" FontSize="11" Foreground="{DynamicResource ThemeFaint}" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
               <TextBlock x:Name="CommunityHeading" Style="{StaticResource SectionHeader}" FontSize="13" Margin="2,18,0,8"/>
               <Border Style="{StaticResource Card}" Padding="6,6,6,2">
                 <UniformGrid Columns="3">

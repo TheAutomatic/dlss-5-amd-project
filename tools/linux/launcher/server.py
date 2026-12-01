@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import addons, desktop, library, presets
+from . import addons, desktop, library, presets, state as state_mod, updates
 from .jobs import JobRunner, build_command, path_ok_for_dll
 from .package import MODELS, Package
 from .state import State
@@ -66,6 +66,9 @@ class App:
         self.entry_script = entry_script
         self._games = None
         self._games_lock = threading.Lock()
+        self._updates_lock = threading.Lock()
+        self.cache_dir = state_mod.cache_dir() if state.path == state_mod.state_file() else (state.path.parent / "cache")
+        self.updates = updates.UpdateManager(self.cache_dir, pkg)
         self.last_seen = time.monotonic()
         self.ever_connected = False
         self.wait_for_first_contact = wait_for_first_contact
@@ -73,6 +76,13 @@ class App:
         self._streams_lock = threading.Lock()
         self.quit = threading.Event()
         self.httpd = None
+
+    def include_prerelease(self, settings: dict | None = None) -> bool:
+        s = settings if settings is not None else self.state.snapshot().get("settings", {})
+        val = s.get("includePrerelease")
+        if isinstance(val, bool):
+            return val
+        return updates.is_prerelease(self.pkg.version if self.pkg else "")
 
     # -- library ----------------------------------------------------------------------------
     def games(self, refresh: bool = False) -> list:
@@ -105,7 +115,7 @@ class App:
         out["bitsMismatch"] = bool(g.get("exeBits") and g["exeBits"] != self.pkg.bits)
         folder = Path(g["folder"]) if g.get("folder") else None
         out["hasDlssnrIni"] = bool(folder and (folder / "dlssnr-amd.ini").is_file())
-        out["presetCategory"] = presets.detect_category(g)
+        out["presetCategory"] = presets.detect_category(g, overlay_path=self.updates.active_presets_overlay_path())
         out["dlssnrModels"] = [
             name for name in ("CC_SMALL_FP8.bin", "CC_SMALL_FP8_OPTIMIZED.bin",
                               "CC_SILVER_AARDWOLD.bin", "CC_SILVER_AARDWOLD_OPTIMIZED.bin")
@@ -208,8 +218,10 @@ class App:
         active_lang = (self.state.snapshot().get("settings", {}).get("lang") or default_lang())
         post_step = None
         if route == "optiscaler":
+            op_override = self.updates.active_optipatcher_path() if want_optipatcher else None
             post_step = lambda log: addons.apply_optiscaler_addons(  # noqa: E731
-                self.pkg, Path(folder), want_nr, want_openrr, openrr_spoof, want_optipatcher, dlssd, log, lang=active_lang
+                self.pkg, Path(folder), want_nr, want_openrr, openrr_spoof, want_optipatcher, dlssd, log,
+                lang=active_lang, optipatcher_override=op_override,
             )
         elif active_lang == "zh" and want_nr:
             def _apply_zh(log):
@@ -327,14 +339,18 @@ class App:
     def info(self) -> dict:
         snap = self.state.snapshot()
         d_path, _ = desktop.desktop_paths()
+        ov_path = self.updates.active_presets_overlay_path()
+        inc_pre = self.include_prerelease(snap["settings"])
         return {
             "package": self.pkg.info(),
             "model": self.pkg.model_status() if self.pkg.ok else {"aardwold": "missing", "small": "missing",
                                                                     "ready": False, "complete": False},
             "dlssd": self.pkg.dlssd_status() if self.pkg.ok else {"cached": False, "path": None},
-            "presets": presets.public_list(),
-            "presetCategories": presets.public_categories(),
+            "presets": presets.public_list(ov_path),
+            "presetCategories": presets.public_categories(ov_path),
+            "updates": self.updates.status(include_prerelease=inc_pre),
             "settings": snap["settings"],
+            "effectiveIncludePrerelease": inc_pre,
             "defaultLang": default_lang(),
             "desktopInstalled": d_path.exists(),
             "busy": self.jobs.busy(),
@@ -503,14 +519,96 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def api_settings(self, q, b):
+        if "githubMirror" in b:
+            try:
+                clean_mirror = updates.sanitize_mirror(b.get("githubMirror"))
+            except ValueError as e:
+                raise ApiError(400, "bad_mirror", str(e))
+        else:
+            clean_mirror = None
+
         def apply(d):
             s = d["settings"]
             if "lang" in b and b["lang"] in ("zh", "en", None):
                 s["lang"] = b["lang"]
             if b.get("theme") in ("light", "dark", "system"):
                 s["theme"] = b["theme"]
+            if "autoCheckUpdates" in b and isinstance(b["autoCheckUpdates"], bool):
+                s["autoCheckUpdates"] = b["autoCheckUpdates"]
+            if "includePrerelease" in b and (isinstance(b["includePrerelease"], bool) or b["includePrerelease"] is None):
+                s["includePrerelease"] = b["includePrerelease"]
+            if clean_mirror is not None:
+                s["githubMirror"] = clean_mirror
         self.app.state.update(apply)
-        return {"ok": True, "settings": self.app.state.snapshot()["settings"]}
+        snap = self.app.state.snapshot()
+        inc_pre = self.app.include_prerelease(snap["settings"])
+        return {
+            "ok": True,
+            "settings": snap["settings"],
+            "effectiveIncludePrerelease": inc_pre,
+            "updates": self.app.updates.status(include_prerelease=inc_pre),
+        }
+
+    def api_updates(self, q, b):
+        return {"ok": True, "updates": self.app.updates.status(include_prerelease=self.app.include_prerelease())}
+
+    def api_updates_check(self, q, b):
+        snap = self.app.state.snapshot()
+        s = snap.get("settings") or {}
+        force = bool(b.get("force", True))
+        inc_pre = self.app.include_prerelease(s)
+        mirror = s.get("githubMirror") or ""
+        with self.app._updates_lock:
+            st = self.app.updates.check(force=force, include_prerelease=inc_pre, mirror=mirror)
+        return {"ok": True, "updates": st}
+
+    def api_updates_apply(self, q, b):
+        if self.app.jobs.busy():
+            raise ApiError(409, "busy", "Another operation is still running.")
+        target = str(b.get("target") or "").strip()
+        if target not in ("optipatcher", "presetsOverlay", "all"):
+            raise ApiError(400, "bad_target", "Unknown update target: %s" % target)
+        if target == "optipatcher" and not (self.app.pkg.bits == 64 and self.app.pkg.has_optiscaler):
+            raise ApiError(400, "optipatcher_unavailable", "OptiPatcher is only available on 64-bit (x86_64) packages.")
+        snap = self.app.state.snapshot()
+        s = snap.get("settings") or {}
+        inc_pre = self.app.include_prerelease(s)
+        mirror = s.get("githubMirror") or ""
+        try:
+            with self.app._updates_lock:
+                res = self.app.updates.apply(target=target, mirror=mirror, include_prerelease=inc_pre)
+        except ValueError as e:
+            raise ApiError(400, "update_invalid", str(e))
+        except Exception as e:
+            raise ApiError(502, "update_failed", str(e))
+        ov_path = self.app.updates.active_presets_overlay_path()
+        return {
+            "ok": True,
+            "updated": res["updated"],
+            "skipped": res["skipped"],
+            "errors": res["errors"],
+            "updates": res["status"],
+            "presets": presets.public_list(ov_path),
+            "presetCategories": presets.public_categories(ov_path),
+        }
+
+    def api_updates_reset(self, q, b):
+        if self.app.jobs.busy():
+            raise ApiError(409, "busy", "Another operation is still running.")
+        target = str(b.get("target") or "").strip()
+        if target not in ("optipatcher", "presetsOverlay"):
+            raise ApiError(400, "bad_target", "Unknown reset target: %s" % target)
+        inc_pre = self.app.include_prerelease()
+        with self.app._updates_lock:
+            res = self.app.updates.reset(target=target, include_prerelease=inc_pre)
+        ov_path = self.app.updates.active_presets_overlay_path()
+        return {
+            "ok": True,
+            "reset": res["reset"],
+            "updates": res["status"],
+            "presets": presets.public_list(ov_path),
+            "presetCategories": presets.public_categories(ov_path),
+        }
 
     def api_library_add(self, q, b):
         raw = os.path.expanduser(str(b.get("path") or "").strip())
@@ -570,14 +668,15 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(409, "busy", "Another operation is still running.")
         g = self.app.game(str(b.get("id") or ""))
         preset_id = str(b.get("presetId") or "").strip()
-        if presets.get_preset(preset_id) is None:
+        ov_path = self.app.updates.active_presets_overlay_path()
+        if presets.get_preset(preset_id, overlay_path=ov_path) is None:
             raise ApiError(400, "bad_preset", "Unknown built-in preset: %s" % preset_id)
         folder = Path(g["folder"])
         if not folder.is_dir():
             raise ApiError(400, "folder_missing", "The game folder does not exist: %s" % folder)
         if not (folder / "dlssnr-amd.ini").is_file() or (folder / "dlssnr-amd.ini").is_symlink():
             raise ApiError(400, "no_dlssnr_ini", "dlssnr-amd.ini was not found in %s." % folder)
-        res = presets.apply_preset_to_game(folder, preset_id)
+        res = presets.apply_preset_to_game(folder, preset_id, overlay_path=ov_path)
         self.app.refresh_game(g["id"])
         return {
             "ok": True,
@@ -589,7 +688,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def api_preset_export(self, q, b):
         preset_id = (q.get("preset") or [""])[0].strip()
-        preset = presets.get_preset(preset_id)
+        ov_path = self.app.updates.active_presets_overlay_path()
+        preset = presets.get_preset(preset_id, overlay_path=ov_path)
         if preset is None:
             raise ApiError(400, "bad_preset", "Unknown built-in preset: %s" % preset_id)
         gid = (q.get("id") or [""])[0].strip()
@@ -618,6 +718,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def api_open(self, q, b):
         target = b.get("target")
+        if target == "release":
+            url = updates.canonical_release_url(b.get("tag"))
+            return {"ok": desktop.open_path(url), "url": url}
         if target == "package":
             path = self.app.pkg.root
         elif target == "logs":
@@ -703,6 +806,7 @@ class Handler(BaseHTTPRequestHandler):
 
 ROUTES = {
     ("GET", "/api/info"): Handler.api_info,
+    ("GET", "/api/updates"): Handler.api_updates,
     ("GET", "/api/games"): Handler.api_games,
     ("GET", "/api/game"): Handler.api_game,
     ("GET", "/api/art"): Handler.api_art,
@@ -711,6 +815,9 @@ ROUTES = {
     ("GET", "/api/job"): Handler.api_job,
     ("GET", "/api/events"): Handler.api_events,
     ("POST", "/api/settings"): Handler.api_settings,
+    ("POST", "/api/updates/check"): Handler.api_updates_check,
+    ("POST", "/api/updates/apply"): Handler.api_updates_apply,
+    ("POST", "/api/updates/reset"): Handler.api_updates_reset,
     ("POST", "/api/library/add"): Handler.api_library_add,
     ("POST", "/api/library/remove"): Handler.api_library_remove,
     ("POST", "/api/library/override"): Handler.api_library_override,

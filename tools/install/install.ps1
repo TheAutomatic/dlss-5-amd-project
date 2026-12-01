@@ -364,17 +364,21 @@ function Test-ValidPePlugin([string]$path) {
     try {
         $fs = [IO.File]::OpenRead($path)
         try {
-            if ($fs.Length -lt 2048) { return $false }
+            if ($fs.Length -lt 2048 -or $fs.Length -gt 33554432) { return $false }
             $buf = New-Object byte[] 64
             $read = $fs.Read($buf, 0, 64)
             if ($read -lt 64 -or $buf[0] -ne 0x4D -or $buf[1] -ne 0x5A) { return $false }
-            $peOffset = [BitConverter]::ToInt32($buf, 0x3C)
-            if ($peOffset -le 0 -or $peOffset -ge ($fs.Length - 4)) { return $false }
-            [void]$fs.Seek($peOffset, [IO.SeekOrigin]::Begin)
-            $peSig = New-Object byte[] 4
-            $readSig = $fs.Read($peSig, 0, 4)
-            if ($readSig -lt 4) { return $false }
-            return ($peSig[0] -eq 0x50 -and $peSig[1] -eq 0x45 -and $peSig[2] -eq 0 -and $peSig[3] -eq 0)
+            $peOffset = [BitConverter]::ToUInt32($buf, 0x3C)
+            if ($peOffset -lt 64 -or $peOffset -gt ($fs.Length - 26)) { return $false }
+            [void]$fs.Seek([int64]$peOffset, [IO.SeekOrigin]::Begin)
+            $hdr = New-Object byte[] 26
+            $readHdr = $fs.Read($hdr, 0, 26)
+            if ($readHdr -lt 26) { return $false }
+            if ($hdr[0] -ne 0x50 -or $hdr[1] -ne 0x45 -or $hdr[2] -ne 0 -or $hdr[3] -ne 0) { return $false }
+            $machine = [BitConverter]::ToUInt16($hdr, 4)
+            $characteristics = [BitConverter]::ToUInt16($hdr, 22)
+            $optMagic = [BitConverter]::ToUInt16($hdr, 24)
+            return ($machine -eq 0x8664 -and (($characteristics -band 0x2000) -ne 0) -and $optMagic -eq 0x020B)
         } finally {
             $fs.Dispose()
         }
@@ -3242,39 +3246,42 @@ if ($isOptiMode -and (Test-Path -LiteralPath $gameIni -PathType Leaf)) {
 function Install-OptiPatcherPlugin {
     param([int]$TimeoutSec)
 
-    Write-Host "Attempting to download latest OptiPatcher.asi (timeout: ${TimeoutSec}s)..." -ForegroundColor Cyan
     $optiPatcherUrl = 'https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi'
     $tempDownload = [IO.Path]::GetTempFileName()
     $downloadSucceeded = $false
-    try {
-        $curlCmd = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
-        if ($curlCmd) {
-            # -f / --fail ensures non-zero exit on HTTP 4xx/5xx; Test-ValidPePlugin ensures valid PE
-            & curl.exe -f -s -S -L --connect-timeout 10 --max-time $TimeoutSec -o $tempDownload $optiPatcherUrl 2>$null
-            if ($LASTEXITCODE -eq 0 -and (Test-ValidPePlugin $tempDownload)) {
-                $downloadSucceeded = $true
-            }
-        }
-    } catch { }
-    if (-not $downloadSucceeded) {
+    if ($env:OPTISCALER_NO_NETWORK -ne '1') {
+        Write-Host "Attempting to download latest OptiPatcher.asi (timeout: ${TimeoutSec}s)..." -ForegroundColor Cyan
         try {
-            $req = [System.Net.HttpWebRequest]::Create($optiPatcherUrl)
-            $req.Timeout = $TimeoutSec * 1000
-            $req.ReadWriteTimeout = $TimeoutSec * 1000
-            $req.UserAgent = 'OptScaler-Setup'
-            $resp = $req.GetResponse()
-            try {
-                $stream = $resp.GetResponseStream()
-                try {
-                    $fs = [IO.File]::Create($tempDownload)
-                    try { $stream.CopyTo($fs) }
-                    finally { $fs.Dispose() }
-                } finally { $stream.Dispose() }
-            } finally { $resp.Dispose() }
-            if (Test-ValidPePlugin $tempDownload) {
-                $downloadSucceeded = $true
+            $curlCmd = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
+            if ($curlCmd) {
+                # -f / --fail ensures non-zero exit on HTTP 4xx/5xx; Test-ValidPePlugin ensures valid PE
+                & curl.exe -f -s -S -L --connect-timeout 10 --max-time $TimeoutSec -o $tempDownload $optiPatcherUrl 2>$null
+                if ($LASTEXITCODE -eq 0 -and (Test-ValidPePlugin $tempDownload)) {
+                    $downloadSucceeded = $true
+                }
             }
         } catch { }
+        if (-not $downloadSucceeded) {
+            try {
+                [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
+                $req = [System.Net.HttpWebRequest]::Create($optiPatcherUrl)
+                $req.Timeout = $TimeoutSec * 1000
+                $req.ReadWriteTimeout = $TimeoutSec * 1000
+                $req.UserAgent = 'OptScaler-Setup'
+                $resp = $req.GetResponse()
+                try {
+                    $stream = $resp.GetResponseStream()
+                    try {
+                        $fs = [IO.File]::Create($tempDownload)
+                        try { $stream.CopyTo($fs) }
+                        finally { $fs.Dispose() }
+                    } finally { $stream.Dispose() }
+                } finally { $resp.Dispose() }
+                if (Test-ValidPePlugin $tempDownload) {
+                    $downloadSucceeded = $true
+                }
+            } catch { }
+        }
     }
 
     # Resolve plugins destination following host [Plugins] Path resolution
@@ -3319,22 +3326,37 @@ function Install-OptiPatcherPlugin {
         $installed = $true
         Write-Host "Installed latest OptiPatcher.asi to: $displayDest" -ForegroundColor Green
     } else {
-        Write-Host 'Network unavailable, timed out, or invalid download; using bundled offline version.' -ForegroundColor Yellow
+        Write-Host 'Network unavailable, timed out, or invalid download; using local OptiPatcher.asi copy.' -ForegroundColor Yellow
         Write-Host "If ineffective, download from https://github.com/optiscaler/OptiPatcher/releases and replace $displayDest" -ForegroundColor Yellow
-        $cachedPlugin = $null
+        $bundledPlugin = $null
         foreach ($cand in @(
             (Join-Path $release 'OptiScaler\plugins\OptiPatcher.asi'),
             (Join-Path $release 'plugins\OptiPatcher.asi')
         )) {
             if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Test-ValidPePlugin $cand)) {
-                $cachedPlugin = $cand
+                $bundledPlugin = $cand
                 break
+            }
+        }
+        $cachedPlugin = $bundledPlugin
+        if ($env:LOCALAPPDATA) {
+            $launcherCached = Join-Path $env:LOCALAPPDATA 'OptScalerNR\Launcher\updates\OptiPatcher.asi'
+            if ((Test-Path -LiteralPath $launcherCached -PathType Leaf) -and (Test-ValidPePlugin $launcherCached)) {
+                $useLauncherCache = $true
+                if ($bundledPlugin) {
+                    try {
+                        $cachedMtime = (Get-Item -LiteralPath $launcherCached).LastWriteTimeUtc
+                        $bundledMtime = (Get-Item -LiteralPath $bundledPlugin).LastWriteTimeUtc
+                        if ($cachedMtime.AddSeconds(60) -lt $bundledMtime) { $useLauncherCache = $false }
+                    } catch { }
+                }
+                if ($useLauncherCache) { $cachedPlugin = $launcherCached }
             }
         }
         if ($cachedPlugin) {
             Install-OptiPatcherFile $cachedPlugin
             $installed = $true
-            Write-Host "Installed bundled offline OptiPatcher.asi to: $displayDest" -ForegroundColor Green
+            Write-Host "Installed local OptiPatcher.asi to: $displayDest" -ForegroundColor Green
         } else {
             Write-Host 'WARN: Bundled offline OptiPatcher.asi not found in package.' -ForegroundColor Yellow
         }

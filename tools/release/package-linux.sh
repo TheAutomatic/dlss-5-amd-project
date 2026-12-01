@@ -539,7 +539,7 @@ stage, arch, forbidden_re = sys.argv[1], sys.argv[2], re.compile(sys.argv[3], re
 required = [
     "install.sh", "README.txt", "OptiScalerNR-Launcher.sh", "uninstall.sh", "README-Linux.md",
     "LICENSE", "NOTICE", "VERSION", "OptiScaler-NR-package.json", "licenses/Mochizuki_MIT.txt",
-    "launcher/__main__.py", "launcher/server.py", "launcher/addons.py", "launcher/presets.py",
+    "launcher/__main__.py", "launcher/server.py", "launcher/addons.py", "launcher/presets.py", "launcher/updates.py",
     "launcher/web/index.html", "launcher/web/app.js", "launcher/web/app.css",
     "dlssnr-amd/lang/zh-CN.txt", "dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf",
     "reshade/ReShade.ini", "vulkan/winevulkan.dll", "ini/dlssnr-amd-addon.ini", "model-tools/extract_model.sh",

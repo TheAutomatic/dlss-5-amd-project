@@ -191,6 +191,7 @@ namespace OptScalerNR.Launcher
         {
             RefreshSectionCards();
             RefreshProxySummary();
+            RefreshUpdatesUi();
             SetLabel("ThemeHeading", "外观主题", "Appearance");
             SetLabel("LangZh", "中", "ZH");
             SetLabel("AddMenuButton", "添加", "Add");

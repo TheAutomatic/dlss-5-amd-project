@@ -15,6 +15,7 @@ game folders, and checks that the game folders return exactly to their original 
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -36,7 +37,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from launcher import addons, desktop, jobs, library, presets  # noqa: E402
+from launcher import addons, desktop, jobs, library, presets, updates  # noqa: E402
 from launcher.package import Package, find_package, is_package_root  # noqa: E402
 from launcher.server import App, make_server  # noqa: E402
 from launcher.state import State  # noqa: E402
@@ -606,6 +607,142 @@ class TestPresets(unittest.TestCase):
         self.assertEqual(presets.detect_category({"exe": "/games/影之刃零/Game.exe", "name": "影之刃零"}), "pbz")
         self.assertEqual(presets.detect_category({"exe": "/games/OtherUE/Client-Win64-Shipping.exe", "name": "Other UE"}), "")
         self.assertEqual(presets.detect_category({"exe": "/games/鸣潮/Client-Win64-Shipping.exe", "name": "鸣潮"}), "wuwa")
+
+
+class TestUpdates(unittest.TestCase):
+    def test_semver_natural_prerelease_order(self):
+        ordered = ["2.1.0", "2.1.1-dev", "2.1.1-alpha4", "2.1.1-alpha10", "2.1.1-beta1", "2.1.1-rc1", "2.1.1", "2.1.2-alpha1"]
+        for i in range(len(ordered) - 1):
+            self.assertEqual(updates.compare_versions(ordered[i], ordered[i + 1]), -1, (ordered[i], ordered[i + 1]))
+            self.assertEqual(updates.compare_versions(ordered[i + 1], ordered[i]), 1, (ordered[i + 1], ordered[i]))
+        self.assertEqual(updates.compare_versions("v2.1.1-alpha4+build9", "2.1.1-alpha4"), 0)
+        self.assertIsNone(updates.compare_versions("dev", "2.1.1"))
+        self.assertTrue(updates.is_prerelease("2.1.1-alpha4"))
+        self.assertFalse(updates.is_prerelease("2.1.1"))
+
+    def test_mirror_sanitizer_blocks_ssrf_and_http(self):
+        self.assertEqual(updates.sanitize_mirror(""), "")
+        self.assertEqual(updates.sanitize_mirror("https://gh-proxy.com"), "https://gh-proxy.com/")
+        self.assertEqual(updates.sanitize_mirror("https://mirror.example.org/gh/"), "https://mirror.example.org/gh/")
+        for bad in (
+            "http://gh-proxy.com/",
+            "https://localhost/",
+            "https://127.0.0.1/",
+            "https://10.0.0.1/",
+            "https://169.254.169.254/",
+            "https://192.168.1.5/",
+            "https://100.64.0.1/",
+            "https://[::1]/",
+            "https://[::ffff:127.0.0.1]/",
+            "https://user:pass@gh-proxy.com/",
+            "https://gh-proxy.com/?q=1",
+            "https://gh-proxy.com/#frag",
+            "https://gh-proxy.com/../evil/",
+            "file:///etc/passwd",
+        ):
+            with self.assertRaises(ValueError, msg=f"should reject {bad}"):
+                updates.sanitize_mirror(bad)
+
+    def test_asi_pe64_dll_validation(self):
+        buf = bytearray(8192)
+        buf[0:2] = b"MZ"
+        struct.pack_into("<I", buf, 0x3C, 0x80)
+        buf[0x80:0x84] = b"PE\x00\x00"
+        struct.pack_into("<HHIIIHH", buf, 0x84, 0x8664, 1, 0, 0, 0, 0xF0, 0x2002)  # AMD64 + IMAGE_FILE_DLL
+        struct.pack_into("<H", buf, 0x98, 0x020B)  # PE32+
+        self.assertTrue(updates.is_valid_asi_pe64(bytes(buf)))
+        # Clear IMAGE_FILE_DLL -> must reject EXE
+        struct.pack_into("<H", buf, 0x96, 0x0002)
+        self.assertFalse(updates.is_valid_asi_pe64(bytes(buf)))
+        # Too small
+        self.assertFalse(updates.is_valid_asi_pe64(bytes(buf[:512])))
+
+    def test_presets_overlay_validation_and_merge(self):
+        good = {
+            "schema": 1,
+            "revision": presets.BASE_REVISION + 1,
+            "categories": [{"id": "demo-game", "labelZh": "测试游戏", "labelEn": "Demo Game"}],
+            "appIds": {"999999": "demo-game"},
+            "exes": {"demogame.exe": "demo-game"},
+            "tokens": [["demo game", "demo-game"]],
+            "presets": [{
+                "id": "al-feibi-demo-test",
+                "category": "demo-game",
+                "author": "Al菲比",
+                "badgeZh": "日常", "badgeEn": "Daily",
+                "modelTagZh": "新模型 SMALL", "modelTagEn": "New SMALL",
+                "titleZh": "测试 · 双层", "titleEn": "Demo · Dual-Layer",
+                "subtitleZh": "sub", "subtitleEn": "sub",
+                "summaryZh": "sum", "summaryEn": "sum",
+                "gameNoticeZh": "", "gameNoticeEn": "",
+                "tipsZh": "tip", "tipsEn": "tip",
+                "requiredModels": ["CC_SMALL_FP8_OPTIMIZED.bin"],
+                "iniSource": "[Network]\nModel=CC_SMALL_FP8_OPTIMIZED\n[CC_SMALL_FP8_OPTIMIZED]\nLayers=3\n[NRControl]\nLayers=true\n[Layer1]\nEnabled=true\nProcessing=wilsjo2\nPlacement=present\nNetwork=CC_SMALL_FP8_OPTIMIZED\n",
+            }],
+        }
+        self.assertIsNotNone(presets.validate_overlay(good))
+        with tempfile.TemporaryDirectory() as td:
+            ov_file = Path(td) / "presets-overlay.json"
+            ov_file.write_text(json.dumps(good), encoding="utf-8")
+            self.assertEqual(len(presets.public_list(ov_file)), len(presets.PRESETS) + 1)
+            self.assertEqual(presets.detect_category({"appid": "999999"}, overlay_path=ov_file), "demo-game")
+            self.assertIsNotNone(presets.get_preset("al-feibi-demo-test", overlay_path=ov_file))
+        # Reject stale revision
+        stale = dict(good, revision=presets.BASE_REVISION - 1)
+        self.assertIsNone(presets.validate_overlay(stale))
+        # Reject path traversal in requiredModels
+        bad_model = copy.deepcopy(good)
+        bad_model["presets"][0]["requiredModels"] = ["../evil.bin"]
+        self.assertIsNone(presets.validate_overlay(bad_model))
+        # Reject unknown INI section
+        bad_ini = copy.deepcopy(good)
+        bad_ini["presets"][0]["iniSource"] = "[EvilSection]\nFoo=Bar\n"
+        self.assertIsNone(presets.validate_overlay(bad_ini))
+
+    def test_updates_api_security_and_offline_isolation(self):
+        old_env = os.environ.get("OPTISCALER_NO_NETWORK")
+        os.environ["OPTISCALER_NO_NETWORK"] = "1"
+        try:
+            with tempfile.TemporaryDirectory(prefix="nr-upd-test-") as td:
+                root = Path(td)
+                pkg_dir = root / "pkg"
+                (pkg_dir / "reshade").mkdir(parents=True)
+                write(pkg_dir / "install.sh", "#!/bin/bash\n")
+                (pkg_dir / "reshade" / "dlssnr_amd.addon32").write_bytes(b"\x00" * 16)
+                write(pkg_dir / "OptiScaler-NR-package.json", json.dumps({"version": "2.1.1-alpha4", "arch": "i686", "bits": 32}))
+                fx = ServerFixture(pkg_dir, root / "home", root / "state.json")
+                c = fx.client
+                try:
+                    code, r = c.call("/api/updates")
+                    self.assertEqual(code, 200)
+                    self.assertFalse(r["updates"]["items"]["optipatcher"]["supported"])
+                    code, r = c.call("/api/updates/check", {"force": True})
+                    self.assertEqual(code, 200)
+                    self.assertEqual(r["updates"]["state"], "offline")
+                    # i686 refuses optipatcher update
+                    code, r = c.call("/api/updates/apply", {"target": "optipatcher"})
+                    self.assertEqual(code, 400)
+                    self.assertEqual(r["error"], "optipatcher_unavailable")
+                    # Invalid mirror rejected with 400 bad_mirror
+                    code, r = c.call("/api/settings", {"githubMirror": "http://127.0.0.1/"})
+                    self.assertEqual(code, 400)
+                    self.assertEqual(r["error"], "bad_mirror")
+                    # Valid mirror accepted and persisted
+                    code, r = c.call("/api/settings", {"githubMirror": "https://gh-proxy.com", "includePrerelease": True})
+                    self.assertEqual(code, 200)
+                    self.assertEqual(r["settings"]["githubMirror"], "https://gh-proxy.com/")
+                    self.assertTrue(r["settings"]["includePrerelease"])
+                    # Open release synthesizes canonical GitHub URL
+                    code, r = c.call("/api/open", {"target": "release", "tag": "v2.1.2"})
+                    self.assertEqual(code, 200)
+                    self.assertEqual(r["url"], "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.1.2")
+                finally:
+                    fx.close()
+        finally:
+            if old_env is None:
+                os.environ.pop("OPTISCALER_NO_NETWORK", None)
+            else:
+                os.environ["OPTISCALER_NO_NETWORK"] = old_env
 
 
 class TestDesktopEntry(unittest.TestCase):

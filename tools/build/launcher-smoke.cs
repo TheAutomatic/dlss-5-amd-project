@@ -497,12 +497,78 @@ static class LauncherSmoke
             CheckGameBitness(args[1]);
             CheckHardwareSelection();
             CheckCommunityLinks();
+            CheckUpdatesCenter();
         }
         catch (Exception ex)
         {
             Fail("exception: " + ex);
         }
         return FinishSmoke();
+    }
+
+    static void CheckUpdatesCenter()
+    {
+        var asm = _controller.GetType().Assembly;
+        var updType = asm.GetType("OptScalerNR.Launcher.LauncherUpdateManager");
+        Check(updType != null, "LauncherUpdateManager type exists");
+        if (updType == null) return;
+
+        var cmpMethod = updType.GetMethod("CompareVersions", BindingFlags.Static | BindingFlags.Public);
+        Check(((int?)cmpMethod.Invoke(null, new object[] { "2.1.1-alpha10", "2.1.1-alpha2" })) > 0, "natural prerelease numeric comparison");
+        Check(((int?)cmpMethod.Invoke(null, new object[] { "2.1.1", "2.1.1-alpha5" })) > 0, "stable beats prerelease");
+        Check(((int?)cmpMethod.Invoke(null, new object[] { "2.1.1-rc1", "2.1.1-beta9" })) > 0, "rc beats beta");
+
+        var mirrorMethod = updType.GetMethod("SanitizeMirror", BindingFlags.Static | BindingFlags.Public);
+        Check((string)mirrorMethod.Invoke(null, new object[] { "https://gh-proxy.com" }) == "https://gh-proxy.com/", "valid https mirror normalized");
+        bool blockedHttp = false;
+        try { mirrorMethod.Invoke(null, new object[] { "http://127.0.0.1/" }); }
+        catch (TargetInvocationException) { blockedHttp = true; }
+        Check(blockedHttp, "mirror sanitizer rejects http loopback");
+
+        var canonMethod = updType.GetMethod("CanonicalReleaseUrl", BindingFlags.Static | BindingFlags.Public);
+        Check((string)canonMethod.Invoke(null, new object[] { "v2.2.0" }) == "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0", "canonical release URL synthesized");
+
+        // Verify Updates UI: topbar pill + Settings Updates card (Dark ZH, Light EN, expanded Mirror Dark ZH).
+        _window.Width = 1240; _window.Height = 800;
+        Invoke("SetTheme", "dark");
+        Invoke("SetLanguage", "zh");
+        Call("SeedUpdatesPreviewForSmoke", true, false);
+        Pump(300);
+        var pill = (Button)Find("UpdateAvailablePill");
+        Check(pill.IsVisible && Convert.ToString(pill.Content) == "↑ v2.2.1-alpha1", "topbar UpdateAvailablePill visible with target version");
+        AssertLayout("updates-topbar-dark-zh");
+        Shot("win-topbar-update-dark-zh", false);
+
+        // Clicking the topbar pill opens Settings and scrolls to the Updates card.
+        pill.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Pump(400);
+        var settingsPage = (FrameworkElement)Find("SettingsPage");
+        Check(settingsPage.IsVisible, "clicking UpdateAvailablePill opens Settings");
+        var sv = (ScrollViewer)Find("SettingsScrollViewer");
+        var heading = (FrameworkElement)Find("UpdatesSectionHeading");
+        if (sv != null && heading != null)
+        {
+            heading.BringIntoView();
+            Pump(250);
+        }
+        Shot("win-updates-settings-dark-zh", false);
+
+        Invoke("SetTheme", "light");
+        Invoke("SetLanguage", "en");
+        if (sv != null && heading != null) { heading.BringIntoView(); Pump(250); }
+        Shot("win-updates-settings-light-en", false);
+
+        Invoke("SetTheme", "dark");
+        Invoke("SetLanguage", "zh");
+        Call("SeedUpdatesPreviewForSmoke", true, true);
+        Pump(250);
+        var mirrorPanel = (FrameworkElement)Find("UpdatesMirrorPanel");
+        Check(mirrorPanel.IsVisible, "mirror disclosure panel visible when expanded");
+        if (sv != null && mirrorPanel != null) { mirrorPanel.BringIntoView(); Pump(250); }
+        Shot("win-updates-mirror-dark-zh", false);
+
+        ((Button)Find("SettingsCloseButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Pump(150);
     }
 
     static void CheckHardwareSelection()

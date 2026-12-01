@@ -44,7 +44,7 @@ $cs = @(
     'DialogTheme.cs', 'FolderGameScanner.cs', 'ProxyRecommendations.cs',
     'MainController.Library.cs', 'MainController.Recommendations.cs', 'MainController.Modes.cs', 'LauncherTheme.cs', 'MainController.Presentation.cs',
     'MainController.Profiles.cs', 'BuiltInAsiPresets.cs', 'MainController.ShareCode.cs', 'MainController.Hotkeys.cs', 'MainController.ModelImport.cs', 'MochizukiShareCode.cs', 'ModelDependencyLock.cs', 'MainController.Diagnostics.cs', 'MainController.LogPack.cs', 'IniProfiles.cs', 'LocalArtwork.cs',
-    'MainController.UnlockerPlugin.cs', 'UnlockerPlugin.cs'
+    'MainController.UnlockerPlugin.cs', 'UnlockerPlugin.cs', 'LauncherUpdates.cs', 'MainController.Updates.cs'
 ) | ForEach-Object { Join-Path $src $_ }
 $versionFile = Join-Path $root 'VERSION'
 $productVersion = if (Test-Path -LiteralPath $versionFile -PathType Leaf) { ([string](Get-Content -LiteralPath $versionFile -Encoding UTF8 -TotalCount 1)).Trim() } else { '2.0.0' }

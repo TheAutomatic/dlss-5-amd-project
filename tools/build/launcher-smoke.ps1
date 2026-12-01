@@ -48,8 +48,14 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 [IO.File]::WriteAllText((Join-Path $settings 'settings.json'), (@{ Language = 'zh'; Theme = 'light'; ScanOnStartup = $false; RecentGameId = 'manual:smoke1' } | ConvertTo-Json), $utf8)
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-& $smoke $exe $settings $OutDir
-$code = $LASTEXITCODE
+$prevNoNet = $env:OPTISCALER_NO_NETWORK
+$env:OPTISCALER_NO_NETWORK = '1'
+try {
+    & $smoke $exe $settings $OutDir
+    $code = $LASTEXITCODE
+} finally {
+    $env:OPTISCALER_NO_NETWORK = $prevNoNet
+}
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 $size = (Get-Item -LiteralPath $exe).Length
 Write-Host ("Launcher size: {0:N0} bytes" -f $size)

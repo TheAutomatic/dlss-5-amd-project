@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "generated": "2026-12-01",
+  "launcher": {
+    "stable": {
+      "version": "2.1.0",
+      "tag": "v2.1.0",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.1.0",
+      "summaryZh": "OptiScaler + DLSSNR-AMD + OpenRR 稳定版",
+      "summaryEn": "OptiScaler + DLSSNR-AMD + OpenRR stable release"
+    },
+    "prerelease": {
+      "version": "2.1.1-alpha5",
+      "tag": "v2.1.1-alpha5",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.1.1-alpha5",
+      "summaryZh": "新增在线更新中心、OptiPatcher/预设库/推荐规则热更新与可选 GitHub 加速前缀",
+      "summaryEn": "Online Update Center, OptiPatcher/presets/overrides hot-updates & optional GitHub mirror"
+    }
+  },
+  "optipatcher": {
+    "version": "v0.42-rolling",
+    "updated": "2026-11-29",
+    "url": "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi",
+    "sha256": "6ec03313f1e2bcc92ea8b83360636076269101e3eaf379548318aaca22e6000f",
+    "minLauncherVersion": "2.1.1-alpha4"
+  },
+  "launcherOverrides": {
+    "revision": 2026120102,
+    "updated": "2026-12-01",
+    "count": 8,
+    "url": "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/compatibility/launcher-overrides.json",
+    "sha256": "4025e0c80451fafb56b66b188d7c70f835d89ea960008a0aa2f998191e6c9fd7",
+    "minLauncherVersion": "2.1.1-alpha4"
+  },
+  "presetsOverlay": {
+    "revision": 2026120101,
+    "updated": "2026-12-01",
+    "extraCount": 0,
+    "url": "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/updates/presets-overlay.json",
+    "sha256": "34904504059d969b7104d24be9cfa8a1e5775a258c782c018acf3a05bbf5982e",
+    "minLauncherVersion": "2.1.1-alpha4"
+  },
+  "components": {
+    "dlssnr": "0.1.0m7",
+    "openrr": "0.1.7.1plus5",
+    "optiscaler": "v10.0.0-pre1_20261130_3323e847",
+    "rtxRemixMc": "0.1.1-amd.3"
+  }
+}

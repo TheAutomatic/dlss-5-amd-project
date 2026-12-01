@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.Serialization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace OptScalerNR.Launcher
 {
@@ -1868,8 +1870,120 @@ namespace OptScalerNR.Launcher
             )
         };
 
+        public const int BaseRevision = 2026120101;
+        const int MaxOverlayBytes = 512 * 1024;
+        static readonly Regex OverlayIdRegex = new Regex("^[a-z0-9_-]{1,48}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        static readonly Regex IniKeyRegex = new Regex("^[A-Za-z0-9_ .-]{1,64}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        static readonly HashSet<string> AllowedIniSections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Network", "CC_SMALL_FP8_OPTIMIZED", "CC_SILVER_AARDWOLD_OPTIMIZED",
+            "Preprocess", "RenoDX", "wilsjo2", "HudFix", "NRControl",
+            "Layer1", "Layer2", "Layer3", "Layer4", "Layer5", "Layer6", "Layer7", "Layer8"
+        };
+
+        [DataContract]
+        public sealed class PresetsOverlayDocument
+        {
+            [DataMember(Name = "schema")] public int Schema;
+            [DataMember(Name = "revision")] public int Revision;
+            [DataMember(Name = "updated")] public string Updated;
+            [DataMember(Name = "categories")] public PresetsOverlayCategory[] Categories;
+            [DataMember(Name = "appIds")] public Dictionary<string, string> AppIds;
+            [DataMember(Name = "exes")] public Dictionary<string, string> Exes;
+            [DataMember(Name = "tokens")] public string[][] Tokens;
+            [DataMember(Name = "presets")] public PresetsOverlayItem[] Presets;
+        }
+
+        [DataContract]
+        public sealed class PresetsOverlayCategory
+        {
+            [DataMember(Name = "id")] public string Id;
+            [DataMember(Name = "labelZh")] public string LabelZh;
+            [DataMember(Name = "labelEn")] public string LabelEn;
+            [DataMember(Name = "appIds")] public string[] AppIds;
+            [DataMember(Name = "exes")] public string[] Exes;
+            [DataMember(Name = "tokens")] public string[] Tokens;
+        }
+
+        [DataContract]
+        public sealed class PresetsOverlayItem
+        {
+            [DataMember(Name = "id")] public string Id;
+            [DataMember(Name = "category")] public string Category;
+            [DataMember(Name = "author")] public string Author;
+            [DataMember(Name = "badgeZh")] public string BadgeZh;
+            [DataMember(Name = "badgeEn")] public string BadgeEn;
+            [DataMember(Name = "modelTagZh")] public string ModelTagZh;
+            [DataMember(Name = "modelTagEn")] public string ModelTagEn;
+            [DataMember(Name = "titleZh")] public string TitleZh;
+            [DataMember(Name = "titleEn")] public string TitleEn;
+            [DataMember(Name = "subtitleZh")] public string SubtitleZh;
+            [DataMember(Name = "subtitleEn")] public string SubtitleEn;
+            [DataMember(Name = "gameNoticeZh")] public string GameNoticeZh;
+            [DataMember(Name = "gameNoticeEn")] public string GameNoticeEn;
+            [DataMember(Name = "tipsZh")] public string TipsZh;
+            [DataMember(Name = "tipsEn")] public string TipsEn;
+            [DataMember(Name = "iniSource")] public string IniSource;
+            [DataMember(Name = "requiredModels")] public string[] RequiredModels;
+        }
+
+        sealed class OverlaySnapshot
+        {
+            public readonly BuiltInAsiPreset[] AllPresets;
+            public readonly PresetCategory[] AllCategories;
+            public readonly Dictionary<string, BuiltInAsiPreset> PresetById;
+            public readonly Dictionary<string, PresetCategory> CatById;
+            public readonly Dictionary<string, string> ExtraAppIds;
+            public readonly Dictionary<string, string> ExtraExes;
+            public readonly KeyValuePair<string, string>[] ExtraTokens;
+            public readonly int Revision;
+            public readonly bool HasOverlay;
+            public readonly string Updated;
+            public readonly int ExtraPresetCount;
+
+            public OverlaySnapshot(
+                BuiltInAsiPreset[] allPresets,
+                PresetCategory[] allCategories,
+                Dictionary<string, BuiltInAsiPreset> presetById,
+                Dictionary<string, PresetCategory> catById,
+                Dictionary<string, string> extraAppIds,
+                Dictionary<string, string> extraExes,
+                KeyValuePair<string, string>[] extraTokens,
+                int revision,
+                bool hasOverlay,
+                string updated,
+                int extraPresetCount)
+            {
+                AllPresets = allPresets;
+                AllCategories = allCategories;
+                PresetById = presetById;
+                CatById = catById;
+                ExtraAppIds = extraAppIds;
+                ExtraExes = extraExes;
+                ExtraTokens = extraTokens;
+                Revision = revision;
+                HasOverlay = hasOverlay;
+                Updated = updated ?? "";
+                ExtraPresetCount = extraPresetCount;
+            }
+        }
+
         static readonly Dictionary<string, BuiltInAsiPreset> ById = BuildById();
         static readonly Dictionary<string, PresetCategory> CategoryById = BuildCategoryById();
+        static readonly OverlaySnapshot BaseSnapshot = new OverlaySnapshot(
+            All,
+            Categories,
+            ById,
+            CategoryById,
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            new KeyValuePair<string, string>[0],
+            BaseRevision,
+            false,
+            "",
+            0
+        );
+        static volatile OverlaySnapshot _active = BaseSnapshot;
 
         static Dictionary<string, BuiltInAsiPreset> BuildById()
         {
@@ -1885,6 +1999,248 @@ namespace OptScalerNR.Launcher
             return map;
         }
 
+        static readonly HashSet<string> AllowedRequiredModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "CC_SMALL_FP8.bin",
+            "CC_SMALL_FP8_OPTIMIZED.bin",
+            "CC_SILVER_AARDWOLD.bin",
+            "CC_SILVER_AARDWOLD_OPTIMIZED.bin"
+        };
+
+        static bool IsSafeIniSource(string ini)
+        {
+            if (string.IsNullOrWhiteSpace(ini) || ini.Length > 32768) return false;
+            for (var i = 0; i < ini.Length; i++)
+            {
+                var ch = ini[i];
+                if (ch < 0x20 && ch != '\r' && ch != '\n' && ch != '\t') return false;
+            }
+            var lines = ini.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            var currentSection = "";
+            var kvCount = 0;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i].Trim();
+                if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
+                if (line[0] == '[' && line[line.Length - 1] == ']')
+                {
+                    var sec = line.Substring(1, line.Length - 2).Trim();
+                    if (!AllowedIniSections.Contains(sec)) return false;
+                    currentSection = sec;
+                    continue;
+                }
+                if (string.IsNullOrEmpty(currentSection)) return false;
+                var eq = line.IndexOf('=');
+                if (eq <= 0) return false;
+                var key = line.Substring(0, eq).Trim();
+                if (!IniKeyRegex.IsMatch(key)) return false;
+                kvCount++;
+            }
+            if (kvCount == 0) return false;
+            try
+            {
+                var encoded = MochizukiShareCode.Encode(Encoding.UTF8.GetBytes(ini), null, "overlay-check");
+                if (string.IsNullOrEmpty(encoded)) return false;
+                return MochizukiShareCode.Decode(encoded) != null;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static PresetsOverlayDocument ValidateOverlayBytes(byte[] rawBytes)
+        {
+            if (rawBytes == null || rawBytes.Length == 0 || rawBytes.Length > MaxOverlayBytes)
+                return null;
+            PresetsOverlayDocument doc;
+            try
+            {
+                var text = new UTF8Encoding(false, true).GetString(rawBytes);
+                doc = JsonUtil.Read<PresetsOverlayDocument>(text);
+            }
+            catch
+            {
+                return null;
+            }
+            if (doc == null || doc.Schema != 1 || doc.Revision < BaseRevision)
+                return null;
+            var validCats = new HashSet<string>(CategoryById.Keys, StringComparer.OrdinalIgnoreCase);
+            if (doc.Categories != null)
+            {
+                if (doc.Categories.Length > 64) return null;
+                for (var i = 0; i < doc.Categories.Length; i++)
+                {
+                    var c = doc.Categories[i];
+                    if (c == null || string.IsNullOrEmpty(c.Id) || !OverlayIdRegex.IsMatch(c.Id) || string.Equals(c.Id, "all", StringComparison.OrdinalIgnoreCase))
+                        return null;
+                    if (string.IsNullOrWhiteSpace(c.LabelZh) || string.IsNullOrWhiteSpace(c.LabelEn) || c.LabelZh.Length > 80 || c.LabelEn.Length > 80)
+                        return null;
+                    validCats.Add(c.Id);
+                }
+            }
+            if (doc.Presets != null)
+            {
+                if (doc.Presets.Length > 200) return null;
+                for (var i = 0; i < doc.Presets.Length; i++)
+                {
+                    var p = doc.Presets[i];
+                    if (p == null || string.IsNullOrEmpty(p.Id) || !OverlayIdRegex.IsMatch(p.Id))
+                        return null;
+                    var cat = string.IsNullOrEmpty(p.Category) ? "universal" : p.Category;
+                    if (!validCats.Contains(cat) || string.Equals(cat, "all", StringComparison.OrdinalIgnoreCase))
+                        return null;
+                    if (string.IsNullOrWhiteSpace(p.TitleZh) || string.IsNullOrWhiteSpace(p.TitleEn) || p.TitleZh.Length > 120 || p.TitleEn.Length > 120)
+                        return null;
+                    if (p.RequiredModels != null)
+                    {
+                        if (p.RequiredModels.Length > 8) return null;
+                        for (var j = 0; j < p.RequiredModels.Length; j++)
+                        {
+                            var m = p.RequiredModels[j];
+                            if (string.IsNullOrWhiteSpace(m) || !AllowedRequiredModels.Contains(m.Trim()))
+                                return null;
+                        }
+                    }
+                    if (!IsSafeIniSource(p.IniSource))
+                        return null;
+                }
+            }
+            return doc;
+        }
+
+        public static bool LoadOverlay(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+            try
+            {
+                var info = new FileInfo(path);
+                if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.Length <= 0 || info.Length > MaxOverlayBytes)
+                    return false;
+                var bytes = File.ReadAllBytes(path);
+                var doc = ValidateOverlayBytes(bytes);
+                if (doc == null) return false;
+
+                var mergedCats = new List<PresetCategory>(Categories);
+                var catMap = new Dictionary<string, PresetCategory>(CategoryById, StringComparer.OrdinalIgnoreCase);
+                var extraAppIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var extraExes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var extraTokens = new List<KeyValuePair<string, string>>();
+
+                if (doc.Categories != null)
+                {
+                    for (var i = 0; i < doc.Categories.Length; i++)
+                    {
+                        var c = doc.Categories[i];
+                        var item = new PresetCategory(c.Id, c.LabelZh.Trim(), c.LabelEn.Trim());
+                        if (!catMap.ContainsKey(c.Id))
+                            mergedCats.Add(item);
+                        else
+                        {
+                            for (var k = 0; k < mergedCats.Count; k++)
+                                if (string.Equals(mergedCats[k].Id, c.Id, StringComparison.OrdinalIgnoreCase)) { mergedCats[k] = item; break; }
+                        }
+                        catMap[c.Id] = item;
+                        if (c.AppIds != null)
+                            for (var j = 0; j < c.AppIds.Length; j++)
+                                if (!string.IsNullOrWhiteSpace(c.AppIds[j])) extraAppIds[c.AppIds[j].Trim()] = c.Id;
+                        if (c.Exes != null)
+                            for (var j = 0; j < c.Exes.Length; j++)
+                                if (!string.IsNullOrWhiteSpace(c.Exes[j])) extraExes[c.Exes[j].Trim()] = c.Id;
+                        if (c.Tokens != null)
+                            for (var j = 0; j < c.Tokens.Length; j++)
+                                if (!string.IsNullOrWhiteSpace(c.Tokens[j])) extraTokens.Add(new KeyValuePair<string, string>(c.Tokens[j].Trim(), c.Id));
+                    }
+                }
+                if (doc.AppIds != null)
+                    foreach (var kv in doc.AppIds)
+                        if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value) && catMap.ContainsKey(kv.Value.Trim()))
+                            extraAppIds[kv.Key.Trim()] = kv.Value.Trim();
+                if (doc.Exes != null)
+                    foreach (var kv in doc.Exes)
+                        if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value) && catMap.ContainsKey(kv.Value.Trim()))
+                            extraExes[kv.Key.Trim()] = kv.Value.Trim();
+                if (doc.Tokens != null)
+                    for (var i = 0; i < doc.Tokens.Length; i++)
+                    {
+                        var pair = doc.Tokens[i];
+                        if (pair != null && pair.Length == 2 && !string.IsNullOrWhiteSpace(pair[0]) && !string.IsNullOrWhiteSpace(pair[1]) && catMap.ContainsKey(pair[1].Trim()))
+                            extraTokens.Add(new KeyValuePair<string, string>(pair[0].Trim(), pair[1].Trim()));
+                    }
+
+                var mergedPresets = new List<BuiltInAsiPreset>(All);
+                var presetMap = new Dictionary<string, BuiltInAsiPreset>(ById, StringComparer.OrdinalIgnoreCase);
+                var extraCount = 0;
+                if (doc.Presets != null)
+                {
+                    for (var i = 0; i < doc.Presets.Length; i++)
+                    {
+                        var p = doc.Presets[i];
+                        var built = new BuiltInAsiPreset(
+                            p.Id,
+                            string.IsNullOrEmpty(p.Category) ? "universal" : p.Category,
+                            string.IsNullOrWhiteSpace(p.Author) ? "Al菲比" : p.Author.Trim(),
+                            p.BadgeZh ?? "",
+                            p.BadgeEn ?? "",
+                            p.ModelTagZh ?? "",
+                            p.ModelTagEn ?? "",
+                            p.TitleZh.Trim(),
+                            p.TitleEn.Trim(),
+                            p.SubtitleZh ?? "",
+                            p.SubtitleEn ?? "",
+                            p.GameNoticeZh ?? "",
+                            p.GameNoticeEn ?? "",
+                            p.TipsZh ?? "",
+                            p.TipsEn ?? "",
+                            p.IniSource
+                        );
+                        if (!presetMap.ContainsKey(built.Id))
+                        {
+                            mergedPresets.Add(built);
+                            extraCount++;
+                        }
+                        else
+                        {
+                            for (var k = 0; k < mergedPresets.Count; k++)
+                                if (string.Equals(mergedPresets[k].Id, built.Id, StringComparison.OrdinalIgnoreCase)) { mergedPresets[k] = built; break; }
+                        }
+                        presetMap[built.Id] = built;
+                    }
+                }
+
+                _active = new OverlaySnapshot(
+                    mergedPresets.ToArray(),
+                    mergedCats.ToArray(),
+                    presetMap,
+                    catMap,
+                    extraAppIds,
+                    extraExes,
+                    extraTokens.ToArray(),
+                    doc.Revision,
+                    true,
+                    doc.Updated ?? "",
+                    extraCount
+                );
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static void ResetOverlay()
+        {
+            _active = BaseSnapshot;
+        }
+
+        public static BuiltInAsiPreset[] GetAll() { return _active.AllPresets; }
+        public static PresetCategory[] GetCategories() { return _active.AllCategories; }
+        public static int ActiveRevision { get { return _active.Revision; } }
+        public static bool HasOverlay { get { return _active.HasOverlay; } }
+        public static string OverlayUpdated { get { return _active.Updated; } }
+        public static int OverlayExtraCount { get { return _active.ExtraPresetCount; } }
+
         public static bool IsBuiltInTag(string tag)
         {
             return !string.IsNullOrEmpty(tag) && tag.StartsWith(TagPrefix, StringComparison.OrdinalIgnoreCase);
@@ -1893,7 +2249,7 @@ namespace OptScalerNR.Launcher
         public static BuiltInAsiPreset FindById(string id)
         {
             BuiltInAsiPreset preset;
-            return !string.IsNullOrEmpty(id) && ById.TryGetValue(id, out preset) ? preset : null;
+            return !string.IsNullOrEmpty(id) && _active.PresetById.TryGetValue(id, out preset) ? preset : null;
         }
 
         public static BuiltInAsiPreset FindByTag(string tag)
@@ -1905,7 +2261,7 @@ namespace OptScalerNR.Launcher
         public static PresetCategory FindCategory(string categoryId)
         {
             PresetCategory cat;
-            return !string.IsNullOrEmpty(categoryId) && CategoryById.TryGetValue(categoryId, out cat) ? cat : null;
+            return !string.IsNullOrEmpty(categoryId) && _active.CatById.TryGetValue(categoryId, out cat) ? cat : null;
         }
 
         public static string DetectCategory(GameInfo game)
@@ -1919,18 +2275,31 @@ namespace OptScalerNR.Launcher
 
         public static string DetectCategory(string appId, string exePath, string rootDir, string displayName)
         {
+            var snap = _active;
             string cat;
-            if (!string.IsNullOrEmpty(appId) && AppIdToCategory.TryGetValue(appId.Trim(), out cat))
-                return cat;
+            if (!string.IsNullOrEmpty(appId))
+            {
+                var trimmed = appId.Trim();
+                if (snap.ExtraAppIds.TryGetValue(trimmed, out cat) || AppIdToCategory.TryGetValue(trimmed, out cat))
+                    return cat;
+            }
             if (!string.IsNullOrEmpty(exePath))
             {
                 var exeName = Path.GetFileName(exePath);
-                if (!string.IsNullOrEmpty(exeName) && ExeToCategory.TryGetValue(exeName, out cat))
+                if (!string.IsNullOrEmpty(exeName) && (snap.ExtraExes.TryGetValue(exeName, out cat) || ExeToCategory.TryGetValue(exeName, out cat)))
                     return cat;
             }
             var normExe = string.IsNullOrEmpty(exePath) ? "" : exePath.Replace('/', '\\');
             var normRoot = string.IsNullOrEmpty(rootDir) ? "" : rootDir.Replace('/', '\\');
             var title = displayName ?? "";
+            for (var i = 0; i < snap.ExtraTokens.Length; i++)
+            {
+                var token = snap.ExtraTokens[i].Key;
+                if ((normExe.Length > 0 && normExe.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0) ||
+                    (normRoot.Length > 0 && normRoot.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0) ||
+                    (title.Length > 0 && title.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0))
+                    return snap.ExtraTokens[i].Value;
+            }
             for (var i = 0; i < PathAndTitleTokens.Length; i++)
             {
                 var token = PathAndTitleTokens[i].Key;

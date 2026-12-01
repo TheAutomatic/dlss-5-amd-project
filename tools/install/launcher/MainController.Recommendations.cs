@@ -36,35 +36,57 @@ namespace OptScalerNR.Launcher
         }
         HashSet<string> _optiPatcherSupportedExes;
         string _optiPatcherExesSource;
+        long _optiPatcherExesStamp;
         bool _optiPatcherExesLoaded;
+        void InvalidateOptiPatcherCache()
+        {
+            _optiPatcherExesLoaded = false;
+            _optiPatcherExesSource = null;
+            _optiPatcherExesStamp = 0;
+            _optiPatcherSupportedExes = null;
+        }
         HashSet<string> GetOptiPatcherSupportedExes()
         {
-            string path=null;
-            if(!string.IsNullOrEmpty(_packageRoot)){
-                foreach(var rel in new[]{
-                    Path.Combine("OptiScaler","plugins","OptiPatcher.asi"),
-                    Path.Combine("cache","upstream","optipatcher","OptiScaler","plugins","OptiPatcher.asi")
-                }){
-                    var cand=Path.Combine(_packageRoot,rel);
-                    if(File.Exists(cand)){path=cand;break;}
+            string path = _updates != null ? _updates.ResolveActiveOptiPatcherPath(_packageRoot) : null;
+            if (path == null && !string.IsNullOrEmpty(_packageRoot))
+            {
+                foreach (var rel in new[] {
+                    Path.Combine("OptiScaler", "plugins", "OptiPatcher.asi"),
+                    Path.Combine("cache", "upstream", "optipatcher", "OptiScaler", "plugins", "OptiPatcher.asi")
+                })
+                {
+                    var cand = Path.Combine(_packageRoot, rel);
+                    if (File.Exists(cand)) { path = cand; break; }
                 }
             }
-            if(path==null)return null;
-            if(_optiPatcherExesLoaded&&string.Equals(_optiPatcherExesSource,path,StringComparison.OrdinalIgnoreCase))
+            if (path == null) return null;
+            long stamp = 0;
+            try
+            {
+                var fi = new FileInfo(path);
+                stamp = fi.LastWriteTimeUtc.Ticks ^ (fi.Length * 397L);
+            }
+            catch { }
+            if (_optiPatcherExesLoaded && _optiPatcherExesStamp == stamp && string.Equals(_optiPatcherExesSource, path, StringComparison.OrdinalIgnoreCase))
                 return _optiPatcherSupportedExes;
-            try{
-                var text=Encoding.ASCII.GetString(File.ReadAllBytes(path));
-                var set=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach(Match m in Regex.Matches(text,@"[A-Za-z0-9_.\-+()]+\.exe",RegexOptions.CultureInvariant))
+            try
+            {
+                var text = Encoding.ASCII.GetString(File.ReadAllBytes(path));
+                var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (Match m in Regex.Matches(text, @"[A-Za-z0-9_.\-+()]+\.exe", RegexOptions.CultureInvariant))
                     set.Add(m.Value);
-                _optiPatcherSupportedExes=set;
-                _optiPatcherExesSource=path;
-                _optiPatcherExesLoaded=true;
+                _optiPatcherSupportedExes = set;
+                _optiPatcherExesSource = path;
+                _optiPatcherExesStamp = stamp;
+                _optiPatcherExesLoaded = true;
                 return set;
-            }catch{
-                _optiPatcherSupportedExes=null;
-                _optiPatcherExesSource=path;
-                _optiPatcherExesLoaded=true;
+            }
+            catch
+            {
+                _optiPatcherSupportedExes = null;
+                _optiPatcherExesSource = path;
+                _optiPatcherExesStamp = stamp;
+                _optiPatcherExesLoaded = true;
                 return null;
             }
         }
@@ -137,8 +159,9 @@ namespace OptScalerNR.Launcher
             if(_profileStatus!=null){
                 var origin=_recommendations.UsingCache?L("缓存资料","Cached data"):L("随包资料","Bundled data");
                 _profileStatus.Text=string.Format(L("{0} · {1} 款游戏","{0} · {1} games"),origin,_recommendations.Count);
-                var overrideNote = ProxyRecommendations.OverrideCount > 0
-                    ? string.Format(L("（含 {0} 条启动器优先推荐）", " (incl. {0} launcher overrides)"), ProxyRecommendations.OverrideCount)
+                var overrideCount = _recommendations.ActiveOverrideCount;
+                var overrideNote = overrideCount > 0
+                    ? string.Format(L("（含 {0} 条启动器优先推荐）", " (incl. {0} launcher overrides)"), overrideCount)
                     : "";
                 _profileStatus.ToolTip=string.Format(L("推荐规则来源：{0} · 共 {1} 款游戏 · 复核于 {2}","Recommendation source: {0} · {1} games · reviewed {2}"),origin,_recommendations.Count,_recommendations.Reviewed??"")+overrideNote;
             }
@@ -234,8 +257,11 @@ namespace OptScalerNR.Launcher
             try{
                 var outcome=await _recommendations.RefreshAsync();
                 if(_window.Dispatcher.HasShutdownStarted)return;
+                await TryRefreshOverridesAlongsideWikiAsync();
+                if(_window.Dispatcher.HasShutdownStarted)return;
                 // Do not revise a choice while an installation or confirmation is in progress.
                 if(!_writeBusy && _targetMutex==null && _window.OwnedWindows.Count==0)UpdateProxyRecommendation();
+                RefreshUpdatesUi();
                 AppendLog("recommendations: "+outcome);
                 ShowRecommendationOutcome(outcome);
             }finally{if(_refreshProfilesButton!=null)_refreshProfilesButton.IsEnabled=true;}

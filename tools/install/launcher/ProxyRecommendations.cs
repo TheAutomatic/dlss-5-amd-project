@@ -62,7 +62,7 @@ namespace OptScalerNR.Launcher
         const int DeadlineMs = 25000; // Whole document must arrive within 25 s; otherwise the current recommendations stay in use.
         static readonly ProxyProfileDocument Seed = ReadSeed();
         public static readonly string[] ProxyNames = Seed.Proxies;
-        static readonly ProxyProfileDocument Overrides = ReadOverrides();
+        static readonly ProxyProfileDocument EmbeddedOverrides = ReadOverrides();
         static readonly Regex CommentExpression = new Regex("<!--.*?-->", RegexOptions.Singleline | RegexOptions.Compiled);
         static readonly Regex AttachmentExpression = new Regex(@"\[[^\]]*\]\(https://github\.com/user-attachments/[^)]*\)", RegexOptions.Compiled);
         static readonly Regex LinkExpression = new Regex(@"\[([^\]]*)\]\(((?:[^()]|\([^()]*\))+)\)", RegexOptions.Compiled);
@@ -183,8 +183,9 @@ namespace OptScalerNR.Launcher
         readonly string _directory;
         readonly string _url;
         ProxyProfileDocument _current = Seed;
+        ProxyProfileDocument _overrides = EmbeddedOverrides;
         string _etag;
-        bool _cached, _disposed;
+        bool _cached, _overridesCached, _disposed;
         int _updating;
         HttpWebRequest _request;
 
@@ -202,11 +203,22 @@ namespace OptScalerNR.Launcher
                     return JsonUtil.Read<ProxyProfileDocument>(reader.ReadToEnd());
             }
         }
+        static void ValidateOverridesDoc(ProxyProfileDocument doc)
+        {
+            Validate(doc);
+            if (doc.Profiles != null)
+                foreach (var p in doc.Profiles)
+                    if (p != null && !p.IsOverride)
+                        throw new InvalidDataException("Override record must have sourceFormat=override.");
+            var baseRev = EmbeddedOverrides == null ? 0 : EmbeddedOverrides.Revision;
+            if (doc.Revision < baseRev)
+                throw new InvalidDataException("Cached overrides older than embedded baseline.");
+        }
         public ProxyRecommendations(string settingsDirectory) : this(settingsDirectory, null) { }
         public ProxyRecommendations(string settingsDirectory, string updateUrl)
         {
             Validate(Seed);
-            if (Overrides != null) Validate(Overrides);
+            if (EmbeddedOverrides != null) Validate(EmbeddedOverrides);
             _directory = Path.Combine(settingsDirectory, "compatibility");
             _url = !string.IsNullOrEmpty(updateUrl) ? updateUrl : Environment.GetEnvironmentVariable("OPTSCALERNR_WIKI_URL");
             if (string.IsNullOrEmpty(_url) || !Uri.IsWellFormedUriString(_url, UriKind.Absolute)) _url = WikiCompatibilityListUrl;
@@ -223,20 +235,80 @@ namespace OptScalerNR.Launcher
                     }
                 }
             } catch { /* Invalid cached data never replaces the bundled document. */ }
+            try {
+                var ovPath = Path.Combine(_directory, "launcher-overrides.json");
+                if (File.Exists(ovPath) && new FileInfo(ovPath).Length <= Limit) {
+                    var ovDoc = JsonUtil.Read<ProxyProfileDocument>(File.ReadAllText(ovPath, Encoding.UTF8));
+                    ValidateOverridesDoc(ovDoc);
+                    _overrides = ovDoc;
+                    _overridesCached = true;
+                }
+            } catch { /* Invalid cached overrides never replace the bundled overrides. */ }
         }
         public string Reviewed { get { lock (_gate) return _current.Reviewed; } }
         public bool UsingCache { get { lock (_gate) return _cached; } }
+        public bool HasOverridesCache { get { lock (_gate) return _overridesCached; } }
+        public long OverrideRevision { get { lock (_gate) return _overrides == null ? 0 : _overrides.Revision; } }
+        public string OverrideReviewed { get { lock (_gate) return _overrides == null ? "" : (_overrides.Reviewed ?? ""); } }
+        public int ActiveOverrideCount { get { lock (_gate) return _overrides == null || _overrides.Profiles == null ? 0 : _overrides.Profiles.Length; } }
         public int Count { get { lock (_gate) return CountUnlocked(); } }
-        public static int OverrideCount { get { return Overrides == null || Overrides.Profiles == null ? 0 : Overrides.Profiles.Length; } }
+        public static int OverrideCount { get { return EmbeddedOverrides == null || EmbeddedOverrides.Profiles == null ? 0 : EmbeddedOverrides.Profiles.Length; } }
+        public static long EmbeddedOverrideRevision { get { return EmbeddedOverrides == null ? 0 : EmbeddedOverrides.Revision; } }
         public string UpdateUrl { get { return _url; } }
         int CountUnlocked()
         {
-            if (_current == null || _current.Profiles == null) return OverrideCount;
-            if (OverrideCount == 0) return _current.Profiles.Length;
+            var ov = _overrides;
+            var ovCount = ov == null || ov.Profiles == null ? 0 : ov.Profiles.Length;
+            if (_current == null || _current.Profiles == null) return ovCount;
+            if (ovCount == 0) return _current.Profiles.Length;
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in _current.Profiles) if (p != null && !string.IsNullOrEmpty(p.Id)) ids.Add(p.Id);
-            foreach (var p in Overrides.Profiles) if (p != null && !string.IsNullOrEmpty(p.Id)) ids.Add(p.Id);
+            foreach (var p in ov.Profiles) if (p != null && !string.IsNullOrEmpty(p.Id)) ids.Add(p.Id);
             return ids.Count;
+        }
+        public string ApplyOverridesPayload(byte[] rawBytes)
+        {
+            if (rawBytes == null || rawBytes.Length == 0 || rawBytes.Length > Limit)
+                throw new InvalidDataException("Invalid override payload size.");
+            var text = new UTF8Encoding(false, true).GetString(rawBytes);
+            var doc = JsonUtil.Read<ProxyProfileDocument>(text);
+            ValidateOverridesDoc(doc);
+            string mutexName;
+            using (var sha = SHA256.Create()) mutexName = "Local\\OptScalerNR.Overrides." +
+                BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(_directory).ToLowerInvariant()))).Replace("-", "");
+            using (var mutex = new Mutex(false, mutexName)) {
+                bool acquired;
+                try { acquired = mutex.WaitOne(5000); } catch (AbandonedMutexException) { acquired = true; }
+                if (!acquired) return "busy";
+                try {
+                    Directory.CreateDirectory(_directory);
+                    var path = Path.Combine(_directory, "launcher-overrides.json");
+                    var payload = JsonUtil.Write(doc);
+                    var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    try {
+                        File.WriteAllText(temporary, payload, new UTF8Encoding(false));
+                        if (File.Exists(path)) File.Replace(temporary, path, null); else File.Move(temporary, path);
+                    } finally { if (File.Exists(temporary)) try { File.Delete(temporary); } catch { } }
+                    lock (_gate) {
+                        _overrides = doc;
+                        _overridesCached = true;
+                        _lastMatchKey = null;
+                    }
+                } finally { mutex.ReleaseMutex(); }
+            }
+            return "updated:" + CountOf(doc);
+        }
+        public void ResetOverrides()
+        {
+            try {
+                var path = Path.Combine(_directory, "launcher-overrides.json");
+                if (File.Exists(path)) File.Delete(path);
+            } catch { }
+            lock (_gate) {
+                _overrides = EmbeddedOverrides;
+                _overridesCached = false;
+                _lastMatchKey = null;
+            }
         }
         public static bool Supports(string name) { return Array.Exists(ProxyNames, p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase)); }
 
@@ -267,34 +339,38 @@ namespace OptScalerNR.Launcher
         }
         string _lastMatchKey;
         long _lastMatchRevision;
+        long _lastMatchOverrideRevision;
         ProxyProfile _lastMatchProfile;
 
         public ProxyProfile Match(GameInfo game)
         {
             if (game == null) return null;
             ProxyProfileDocument doc;
-            lock (_gate) doc = _current;
-            if ((doc == null || doc.Profiles == null) && (Overrides == null || Overrides.Profiles == null)) return null;
+            ProxyProfileDocument ov;
+            lock (_gate) { doc = _current; ov = _overrides; }
+            if ((doc == null || doc.Profiles == null) && (ov == null || ov.Profiles == null)) return null;
             var revision = doc == null ? 0 : doc.Revision;
+            var ovRevision = ov == null ? 0 : ov.Revision;
             var matchKey = (game.Name ?? "") + "\0" + (game.DisplayName ?? "") + "\0" + (game.Root ?? "") + "\0" + (game.Exe ?? "");
             lock (_gate)
             {
-                if (_lastMatchRevision == revision && string.Equals(_lastMatchKey, matchKey, StringComparison.Ordinal))
+                if (_lastMatchRevision == revision && _lastMatchOverrideRevision == ovRevision && string.Equals(_lastMatchKey, matchKey, StringComparison.Ordinal))
                     return _lastMatchProfile;
             }
-            var matched = MatchOverrideOrWiki(doc, game);
+            var matched = MatchOverrideOrWiki(doc, ov, game);
             lock (_gate)
             {
                 _lastMatchRevision = revision;
+                _lastMatchOverrideRevision = ovRevision;
                 _lastMatchKey = matchKey;
                 _lastMatchProfile = matched;
             }
             return matched;
         }
 
-        static ProxyProfile MatchOverrideOrWiki(ProxyProfileDocument doc, GameInfo game)
+        static ProxyProfile MatchOverrideOrWiki(ProxyProfileDocument doc, ProxyProfileDocument ov, GameInfo game)
         {
-            var overrideMatch = Overrides == null || Overrides.Profiles == null ? null : MatchCore(Overrides, game);
+            var overrideMatch = ov == null || ov.Profiles == null ? null : MatchCore(ov, game);
             if (overrideMatch != null) {
                 if (!overrideMatch.HasExplicitOptiPatcher && doc != null && doc.Profiles != null) {
                     var wikiMatch = MatchCore(doc, game);

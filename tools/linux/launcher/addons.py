@@ -585,6 +585,7 @@ def apply_optiscaler_addons(
     dlssd_path: Optional[str],
     log: Callable[[str, str], None],
     lang: str = "en",
+    optipatcher_override: Optional[Path] = None,
 ) -> int:
     """Overlay OpenRR and/or OptiPatcher onto an installed OptiScaler game folder."""
     root = pkg.root
@@ -683,8 +684,11 @@ def apply_optiscaler_addons(
             if not pkg.has_optipatcher:
                 log("err", "OptiPatcher.asi is not bundled in this package (x86_64 only).")
                 return 1
+            op_src = root / "optiscaler" / "asi" / "OptiPatcher.asi"
+            if optipatcher_override and Path(optipatcher_override).is_file() and not Path(optipatcher_override).is_symlink():
+                op_src = Path(optipatcher_override)
             _put_dir(game, "OptiScaler/plugins", new_entries, owned, owned_dirs)
-            _put_file(game, root / "optiscaler" / "asi" / "OptiPatcher.asi", "OptiScaler/plugins/OptiPatcher.asi", new_entries, owned, owned_dirs)
+            _put_file(game, op_src, "OptiScaler/plugins/OptiPatcher.asi", new_entries, owned, owned_dirs)
             log("out", "OptiPatcher.asi installed into OptiScaler/plugins/.")
 
         _append_manifest(game, new_entries)

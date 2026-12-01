@@ -348,7 +348,7 @@ namespace OptScalerNR.Launcher
         {
             if (_presetLibraryButton == null) return;
             bool zh = L("zh", "en") == "zh";
-            var total = BuiltInAsiPresets.All.Length;
+            var total = BuiltInAsiPresets.GetAll().Length;
             var matchedCat = BuiltInAsiPresets.FindCategory(BuiltInAsiPresets.DetectCategory(_selectedGame));
             if (matchedCat != null && matchedCat.Id != "all" && matchedCat.Id != "universal")
             {
@@ -412,7 +412,7 @@ namespace OptScalerNR.Launcher
             var matchedCategory = BuiltInAsiPresets.DetectCategory(_selectedGame);
             var activeCategory = string.IsNullOrEmpty(matchedCategory) ? "all" : matchedCategory;
 
-            var presets = BuiltInAsiPresets.All;
+            var presets = BuiltInAsiPresets.GetAll();
             if (presets.Length == 0) return null;
 
             BuiltInAsiPreset selectedPreset = presets[0];
@@ -680,7 +680,7 @@ namespace OptScalerNR.Launcher
 
             renderCategories = delegate {
                 catPanel.Children.Clear();
-                foreach (var cat in BuiltInAsiPresets.Categories)
+                foreach (var cat in BuiltInAsiPresets.GetCategories())
                 {
                     var capturedCat = cat;
                     var count = 0;
