@@ -21,11 +21,11 @@ $releaseDir = Join-Path $optiCacheDir 'release'
 $licenseOut = Join-Path $optiCacheDir 'OptiScaler_LICENSE.txt'
 New-Item -ItemType Directory -Force -Path $downloadsDir, $optiCacheDir | Out-Null
 
-$DefaultPinnedArchiveSha = '57d2384c65d2fc66c924e6fd10c050e2148b0abd9050a2b9d636745f4652ce2f'
-$PinnedArchiveName = 'OptiScaler_v10.0.0-pre1_20261129_5685a918.7z'
-$PinnedArchiveUrl  = 'https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261129/OptiScaler_v10.0.0-pre1_20261129_5685a918.7z'
+$DefaultPinnedArchiveSha = '615af11fa352beae9f8276ee15b89cdfe297f02d2bed06f01aa86e065b5d0a69'
+$PinnedArchiveName = 'OptiScaler_v10.0.0-pre1_20261130_3323e847.7z'
+$PinnedArchiveUrl  = 'https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261130/OptiScaler_v10.0.0-pre1_20261130_3323e847.7z'
 $PinnedArchiveSha  = $DefaultPinnedArchiveSha
-$PinnedLicenseUrl  = 'https://raw.githubusercontent.com/optiscaler/OptiScaler/5685a918a1e404d4146d9492725db5500050af57/LICENSE'
+$PinnedLicenseUrl  = 'https://raw.githubusercontent.com/optiscaler/OptiScaler/3323e84736e1a5148c105901483e99abe0ba74fa/LICENSE'
 $PinnedLicenseSha  = '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986'
 $EffectiveManifest = [ordered]@{}
 $pinsPath = Join-Path $PSScriptRoot 'upstream-pins.json'

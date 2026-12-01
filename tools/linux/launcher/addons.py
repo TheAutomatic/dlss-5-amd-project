@@ -675,7 +675,7 @@ def apply_optiscaler_addons(
                 cjk_font_path = _to_wine_path(cjk_font)
 
             _record_logs(game, ("openrr-amd.log", "openrr-control.bin", "openrr-amd-crash.dmp"), new_entries, owned)
-            log("out", "OpenRR %s installed (spoof: %s)." % (pkg.openrr_version or "0.1.7.1plus3", "auto" if openrr_spoof == "auto" else "full"))
+            log("out", "OpenRR %s installed (spoof: %s)." % (pkg.openrr_version or "0.1.7.1plus5", "auto" if openrr_spoof == "auto" else "full"))
 
         apply_plugin_language(game, lang=lang, want_nr=want_nr, want_openrr=want_openrr)
 

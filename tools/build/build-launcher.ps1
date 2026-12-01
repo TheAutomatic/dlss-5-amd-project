@@ -60,8 +60,8 @@ if ($productVersion -match '^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?') {
 $escapedInfoVersion = $productVersion.Replace('\', '\\').Replace('"', '\"')
 $pinsFile = Join-Path $root 'tools/build/upstream-pins.json'
 $pins = if (Test-Path -LiteralPath $pinsFile -PathType Leaf) { Get-Content -LiteralPath $pinsFile -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
-$dlssnrVersion = if ($pins -and $pins.dlssnr -and $pins.dlssnr.version) { ([string]$pins.dlssnr.version).Trim() } else { '0.1.0m6' }
-$openRrVersion = if ($pins -and $pins.openrr -and $pins.openrr.version) { ([string]$pins.openrr.version).Trim() } else { '0.1.7.1plus3' }
+$dlssnrVersion = if ($pins -and $pins.dlssnr -and $pins.dlssnr.version) { ([string]$pins.dlssnr.version).Trim() } else { '0.1.0m7' }
+$openRrVersion = if ($pins -and $pins.openrr -and $pins.openrr.version) { ([string]$pins.openrr.version).Trim() } else { '0.1.7.1plus5' }
 $escapedDlssnrVersion = $dlssnrVersion.Replace('\', '\\').Replace('"', '\"')
 $escapedOpenRrVersion = $openRrVersion.Replace('\', '\\').Replace('"', '\"')
 $verInfoCs = Join-Path $obj 'AssemblyVersionInfo.cs'
