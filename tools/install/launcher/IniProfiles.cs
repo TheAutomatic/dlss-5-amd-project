@@ -205,7 +205,7 @@ namespace OptScalerNR.Launcher
         static readonly Regex OptiScalerExclusiveSection = new Regex(
             @"(?im)^\s*\[(OptiScaler|Upscalers|FrameGen|Plugins|Spoofing|NvApi|Fsr|XeSS|DLSS|CAS|Sharpness|OutputScaling|InitFlags|Libraries|Inputs|QualityOverrides|Framerate)\][ \t]*(?:[;#][^\r\n]*)?\r?$");
         static readonly Regex OptiScalerKnownSection = new Regex(
-            @"(?im)^\s*\[(OptiScaler|Upscalers|FrameGen|Plugins|Menu|Spoofing|NvApi|Fsr|XeSS|DLSS|CAS|Sharpness|OutputScaling|InitFlags|Hotkeys|Overlay|Libraries|Inputs|HDR|Hooks|QualityOverrides|Framerate)\][ \t]*(?:[;#][^\r\n]*)?\r?$");
+            @"(?im)^\s*\[(OptiScaler|Upscalers|FrameGen|FSRFG|XeFG|FlipMeter|DLSSG|OptiFG|FSRFGInputs|DLSSD|NvngxFG|Plugins|Plugin\.[^\]\r\n]+|Menu|Spoofing|fakenvapi|NvApi|Dx11withDx12|Fsr|XeSS|DLSS|CAS|Sharpness|OutputScaling|Magnifier|Log|InitFlags|UpscaleRatio|Hotkeys|Overlay|Libraries|Inputs|HDR|Hooks|QualityOverrides|DRS|V-Sync|Anisotropy|Mipmap|ProcessFilter|Hotfix|Framerate)\][ \t]*(?:[;#][^\r\n]*)?\r?$");
 
         public static string DetectIniKindFromFile(string path)
         {

@@ -831,6 +831,66 @@ class TestAddons(unittest.TestCase):
             self.assertEqual((game / "OptiScaler.ini").read_text(encoding="utf-8"), "[User]\nKeep=1\n")
             self.assertEqual((game / "OptiScaler.log").read_text(encoding="utf-8"), "old-log\n")
 
+    def test_install_optiscaler_only_partial_failure_writes_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "pkg"
+            game = Path(td) / "game"
+            rel = root / "optiscaler" / "release"
+            (rel / "OptiScaler").mkdir(parents=True)
+            (rel / "OptiScaler.dll").write_bytes(b"NEW_OPTI")
+            (rel / "OptiScaler.ini").write_text("[Log]\nLogLevel=2\n", encoding="utf-8")
+            (rel / "OptiScaler" / "extra.dll").write_bytes(b"EXTRA")
+            (root / "optiscaler" / "patch_ini.py").write_text("import sys\nsys.exit(7)\n", encoding="utf-8")
+
+            game.mkdir(parents=True)
+            (game / "dxgi.dll").write_bytes(b"ORIG_DXGI")
+            (game / "OptiScaler.ini").write_text("[User]\nOrig=1\n", encoding="utf-8")
+
+            pkg = Package(root)
+            logs = []
+            rc = addons.install_optiscaler_only(pkg, game, lambda s, t: logs.append((s, t)))
+            self.assertEqual(rc, 7)
+            self.assertTrue((game / addons.MANIFEST).is_file(), "partial failure must still write manifest")
+
+            manifest_lines = [
+                ln.strip() for ln in (game / addons.MANIFEST).read_text(encoding="utf-8").splitlines()
+                if ln.strip() and not ln.strip().startswith("#")
+            ]
+            self.assertIn("B dxgi.dll", manifest_lines)
+            self.assertIn("F dxgi.dll", manifest_lines)
+            self.assertIn("B OptiScaler.ini", manifest_lines)
+            self.assertIn("F OptiScaler.ini", manifest_lines)
+
+            backup = game / addons.BACKUP_DIR
+            for entry in reversed(manifest_lines):
+                kind, rel_p = entry.split(" ", 1)
+                target = game / rel_p
+                if kind == "D":
+                    shutil.rmtree(target, ignore_errors=True)
+                elif kind == "F":
+                    if target.is_dir() and not target.is_symlink():
+                        shutil.rmtree(target, ignore_errors=True)
+                    elif target.exists() or target.is_symlink():
+                        target.unlink()
+                elif kind == "M":
+                    try:
+                        target.rmdir()
+                    except OSError:
+                        pass
+                elif kind == "B":
+                    bak = backup / rel_p
+                    if bak.exists() or bak.is_symlink():
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(bak), str(target))
+            if (game / addons.MANIFEST).exists():
+                (game / addons.MANIFEST).unlink()
+            if backup.exists() and not any(backup.rglob("*")):
+                shutil.rmtree(backup)
+
+            self.assertEqual((game / "dxgi.dll").read_bytes(), b"ORIG_DXGI")
+            self.assertEqual((game / "OptiScaler.ini").read_text(encoding="utf-8"), "[User]\nOrig=1\n")
+            self.assertFalse((game / "OptiScaler").exists())
+
 
 def _lspci_without_gpu():
     """True when lspci exists but lists no VGA / Display / 3D controller (GPU-less CI virtual machines)."""

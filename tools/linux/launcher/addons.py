@@ -523,45 +523,56 @@ def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, st
     entries = ["# format=v2-per-file", "F " + MANIFEST]
     owned = {MANIFEST}
     owned_dirs: set[str] = set()
+    manifest_written = False
 
-    _put_file(game, rel / "OptiScaler.dll", "dxgi.dll", entries, owned, owned_dirs)
-    _put_file(game, rel / "OptiScaler.ini", "OptiScaler.ini", entries, owned, owned_dirs)
-    skip_plugins = {
-        "OptiScaler/plugins/dlssnr-amd.asi",
-        "OptiScaler/plugins/openrr-amd.asi",
-        "OptiScaler/plugins/openrr.asi",
-        "OptiScaler/plugins/openrr-ngx-host.dll",
-        "OptiScaler/plugins/OptiPatcher.asi",
-    }
-    _put_files(game, rel / "OptiScaler", "OptiScaler", entries, owned, owned_dirs, skip_rel=skip_plugins)
-    if (rel / "Licenses").is_dir():
-        _put_files(game, rel / "Licenses", "OptiScaler/Licenses", entries, owned, owned_dirs)
-    opti_lic = root / "optiscaler" / "OptiScaler_LICENSE.txt"
-    if opti_lic.is_file():
-        _put_file(game, opti_lic, "OptiScaler/Licenses/OptiScaler_LICENSE.txt", entries, owned, owned_dirs)
-    _put_dir(game, "OptiScaler/plugins", entries, owned, owned_dirs)
+    try:
+        _put_file(game, rel / "OptiScaler.dll", "dxgi.dll", entries, owned, owned_dirs)
+        _put_file(game, rel / "OptiScaler.ini", "OptiScaler.ini", entries, owned, owned_dirs)
+        skip_plugins = {
+            "OptiScaler/plugins/dlssnr-amd.asi",
+            "OptiScaler/plugins/openrr-amd.asi",
+            "OptiScaler/plugins/openrr.asi",
+            "OptiScaler/plugins/openrr-ngx-host.dll",
+            "OptiScaler/plugins/OptiPatcher.asi",
+        }
+        _put_files(game, rel / "OptiScaler", "OptiScaler", entries, owned, owned_dirs, skip_rel=skip_plugins)
+        if (rel / "Licenses").is_dir():
+            _put_files(game, rel / "Licenses", "OptiScaler/Licenses", entries, owned, owned_dirs)
+        opti_lic = root / "optiscaler" / "OptiScaler_LICENSE.txt"
+        if opti_lic.is_file():
+            _put_file(game, opti_lic, "OptiScaler/Licenses/OptiScaler_LICENSE.txt", entries, owned, owned_dirs)
+        _put_dir(game, "OptiScaler/plugins", entries, owned, owned_dirs)
 
-    if (game / "vulkan-1.dll").exists() or (game / "vulkan-1.dll").is_symlink():
-        log("out", "Note: the game folder has a vulkan-1.dll of its own; it is left as it is.")
-    elif (root / "optiscaler" / "vulkan-1.dll").is_file():
-        _put_file(game, root / "optiscaler" / "vulkan-1.dll", "vulkan-1.dll", entries, owned, owned_dirs)
+        if (game / "vulkan-1.dll").exists() or (game / "vulkan-1.dll").is_symlink():
+            log("out", "Note: the game folder has a vulkan-1.dll of its own; it is left as it is.")
+        elif (root / "optiscaler" / "vulkan-1.dll").is_file():
+            _put_file(game, root / "optiscaler" / "vulkan-1.dll", "vulkan-1.dll", entries, owned, owned_dirs)
 
-    patch_ini = root / "optiscaler" / "patch_ini.py"
-    if patch_ini.is_file():
-        proc = subprocess.run([sys.executable, str(patch_ini), str(game)],
-                              stdin=subprocess.DEVNULL, capture_output=True, text=True)
-        for ln in (proc.stdout or "").splitlines():
-            log("out", ln)
-        for ln in (proc.stderr or "").splitlines():
-            log("err", ln)
-        if proc.returncode != 0:
-            return proc.returncode
+        patch_ini = root / "optiscaler" / "patch_ini.py"
+        if patch_ini.is_file():
+            proc = subprocess.run([sys.executable, str(patch_ini), str(game)],
+                                  stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            for ln in (proc.stdout or "").splitlines():
+                log("out", ln)
+            for ln in (proc.stderr or "").splitlines():
+                log("err", ln)
+            if proc.returncode != 0:
+                return proc.returncode
 
-    _record_logs(game, ("OptiScaler.log",), entries, owned)
-    manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
-    log("out", "Installed the optiscaler route into: %s" % game)
-    log("out", 'Steam launch options: WINEDLLOVERRIDES="dxgi=n,b" %command%')
-    return 0
+        _record_logs(game, ("OptiScaler.log",), entries, owned)
+        manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
+        manifest_written = True
+        log("out", "Installed the optiscaler route into: %s" % game)
+        log("out", 'Steam launch options: WINEDLLOVERRIDES="dxgi=n,b" %command%')
+        return 0
+    finally:
+        # Persist partial manifest on mid-install failure so normal uninstall can clean up
+        # deployed files and restore every backed-up original file.
+        if not manifest_written and len(entries) > 2:
+            try:
+                manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
+            except OSError:
+                pass
 
 
 def apply_optiscaler_addons(
@@ -588,104 +599,111 @@ def apply_optiscaler_addons(
 
     owned, owned_dirs, _ = _load_manifest_state(game / MANIFEST)
     new_entries: list[str] = []
+    manifest_appended = False
 
-    # Proactively remove legacy openrr-ngx-host.dll left over from OpenRR <= v0.1.7plus6.
-    for stale_host in (
-        plugins / "openrr-ngx-host.dll",
-        game / "plugins" / "openrr-ngx-host.dll",
-        game / "openrr-ngx-host.dll",
-    ):
-        if stale_host.is_file():
+    try:
+        # Proactively remove legacy openrr-ngx-host.dll left over from OpenRR <= v0.1.7plus6.
+        for stale_host in (
+            plugins / "openrr-ngx-host.dll",
+            game / "plugins" / "openrr-ngx-host.dll",
+            game / "openrr-ngx-host.dll",
+        ):
+            if stale_host.is_file():
+                try:
+                    stale_host.unlink()
+                    log("out", "Removed legacy %s." % stale_host.relative_to(game))
+                except OSError:
+                    pass
+
+        cjk_font_path: Optional[str] = None
+        if want_openrr:
+            if not pkg.has_openrr:
+                log("err", "OpenRR is not bundled in this package (x86_64 only).")
+                return 1
+            _put_dir(game, "OptiScaler/plugins", new_entries, owned, owned_dirs)
+            _put_file(game, root / "optiscaler" / "asi" / "openrr-amd.asi", "OptiScaler/plugins/openrr-amd.asi", new_entries, owned, owned_dirs)
+            _save_existing(game, "openrr-amd", new_entries, owned)
+            shutil.rmtree(game / "openrr-amd" / "lang", ignore_errors=True)
+            _copy_tree_filtered(root / "openrr-amd", game / "openrr-amd", skip_top=("aco",))
+            shutil.rmtree(game / "openrr-amd" / "aco", ignore_errors=True)
+            new_entries.append("D openrr-amd")
+            owned.add("openrr-amd")
+            ini_src = root / "openrr-amd.ini"
+            if ini_src.is_file():
+                _put_file(game, ini_src, "openrr-amd.ini", new_entries, owned, owned_dirs)
+
+            # Resolve nvngx_dlssd.dll: user-provided (cached in package) -> package cache -> game folder -> backed-up openrr-amd
+            pkg_cached_dlssd = root / "openrr-amd" / "nvngx_dlssd.dll"
+            dlssd_installed = False
+            if dlssd_path:
+                try:
+                    extract_dlssd(Path(dlssd_path), pkg_cached_dlssd)
+                    shutil.copy2(pkg_cached_dlssd, game / "openrr-amd" / "nvngx_dlssd.dll")
+                    dlssd_installed = True
+                    log("out", "Cached nvngx_dlssd.dll into package and copied to openrr-amd/.")
+                except ValueError as e:
+                    log("err", str(e))
+                    return 1
+            else:
+                for cand in (
+                    pkg_cached_dlssd,
+                    root / "nvngx_dlssd.dll",
+                    game / "nvngx_dlssd.dll",
+                    game / BACKUP_DIR / "openrr-amd" / "nvngx_dlssd.dll",
+                ):
+                    if cand.is_file() and is_pe64_file(cand):
+                        shutil.copy2(cand, game / "openrr-amd" / "nvngx_dlssd.dll")
+                        dlssd_installed = True
+                        log("out", "Copied nvngx_dlssd.dll to openrr-amd/ (from %s)." % cand)
+                        break
+            if not dlssd_installed:
+                log("out", "Note: nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) was not found; place or import it into openrr-amd/ for Ray Reconstruction.")
+
+            # Populate OpenRR's CJK font from the shared dlssnr-amd copy when deduplicated in the package,
+            # then configure OptiScaler.ini whenever OpenRR is installed (regardless of language).
+            cjk_font = game / "openrr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf"
+            if not cjk_font.is_file():
+                for shared_font in (
+                    root / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf",
+                    game / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf",
+                ):
+                    if shared_font.is_file():
+                        cjk_font.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(shared_font, cjk_font)
+                        break
+            if cjk_font.is_file():
+                cjk_font_path = _to_wine_path(cjk_font)
+
+            _record_logs(game, ("openrr-amd.log", "openrr-control.bin", "openrr-amd-crash.dmp"), new_entries, owned)
+            log("out", "OpenRR %s installed (spoof: %s)." % (pkg.openrr_version or "0.1.7.1plus3", "auto" if openrr_spoof == "auto" else "full"))
+
+        apply_plugin_language(game, lang=lang, want_nr=want_nr, want_openrr=want_openrr)
+
+        if want_optipatcher:
+            if not pkg.has_optipatcher:
+                log("err", "OptiPatcher.asi is not bundled in this package (x86_64 only).")
+                return 1
+            _put_dir(game, "OptiScaler/plugins", new_entries, owned, owned_dirs)
+            _put_file(game, root / "optiscaler" / "asi" / "OptiPatcher.asi", "OptiScaler/plugins/OptiPatcher.asi", new_entries, owned, owned_dirs)
+            log("out", "OptiPatcher.asi installed into OptiScaler/plugins/.")
+
+        _append_manifest(game, new_entries)
+        manifest_appended = True
+
+        ini_path = game / "OptiScaler.ini"
+        if ini_path.is_file():
+            patch_optiscaler_ini(
+                ini_path,
+                want_nr=want_nr,
+                want_openrr=want_openrr,
+                openrr_spoof=openrr_spoof,
+                prior_openrr=False,
+                cjk_font_path=cjk_font_path,
+            )
+        return 0
+    finally:
+        if not manifest_appended and new_entries:
             try:
-                stale_host.unlink()
-                log("out", "Removed legacy %s." % stale_host.relative_to(game))
+                _append_manifest(game, new_entries)
             except OSError:
                 pass
-
-    cjk_font_path: Optional[str] = None
-    if want_openrr:
-        if not pkg.has_openrr:
-            log("err", "OpenRR is not bundled in this package (x86_64 only).")
-            return 1
-        _put_dir(game, "OptiScaler/plugins", new_entries, owned, owned_dirs)
-        _put_file(game, root / "optiscaler" / "asi" / "openrr-amd.asi", "OptiScaler/plugins/openrr-amd.asi", new_entries, owned, owned_dirs)
-        _save_existing(game, "openrr-amd", new_entries, owned)
-        shutil.rmtree(game / "openrr-amd" / "lang", ignore_errors=True)
-        _copy_tree_filtered(root / "openrr-amd", game / "openrr-amd", skip_top=("aco",))
-        shutil.rmtree(game / "openrr-amd" / "aco", ignore_errors=True)
-        new_entries.append("D openrr-amd")
-        owned.add("openrr-amd")
-        ini_src = root / "openrr-amd.ini"
-        if ini_src.is_file():
-            _put_file(game, ini_src, "openrr-amd.ini", new_entries, owned, owned_dirs)
-
-        # Resolve nvngx_dlssd.dll: user-provided (cached in package) -> package cache -> game folder -> backed-up openrr-amd
-        pkg_cached_dlssd = root / "openrr-amd" / "nvngx_dlssd.dll"
-        dlssd_installed = False
-        if dlssd_path:
-            try:
-                extract_dlssd(Path(dlssd_path), pkg_cached_dlssd)
-                shutil.copy2(pkg_cached_dlssd, game / "openrr-amd" / "nvngx_dlssd.dll")
-                dlssd_installed = True
-                log("out", "Cached nvngx_dlssd.dll into package and copied to openrr-amd/.")
-            except ValueError as e:
-                _append_manifest(game, new_entries)
-                log("err", str(e))
-                return 1
-        else:
-            for cand in (
-                pkg_cached_dlssd,
-                root / "nvngx_dlssd.dll",
-                game / "nvngx_dlssd.dll",
-                game / BACKUP_DIR / "openrr-amd" / "nvngx_dlssd.dll",
-            ):
-                if cand.is_file() and is_pe64_file(cand):
-                    shutil.copy2(cand, game / "openrr-amd" / "nvngx_dlssd.dll")
-                    dlssd_installed = True
-                    log("out", "Copied nvngx_dlssd.dll to openrr-amd/ (from %s)." % cand)
-                    break
-        if not dlssd_installed:
-            log("out", "Note: nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) was not found; place or import it into openrr-amd/ for Ray Reconstruction.")
-
-        # Populate OpenRR's CJK font from the shared dlssnr-amd copy when deduplicated in the package,
-        # then configure OptiScaler.ini whenever OpenRR is installed (regardless of language).
-        cjk_font = game / "openrr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf"
-        if not cjk_font.is_file():
-            for shared_font in (
-                root / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf",
-                game / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf",
-            ):
-                if shared_font.is_file():
-                    cjk_font.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(shared_font, cjk_font)
-                    break
-        if cjk_font.is_file():
-            cjk_font_path = _to_wine_path(cjk_font)
-
-        _record_logs(game, ("openrr-amd.log", "openrr-control.bin", "openrr-amd-crash.dmp"), new_entries, owned)
-        log("out", "OpenRR %s installed (spoof: %s)." % (pkg.openrr_version or "0.1.7.1plus3", "auto" if openrr_spoof == "auto" else "full"))
-
-    apply_plugin_language(game, lang=lang, want_nr=want_nr, want_openrr=want_openrr)
-
-    if want_optipatcher:
-        if not pkg.has_optipatcher:
-            _append_manifest(game, new_entries)
-            log("err", "OptiPatcher.asi is not bundled in this package (x86_64 only).")
-            return 1
-        _put_dir(game, "OptiScaler/plugins", new_entries, owned, owned_dirs)
-        _put_file(game, root / "optiscaler" / "asi" / "OptiPatcher.asi", "OptiScaler/plugins/OptiPatcher.asi", new_entries, owned, owned_dirs)
-        log("out", "OptiPatcher.asi installed into OptiScaler/plugins/.")
-
-    _append_manifest(game, new_entries)
-
-    ini_path = game / "OptiScaler.ini"
-    if ini_path.is_file():
-        patch_optiscaler_ini(
-            ini_path,
-            want_nr=want_nr,
-            want_openrr=want_openrr,
-            openrr_spoof=openrr_spoof,
-            prior_openrr=False,
-            cjk_font_path=cjk_font_path,
-        )
-    return 0
