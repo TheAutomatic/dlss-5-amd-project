@@ -724,8 +724,8 @@ namespace OptScalerNR.Launcher
                 ApplyOptiPatcherTooltip(IsOptiPatcherSupported(_selectedGame, (_selectedGame == null || _recommendations == null) ? null : _recommendations.Match(_selectedGame)));
                 SetLabel("OpenRrToggle", "OpenRR " + BundledVersions.OpenRr, "OpenRR " + BundledVersions.OpenRr);
                 SetLabel("OpenRrAutoSpoofToggle",
-                    "实验性：减少全局显卡伪装（Dxgi=auto，配合 OptiPatcher 保持真实 A 卡身份）",
-                    "Experimental: Reduce global GPU spoofing (Dxgi=auto, keeps native AMD adapter with OptiPatcher)");
+                    "强制全局 DXGI 显卡伪装（覆盖兼容保护）",
+                    "Force global DXGI GPU spoofing (override quirks)");
                 RefreshOpenRrCard();
                 if (_openRrToggle != null) _openRrToggle.ToolTip = L("勾选时部署 openrr-amd.asi 与 openrr-amd/（shaders / aco / lang），并在检测到您自备或导入的 nvngx_dlssd.dll (310.9.1.0) 时放入 openrr-amd/。取消勾选时移除 openrr-amd.asi。", "Installs openrr-amd.asi and openrr-amd/ (shaders / aco / lang), and places your supplied/imported nvngx_dlssd.dll (310.9.1.0) into openrr-amd/. When unchecked, removes openrr-amd.asi.");
                 if (_scanOnStartup != null) _scanOnStartup.Content = isZh ? "启动时自动扫描游戏库" : "Scan game library on startup";
@@ -2876,7 +2876,7 @@ namespace OptScalerNR.Launcher
             _decisions.ExistingIni = (_replaceIni != null && _replaceIni.IsChecked == true) ? "overwrite" : "keep";
             _decisions.OptiPatcher = (isOptiMode && !isRtxMc && _optiPatcherToggle != null && _optiPatcherToggle.IsEnabled && _optiPatcherToggle.IsChecked == true) ? "install" : "skip";
             _decisions.OpenRr = (isOptiMode && !IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true) ? "install" : "skip";
-            _decisions.OpenRrSpoof = (isOptiMode && !isRtxMc && _decisions.OptiPatcher == "install" && GetOpenRrSpoof(_selectedGame) == "auto") ? "auto" : "full";
+            _decisions.OpenRrSpoof = (isOptiMode && !isRtxMc && GetOpenRrSpoof(_selectedGame) == "full") ? "full" : "auto";
             _decisions.InstallMode = installMode;
             _decisions.RenoDX = GetSelectedRenoDx();
             _decisions.Lumenite = GetSelectedLumenite();

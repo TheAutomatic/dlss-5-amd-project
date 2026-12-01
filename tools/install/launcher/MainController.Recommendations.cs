@@ -107,21 +107,20 @@ namespace OptScalerNR.Launcher
         }
         void RememberOpenRrSpoofChoice()
         {
-            bool optiActive=_optiPatcherToggle!=null&&_optiPatcherToggle.IsEnabled&&_optiPatcherToggle.IsChecked==true;
             if(_selectingOpenRrSpoof||_loadingSettings||_applyingLanguage||_selectedGame==null||string.IsNullOrEmpty(_selectedGame.Id))return;
-            if(_openRrAutoSpoofToggle==null||!_openRrAutoSpoofToggle.IsEnabled||!optiActive){
-                _decisions.OpenRrSpoof=(optiActive&&GetOpenRrSpoof(_selectedGame)=="auto")?"auto":"full";
+            if(_openRrAutoSpoofToggle==null||!_openRrAutoSpoofToggle.IsEnabled){
+                _decisions.OpenRrSpoof=GetOpenRrSpoof(_selectedGame)=="full"?"full":"auto";
                 return;
             }
-            _decisions.OpenRrSpoof=_openRrAutoSpoofToggle.IsChecked==true?"auto":"full";
+            _decisions.OpenRrSpoof=_openRrAutoSpoofToggle.IsChecked==true?"full":"auto";
             _openRrSpoofByGame[_selectedGame.Id]=_decisions.OpenRrSpoof;
             SaveSettings();
         }
-        // Per-game GUI choice, default full. Always sent explicitly; the installer writes it as chosen.
+        // Per-game GUI choice, default auto (respects OptiScaler CheckQuirks & OptiPatcher; Vulkan stays true). Always sent explicitly; the installer writes it as chosen.
         string GetOpenRrSpoof(GameInfo game)
         {
             string mode;
-            return game!=null&&!string.IsNullOrEmpty(game.Id)&&_openRrSpoofByGame.TryGetValue(game.Id,out mode)?mode:"full";
+            return game!=null&&!string.IsNullOrEmpty(game.Id)&&_openRrSpoofByGame.TryGetValue(game.Id,out mode)?mode:"auto";
         }
         void RememberProxyChoice()
         {
@@ -158,7 +157,7 @@ namespace OptScalerNR.Launcher
                     if(_openRrToggle!=null)_openRrToggle.IsChecked=false;
                     if(_openRrAutoSpoofToggle!=null)_openRrAutoSpoofToggle.IsChecked=false;
                 }finally{_selectingOptiPatcher=false;_selectingOpenRr=false;_selectingOpenRrSpoof=false;}
-                _decisions.OptiPatcher="skip";_decisions.OpenRr="skip";_decisions.OpenRrSpoof="full";
+                _decisions.OptiPatcher="skip";_decisions.OpenRr="skip";_decisions.OpenRrSpoof="auto";
                 RefreshOpenRrCard();
                 return;
             }
@@ -188,11 +187,11 @@ namespace OptScalerNR.Launcher
             }
             finally{_selectingOpenRr=false;}
             _decisions.OpenRr=openRr?"install":"skip";
-            bool openRrAutoSpoof=optiPatcher&&GetOpenRrSpoof(_selectedGame)=="auto";
+            bool openRrForceSpoof=GetOpenRrSpoof(_selectedGame)=="full";
             _selectingOpenRrSpoof=true;
-            try{if(_openRrAutoSpoofToggle!=null)_openRrAutoSpoofToggle.IsChecked=openRrAutoSpoof;}
+            try{if(_openRrAutoSpoofToggle!=null)_openRrAutoSpoofToggle.IsChecked=openRrForceSpoof;}
             finally{_selectingOpenRrSpoof=false;}
-            _decisions.OpenRrSpoof=openRrAutoSpoof?"auto":"full";
+            _decisions.OpenRrSpoof=openRrForceSpoof?"full":"auto";
             RefreshOpenRrCard();
             if(IsRtxRemixMinecraftSelected())return;
             if(_selectedGame==null){AppendMochizukiNote();return;}

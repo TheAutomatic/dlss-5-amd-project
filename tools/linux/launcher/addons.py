@@ -12,6 +12,7 @@ It can also deploy OptiScaler + OpenRR without Mochizuki NR (when the user turns
 """
 from __future__ import annotations
 
+import datetime
 import os
 import re
 import shutil
@@ -26,14 +27,7 @@ from typing import Callable, Optional
 from .package import Package
 
 MANIFEST = "dlssnr-amd-install.txt"
-OPENRR_MANIFEST_ENTRIES = (
-    "D openrr-amd",
-    "F openrr-amd.ini",
-    "F openrr-amd.log",
-    "F openrr-control.bin",
-    "F openrr-amd-crash.dmp",
-    "F OptiScaler/plugins/openrr-amd.asi",
-)
+BACKUP_DIR = "dlssnr-amd-backup"
 
 
 def is_pe64_bytes(data: bytes) -> bool:
@@ -234,7 +228,7 @@ def patch_optiscaler_ini(
     ini_path: Path,
     want_nr: bool,
     want_openrr: bool,
-    openrr_spoof: str = "full",
+    openrr_spoof: str = "auto",
     prior_openrr: bool = False,
     cjk_font_path: Optional[str] = None,
 ) -> None:
@@ -246,14 +240,18 @@ def patch_optiscaler_ini(
     wanted = {("Plugins", "LoadAsiPlugins"): "true"}
     if want_nr:
         wanted[("Menu", "FGShortcutKey")] = "-1"
-    spoof = None
     if want_openrr:
-        spoof = "auto" if openrr_spoof == "auto" else "true"
+        spoof_vals = {
+            "Dxgi": "true" if openrr_spoof == "full" else "auto",
+            "Vulkan": "true",
+            "VulkanExtensionSpoofing": "true",
+        }
     elif prior_openrr:
-        spoof = "auto"
-    if spoof:
-        for key in ("Dxgi", "Vulkan", "VulkanExtensionSpoofing"):
-            wanted[("Spoofing", key)] = spoof
+        spoof_vals = {"Dxgi": "auto", "Vulkan": "auto", "VulkanExtensionSpoofing": "auto"}
+    else:
+        spoof_vals = {}
+    for key, val in spoof_vals.items():
+        wanted[("Spoofing", key)] = val
 
     # Inspect existing [Menu] font settings before rewriting so custom fonts/sizes are never clobbered.
     cur_menu_ttf: Optional[str] = None
@@ -301,9 +299,9 @@ def patch_optiscaler_ini(
                 seen.add(k)
 
     # Ensure [Spoofing] keys exist even if a stripped/custom INI omitted them.
-    if spoof:
+    if spoof_vals:
         missing_spoof = [
-            (key, spoof) for key in ("Dxgi", "Vulkan", "VulkanExtensionSpoofing")
+            (key, spoof_vals[key]) for key in ("Dxgi", "Vulkan", "VulkanExtensionSpoofing")
             if ("spoofing", key.casefold()) not in seen
         ]
         _ensure_ini_keys(lines, "Spoofing", missing_spoof)
@@ -319,17 +317,172 @@ def patch_optiscaler_ini(
     ini_path.write_bytes(nl.join(lines).encode("utf-8", errors="surrogateescape"))
 
 
-def _append_manifest(game: Path, entries) -> None:
+def _norm_rel(rel: str) -> str:
+    return rel.replace("\\", "/").strip("/")
+
+
+def _load_manifest_state(manifest: Path) -> tuple[set[str], set[str], list[str]]:
+    """Return (owned_targets, owned_dirs, existing_lines) parsed from an install manifest."""
+    owned: set[str] = set()
+    owned_dirs: set[str] = set()
+    lines: list[str] = []
+    if not manifest.is_file():
+        return owned, owned_dirs, lines
+    for raw in manifest.read_text(encoding="utf-8", errors="replace").splitlines():
+        s = raw.lstrip("\ufeff").strip()
+        if not s:
+            continue
+        lines.append(s)
+        if s.startswith("#"):
+            continue
+        if len(s) >= 3 and s[1] == " " and s[0] in ("F", "D", "M", "L", "B"):
+            kind, rel = s[0], _norm_rel(s[2:])
+            if not rel:
+                continue
+            if kind in ("F", "D", "L"):
+                owned.add(rel)
+            if kind in ("D", "M"):
+                owned_dirs.add(rel)
+        else:
+            rel = _norm_rel(s)
+            if s.endswith("/"):
+                owned_dirs.add(rel)
+            owned.add(rel)
+    return owned, owned_dirs, lines
+
+
+def _append_manifest(game: Path, entries: list[str]) -> None:
+    if not entries:
+        return
     manifest = game / MANIFEST
-    existing = set()
+    existing: set[str] = set()
     if manifest.is_file():
-        existing = {line.strip() for line in manifest.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()}
-    add = [e for e in entries if e not in existing]
+        existing = {
+            line.strip()
+            for line in manifest.read_text(encoding="utf-8", errors="replace").splitlines()
+            if line.strip()
+        }
+    add = []
+    for e in entries:
+        if e not in existing:
+            add.append(e)
+            existing.add(e)
     if not add:
         return
     with open(manifest, "a", encoding="utf-8") as f:
         for e in add:
             f.write(e + "\n")
+
+
+def _files_equal(a: Path, b: Path) -> bool:
+    if a.is_symlink() or b.is_symlink() or not a.is_file() or not b.is_file():
+        return False
+    if a.stat().st_size != b.stat().st_size:
+        return False
+    with open(a, "rb") as fa, open(b, "rb") as fb:
+        while True:
+            ca = fa.read(65536)
+            cb = fb.read(65536)
+            if ca != cb:
+                return False
+            if not ca:
+                return True
+
+
+def _save_existing(game: Path, rel: str, entries: list[str], owned: set[str]) -> None:
+    rel = _norm_rel(rel)
+    if not rel or rel in owned:
+        return
+    target = game / rel
+    if not target.exists() and not target.is_symlink():
+        return
+    bak = game / BACKUP_DIR / rel
+    bak.parent.mkdir(parents=True, exist_ok=True)
+    if (bak.exists() or bak.is_symlink()) and not _files_equal(target, bak):
+        stamp = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+        conflict = bak.with_name(f"{bak.name}.conflict-{stamp}")
+        idx = 1
+        while conflict.exists() or conflict.is_symlink():
+            idx += 1
+            conflict = bak.with_name(f"{bak.name}.conflict-{stamp}-{idx}")
+        shutil.move(str(bak), str(conflict))
+    if bak.exists() or bak.is_symlink():
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+    else:
+        shutil.move(str(target), str(bak))
+    entries.append("B " + rel)
+
+
+def _put_dir(game: Path, rel: str, entries: list[str], owned: set[str], owned_dirs: set[str]) -> None:
+    """Create a shared directory without claiming its prior contents (recorded as ``M <rel>``)."""
+    rel = _norm_rel(rel)
+    if not rel:
+        return
+    parent = _norm_rel(str(Path(rel).parent))
+    if parent and parent != ".":
+        _put_dir(game, parent, entries, owned, owned_dirs)
+    target = game / rel
+    if target.is_dir():
+        return
+    if target.exists() or target.is_symlink():
+        _save_existing(game, rel, entries, owned)
+    target.mkdir()
+    if rel not in owned_dirs:
+        entries.append("M " + rel)
+        owned_dirs.add(rel)
+
+
+def _put_file(
+    game: Path,
+    src: Path,
+    rel: str,
+    entries: list[str],
+    owned: set[str],
+    owned_dirs: set[str],
+) -> None:
+    rel = _norm_rel(rel)
+    parent = _norm_rel(str(Path(rel).parent))
+    if parent and parent != ".":
+        _put_dir(game, parent, entries, owned, owned_dirs)
+    _save_existing(game, rel, entries, owned)
+    dst = game / rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+    entries.append("F " + rel)
+    owned.add(rel)
+
+
+def _put_files(
+    game: Path,
+    src_dir: Path,
+    dst_rel: str,
+    entries: list[str],
+    owned: set[str],
+    owned_dirs: set[str],
+    skip_rel: Optional[set[str]] = None,
+) -> None:
+    _put_dir(game, dst_rel, entries, owned, owned_dirs)
+    items = sorted(os.scandir(src_dir), key=lambda x: x.name)
+    for item in items:
+        child_rel = _norm_rel(f"{dst_rel}/{item.name}")
+        if skip_rel and child_rel in skip_rel:
+            continue
+        p = Path(item.path)
+        if item.is_dir(follow_symlinks=False):
+            _put_files(game, p, child_rel, entries, owned, owned_dirs, skip_rel=skip_rel)
+        else:
+            _put_file(game, p, child_rel, entries, owned, owned_dirs)
+
+
+def _record_logs(game: Path, rels, entries: list[str], owned: set[str]) -> None:
+    for rel in rels:
+        rel = _norm_rel(rel)
+        _save_existing(game, rel, entries, owned)
+        entries.append("F " + rel)
+        owned.add(rel)
 
 
 def _copy_tree_filtered(src: Path, dst: Path, skip_top=()) -> None:
@@ -367,30 +520,31 @@ def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, st
             return proc.returncode
 
     rel = root / "optiscaler" / "release"
-    entries = ["F " + MANIFEST]
+    entries = ["# format=v2-per-file", "F " + MANIFEST]
+    owned = {MANIFEST}
+    owned_dirs: set[str] = set()
 
-    def put_file(src: Path, dst_rel: str) -> None:
-        dst = game / dst_rel
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
-        entries.append("F " + dst_rel)
-
-    put_file(rel / "OptiScaler.dll", "dxgi.dll")
-    put_file(rel / "OptiScaler.ini", "OptiScaler.ini")
-    shutil.copytree(rel / "OptiScaler", game / "OptiScaler", dirs_exist_ok=True)
-    entries.append("D OptiScaler")
+    _put_file(game, rel / "OptiScaler.dll", "dxgi.dll", entries, owned, owned_dirs)
+    _put_file(game, rel / "OptiScaler.ini", "OptiScaler.ini", entries, owned, owned_dirs)
+    skip_plugins = {
+        "OptiScaler/plugins/dlssnr-amd.asi",
+        "OptiScaler/plugins/openrr-amd.asi",
+        "OptiScaler/plugins/openrr.asi",
+        "OptiScaler/plugins/openrr-ngx-host.dll",
+        "OptiScaler/plugins/OptiPatcher.asi",
+    }
+    _put_files(game, rel / "OptiScaler", "OptiScaler", entries, owned, owned_dirs, skip_rel=skip_plugins)
     if (rel / "Licenses").is_dir():
-        shutil.copytree(rel / "Licenses", game / "OptiScaler" / "Licenses", dirs_exist_ok=True)
+        _put_files(game, rel / "Licenses", "OptiScaler/Licenses", entries, owned, owned_dirs)
     opti_lic = root / "optiscaler" / "OptiScaler_LICENSE.txt"
     if opti_lic.is_file():
-        (game / "OptiScaler" / "Licenses").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(opti_lic, game / "OptiScaler" / "Licenses" / "OptiScaler_LICENSE.txt")
-    (game / "OptiScaler" / "plugins").mkdir(parents=True, exist_ok=True)
+        _put_file(game, opti_lic, "OptiScaler/Licenses/OptiScaler_LICENSE.txt", entries, owned, owned_dirs)
+    _put_dir(game, "OptiScaler/plugins", entries, owned, owned_dirs)
 
-    if (game / "vulkan-1.dll").exists():
+    if (game / "vulkan-1.dll").exists() or (game / "vulkan-1.dll").is_symlink():
         log("out", "Note: the game folder has a vulkan-1.dll of its own; it is left as it is.")
     elif (root / "optiscaler" / "vulkan-1.dll").is_file():
-        put_file(root / "optiscaler" / "vulkan-1.dll", "vulkan-1.dll")
+        _put_file(game, root / "optiscaler" / "vulkan-1.dll", "vulkan-1.dll", entries, owned, owned_dirs)
 
     patch_ini = root / "optiscaler" / "patch_ini.py"
     if patch_ini.is_file():
@@ -403,7 +557,7 @@ def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, st
         if proc.returncode != 0:
             return proc.returncode
 
-    entries.append("F OptiScaler.log")
+    _record_logs(game, ("OptiScaler.log",), entries, owned)
     manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
     log("out", "Installed the optiscaler route into: %s" % game)
     log("out", 'Steam launch options: WINEDLLOVERRIDES="dxgi=n,b" %command%')
@@ -432,6 +586,9 @@ def apply_optiscaler_addons(
         log("err", "OptiScaler/plugins not found in %s." % game)
         return 1
 
+    owned, owned_dirs, _ = _load_manifest_state(game / MANIFEST)
+    new_entries: list[str] = []
+
     # Proactively remove legacy openrr-ngx-host.dll left over from OpenRR <= v0.1.7plus6.
     for stale_host in (
         plugins / "openrr-ngx-host.dll",
@@ -450,15 +607,19 @@ def apply_optiscaler_addons(
         if not pkg.has_openrr:
             log("err", "OpenRR is not bundled in this package (x86_64 only).")
             return 1
-        shutil.copy2(root / "optiscaler" / "asi" / "openrr-amd.asi", plugins / "openrr-amd.asi")
+        _put_dir(game, "OptiScaler/plugins", new_entries, owned, owned_dirs)
+        _put_file(game, root / "optiscaler" / "asi" / "openrr-amd.asi", "OptiScaler/plugins/openrr-amd.asi", new_entries, owned, owned_dirs)
+        _save_existing(game, "openrr-amd", new_entries, owned)
         shutil.rmtree(game / "openrr-amd" / "lang", ignore_errors=True)
         _copy_tree_filtered(root / "openrr-amd", game / "openrr-amd", skip_top=("aco",))
         shutil.rmtree(game / "openrr-amd" / "aco", ignore_errors=True)
+        new_entries.append("D openrr-amd")
+        owned.add("openrr-amd")
         ini_src = root / "openrr-amd.ini"
         if ini_src.is_file():
-            shutil.copy2(ini_src, game / "openrr-amd.ini")
+            _put_file(game, ini_src, "openrr-amd.ini", new_entries, owned, owned_dirs)
 
-        # Resolve nvngx_dlssd.dll: user-provided (cached in package) -> package cache -> game folder
+        # Resolve nvngx_dlssd.dll: user-provided (cached in package) -> package cache -> game folder -> backed-up openrr-amd
         pkg_cached_dlssd = root / "openrr-amd" / "nvngx_dlssd.dll"
         dlssd_installed = False
         if dlssd_path:
@@ -468,10 +629,16 @@ def apply_optiscaler_addons(
                 dlssd_installed = True
                 log("out", "Cached nvngx_dlssd.dll into package and copied to openrr-amd/.")
             except ValueError as e:
+                _append_manifest(game, new_entries)
                 log("err", str(e))
                 return 1
         else:
-            for cand in (pkg_cached_dlssd, root / "nvngx_dlssd.dll", game / "nvngx_dlssd.dll"):
+            for cand in (
+                pkg_cached_dlssd,
+                root / "nvngx_dlssd.dll",
+                game / "nvngx_dlssd.dll",
+                game / BACKUP_DIR / "openrr-amd" / "nvngx_dlssd.dll",
+            ):
                 if cand.is_file() and is_pe64_file(cand):
                     shutil.copy2(cand, game / "openrr-amd" / "nvngx_dlssd.dll")
                     dlssd_installed = True
@@ -495,18 +662,21 @@ def apply_optiscaler_addons(
         if cjk_font.is_file():
             cjk_font_path = _to_wine_path(cjk_font)
 
-        _append_manifest(game, OPENRR_MANIFEST_ENTRIES)
+        _record_logs(game, ("openrr-amd.log", "openrr-control.bin", "openrr-amd-crash.dmp"), new_entries, owned)
         log("out", "OpenRR %s installed (spoof: %s)." % (pkg.openrr_version or "0.1.7.1plus3", "auto" if openrr_spoof == "auto" else "full"))
 
     apply_plugin_language(game, lang=lang, want_nr=want_nr, want_openrr=want_openrr)
 
     if want_optipatcher:
         if not pkg.has_optipatcher:
+            _append_manifest(game, new_entries)
             log("err", "OptiPatcher.asi is not bundled in this package (x86_64 only).")
             return 1
-        shutil.copy2(root / "optiscaler" / "asi" / "OptiPatcher.asi", plugins / "OptiPatcher.asi")
-        _append_manifest(game, ("F OptiScaler/plugins/OptiPatcher.asi",))
+        _put_dir(game, "OptiScaler/plugins", new_entries, owned, owned_dirs)
+        _put_file(game, root / "optiscaler" / "asi" / "OptiPatcher.asi", "OptiScaler/plugins/OptiPatcher.asi", new_entries, owned, owned_dirs)
         log("out", "OptiPatcher.asi installed into OptiScaler/plugins/.")
+
+    _append_manifest(game, new_entries)
 
     ini_path = game / "OptiScaler.ini"
     if ini_path.is_file():

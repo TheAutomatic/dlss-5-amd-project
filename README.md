@@ -96,7 +96,7 @@ WINEDLLOVERRIDES="dxgi=n,b" %command%
 - **支持显卡**：**AMD Radeon RX 9000 系列（RDNA4，已实测）** 与 **RX 7000 / 700M / 800M / 8000S 系列（RDNA3 / RDNA3.5，实验性）**，需搭配 `nvngx_dlssd.dll`（`310.9.1.0`）。
 - **核心功能**：接管游戏的 `NVSDK_NGX_Feature_RayReconstruction`（DLSS 光线重建）调用，在原生支持路径追踪 / 光线重建的游戏（如《赛博朋克 2077》《心灵杀手 2》《夺宝奇兵：古老之圈》《Minecraft RTX Remix》等）中运行神经网络光线重建降噪。
 - **双后端与无缝共存**：支持 **D3D12 Direct-ELF** 与 **Vulkan**；与 `dlssnr-amd.asi`、ReShade / RenoDX 良好共存，并兼容 Linux / Proton（`vkd3d-proton`，需 Mesa RADV ≥ 26.3）。
-- **显卡伪装（Spoofing）策略**：默认按游戏启用全局伪装（`full`，将 `OptiScaler.ini` 中 `[Spoofing]` 的 `Dxgi`、`Vulkan`、`VulkanExtensionSpoofing` 设为 `true`）；若部分游戏在开启全局伪装后出现兼容问题，可在 OpenRR 卡片勾选 **“减少全局显卡伪装”**（命令行对应 Windows `-OpenRrSpoof full|auto` / Linux `--openrr-spoof full|auto`），将该三项改为 `auto`（关闭 OpenRR 时同样恢复为 `auto`）。选择保留现有 `OptiScaler.ini` 时也仅更新这三项，不改动其余自定义配置；命令行未显式指定时自动沿用上次记录的策略。
+- **显卡伪装（Spoofing）策略**：默认按游戏使用 `auto` 策略（将 `OptiScaler.ini` 中 `[Spoofing]` 的 `Dxgi` 设为 `auto`，同时保持 `Vulkan = true` 与 `VulkanExtensionSpoofing = true`），在为 AMD/Intel 显卡默认开启伪装以解锁光线重建的同时，遵循 OptiScaler 内置的 `CheckQuirks` 兼容保护与 OptiPatcher（避免部分游戏因强行伪装而回退至软件光追）；若极少数游戏需要绕过兼容保护强制全局伪装，可在 OpenRR 卡片勾选 **“强制全局 DXGI 显卡伪装（覆盖兼容保护）”**（命令行对应 Windows `-OpenRrSpoof full|auto` / Linux `--openrr-spoof full|auto`），将 `Dxgi` 强制设为 `true`（`full`；关闭 OpenRR 时三项均恢复为 `auto`）。选择保留现有 `OptiScaler.ini` 时也仅更新这三项，不改动其余自定义配置；命令行未显式指定时自动沿用上次记录的策略。
 
 ---
 

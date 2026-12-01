@@ -377,13 +377,13 @@ def detect_install(folder) -> dict:
     )
     openrr = bool(entries) and (folder / "OptiScaler" / "plugins" / "openrr-amd.asi").is_file()
     optipatcher = bool(entries) and (folder / "OptiScaler" / "plugins" / "OptiPatcher.asi").is_file()
-    openrr_spoof = "full"
+    openrr_spoof = "auto"
     if openrr:
         try:
             oini = (folder / "OptiScaler.ini").read_text(encoding="utf-8", errors="replace")
             dxgi = (ini_value(oini, "Spoofing", "Dxgi") or "").lower()
-            if dxgi == "auto":
-                openrr_spoof = "auto"
+            if dxgi == "true":
+                openrr_spoof = "full"
         except OSError:
             pass
     return {

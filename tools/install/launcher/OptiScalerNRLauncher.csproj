@@ -49,4 +49,46 @@
     <Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/><Reference Include="System.Drawing"/><Reference Include="System.IO.Compression"/><Reference Include="System.IO.Compression.FileSystem"/>
   </ItemGroup>
   <Import Project="$(MSBuildBinPath)\Microsoft.CSharp.targets"/>
+  <Target Name="GenerateBundledVersions" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_VersionFile>$(MSBuildProjectDirectory)\..\..\..\VERSION</_VersionFile>
+      <_PinsFile>$(MSBuildProjectDirectory)\..\..\build\upstream-pins.json</_PinsFile>
+      <_RawProductVersion Condition="Exists('$(_VersionFile)')">$([System.IO.File]::ReadAllText('$(_VersionFile)').Trim())</_RawProductVersion>
+      <_ProductVersion Condition="'$(_RawProductVersion)' != ''">$(_RawProductVersion)</_ProductVersion>
+      <_ProductVersion Condition="'$(_ProductVersion)' == ''">2.0.0</_ProductVersion>
+      <_VerMatch>$([System.Text.RegularExpressions.Regex]::Match('$(_ProductVersion)', '^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?').Success)</_VerMatch>
+      <_Maj Condition="'$(_VerMatch)' == 'True'">$([System.Text.RegularExpressions.Regex]::Match('$(_ProductVersion)', '^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?').Groups[1].Value)</_Maj>
+      <_Min Condition="'$(_VerMatch)' == 'True'">$([System.Text.RegularExpressions.Regex]::Match('$(_ProductVersion)', '^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?').Groups[2].Value)</_Min>
+      <_Pat Condition="'$(_VerMatch)' == 'True'">$([System.Text.RegularExpressions.Regex]::Match('$(_ProductVersion)', '^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?').Groups[3].Value)</_Pat>
+      <_Rev Condition="'$(_VerMatch)' == 'True'">$([System.Text.RegularExpressions.Regex]::Match('$(_ProductVersion)', '^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?').Groups[4].Value)</_Rev>
+      <_Pat Condition="'$(_Pat)' == ''">0</_Pat>
+      <_Rev Condition="'$(_Rev)' == ''">0</_Rev>
+      <_NumericVersion Condition="'$(_VerMatch)' == 'True'">$(_Maj).$(_Min).$(_Pat).$(_Rev)</_NumericVersion>
+      <_NumericVersion Condition="'$(_NumericVersion)' == ''">2.0.0.0</_NumericVersion>
+      <_PinsText Condition="Exists('$(_PinsFile)')">$([System.IO.File]::ReadAllText('$(_PinsFile)'))</_PinsText>
+      <_DlssnrVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"dlssnr"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_DlssnrVersion>
+      <_OpenRrVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"openrr"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_OpenRrVersion>
+      <_DlssnrVersion Condition="'$(_DlssnrVersion)' == ''">0.1.0m6</_DlssnrVersion>
+      <_OpenRrVersion Condition="'$(_OpenRrVersion)' == ''">0.1.7.1plus3</_OpenRrVersion>
+      <_BundledVerFile>$(IntermediateOutputPath)AssemblyVersionInfo.g.cs</_BundledVerFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_BundledVerLines Include="using System.Reflection%3B" />
+      <_BundledVerLines Include="[assembly: AssemblyVersion(&quot;$(_NumericVersion)&quot;)]" />
+      <_BundledVerLines Include="[assembly: AssemblyFileVersion(&quot;$(_NumericVersion)&quot;)]" />
+      <_BundledVerLines Include="[assembly: AssemblyInformationalVersion(&quot;$(_ProductVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;)]" />
+      <_BundledVerLines Include="namespace OptScalerNR.Launcher" />
+      <_BundledVerLines Include="{" />
+      <_BundledVerLines Include="    internal static class BundledVersions" />
+      <_BundledVerLines Include="    {" />
+      <_BundledVerLines Include="        public const string Dlssnr = &quot;$(_DlssnrVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
+      <_BundledVerLines Include="        public const string OpenRr = &quot;$(_OpenRrVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
+      <_BundledVerLines Include="    }" />
+      <_BundledVerLines Include="}" />
+      <Compile Include="$(_BundledVerFile)" />
+      <FileWrites Include="$(_BundledVerFile)" />
+    </ItemGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <WriteLinesToFile File="$(_BundledVerFile)" Lines="@(_BundledVerLines)" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
+  </Target>
 </Project>

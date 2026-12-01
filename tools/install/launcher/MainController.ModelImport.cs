@@ -369,24 +369,19 @@ namespace OptScalerNR.Launcher
                 _openRrImportButton.IsEnabled = PresentationIdle;
             }
             bool isRtxMc = IsRtxRemixMinecraftSelected();
-            bool optiActive = !isRtxMc && _optiPatcherToggle != null && _optiPatcherToggle.IsEnabled && _optiPatcherToggle.IsChecked == true;
-            bool wantAutoSpoof = !isRtxMc && optiActive && GetOpenRrSpoof(_selectedGame) == "auto";
-            _decisions.OpenRrSpoof = wantAutoSpoof ? "auto" : "full";
+            bool forceFullSpoof = !isRtxMc && GetOpenRrSpoof(_selectedGame) == "full";
+            _decisions.OpenRrSpoof = forceFullSpoof ? "full" : "auto";
             if (_openRrAutoSpoofToggle != null)
             {
                 _openRrAutoSpoofToggle.Visibility = (enabled && !isRtxMc) ? Visibility.Visible : Visibility.Collapsed;
-                _openRrAutoSpoofToggle.IsEnabled = PresentationIdle && enabled && optiActive;
-                _openRrAutoSpoofToggle.Content = L("实验性：减少全局显卡伪装", "Experimental: Reduce global GPU spoofing");
+                _openRrAutoSpoofToggle.IsEnabled = PresentationIdle && enabled;
+                _openRrAutoSpoofToggle.Content = L("强制全局 DXGI 显卡伪装（覆盖兼容保护）", "Force global DXGI GPU spoofing (override quirks)");
                 _selectingOpenRrSpoof = true;
-                try { _openRrAutoSpoofToggle.IsChecked = wantAutoSpoof; }
+                try { _openRrAutoSpoofToggle.IsChecked = forceFullSpoof; }
                 finally { _selectingOpenRrSpoof = false; }
-                _openRrAutoSpoofToggle.ToolTip = optiActive
-                    ? L(
-                        "勾选时将 [Spoofing] Dxgi/Vulkan 设为 auto 而非强开 true：在 OptiPatcher 命中的游戏中自动关闭全局 DXGI N 卡伪装，保留真实 AMD 显卡身份，同时通过 OpenRR 的 sl.dlss_d 专用能力适配解锁光线重建；未命中时 OptiScaler 会自动回退开启 DXGI 伪装。",
-                        "Sets [Spoofing] Dxgi/Vulkan to auto instead of forcing true: when OptiPatcher patches the game, global DXGI NVIDIA spoofing turns off so the game sees the native AMD adapter while OpenRR's sl.dlss_d capability hook unlocks Ray Reconstruction; if unpatched, OptiScaler falls back to DXGI spoofing.")
-                    : L(
-                        "需先启用 OptiPatcher 才能减少全局显卡伪装（当前游戏不支持或未勾选 OptiPatcher，自动保持完整伪装）。",
-                        "Requires OptiPatcher enabled to reduce global GPU spoofing (OptiPatcher is unsupported or unchecked; full spoofing stays active).");
+                _openRrAutoSpoofToggle.ToolTip = L(
+                    "默认关闭（推荐）：[Spoofing] Dxgi 设为 auto，在 A/I 卡上默认开启伪装解锁光线重建，同时尊重 OptiScaler 内置 CheckQuirks（避免《阿凡达》等游戏硬件光追退化）与 OptiPatcher；Vulkan 伪装保持开启。仅当某游戏默认下无法显示光线重建选项时再勾选强开 Dxgi=true。",
+                    "Off by default (recommended): sets [Spoofing] Dxgi=auto (spoofs AMD/Intel for Ray Reconstruction while respecting OptiScaler CheckQuirks for games like Avatar and OptiPatcher) and keeps Vulkan spoofing enabled. Check only if a game fails to expose Ray Reconstruction under auto.");
             }
             RefreshGpuHints();
             RefreshOpenRrHotkeyHint(enabled && hasDlssd && !isPlaceholderAsi);

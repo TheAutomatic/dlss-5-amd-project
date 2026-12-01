@@ -795,7 +795,7 @@ static class LauncherSmoke
         Check((string)Member(asiStore, "RootDirectory") != (string)Member(optiStore, "RootDirectory"), "profile stores have independent folders");
         var builtInType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.BuiltInAsiPresets", true);
         var builtInPresets = (Array)builtInType.GetField("All").GetValue(null);
-        Check(builtInPresets.Length == 12, "twelve built-in Al菲比 presets registered");
+        Check(builtInPresets.Length == 15, "fifteen built-in Al菲比 presets registered");
         var shareType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.MochizukiShareCode", true);
         var decodeMethod = shareType.GetMethod("Decode", new[] { typeof(string) });
         foreach (var presetObj in builtInPresets)
@@ -811,10 +811,17 @@ static class LauncherSmoke
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Games\ForzaHorizon6.exe", "", "" }) == "fh6", "DetectCategory matches FH6 by EXE");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\NetEase\yysls.exe", "", "" }) == "wwm", "DetectCategory matches WWM CN by yysls.exe");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Steam\Engine\Binaries\Win64r\wwm.exe", "", "" }) == "wwm", "DetectCategory matches WWM Global by wwm.exe");
+        Check((string)detectCat.Invoke(null, new object[] { "1685960", "", "", "" }) == "fallendoll", "DetectCategory matches Fallen Doll by Steam AppID");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Games\FallenDoll\Binaries\Win64\FallenDoll-Win64-Shipping.exe", "", "" }) == "fallendoll", "DetectCategory matches Fallen Doll by EXE");
+        Check((string)detectCat.Invoke(null, new object[] { "292030", "", "", "" }) == "witcher3", "DetectCategory matches Witcher 3 by Steam AppID");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Games\The Witcher 3\bin\x64_dx12\witcher3.exe", "", "" }) == "witcher3", "DetectCategory matches Witcher 3 by EXE");
+        Check((string)detectCat.Invoke(null, new object[] { "4115450", "", "", "" }) == "pbz", "DetectCategory matches Phantom Blade Zero by Steam AppID");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Games\PBZ\PBZ.exe", "", "" }) == "pbz", "DetectCategory matches Phantom Blade Zero by EXE");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Games\SomeOtherUEGame\Client-Win64-Shipping.exe", @"D:\Games\SomeOtherUEGame", "Some Other Game" }) == "", "DetectCategory does not false-match generic Client-Win64-Shipping.exe");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\鸣潮\Wuthering Waves Game\Client-Win64-Shipping.exe", @"D:\鸣潮", "鸣潮" }) == "wuwa", "DetectCategory matches WuWa CN by path/title");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\影之刃零\Game.exe", @"D:\影之刃零", "影之刃零" }) == "pbz", "DetectCategory matches Phantom Blade Zero CN by path/title");
         var presetLibBtn = (Button)Find("PresetLibraryButton");
-        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("12"), "PresetLibraryButton visible with 12-preset count");
+        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("15"), "PresetLibraryButton visible with 15-preset count");
         Check(((ComboBox)Find("IniProfileCombo")).Items.Count == 2 && ((ComboBox)Find("AsiProfileCombo")).Items.Count == 2, "both profile dropdowns stay pure (current + user profiles)");
         var changed = "[NR]\r\nEnabled=false\r\n";
         File.WriteAllText(asi, changed);

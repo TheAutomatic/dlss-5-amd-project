@@ -170,7 +170,7 @@ class App:
         want_nr = True if route != "optiscaler" else bool(body.get("nr", True))
         want_openrr = bool(body.get("openrr"))
         want_optipatcher = bool(body.get("optipatcher"))
-        openrr_spoof = "auto" if body.get("openrrSpoof") == "auto" else "full"
+        openrr_spoof = "full" if body.get("openrrSpoof") == "full" else "auto"
         if want_openrr:
             if route != "optiscaler" or not self.pkg.has_openrr:
                 raise ApiError(400, "openrr_unavailable",

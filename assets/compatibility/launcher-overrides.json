@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 2026112701,
-  "reviewed": "2026-11-27",
+  "revision": 2026120102,
+  "reviewed": "2026-12-01",
   "proxies": ["dxgi.dll", "winmm.dll", "d3d12.dll", "winhttp.dll", "wininet.dll", "dbghelp.dll", "version.dll"],
   "profiles": [
     {
@@ -27,6 +27,78 @@
       "source": "https://github.com/optiscaler/OptiScaler/wiki/Neverness-to-Everness",
       "sourceFormat": "override",
       "upstreamVersion": "0.9.5-pre3"
+    },
+    {
+      "id": "arknights-endfield",
+      "names": ["Arknights: Endfield", "Arknights Endfield", "明日方舟：终末地", "明日方舟终末地", "终末地"],
+      "pathSegments": ["Arknights Endfield", "ArknightsEndfield", "Endfield", "终末地"],
+      "preferred": "d3d12.dll",
+      "alternatives": ["winmm.dll", "winhttp.dll"],
+      "notesEn": "Launcher override: d3d12.dll is recommended for unsigned OptiScaler v10 nightly builds (winmm.dll/winhttp.dll may only work with signed builds). DLSS inputs; online game, use at your own risk.",
+      "notesZh": "启动器优先推荐：未签名 OptiScaler v10 nightly 推荐使用 d3d12.dll（winmm.dll / winhttp.dll 在未签名构建下可能无法生效）。支持 DLSS 输入；网游，风险自负。",
+      "source": "https://github.com/optiscaler/OptiScaler/wiki/Arknights-Endfield",
+      "sourceFormat": "override",
+      "upstreamVersion": "0.9.4"
+    },
+    {
+      "id": "zenless-zone-zero",
+      "names": ["Zenless Zone Zero", "绝区零", "絕區零"],
+      "pathSegments": ["Zenless Zone Zero", "ZenlessZoneZero", "ZenlessZoneZero Game", "绝区零"],
+      "preferred": "d3d12.dll",
+      "alternatives": ["dbghelp.dll"],
+      "notesEn": "Launcher override: Only d3d12.dll and dbghelp.dll are unblocked. DX12 mode is required: create a shortcut to ZenlessZoneZero.exe, append -use-d3d12 to its Target (or Steam launch options) and launch directly from it instead of HoYoPlay, and keep Dxgi=true. Online game, use at your own risk.",
+      "notesZh": "启动器优先推荐：仅 d3d12.dll 与 dbghelp.dll 可被放行。需强制 DX12 启动：右键游戏目录内的 ZenlessZoneZero.exe 创建快捷方式，在“属性 → 目标”末尾加空格和 -use-d3d12，之后直接用该快捷方式启动游戏（米哈游启动器不会传递此参数），并保持 Dxgi=true。网游，风险自负。",
+      "source": "https://github.com/optiscaler/OptiScaler/wiki/Zenless-Zone-Zero",
+      "sourceFormat": "override",
+      "upstreamVersion": "0.9.4"
+    },
+    {
+      "id": "infinity-nikki",
+      "names": ["Infinity Nikki", "无限暖暖", "無限暖暖"],
+      "pathSegments": ["Infinity Nikki", "InfinityNikki", "X6Game", "无限暖暖"],
+      "preferred": "version.dll",
+      "alternatives": [],
+      "notesEn": "Launcher override: Signed builds use version.dll; ACE anti-cheat blocks direct unsigned DLL injection (for unsigned v10 nightlies, try the ReShade route or Special K as admin). Online game, use at your own risk.",
+      "notesZh": "启动器优先推荐：已签名构建使用 version.dll；ACE 反作弊会拦截未签名 DLL 直接注入（未签名 v10 nightly 可尝试 ReShade 兼容路线或管理员权限 Special K）。网游，风险自负。",
+      "source": "https://github.com/optiscaler/OptiScaler/wiki/Infinity-Nikki",
+      "sourceFormat": "override",
+      "upstreamVersion": "0.9.2-final"
+    },
+    {
+      "id": "final-fantasy-xiv-dawntrail",
+      "names": ["FINAL FANTASY XIV: Dawntrail", "FINAL FANTASY XIV", "Final Fantasy XIV Online", "FFXIV", "最终幻想14", "最终幻想 14", "最終幻想14"],
+      "pathSegments": ["FINAL FANTASY XIV", "FINAL FANTASY XIV Online", "ffxiv_dx11", "最终幻想14"],
+      "preferred": "winmm.dll",
+      "alternatives": ["winhttp.dll"],
+      "notesEn": "Launcher override: Must use winmm.dll or winhttp.dll (dxgi.dll and other proxy names crash on launch). Online game, use at your own risk.",
+      "notesZh": "启动器优先推荐：必须使用 winmm.dll 或 winhttp.dll（dxgi.dll 等其他代理名称会启动闪退）。网游，风险自负。",
+      "source": "https://github.com/optiscaler/OptiScaler/wiki/Final-Fantasy-XIV-Dawntrail",
+      "sourceFormat": "override",
+      "upstreamVersion": "0.9.4"
+    },
+    {
+      "id": "monster-hunter-rise",
+      "names": ["Monster Hunter Rise", "MONSTER HUNTER RISE", "怪物猎人：崛起", "怪物猎人崛起", "魔物獵人 崛起"],
+      "pathSegments": ["Monster Hunter Rise", "MonsterHunterRise", "怪物猎人崛起"],
+      "preferred": "d3d12.dll",
+      "alternatives": ["winmm.dll"],
+      "notesEn": "Launcher override: d3d12.dll is recommended (on AMD/Intel dxgi.dll fails to expose DLSS inputs, and winmm.dll/dbghelp.dll conflict with REFramework). Keep Dxgi=auto.",
+      "notesZh": "启动器优先推荐：推荐使用 d3d12.dll（AMD/Intel 用 dxgi.dll 无法显示 DLSS 输入，且 winmm.dll / dbghelp.dll 与 REFramework 冲突）。保持 Dxgi=auto 即可。",
+      "source": "https://github.com/optiscaler/OptiScaler/wiki/Monster-Hunter-Rise",
+      "sourceFormat": "override",
+      "upstreamVersion": "0.9.4"
+    },
+    {
+      "id": "azur-promilia",
+      "names": ["Azur Promilia", "蓝色星原：旅谣", "蓝色星原", "藍色星原：旅謠", "藍色星原"],
+      "pathSegments": ["AzurPromilia", "Azur Promilia", "蓝色星原", "蓝色星原：旅谣"],
+      "preferred": "winhttp.dll",
+      "alternatives": [],
+      "notesEn": "Launcher override (community tested): Use winhttp.dll (winmm.dll loads too late). Current build is DX11-only (no DLSS/FG): set [Hooks] UseNtdllHooks=false and spoof Intel Arc B580 (SpoofedVendorId=0x8086, SpoofedDeviceId=0xE20B, Dxgi=true, DxgiFactoryWrapping=true, Registry=true, User32=true) to unlock XeSS inputs (optional Dx11Upscaler=ffx_12 for FSR4; place user-supplied nvngx.dll next to exe if needed). Launch via WeGame. Online game (ACE), use at your own risk.",
+      "notesZh": "启动器优先推荐（社区实测）：必须用 winhttp.dll（winmm.dll 会被系统抢占失效）。当前为纯 DX11 构建（不支持 DLSS/帧生成），走 XeSS 超分路线：在 OptiScaler.ini 设 [Hooks] UseNtdllHooks=false，并将 [Spoofing] 伪装为 Intel Arc B580（0x8086 / 0xE20B，开启 Dxgi、DxgiFactoryWrapping、Registry、User32）；进阶可设 Dx11Upscaler=ffx_12 尝试 FSR4（必要时在 exe 同级放置自备 nvngx.dll）。须从 WeGame 启动。网游（ACE），风险自负。",
+      "source": "https://github.com/TheAutomatic/dlss-5-amd-project",
+      "sourceFormat": "override",
+      "upstreamVersion": null
     }
   ]
 }

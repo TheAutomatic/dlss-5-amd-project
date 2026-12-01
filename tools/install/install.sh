@@ -23,7 +23,7 @@ small_ok() { sha_ok "$1" "$small_sha256"; }
 
 target="" action="" proxy=""
 want_nr="" want_openrr="" want_optipatcher=""
-openrr_spoof="full" openrr_spoof_explicit=0
+openrr_spoof="auto" openrr_spoof_explicit=0
 dll="" dlssd="" model="" renodx="" overwrite_ini=0
 
 while [[ $# -gt 0 ]]; do
@@ -598,11 +598,15 @@ nl = "\r\n" if "\r\n" in raw else "\n"
 lines = raw.split(nl)
 wanted = {("Plugins", "LoadAsiPlugins"): "true", ("Log", "LogToFile"): "true", ("Log", "LogLevel"): "2"}
 if want_nr == "on": wanted[("Menu", "FGShortcutKey")] = "-1"
-# OpenRR's policy choice authorizes these keys; disabling OpenRR hands spoofing back to OptiScaler (auto).
-spoof = ("auto" if mode == "auto" else "true") if want_openrr == "on" else ("auto" if prior == "1" else None)
-if spoof:
-    for key in ("Dxgi", "Vulkan", "VulkanExtensionSpoofing"):
-        wanted[("Spoofing", key)] = spoof
+# OpenRR's policy choice authorizes these keys; auto keeps Dxgi=auto (CheckQuirks/OptiPatcher) while Vulkan stays true;
+# disabling OpenRR hands all spoofing keys back to OptiScaler (auto).
+spoof_vals = (
+    {"Dxgi": "true" if mode == "full" else "auto", "Vulkan": "true", "VulkanExtensionSpoofing": "true"}
+    if want_openrr == "on"
+    else ({"Dxgi": "auto", "Vulkan": "auto", "VulkanExtensionSpoofing": "auto"} if prior == "1" else {})
+)
+for key, val in spoof_vals.items():
+    wanted[("Spoofing", key)] = val
 lookup = {(section.casefold(), key.casefold()): value for (section, key), value in wanted.items()}
 sec, seen = None, set()
 for i, line in enumerate(lines):
@@ -618,7 +622,7 @@ for i, line in enumerate(lines):
         if k in lookup and k not in seen:
             lines[i] = f"{key_name}={lookup[k]}"; seen.add(k)
 # Kept/older INIs may omit the entire section or individual spoofing keys.
-if spoof:
+if spoof_vals:
     missing = [key for key in ("Dxgi", "Vulkan", "VulkanExtensionSpoofing") if ("spoofing", key.casefold()) not in seen]
     if missing:
         start = next((i for i, line in enumerate(lines) if re.match(r"^\s*\[Spoofing\]\s*$", line.lstrip("\ufeff"), re.IGNORECASE)), None)
@@ -628,7 +632,7 @@ if spoof:
             end = len(lines)
         else:
             end = next((i for i in range(start + 1, len(lines)) if re.match(r"^\s*\[", lines[i])), len(lines))
-        lines[end:end] = [f"{key}={spoof}" for key in missing]
+        lines[end:end] = [f"{key}={spoof_vals[key]}" for key in missing]
 open(path, "wb").write(nl.join(lines).encode("utf-8", errors="surrogateescape"))
 PY
 

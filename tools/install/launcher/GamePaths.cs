@@ -697,6 +697,63 @@ namespace OptScalerNR.Launcher
             return norm;
         }
 
+        const uint FileShareAll = 0x00000001 | 0x00000002 | 0x00000004;
+        const uint OpenExisting = 3;
+        const uint FileFlagBackupSemantics = 0x02000000;
+        static readonly IntPtr InvalidHandle = new IntPtr(-1);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct ByHandleFileInformation
+        {
+            public uint FileAttributes;
+            public uint CreationTimeLow;
+            public uint CreationTimeHigh;
+            public uint LastAccessTimeLow;
+            public uint LastAccessTimeHigh;
+            public uint LastWriteTimeLow;
+            public uint LastWriteTimeHigh;
+            public uint VolumeSerialNumber;
+            public uint FileSizeHigh;
+            public uint FileSizeLow;
+            public uint NumberOfLinks;
+            public uint FileIndexHigh;
+            public uint FileIndexLow;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern IntPtr CreateFileW(
+            string lpFileName, uint dwDesiredAccess, uint dwShareMode, IntPtr lpSecurityAttributes,
+            uint dwCreationDisposition, uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool GetFileInformationByHandle(IntPtr hFile, out ByHandleFileInformation lpFileInformation);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool CloseHandle(IntPtr hObject);
+
+        // Mirrors nr_path_win.hpp folder_identity(): a directory junction and its target resolve
+        // to the same (volumeSerial, fileIndex) even when their path strings differ.
+        static string GetFolderIdentity(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return null;
+            var key = NormalizeDirKey(dir);
+            if (string.IsNullOrEmpty(key)) return null;
+            var handle = CreateFileW(key, 0, FileShareAll, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics, IntPtr.Zero);
+            if (handle == IntPtr.Zero || handle == InvalidHandle) return null;
+            try
+            {
+                ByHandleFileInformation info;
+                if (!GetFileInformationByHandle(handle, out info)) return null;
+                return info.VolumeSerialNumber.ToString("x8") + ":" + info.FileIndexHigh.ToString("x8") + info.FileIndexLow.ToString("x8");
+            }
+            finally
+            {
+                CloseHandle(handle);
+            }
+        }
+
         // Mirrors DLSSNR-AMD v0.1.0m4+ (nr_path_win.hpp writable_folder_of): read-only game folders
         // redirect dlssnr-amd.ini, logs, and dlssnr-amd\ into Documents\DLSSNR-AMD\<stem>[ (2..9)]
         // claimed by game-folder.txt naming the game directory.
@@ -719,6 +776,7 @@ namespace OptScalerNR.Launcher
                 }
                 var stem = sb.Length > 0 ? sb.ToString() : "game";
                 var wantKey = NormalizeDirKey(Path.GetFullPath(gameDir));
+                var wantId = GetFolderIdentity(wantKey);
 
                 for (int n = 1; n <= 9; n++)
                 {
@@ -729,7 +787,8 @@ namespace OptScalerNR.Launcher
                     {
                         var named = File.ReadAllText(mark, Encoding.UTF8).TrimEnd('\r', '\n');
                         if (!string.IsNullOrEmpty(named) &&
-                            string.Equals(NormalizeDirKey(named), wantKey, StringComparison.OrdinalIgnoreCase))
+                            (string.Equals(NormalizeDirKey(named), wantKey, StringComparison.OrdinalIgnoreCase) ||
+                             (!string.IsNullOrEmpty(wantId) && string.Equals(GetFolderIdentity(named), wantId, StringComparison.OrdinalIgnoreCase))))
                             return candidate;
                     }
                     catch { }

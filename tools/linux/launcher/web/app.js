@@ -34,8 +34,8 @@ const STR = {
     p_openrr: 'OpenRR {ver} (Ray Reconstruction)',
     p_openrr_d: 'DLSS Ray Reconstruction on AMD RX 9000 (RDNA4) & experimental RX 7000 (RDNA3), Mesa RADV ≥ 26.3.',
     p_dlssd_yes: 'Native DLSSD detected', p_dlssd_no: 'No native DLSSD detected',
-    p_spoof: 'Reduce global GPU spoofing (Dxgi=auto)',
-    p_spoof_d: 'Keeps native AMD adapter identity when paired with OptiPatcher (experimental).',
+    p_spoof: 'Force global DXGI GPU spoofing (Dxgi=true)',
+    p_spoof_d: 'Off by default (recommended): sets Dxgi=auto (respects CheckQuirks & OptiPatcher; Vulkan spoofing stays on).',
     p_optipatcher: 'OptiPatcher', p_optipatcher_d: 'Optional DLSS spoofing enhancement plugin (OptiPatcher.asi).',
     dlssd_ok: 'nvngx_dlssd.dll cached in this package', dlssd_ok_d: 'Copied into openrr-amd/ automatically during install.',
     dlssd_game: 'Game folder already has nvngx_dlssd.dll', dlssd_game_d: 'Used automatically, or pick a 310.9.1.0 nvngx_dlssd.dll below to cache in this package.',
@@ -136,8 +136,8 @@ const STR = {
     p_openrr: 'OpenRR {ver}（光线重建）',
     p_openrr_d: '适用于 RX 9000（RDNA4）及实验性 RX 7000（RDNA3），需 Mesa RADV ≥ 26.3（仅限光线重建游戏）。',
     p_dlssd_yes: '已检测到原生 DLSSD', p_dlssd_no: '未检测到原生 DLSSD',
-    p_spoof: '减少全局显卡伪装（Dxgi=auto）',
-    p_spoof_d: '实验性：配合 OptiPatcher 保持真实 A 卡身份。',
+    p_spoof: '强制全局 DXGI 显卡伪装（Dxgi=true）',
+    p_spoof_d: '默认关闭（推荐）：Dxgi 保持 auto，遵循兼容保护与 OptiPatcher，同时保持 Vulkan 伪装开启。',
     p_optipatcher: 'OptiPatcher', p_optipatcher_d: '可选的 DLSS 伪装增强插件（OptiPatcher.asi）。',
     dlssd_ok: 'nvngx_dlssd.dll 已缓存在此包中', dlssd_ok_d: '安装 OpenRR 时会自动复制到游戏 openrr-amd/ 目录。',
     dlssd_game: '游戏目录中已有 nvngx_dlssd.dll', dlssd_game_d: '安装时会自动复制，也可在下方选择 310.9.1.0 版缓存到此包中。',
@@ -360,7 +360,7 @@ function formFor(g) {
       lumenite: !!c.lumenite,
       nr: defNr,
       openrr: defOpenRr,
-      openrrSpoof: c.openrrSpoof || st.openrrSpoof || 'full',
+      openrrSpoof: c.openrrSpoof || st.openrrSpoof || 'auto',
       optipatcher: !!(p.optipatcher && (c.optipatcher !== undefined ? c.optipatcher : st.optipatcher)),
       presetId: (presets[0] && presets[0].id) || 'al-feibi-wuwa-hyperreal',
       dll: '', showDll: false,
@@ -533,7 +533,7 @@ function renderDetail() {
       const showDInput = !hasCached || f.showDlssd;
       dlssdRow = `
         <div class="row">${icon('shield')}<div><div class="t">${esc(t('p_spoof'))}</div><div class="d">${esc(t('p_spoof_d'))}</div></div>
-          <div class="ctl"><button class="switch" role="switch" aria-checked="${f.openrrSpoof === 'auto'}" data-act="openrr-spoof"><span class="lbl">${esc(f.openrrSpoof === 'auto' ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
+          <div class="ctl"><button class="switch" role="switch" aria-checked="${f.openrrSpoof === 'full'}" data-act="openrr-spoof"><span class="lbl">${esc(f.openrrSpoof === 'full' ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
         <div class="row ${showDInput ? 'stack' : ''}"><span style="color:${dColor}">${icon(dIcon, 'lg')}</span>
           <div><div class="t">${esc(dTitle)}</div><div class="d">${esc(dDesc)}</div></div>
           ${showDInput ? `<div class="full"><input class="input mono" id="dlssd" spellcheck="false" placeholder="${esc(t('dlssd_ph'))}" value="${esc(f.dlssd)}">
@@ -997,7 +997,7 @@ const ACT = {
   async lumenite() { const g = selected(); const f = formFor(g); f.lumenite = !f.lumenite; renderDetail(); },
   async 'toggle-nr'() { const g = selected(); const f = formFor(g); f.nr = !f.nr; renderDetail(); },
   async 'toggle-openrr'() { const g = selected(); const f = formFor(g); f.openrr = !f.openrr; renderDetail(); },
-  async 'openrr-spoof'() { const g = selected(); const f = formFor(g); f.openrrSpoof = f.openrrSpoof === 'auto' ? 'full' : 'auto'; renderDetail(); },
+  async 'openrr-spoof'() { const g = selected(); const f = formFor(g); f.openrrSpoof = f.openrrSpoof === 'full' ? 'auto' : 'full'; renderDetail(); },
   async optipatcher() { const g = selected(); const f = formFor(g); f.optipatcher = !f.optipatcher; renderDetail(); },
   async 'toggle-dll'() { const g = selected(); const f = formFor(g); f.showDll = !f.showDll; renderDetail(); if (f.showDll) { const i = $('#dll'); if (i) i.focus(); } },
   async 'toggle-dlssd'() { const g = selected(); const f = formFor(g); f.showDlssd = !f.showDlssd; renderDetail(); if (f.showDlssd) { const i = $('#dlssd'); if (i) i.focus(); } },

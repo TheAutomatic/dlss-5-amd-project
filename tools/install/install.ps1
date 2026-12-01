@@ -22,7 +22,7 @@ param(
     [switch]$UninstallExisting,
     [switch]$NoPause,
     [ValidateSet('full', 'auto')]
-    [string]$OpenRrSpoof = 'full',
+    [string]$OpenRrSpoof = 'auto',
     [ValidateSet('optiscaler', 'rtx-remix-mc', 'standalone', 'reshade-feeder', 'reshade-feeder-dx9', 'reshade-feeder-vulkan')]
     [string]$InstallMode = 'optiscaler',
     [ValidateSet('on', 'off')]
@@ -2126,15 +2126,18 @@ function Set-IniSettings([string]$iniPath, [string]$sectionName, [System.Collect
 }
 
 # OpenRR's policy choice is the user's authorization for these keys, including in a kept INI.
-# full forces spoofing on; auto (and disabling OpenRR) leaves the decision to OptiScaler/OptiPatcher.
-function Set-OpenRrSpoof([string]$iniPath, [string]$value) {
+# auto (default) keeps Dxgi=auto so OptiScaler CheckQuirks & OptiPatcher stay active while Vulkan spoofing stays true;
+# full forces Dxgi=true alongside Vulkan=true; reset (disabling OpenRR) hands all spoofing back to auto.
+function Set-OpenRrSpoof([string]$iniPath, [string]$mode) {
     if (-not (Test-Path -LiteralPath $iniPath -PathType Leaf)) { return }
+    $dxgiVal = if ($mode -eq 'full' -or $mode -eq 'true') { 'true' } else { 'auto' }
+    $vkVal = if ($mode -eq 'reset') { 'auto' } else { 'true' }
     Set-IniSettings $iniPath 'Spoofing' ([ordered]@{
-        'Dxgi'                    = $value
-        'Vulkan'                  = $value
-        'VulkanExtensionSpoofing' = $value
+        'Dxgi'                    = $dxgiVal
+        'Vulkan'                  = $vkVal
+        'VulkanExtensionSpoofing' = $vkVal
     })
-    Write-Host "Set [Spoofing] Dxgi, Vulkan, VulkanExtensionSpoofing = $value in OptiScaler.ini (OpenRR)." -ForegroundColor Green
+    Write-Host "Set [Spoofing] Dxgi=$dxgiVal, Vulkan=$vkVal, VulkanExtensionSpoofing=$vkVal in OptiScaler.ini (OpenRR)." -ForegroundColor Green
 }
 
 # Keep this standalone helper aligned with uninstall and PluginPath.h.
@@ -3514,7 +3517,7 @@ if ($wantOpenRr) {
             Set-IniSettings $gameOpenRrIni 'OpenRR' ([ordered]@{ 'Language' = 'zh-CN' }) -OnlyMissing
         }
     }
-    Set-OpenRrSpoof $gameIni $(if ($OpenRrSpoof -eq 'auto') { 'auto' } else { 'true' })
+    Set-OpenRrSpoof $gameIni $(if ($OpenRrSpoof -eq 'full') { 'full' } else { 'auto' })
     if ($openRrAssetsSrc -or $openRrShadersSrc) {
         if (-not $userDlssd) {
             foreach ($cand in @((Join-Path $Root 'nvngx_dlssd.dll'), (Join-Path $release 'nvngx_dlssd.dll'), (Join-Path $Root 'openrr-amd\nvngx_dlssd.dll'), (Join-Path $Root 'opennr-rr\nvngx_dlssd.dll'), (Join-Path $game 'openrr-amd\nvngx_dlssd.dll'), (Join-Path $game 'opennr-rr\nvngx_dlssd.dll'), (Join-Path $game 'nvngx_dlssd.dll'))) {
@@ -3642,7 +3645,7 @@ if ($wantOpenRr) {
         }
     }
 } else {
-    if ($isOptiMode -and $priorOpenRrInstalled) { Set-OpenRrSpoof $gameIni 'auto' } # OpenRR was installed before: hand spoofing back.
+    if ($isOptiMode -and $priorOpenRrInstalled) { Set-OpenRrSpoof $gameIni 'reset' } # OpenRR was installed before: hand spoofing back.
     foreach ($stalePluginAsi in @(
         (Join-Path $openRrPluginDir 'openrr-amd.asi'),
         (Join-Path $openRrPluginDir 'openrr.asi'),
@@ -3728,7 +3731,7 @@ try {
         $markLines += 'remixBridgePrePatched=true'
     }
     if ($wantOpenRr) {
-        $markLines += ('openRrSpoof=' + $(if ($OpenRrSpoof -eq 'auto') { 'auto' } else { 'full' }))
+        $markLines += ('openRrSpoof=' + $(if ($OpenRrSpoof -eq 'full') { 'full' } else { 'auto' }))
     }
     $finalExternalPlugins = @{}
     foreach ($priorPath in $priorExternalPlugins.Keys) {

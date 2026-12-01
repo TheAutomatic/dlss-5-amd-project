@@ -94,7 +94,10 @@ namespace OptScalerNR.Launcher
             new PresetCategory("nte", "异环", "NTE"),
             new PresetCategory("cp2077", "赛博朋克 2077", "Cyberpunk 2077"),
             new PresetCategory("fh6", "地平线 6", "Forza Horizon 6"),
-            new PresetCategory("wwm", "燕云十六声", "Where Winds Meet")
+            new PresetCategory("wwm", "燕云十六声", "Where Winds Meet"),
+            new PresetCategory("fallendoll", "堕落玩偶", "Fallen Doll"),
+            new PresetCategory("witcher3", "巫师 3", "The Witcher 3"),
+            new PresetCategory("pbz", "影之刃零", "Phantom Blade Zero")
         };
 
         // O(1) lookup tables for exact Steam AppIDs and game-exclusive EXE names (CN + Global).
@@ -107,7 +110,11 @@ namespace OptScalerNR.Launcher
             { "1091500", "cp2077" },
             { "2483190", "fh6" },
             { "3564740", "wwm" },
-            { "3804320", "wwm" }
+            { "3804320", "wwm" },
+            { "1685960", "fallendoll" },
+            { "1810920", "fallendoll" },
+            { "292030", "witcher3" },
+            { "4115450", "pbz" }
         };
 
         static readonly Dictionary<string, string> ExeToCategory = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -117,7 +124,13 @@ namespace OptScalerNR.Launcher
             { "forzahorizon6.exe", "fh6" },
             { "forzahorizon6_loader.exe", "fh6" },
             { "wwm.exe", "wwm" },
-            { "yysls.exe", "wwm" }
+            { "yysls.exe", "wwm" },
+            { "fallendoll-win64-shipping.exe", "fallendoll" },
+            { "fallendoll.exe", "fallendoll" },
+            { "fallendolllauncher.exe", "fallendoll" },
+            { "witcher3.exe", "witcher3" },
+            { "pbz.exe", "pbz" },
+            { "pbz-win64-shipping.exe", "pbz" }
         };
 
         // Compact literal fallback tokens scanned only when AppID and unique EXE both miss.
@@ -145,7 +158,22 @@ namespace OptScalerNR.Launcher
             new KeyValuePair<string, string>("wherewindsmeet", "wwm"),
             new KeyValuePair<string, string>("燕云十六声", "wwm"),
             new KeyValuePair<string, string>("燕雲十六聲", "wwm"),
-            new KeyValuePair<string, string>("yysls", "wwm")
+            new KeyValuePair<string, string>("yysls", "wwm"),
+            new KeyValuePair<string, string>("fallen doll", "fallendoll"),
+            new KeyValuePair<string, string>("fallendoll", "fallendoll"),
+            new KeyValuePair<string, string>("operation lovecraft", "fallendoll"),
+            new KeyValuePair<string, string>("堕落玩偶", "fallendoll"),
+            new KeyValuePair<string, string>("墮落玩偶", "fallendoll"),
+            new KeyValuePair<string, string>("the witcher 3", "witcher3"),
+            new KeyValuePair<string, string>("witcher 3", "witcher3"),
+            new KeyValuePair<string, string>("witcher3", "witcher3"),
+            new KeyValuePair<string, string>("巫师3", "witcher3"),
+            new KeyValuePair<string, string>("巫师 3", "witcher3"),
+            new KeyValuePair<string, string>("巫師3", "witcher3"),
+            new KeyValuePair<string, string>("巫師 3", "witcher3"),
+            new KeyValuePair<string, string>("phantom blade zero", "pbz"),
+            new KeyValuePair<string, string>("phantombladezero", "pbz"),
+            new KeyValuePair<string, string>("影之刃零", "pbz")
         };
 
         public static readonly BuiltInAsiPreset[] All = new BuiltInAsiPreset[]
@@ -1601,6 +1629,242 @@ namespace OptScalerNR.Launcher
                 "NRLookTone = 1.20\n" +
                 "NRLookMidtones = 0.80\n" +
                 "NRLookColour = 1.00\n"
+            ),
+            new BuiltInAsiPreset(
+                "al-feibi-fallendoll-realistic",
+                "fallendoll",
+                "Al菲比",
+                "写实", "Realistic",
+                "新模型 SMALL", "New SMALL",
+                "堕落玩偶 · 单双层写实质感增强",
+                "Fallen Doll · Dual-Layer Realistic",
+                "《堕落玩偶》写实质感增强预设（wilsjo2 Present + RenoDX Before，新模型 Optimized-Ultra）",
+                "Realistic dual-layer preset for Operation Lovecraft: Fallen Doll (wilsjo2 Present + RenoDX Before, Small Optimized-Ultra)",
+                "本预设为《堕落玩偶》特调，如果不是《堕落玩偶》，推荐尝试通用预设或其他预设。",
+                "This preset is tuned specifically for Operation Lovecraft: Fallen Doll. If this is not Fallen Doll, try a general preset or another preset instead.",
+                "分辨率与性能提示：第 1 层与第 2 层默认分别运行在 0.75 / 0.85 NR 缩放倍率下；若显卡性能富裕，可在 NR Control 中适当调高分辨率倍率。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 自动运行 Ultra Performance（INT4），RX 7000 运行时会自动回退至 Quality（无需手动更改）。",
+                "Resolution & FPS note: Layer 1 and Layer 2 default to 0.75 / 0.85 NR scale respectively; raise the scale in NR Control if you have GPU headroom.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). RX 9000 runs Ultra Performance (INT4) directly; RX 7000 automatically falls back to Quality at runtime with no manual change required.",
+                "[Network]\n" +
+                "Model = CC_SMALL_FP8_OPTIMIZED\n" +
+                "Motion Without Depth = 1\n" +
+                "Resize History = 0\n" +
+                "Style Grade = 1\n" +
+                "History Precision = 16\n" +
+                "[CC_SMALL_FP8_OPTIMIZED]\n" +
+                "Layers = 3\n" +
+                "[CC_SILVER_AARDWOLD_OPTIMIZED]\n" +
+                "Layers = 3\n" +
+                "[Preprocess]\n" +
+                "Enabled = 0\n" +
+                "[RenoDX]\n" +
+                "Enabled = 1\n" +
+                "NeuralUplift = 1\n" +
+                "[HudFix]\n" +
+                "Mode = off\n" +
+                "[NRControl]\n" +
+                "Layers = 1\n" +
+                "[Layer1]\n" +
+                "Enabled = 1\n" +
+                "Processing = wilsjo2\n" +
+                "Placement = present\n" +
+                "Network = CC_SMALL_FP8_OPTIMIZED\n" +
+                "SkinProtection = 1\n" +
+                "SkinDetail = 0.50\n" +
+                "EnvironmentDetail = 1.00\n" +
+                "WorkingScale = 0.75\n" +
+                "SpatialCompression = 1\n" +
+                "SpatialWorkX = 85.6\n" +
+                "SpatialWorkY = 85.1\n" +
+                "SkinColour = 0.35\n" +
+                "LocalTone = 0.60\n" +
+                "LocalStructure = 0.95\n" +
+                "Intensity = 0.72\n" +
+                "PassesMode = fast\n" +
+                "FastMethod = 1\n" +
+                "FastExtrapolationHaloLimit = true\n" +
+                "FastExtrapolationPasses = 2.59\n" +
+                "[Layer2]\n" +
+                "Enabled = 1\n" +
+                "Processing = RenoDX\n" +
+                "Placement = before\n" +
+                "Network = CC_SMALL_FP8_OPTIMIZED\n" +
+                "NRResolutionScale = 0.85\n" +
+                "NRStyle = 2\n" +
+                "NRLocalTone = 0.30\n" +
+                "NRPassesMode = fast\n" +
+                "NRFastMethod = 1\n" +
+                "NRFastExtrapolationPasses = 2.52\n" +
+                "NRLookMode = 1\n" +
+                "NRLookDarken = 0.10\n" +
+                "NRLookStrength = 1.50\n" +
+                "NRLookBrighten = 0.70\n" +
+                "NRLookShadows = 0.75\n" +
+                "NRLookMidtones = 1.20\n" +
+                "NRLookTone = 0.80\n" +
+                "NRLookDetail = 0.65\n" +
+                "NRLookHaloBrightSide = 0.30\n" +
+                "NRLookHalo = 0.10\n"
+            ),
+            new BuiltInAsiPreset(
+                "al-feibi-witcher3-realistic",
+                "witcher3",
+                "Al菲比",
+                "写实", "Realistic",
+                "新模型 SMALL", "New SMALL",
+                "巫师 3 · 单双层写实质感增强",
+                "The Witcher 3 · Dual-Layer Realistic",
+                "《巫师 3：狂猎》写实质感增强预设（wilsjo2 Before + RenoDX Present，新模型 Optimized-Ultra）",
+                "Realistic dual-layer preset for The Witcher 3: Wild Hunt (wilsjo2 Before + RenoDX Present, Small Optimized-Ultra)",
+                "本预设为《巫师 3：狂猎》特调，如果不是《巫师 3》，推荐尝试通用预设或其他预设。",
+                "This preset is tuned specifically for The Witcher 3: Wild Hunt. If this is not The Witcher 3, try a general preset or another preset instead.",
+                "运行提示：请使用 DX12 模式（bin\\x64_dx12）运行《巫师 3：狂猎》以获得最佳兼容性。第 1 层与第 2 层默认运行在 0.85 / 0.75 NR 缩放倍率下，配置富裕可适当调高。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 自动运行 Ultra Performance（INT4），RX 7000 运行时会自动回退至 Quality（无需手动更改）。",
+                "Usage note: Run The Witcher 3: Wild Hunt in DX12 mode (bin\\x64_dx12) for best compatibility. Layer 1 and Layer 2 default to 0.85 / 0.75 NR scale respectively; raise them if you have GPU headroom.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). RX 9000 runs Ultra Performance (INT4) directly; RX 7000 automatically falls back to Quality at runtime with no manual change required.",
+                "[Network]\n" +
+                "Model = CC_SMALL_FP8_OPTIMIZED\n" +
+                "Motion Without Depth = 1\n" +
+                "Resize History = 0\n" +
+                "Style Grade = 1\n" +
+                "History Precision = 16\n" +
+                "[CC_SMALL_FP8_OPTIMIZED]\n" +
+                "Layers = 3\n" +
+                "[CC_SILVER_AARDWOLD_OPTIMIZED]\n" +
+                "Layers = 3\n" +
+                "[Preprocess]\n" +
+                "Enabled = 0\n" +
+                "[RenoDX]\n" +
+                "Enabled = 1\n" +
+                "NeuralUplift = 1\n" +
+                "[HudFix]\n" +
+                "Mode = off\n" +
+                "[NRControl]\n" +
+                "Layers = 1\n" +
+                "[Layer1]\n" +
+                "Enabled = 1\n" +
+                "Processing = wilsjo2\n" +
+                "Placement = before\n" +
+                "Network = CC_SMALL_FP8_OPTIMIZED\n" +
+                "SpatialCompression = 1\n" +
+                "SpatialWorkX = 85.6\n" +
+                "SpatialWorkY = 85.4\n" +
+                "WorkingScale = 0.85\n" +
+                "SkinProtection = 1\n" +
+                "SkinDetail = 0.75\n" +
+                "SkinColour = 0.50\n" +
+                "PassesMode = fast\n" +
+                "FastMethod = 1\n" +
+                "FastExtrapolationPasses = 3.52\n" +
+                "FastExtrapolationHaloLimit = true\n" +
+                "AutoMask = 0\n" +
+                "LocalTone = 0.50\n" +
+                "LocalStructure = 1.00\n" +
+                "Intensity = 0.80\n" +
+                "EnvironmentColour = 1.00\n" +
+                "[Layer2]\n" +
+                "Enabled = 1\n" +
+                "Processing = RenoDX\n" +
+                "Placement = present\n" +
+                "Network = CC_SMALL_FP8_OPTIMIZED\n" +
+                "NRResolutionScale = 0.75\n" +
+                "NRStyle = 2\n" +
+                "NRLookMode = 1\n" +
+                "NRPassesMode = fast\n" +
+                "NRLocalTone = 0.10\n" +
+                "NRFastMethod = 1\n" +
+                "NRFastExtrapolationPasses = 2.48\n" +
+                "NRLookStrength = 1.46\n" +
+                "NRLookColour = 0.80\n" +
+                "NRLookDarken = 0.45\n" +
+                "NRLookBrighten = 0.90\n" +
+                "NRLookMidtones = 1.20\n" +
+                "NRLookTone = 0.80\n" +
+                "NRIntensity = 0.90\n" +
+                "NRLocalStructure = 1.10\n" +
+                "NRLookShadows = 1.15\n" +
+                "NRLookDetail = 0.85\n" +
+                "NRLookHaloBrightSide = 0.30\n" +
+                "NRLookHalo = 0.10\n" +
+                "NRLookHighlights = 0.79\n"
+            ),
+            new BuiltInAsiPreset(
+                "al-feibi-pbz-realistic",
+                "pbz",
+                "Al菲比",
+                "写实", "Realistic",
+                "新模型 SMALL", "New SMALL",
+                "影之刃零 · 单双层写实质感增强",
+                "Phantom Blade Zero · Dual-Layer Realistic",
+                "《影之刃零》双层 Before 写实质感增强预设（wilsjo2 Before + RenoDX Before，新模型 Optimized-Ultra）",
+                "Realistic dual-Before preset for Phantom Blade Zero (wilsjo2 Before + RenoDX Before, Small Optimized-Ultra)",
+                "本预设为《影之刃零》特调，如果不是《影之刃零》，推荐尝试通用预设或其他预设。",
+                "This preset is tuned specifically for Phantom Blade Zero. If this is not Phantom Blade Zero, try a general preset or another preset instead.",
+                "分辨率与性能提示（原作者建议）：为兼顾中低配置流畅度，双层均运行在超分前（Before）且 NR 分辨率默认设为 0.75 / 0.85（帧数与画质均优于单层 Present 方案）；若显卡性能有富裕，可将两层 NR 分辨率重置回 1.0 获得更佳画面。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 自动运行 Ultra Performance（INT4），RX 7000 运行时会自动回退至 Quality（无需手动更改）。",
+                "Resolution & FPS tip (author note): Both layers run Before upscaling at 0.75 / 0.85 NR scale for higher FPS and better visuals than a single Present layer on mid/low-spec GPUs. If you have GPU headroom, reset both layers' NR resolution scale to 1.0 for maximum image quality.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). RX 9000 runs Ultra Performance (INT4) directly; RX 7000 automatically falls back to Quality at runtime with no manual change required.",
+                "[Network]\n" +
+                "Model = CC_SMALL_FP8_OPTIMIZED\n" +
+                "Motion Without Depth = 1\n" +
+                "Resize History = 0\n" +
+                "Style Grade = 1\n" +
+                "History Precision = 16\n" +
+                "[CC_SMALL_FP8_OPTIMIZED]\n" +
+                "Layers = 3\n" +
+                "[CC_SILVER_AARDWOLD_OPTIMIZED]\n" +
+                "Layers = 3\n" +
+                "[Preprocess]\n" +
+                "Enabled = 0\n" +
+                "[RenoDX]\n" +
+                "Enabled = 1\n" +
+                "NeuralUplift = 1\n" +
+                "[HudFix]\n" +
+                "Mode = off\n" +
+                "[NRControl]\n" +
+                "Layers = 1\n" +
+                "[Layer1]\n" +
+                "Enabled = 1\n" +
+                "Processing = wilsjo2\n" +
+                "Placement = before\n" +
+                "Network = CC_SMALL_FP8_OPTIMIZED\n" +
+                "SpatialCompression = 1\n" +
+                "SpatialWorkX = 88.6\n" +
+                "SpatialWorkY = 88.3\n" +
+                "WorkingScale = 0.75\n" +
+                "PassesMode = fast\n" +
+                "FastMethod = 1\n" +
+                "LocalTone = 0.50\n" +
+                "Intensity = 0.83\n" +
+                "AutoMask = 0\n" +
+                "SkinStructure = -0.78\n" +
+                "FastExtrapolationPasses = 3.49\n" +
+                "SkinProtection = 1\n" +
+                "SkinDetail = 0.60\n" +
+                "SkinColour = 0.30\n" +
+                "LocalStructure = 1.05\n" +
+                "MaxRatio = 2.00\n" +
+                "ReplaceDetailStrength = 1.00\n" +
+                "FastExtrapolationHaloLimit = true\n" +
+                "[Layer2]\n" +
+                "Enabled = 1\n" +
+                "Processing = RenoDX\n" +
+                "Placement = before\n" +
+                "Network = CC_SMALL_FP8_OPTIMIZED\n" +
+                "NRResolutionScale = 0.85\n" +
+                "NRStyle = 2\n" +
+                "NRLocalTone = 0.28\n" +
+                "NRIntensity = 0.91\n" +
+                "NRLookMode = 1\n" +
+                "NRPassesMode = fast\n" +
+                "NRFastMethod = 1\n" +
+                "NRFastExtrapolationPasses = 3.38\n" +
+                "NRLookStrength = 1.48\n" +
+                "NRLookBrighten = 0.70\n" +
+                "NRLookDarken = 0.31\n" +
+                "NRLookShadows = 1.00\n" +
+                "NRLookMidtones = 0.75\n" +
+                "NRLookTone = 1.19\n" +
+                "NRLookHighlights = 0.60\n" +
+                "NRLookDetail = 0.80\n" +
+                "NRLookHaloBrightSide = 0.10\n" +
+                "NRLookHalo = 0.05\n" +
+                "NRFastExtrapolationHaloLimit = 1\n"
             )
         };
 

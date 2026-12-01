@@ -260,7 +260,7 @@ class TestDetection(unittest.TestCase):
         self.assertEqual(library.detect_install(d), {
             "installed": False, "route": None, "entries": 0, "foreign": None,
             "model": None, "style": None, "nr": False, "openrr": False,
-            "optipatcher": False, "openrrSpoof": "full",
+            "optipatcher": False, "openrrSpoof": "auto",
         })
 
     def test_typed_manifest_v2(self):
@@ -492,8 +492,8 @@ class TestApiSecurity(unittest.TestCase):
     def test_presets_api(self):
         status, info = self.c.call("/api/info")
         self.assertEqual(status, 200)
-        self.assertEqual(len(info["presets"]), 12)
-        self.assertTrue(len(info["presetCategories"]) >= 7)
+        self.assertEqual(len(info["presets"]), 15)
+        self.assertTrue(len(info["presetCategories"]) >= 10)
         self.assertTrue(all(p["author"] == "Al菲比" for p in info["presets"]))
 
         # Applying without dlssnr-amd.ini returns no_dlssnr_ini
@@ -543,8 +543,8 @@ class TestApiSecurity(unittest.TestCase):
 
 
 class TestPresets(unittest.TestCase):
-    def test_all_twelve_presets_merge_and_metadata(self):
-        self.assertEqual(len(presets.PRESETS), 12)
+    def test_all_fifteen_presets_merge_and_metadata(self):
+        self.assertEqual(len(presets.PRESETS), 15)
         valid_cats = {c["id"] for c in presets.CATEGORIES} - {"all"}
         base = (
             b"; header comment\r\n"
@@ -597,6 +597,13 @@ class TestPresets(unittest.TestCase):
         self.assertEqual(presets.detect_category({"exe": "/steam/Engine/Binaries/Win64r/wwm.exe"}), "wwm")
         self.assertEqual(presets.detect_category({"exe": "/games/ForzaHorizon6.exe"}), "fh6")
         self.assertEqual(presets.detect_category({"exe": "/games/Cyberpunk2077.exe"}), "cp2077")
+        self.assertEqual(presets.detect_category({"id": "steam:1685960"}), "fallendoll")
+        self.assertEqual(presets.detect_category({"appid": "292030"}), "witcher3")
+        self.assertEqual(presets.detect_category({"appid": "4115450"}), "pbz")
+        self.assertEqual(presets.detect_category({"exe": "/games/FallenDoll/Binaries/Win64/FallenDoll-Win64-Shipping.exe"}), "fallendoll")
+        self.assertEqual(presets.detect_category({"exe": "/games/The Witcher 3/bin/x64_dx12/witcher3.exe"}), "witcher3")
+        self.assertEqual(presets.detect_category({"exe": "/games/PBZ/PBZ.exe"}), "pbz")
+        self.assertEqual(presets.detect_category({"exe": "/games/影之刃零/Game.exe", "name": "影之刃零"}), "pbz")
         self.assertEqual(presets.detect_category({"exe": "/games/OtherUE/Client-Win64-Shipping.exe", "name": "Other UE"}), "")
         self.assertEqual(presets.detect_category({"exe": "/games/鸣潮/Client-Win64-Shipping.exe", "name": "鸣潮"}), "wuwa")
 
@@ -697,9 +704,18 @@ class TestAddons(unittest.TestCase):
             )
             raw2 = ini.read_bytes().decode("utf-8")
             self.assertEqual(library.ini_value(raw2, "Spoofing", "Dxgi"), "auto")
-            self.assertEqual(library.ini_value(raw2, "Spoofing", "VulkanExtensionSpoofing"), "auto")
+            self.assertEqual(library.ini_value(raw2, "Spoofing", "Vulkan"), "true")
+            self.assertEqual(library.ini_value(raw2, "Spoofing", "VulkanExtensionSpoofing"), "true")
             self.assertEqual(library.ini_value(raw2, "Menu", "TTFFontPath"), r"C:\Windows\Fonts\msyh.ttc")
             self.assertEqual(library.ini_value(raw2, "Menu", "FontSize"), "20")
+
+            addons.patch_optiscaler_ini(
+                ini, want_nr=True, want_openrr=False, prior_openrr=True, cjk_font_path=font_path
+            )
+            raw3 = ini.read_bytes().decode("utf-8")
+            self.assertEqual(library.ini_value(raw3, "Spoofing", "Dxgi"), "auto")
+            self.assertEqual(library.ini_value(raw3, "Spoofing", "Vulkan"), "auto")
+            self.assertEqual(library.ini_value(raw3, "Spoofing", "VulkanExtensionSpoofing"), "auto")
 
             # Chinese users get zh-CN in both plugin INIs; English users keep defaults.
             game = Path(td) / "game"
@@ -720,6 +736,100 @@ class TestAddons(unittest.TestCase):
             self.assertFalse(library.has_native_dlssd(game))
             make_pe(game / "Plugins" / "x86_64" / "nvngx_dlssd.dll", 64)
             self.assertTrue(library.has_native_dlssd(game))
+
+    def test_preserve_existing_user_files_on_install_and_uninstall(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "pkg"
+            game = Path(td) / "game"
+            (root / "optiscaler" / "release" / "OptiScaler" / "Licenses").mkdir(parents=True)
+            (root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"NEW_OPTISCALER_DLL")
+            (root / "optiscaler" / "release" / "OptiScaler.ini").write_bytes(
+                b"[Plugins]\nLoadAsiPlugins=auto\n[Menu]\nUseHQFont=auto\nFontSize=auto\nTTFFontPath=auto\n"
+                b"[Spoofing]\nDxgi=auto\nVulkan=auto\nVulkanExtensionSpoofing=auto\n"
+            )
+            (root / "optiscaler" / "release" / "OptiScaler" / "core.dll").write_bytes(b"NEW_OPTI_CORE")
+            (root / "optiscaler" / "asi").mkdir(parents=True)
+            (root / "optiscaler" / "asi" / "openrr-amd.asi").write_bytes(b"NEW_OPENRR")
+            (root / "optiscaler" / "asi" / "OptiPatcher.asi").write_bytes(b"NEW_OPTIPATCHER")
+            (root / "openrr-amd" / "shaders").mkdir(parents=True)
+            (root / "openrr-amd" / "shaders" / "k.spv").write_bytes(b"SPV")
+            (root / "openrr-amd" / "lang").mkdir(parents=True)
+            (root / "openrr-amd" / "lang" / "zh-CN.txt").write_text("zh", encoding="utf-8")
+            (root / "openrr-amd.ini").write_text("[OpenRR]\nEnabled = true\n", encoding="utf-8")
+
+            # Pre-existing user installation & unrelated custom plugin
+            (game / "OptiScaler" / "plugins").mkdir(parents=True)
+            (game / "OptiScaler" / "plugins" / "OptiPatcher.asi").write_bytes(b"USER_OPTIPATCHER")
+            (game / "OptiScaler" / "plugins" / "openrr-amd.asi").write_bytes(b"USER_OPENRR")
+            (game / "OptiScaler" / "plugins" / "other-user.asi").write_bytes(b"USER_OTHER_PLUGIN")
+            (game / "openrr-amd").mkdir(parents=True)
+            (game / "openrr-amd" / "user-note.txt").write_text("keep-me", encoding="utf-8")
+            (game / "openrr-amd.ini").write_text("[OpenRR]\nUserKey = 42\n", encoding="utf-8")
+            (game / "dxgi.dll").write_bytes(b"USER_DXGI")
+            (game / "OptiScaler.ini").write_text("[User]\nKeep=1\n", encoding="utf-8")
+            (game / "OptiScaler.log").write_text("old-log\n", encoding="utf-8")
+
+            pkg = Package(root)
+            logs = []
+            rc1 = addons.install_optiscaler_only(pkg, game, lambda s, t: logs.append((s, t)))
+            self.assertEqual(rc1, 0, logs)
+            rc2 = addons.apply_optiscaler_addons(
+                pkg, game, want_nr=False, want_openrr=True, openrr_spoof="auto",
+                want_optipatcher=True, dlssd_path=None, log=lambda s, t: logs.append((s, t)), lang="en",
+            )
+            self.assertEqual(rc2, 0, logs)
+
+            self.assertEqual((game / "OptiScaler" / "plugins" / "OptiPatcher.asi").read_bytes(), b"NEW_OPTIPATCHER")
+            self.assertEqual((game / "OptiScaler" / "plugins" / "openrr-amd.asi").read_bytes(), b"NEW_OPENRR")
+            self.assertEqual((game / "OptiScaler" / "plugins" / "other-user.asi").read_bytes(), b"USER_OTHER_PLUGIN")
+
+            manifest_lines = [
+                ln.strip() for ln in (game / addons.MANIFEST).read_text(encoding="utf-8").splitlines()
+                if ln.strip() and not ln.strip().startswith("#")
+            ]
+            for rel in ("OptiScaler/plugins/OptiPatcher.asi", "OptiScaler/plugins/openrr-amd.asi", "openrr-amd", "openrr-amd.ini", "dxgi.dll", "OptiScaler.ini", "OptiScaler.log"):
+                kind_f = "D " + rel if rel == "openrr-amd" else "F " + rel
+                self.assertIn("B " + rel, manifest_lines)
+                self.assertIn(kind_f, manifest_lines)
+                self.assertLess(manifest_lines.index("B " + rel), manifest_lines.index(kind_f))
+            self.assertNotIn("D OptiScaler", manifest_lines)
+            self.assertNotIn("D OptiScaler/plugins", manifest_lines)
+
+            # Replay upstream remove_installed in reverse order (tac)
+            backup = game / addons.BACKUP_DIR
+            for entry in reversed(manifest_lines):
+                kind, rel = entry.split(" ", 1)
+                target = game / rel
+                if kind == "D":
+                    shutil.rmtree(target, ignore_errors=True)
+                elif kind == "F":
+                    if target.is_dir() and not target.is_symlink():
+                        shutil.rmtree(target, ignore_errors=True)
+                    elif target.exists() or target.is_symlink():
+                        target.unlink()
+                elif kind == "M":
+                    try:
+                        target.rmdir()
+                    except OSError:
+                        pass
+                elif kind == "B":
+                    bak = backup / rel
+                    if bak.exists() or bak.is_symlink():
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(bak), str(target))
+            if (game / addons.MANIFEST).exists():
+                (game / addons.MANIFEST).unlink()
+            if backup.exists() and not any(backup.rglob("*")):
+                shutil.rmtree(backup)
+
+            self.assertEqual((game / "OptiScaler" / "plugins" / "OptiPatcher.asi").read_bytes(), b"USER_OPTIPATCHER")
+            self.assertEqual((game / "OptiScaler" / "plugins" / "openrr-amd.asi").read_bytes(), b"USER_OPENRR")
+            self.assertEqual((game / "OptiScaler" / "plugins" / "other-user.asi").read_bytes(), b"USER_OTHER_PLUGIN")
+            self.assertEqual((game / "openrr-amd" / "user-note.txt").read_text(encoding="utf-8"), "keep-me")
+            self.assertEqual((game / "openrr-amd.ini").read_text(encoding="utf-8"), "[OpenRR]\nUserKey = 42\n")
+            self.assertEqual((game / "dxgi.dll").read_bytes(), b"USER_DXGI")
+            self.assertEqual((game / "OptiScaler.ini").read_text(encoding="utf-8"), "[User]\nKeep=1\n")
+            self.assertEqual((game / "OptiScaler.log").read_text(encoding="utf-8"), "old-log\n")
 
 
 def _lspci_without_gpu():
@@ -820,6 +930,9 @@ class E2E(unittest.TestCase):
                 self.assertTrue((own / "openrr-amd" / "nvngx_dlssd.dll").is_file())
                 self.assertFalse((own / "openrr-amd" / "aco").exists())
                 opti_ini_raw = (own / "OptiScaler.ini").read_text(encoding="utf-8", errors="replace")
+                self.assertEqual(library.ini_value(opti_ini_raw, "Spoofing", "Dxgi"), "auto")
+                self.assertEqual(library.ini_value(opti_ini_raw, "Spoofing", "Vulkan"), "true")
+                self.assertEqual(library.ini_value(opti_ini_raw, "Spoofing", "VulkanExtensionSpoofing"), "true")
                 self.assertEqual(library.ini_value(opti_ini_raw, "Menu", "UseHQFont"), "true")
                 self.assertEqual(library.ini_value(opti_ini_raw, "Menu", "FontSize"), "16")
                 self.assertIn("NotoSansCJKsc-Regular.ttf", library.ini_value(opti_ini_raw, "Menu", "TTFFontPath") or "")
