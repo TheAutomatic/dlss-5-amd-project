@@ -530,6 +530,7 @@ static class LauncherSmoke
 
         // Verify Updates UI: topbar pill + Settings Updates card (Dark ZH, Light EN, expanded Mirror Dark ZH).
         _window.Width = 1240; _window.Height = 800;
+        ((ScrollViewer)Find("DetailsScroll")).ScrollToTop();
         Invoke("SetTheme", "dark");
         Invoke("SetLanguage", "zh");
         Call("SeedUpdatesPreviewForSmoke", true, false);

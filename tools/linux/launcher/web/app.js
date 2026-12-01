@@ -890,7 +890,8 @@ function updatesCardHtml() {
   }
 
   const rawSummary = S.lang === 'zh' ? (lu.summaryZh || lu.summaryEn || '') : (lu.summaryEn || lu.summaryZh || '');
-  const summary = rawSummary.replace(/^(?:预览版[：:]\s*|Pre-release:\s*)/i, '');
+  const strippedSummary = rawSummary.replace(/^(?:预览版[：:]\s*|Pre-release:\s*)/i, '');
+  const summary = strippedSummary ? strippedSummary.replace(/^[a-z]/, (c) => c.toUpperCase()) : '';
   const metaText = (lu.available && summary)
     ? summary
     : (u.checkedAt ? t('upd_checked', { time: fmtRelativeTime(u.checkedAt) }) : t('upd_never'));
