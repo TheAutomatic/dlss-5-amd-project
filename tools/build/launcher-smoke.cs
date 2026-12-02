@@ -541,6 +541,15 @@ static class LauncherSmoke
 
         // Verify Updates UI: calm-green topbar pill + main-page inline component pills + Settings Updates card.
         _window.Width = 1240; _window.Height = 800;
+        SelectGame((ListBox)Find("GameList"), false);
+        var unlockOpenRr = Find("UnlockOpenRrBtn") as Button;
+        var unlockedForUpdates = false;
+        if (unlockOpenRr != null && unlockOpenRr.IsVisible)
+        {
+            unlockOpenRr.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Pump(200);
+            unlockedForUpdates = true;
+        }
         ((ScrollViewer)Find("DetailsScroll")).ScrollToTop();
         Invoke("SetTheme", "dark");
         Invoke("SetLanguage", "zh");
@@ -554,6 +563,15 @@ static class LauncherSmoke
         Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "↑ 0.1.7.1plus6", "inline OpenRrUpdatePill visible");
         AssertLayout("updates-topbar-dark-zh");
         Shot("win-topbar-update-dark-zh", false);
+        if (unlockedForUpdates)
+        {
+            var relockOpenRr = Find("RelockOpenRrBtn") as Button;
+            if (relockOpenRr != null && relockOpenRr.IsVisible)
+            {
+                relockOpenRr.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Pump(150);
+            }
+        }
 
         // Clicking the topbar pill opens Settings and scrolls to the Updates card.
         pill.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

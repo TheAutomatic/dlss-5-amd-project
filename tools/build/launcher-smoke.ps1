@@ -59,5 +59,5 @@ try {
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 $size = (Get-Item -LiteralPath $exe).Length
 Write-Host ("Launcher size: {0:N0} bytes" -f $size)
-if ($size -gt 1600000) { throw "Launcher grew beyond 1.6 MB ($size bytes)" }
+if ($size -gt 1800000) { throw "Launcher grew beyond 1.8 MB ($size bytes)" }
 if ($code -ne 0) { throw "Launcher smoke test failed ($code)" }

@@ -418,6 +418,44 @@
         </Setter.Value>
       </Setter>
     </Style>
+
+    <!-- Neutral monochrome Fluent checkbox for Settings preference grids (zero red clash in Updates card) -->
+    <Style x:Key="NeutralCheckBox" TargetType="CheckBox">
+      <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent">
+              <Border x:Name="Box" Width="16" Height="16" CornerRadius="4"
+                      Background="{DynamicResource ThemeInputBg}" BorderBrush="{DynamicResource ThemeMuted}" BorderThickness="1.25"
+                      VerticalAlignment="Center" SnapsToDevicePixels="True">
+                <Path x:Name="Mark" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"
+                      Stroke="{DynamicResource ThemeOnInk}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                      Data="M 1.5 5.2 L 4.1 7.8 L 8.8 2.4" Visibility="Collapsed"/>
+              </Border>
+              <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Box" Property="Background" Value="{DynamicResource ThemeInk}"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource ThemeInk}"/>
+                <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Box" Property="Opacity" Value="0.86"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Window.Resources>
 
   <Grid x:Name="RootLayout" Background="{DynamicResource ThemeCanvas}">
@@ -1319,10 +1357,10 @@
                   </Button>
                   <StackPanel x:Name="UpdatesAlertsPanel" Visibility="Collapsed" Margin="16,4,16,12">
                     <UniformGrid Columns="2">
-                      <CheckBox x:Name="NotifyLauncherCheck" IsChecked="True" FontSize="12.5" Foreground="{DynamicResource ThemeInk}" Margin="0,0,12,8" VerticalContentAlignment="Center"/>
-                      <CheckBox x:Name="NotifyDataCheck" IsChecked="True" FontSize="12.5" Foreground="{DynamicResource ThemeInk}" Margin="0,0,0,8" VerticalContentAlignment="Center"/>
-                      <CheckBox x:Name="NotifyDlssnrCheck" IsChecked="True" FontSize="12.5" Foreground="{DynamicResource ThemeInk}" Margin="0,0,12,0" VerticalContentAlignment="Center"/>
-                      <CheckBox x:Name="NotifyOpenRrCheck" IsChecked="True" FontSize="12.5" Foreground="{DynamicResource ThemeInk}" VerticalContentAlignment="Center"/>
+                      <CheckBox x:Name="NotifyLauncherCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,12,8"/>
+                      <CheckBox x:Name="NotifyDataCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,0,8"/>
+                      <CheckBox x:Name="NotifyDlssnrCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,12,0"/>
+                      <CheckBox x:Name="NotifyOpenRrCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True"/>
                     </UniformGrid>
                     <TextBlock x:Name="UpdatesAlertsHint" FontSize="11" Foreground="{DynamicResource ThemeFaint}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
@@ -1369,6 +1407,14 @@
                         <ColumnDefinition Width="Auto"/>
                       </Grid.ColumnDefinitions>
                       <TextBox x:Name="UpdatesMirrorBox" Grid.Column="0" Height="28" VerticalContentAlignment="Center" Padding="8,0" FontSize="11.5" FontFamily="Cascadia Mono, Consolas, Segoe UI"/>
+                      <TextBlock Grid.Column="0" Margin="10,0,8,0" VerticalAlignment="Center" FontSize="11.5" FontFamily="Cascadia Mono, Consolas, Segoe UI" Foreground="{DynamicResource ThemeFaint}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Text="https://gh-proxy.com/">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=UpdatesMirrorBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
                       <Button x:Name="UpdatesMirrorSave" Grid.Column="1" Style="{DynamicResource GhostButton}" Height="28" MinHeight="28" Padding="10,0" Margin="6,0,0,0" FontSize="11.5"/>
                       <Button x:Name="UpdatesMirrorClear" Grid.Column="2" Style="{DynamicResource SubtleButton}" Height="28" MinHeight="28" Padding="8,0" Margin="4,0,0,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
                     </Grid>
