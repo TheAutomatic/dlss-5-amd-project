@@ -266,12 +266,28 @@ jobs:
           }
           if ($entryPaths -contains 'openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf') { throw 'DUPLICATE CJK FONT IN ZIP: openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf' }
 
+          $launcherZip = 'dist\OptiScalerNR-Launcher-Update-Windows.zip'
+          if (!(Test-Path -LiteralPath $launcherZip)) { throw "Launcher update zip missing: $launcherZip" }
+          $la = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $launcherZip))
+          try {
+            $lBad = @($la.Entries | Where-Object { -not [string]::IsNullOrEmpty($_.Name) -and $_.Name -match $forbidden } | ForEach-Object { $_.FullName })
+            $lPaths = @($la.Entries | ForEach-Object { $_.FullName.Replace("\", "/") })
+          } finally {
+            $la.Dispose()
+          }
+          if ($lBad.Count -gt 0) { throw "FORBIDDEN in launcher update zip: $($lBad -join ', ')" }
+          foreach ($req in @('OptiScalerNRLauncher.exe', 'Setup.ps1', 'Uninstall_OptiScaler_NR.ps1', 'launcher-worker.ps1', 'install-capabilities.ps1', 'library-scan.ps1', 'proxy-probe.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'launcher-overrides.json', 'VERSION')) {
+            if ($lPaths -notcontains $req) { throw "REQUIRED LAUNCHER UPDATE ENTRY MISSING: $req" }
+          }
+
       - name: Upload tested package
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v6
         with:
           name: OptiScaler-NR-test-${{ github.run_id }}
-          path: dist/OptiScaler-NR-Windows-${{ steps.ver.outputs.version }}.zip
+          path: |
+            dist/OptiScaler-NR-Windows-${{ steps.ver.outputs.version }}.zip
+            dist/OptiScalerNR-Launcher-Update-Windows.zip
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
@@ -291,6 +307,11 @@ jobs:
             --tag "$env:RELEASE_TAG" `
             --release-id "$env:RELEASE_ID" `
             --asset "dist/OptiScaler-NR-Windows-$env:RELEASE_VERSION.zip"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B .github/scripts/publish_release_asset.py `
+            --tag "$env:RELEASE_TAG" `
+            --release-id "$env:RELEASE_ID" `
+            --asset "dist/OptiScalerNR-Launcher-Update-Windows.zip"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # Linux packages: Mochizuki's upstream DLSSNR-AMD Linux release (x86_64 + i686, SHA-256 pinned under
@@ -439,7 +460,22 @@ jobs:
             if [ "$rc" -ne 0 ] && [ "$failed" -eq 0 ]; then failed=$rc; fi
           done
           pids=()
-          exit "$failed"
+          if [ "$failed" -ne 0 ]; then exit "$failed"; fi
+          ltgz="dist/OptiScalerNR-Launcher-Update-Linux.tar.gz"
+          test -f "$ltgz" && test -f "$ltgz.sha256"
+          (cd dist && sha256sum -c "OptiScalerNR-Launcher-Update-Linux.tar.gz.sha256")
+          tar -tzf "$ltgz" > "$work/list-launcher.txt"
+          python3 -B - "$work/list-launcher.txt" <<'PY'
+          import re, sys
+          names = [l.rstrip('\r\n') for l in open(sys.argv[1], encoding='utf-8')]
+          allowed = re.compile(r'^(launcher/(?:|[a-zA-Z0-9_.-]+\.py|web/(?:|[a-zA-Z0-9_.-]+))|OptiScalerNR-Launcher\.sh|uninstall\.sh|VERSION)$')
+          bad = [n for n in names if not allowed.match(n)]
+          if bad:
+              sys.exit('Unexpected entry in Linux launcher update archive: ' + ', '.join(bad))
+          for req in ('launcher/__main__.py', 'launcher/updates.py', 'launcher/web/app.js', 'OptiScalerNR-Launcher.sh', 'uninstall.sh', 'VERSION'):
+              if req not in names:
+                  sys.exit('Missing required launcher update entry: ' + req)
+          PY
 
       - name: Upload tested Linux packages
         if: github.event_name == 'workflow_dispatch'
@@ -449,6 +485,8 @@ jobs:
           path: |
             dist/OptiScaler-NR-Linux-*-${{ steps.ver.outputs.version }}.tar.gz
             dist/OptiScaler-NR-Linux-*-${{ steps.ver.outputs.version }}.tar.gz.sha256
+            dist/OptiScalerNR-Launcher-Update-Linux.tar.gz
+            dist/OptiScalerNR-Launcher-Update-Linux.tar.gz.sha256
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
@@ -471,10 +509,12 @@ jobs:
             assets=(
               "dist/OptiScaler-NR-Linux-x86_64-${RELEASE_VERSION}.tar.gz"
               "dist/OptiScaler-NR-Linux-i686-${RELEASE_VERSION}.tar.gz"
+              "dist/OptiScalerNR-Launcher-Update-Linux.tar.gz"
             )
           else
             assets=(
               "dist/OptiScaler-NR-Linux-${LINUX_ARCH}-${RELEASE_VERSION}.tar.gz"
+              "dist/OptiScalerNR-Launcher-Update-Linux.tar.gz"
             )
           fi
           pids=()
@@ -539,7 +579,10 @@ jobs:
           set -euo pipefail
           expect_args=()
           if [ "$LINUX_ONLY" != "true" ]; then
-            expect_args+=(--expect-asset "OptiScaler-NR-Windows-${RELEASE_VERSION}.zip")
+            expect_args+=(
+              --expect-asset "OptiScaler-NR-Windows-${RELEASE_VERSION}.zip"
+              --expect-asset "OptiScalerNR-Launcher-Update-Windows.zip"
+            )
           fi
           if [ "$LINUX_ARCH" = "all" ]; then
             expect_args+=(
@@ -549,6 +592,7 @@ jobs:
           else
             expect_args+=(--expect-asset "OptiScaler-NR-Linux-${LINUX_ARCH}-${RELEASE_VERSION}.tar.gz")
           fi
+          expect_args+=(--expect-asset "OptiScalerNR-Launcher-Update-Linux.tar.gz")
           extra_args=()
           if [ "$KEEP_DRAFT" = "true" ]; then
             extra_args+=(--keep-draft)

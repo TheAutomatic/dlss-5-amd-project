@@ -117,33 +117,48 @@ const STR = {
     e_dll_invalid: 'That is not an nvngx_dlssnr.dll or .zip file.', e_folder_missing: 'The game folder does not exist.',
     bits: '{b}-bit', exe: 'exe', manualAdded: 'Game added', desktopAdded: 'Menu entry added', desktopRemoved: 'Menu entry removed',
     override_on: 'custom folder',
-    upd_pill_tip: 'Update available: v{ver} · Click to view',
+    upd_pill_tip: 'Update v{ver} · Click to view',
     upd_sec: 'Updates & Online Data',
     upd_ver_lbl: 'Launcher',
-    upd_st_ok: 'Up to date', upd_st_avail: 'v{ver} available', upd_st_pre: 'Pre-release v{ver}',
+    upd_st_ok: 'Up to date', upd_st_avail: 'New v{ver}',
     upd_st_checking: 'Checking…', upd_st_offline: 'Offline', upd_st_err: 'Check failed',
     upd_checked: 'Last checked: {time}', upd_never: 'Not checked yet',
     upd_just_now: 'just now', upd_mins_ago: '{n}m ago', upd_hours_ago: '{n}h ago', upd_days_ago: '{n}d ago',
-    upd_check: 'Check now', upd_recheck: 'Check again', upd_download: 'Download',
-    upd_auto: 'Check for updates on startup', upd_pre: 'Include pre-release builds',
-    upd_hot_head: 'Online data & components', upd_all: 'Update all',
+    upd_check: 'Check now', upd_recheck: 'Check again', upd_now: 'Update now', upd_download: 'Download',
+    upd_restarting: 'Updated! Restarting launcher…',
+    upd_auto: 'Check for updates on startup', upd_pre: 'Include pre-releases',
+    upd_hot_head: 'Components & online data', upd_all: 'Update all',
+    upd_dnr_title: 'mochizuki (DLSSNR-AMD)',
+    upd_orr_title: 'OpenRR-ASI',
+    upd_comp_bundled: 'Bundled {ver}', upd_comp_override: 'Hot-updated {ver}',
+    upd_comp_avail: '{cur} → {remote}',
     upd_op_title: 'OptiPatcher.asi',
     upd_op_only64: 'x86_64 only',
     upd_op_bundled: 'Bundled · {sha}', upd_op_override: 'Hot-updated ({date}) · {sha}',
-    upd_op_avail: 'Update available ({ver})',
+    upd_op_avail: 'Update: {ver}',
     upd_pr_title: 'Preset Library (Al菲比)',
-    upd_pr_meta: '{n} presets · rev {rev}', upd_pr_override: 'Hot-updated · {n} presets (rev {rev})',
-    upd_pr_avail: 'Update available (rev {rev})',
+    upd_pr_meta: '{n} presets · rev {rev}', upd_pr_override: 'Hot-updated · {n} presets · rev {rev}',
+    upd_pr_avail: 'Update · rev {rev}',
     upd_btn: 'Update', upd_updating: 'Updating…', upd_reset: 'Reset',
-    upd_mirror_lbl: 'GitHub mirror (optional)', upd_mirror_direct: 'Direct', upd_mirror_custom: 'Custom',
+    upd_inline_upd: '↑ Update', upd_inline_preset: '↑ New', upd_inline_tip: 'Update available · Open Settings',
+    upd_alerts_lbl: 'Update alerts', upd_alerts_all: 'All on', upd_alerts_part: '{n}/4 on', upd_alerts_off: 'Off',
+    upd_al_launcher: 'Launcher', upd_al_data: 'Presets & online data', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OpenRR',
+    upd_alerts_hint: 'Launcher alerts appear in the top bar; component hints appear inline beside each item.',
+    upd_net_lbl: 'Proxy & mirror (optional)',
+    upd_net_system: 'System', upd_net_direct: 'Direct', upd_net_mirror: 'Mirror',
+    upd_proxy_lbl: 'Proxy protocol', upd_proxy_system: 'System', upd_proxy_direct: 'Direct',
+    upd_proxy_save: 'Save', upd_proxy_saved: 'Proxy settings saved',
+    upd_mirror_lbl: 'GitHub mirror (optional)',
     upd_mirror_ph: 'https://mirror.example.com/ (blank = direct)',
     upd_mirror_save: 'Save', upd_mirror_clear: 'Clear',
-    upd_mirror_hint: 'Download prefix only; SHA-256 verification stays enforced.',
+    upd_net_hint: 'Used for update checks & downloads only; SHA-256 verification stays enforced.',
     upd_mirror_saved: 'GitHub mirror updated',
-    upd_toast_n: 'Updated {n} online item(s)', upd_toast_none: 'All online data is up to date',
+    upd_toast_n: 'Updated {n} item(s)', upd_toast_none: 'All components & data are up to date',
     upd_toast_reset: 'Restored bundled copy',
     upd_toast_avail: 'New version available: v{ver}', upd_toast_ok: 'Launcher is up to date',
     e_bad_mirror: 'Mirror must be a valid public https:// URL.',
+    e_bad_proxy: 'Enter a valid proxy host and port (1–65535).',
+    e_readonly_dir: 'Package folder is read-only; please download the release manually.',
   },
   zh: {
     search: '搜索游戏', library: '游戏库', addGame: '添加游戏文件夹', rescan: '重新扫描游戏库',
@@ -243,33 +258,48 @@ const STR = {
     e_dll_invalid: '这不是 nvngx_dlssnr.dll 或 .zip 文件。', e_folder_missing: '游戏文件夹不存在。',
     bits: '{b} 位', exe: 'exe', manualAdded: '已添加游戏', desktopAdded: '已添加菜单项', desktopRemoved: '已移除菜单项',
     override_on: '自定义文件夹',
-    upd_pill_tip: '发现新版本 v{ver} · 点击查看更新',
+    upd_pill_tip: '发现新版 v{ver} · 点击查看更新',
     upd_sec: '更新与在线资料',
     upd_ver_lbl: '启动器',
-    upd_st_ok: '已是最新', upd_st_avail: '新版本 v{ver}', upd_st_pre: '预览版 v{ver}',
+    upd_st_ok: '已是最新', upd_st_avail: '新版 v{ver}',
     upd_st_checking: '检查中…', upd_st_offline: '网络不可达', upd_st_err: '检查失败',
     upd_checked: '上次检查：{time}', upd_never: '尚未检查更新',
     upd_just_now: '刚刚', upd_mins_ago: '{n} 分钟前', upd_hours_ago: '{n} 小时前', upd_days_ago: '{n} 天前',
-    upd_check: '检查更新', upd_recheck: '重新检查', upd_download: '前往下载',
-    upd_auto: '启动时检查更新', upd_pre: '接收预览版更新 (Pre-release)',
-    upd_hot_head: '在线热更新资料', upd_all: '全部更新',
+    upd_check: '检查更新', upd_recheck: '重新检查', upd_now: '立即更新', upd_download: '前往下载',
+    upd_restarting: '已更新，正在重启启动器…',
+    upd_auto: '启动时检查更新', upd_pre: '包含预览版',
+    upd_hot_head: '组件与在线资料', upd_all: '全部更新',
+    upd_dnr_title: 'mochizuki (DLSSNR-AMD)',
+    upd_orr_title: 'OpenRR-ASI',
+    upd_comp_bundled: '内置 {ver}', upd_comp_override: '已热更新 {ver}',
+    upd_comp_avail: '{cur} → {remote}',
     upd_op_title: 'OptiPatcher.asi',
     upd_op_only64: '仅 x86_64',
-    upd_op_bundled: '内置版本 · {sha}', upd_op_override: '已热更新 ({date}) · {sha}',
+    upd_op_bundled: '内置 · {sha}', upd_op_override: '已热更新 ({date}) · {sha}',
     upd_op_avail: '可更新至 {ver}',
     upd_pr_title: '内置预设库 (Al菲比)',
-    upd_pr_meta: '{n} 套预设 · 版本 {rev}', upd_pr_override: '已热更新 · {n} 套预设（版本 {rev}）',
-    upd_pr_avail: '有新预设扩展（版本 {rev}）',
+    upd_pr_meta: '{n} 套预设 · rev {rev}', upd_pr_override: '已热更新 · {n} 套预设 · rev {rev}',
+    upd_pr_avail: '新预设 · rev {rev}',
     upd_btn: '更新', upd_updating: '更新中…', upd_reset: '还原',
-    upd_mirror_lbl: 'GitHub 加速前缀（可选）', upd_mirror_direct: '直连 GitHub', upd_mirror_custom: '已自定义',
+    upd_inline_upd: '↑ 可更新', upd_inline_preset: '↑ 新预设', upd_inline_tip: '有可用更新 · 点击打开设置',
+    upd_alerts_lbl: '更新提醒项目', upd_alerts_all: '全部开启', upd_alerts_part: '已选 {n}/4', upd_alerts_off: '已关闭',
+    upd_al_launcher: '启动器本体', upd_al_data: '预设库与热更资料', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OpenRR',
+    upd_alerts_hint: '启动器更新提示在顶部栏，组件与预设仅在主界面对应项旁轻提示。',
+    upd_net_lbl: '网络代理与加速（可选）',
+    upd_net_system: '跟随系统', upd_net_direct: '直连', upd_net_mirror: '镜像',
+    upd_proxy_lbl: '代理协议', upd_proxy_system: '跟随系统', upd_proxy_direct: '直接连接',
+    upd_proxy_save: '保存', upd_proxy_saved: '已保存代理设置',
+    upd_mirror_lbl: 'GitHub 加速前缀（可选）',
     upd_mirror_ph: 'https://gh-proxy.com/（留空直连）',
-    upd_mirror_save: '保存', upd_mirror_clear: '清除',
-    upd_mirror_hint: '仅加速下载，仍强制执行 SHA-256 校验。',
+    upd_mirror_save: '保存', upd_mirror_clear: '清空',
+    upd_net_hint: '仅用于更新检查与下载，仍强制执行 SHA-256 校验。',
     upd_mirror_saved: '已保存加速前缀',
-    upd_toast_n: '已更新 {n} 项在线资料', upd_toast_none: '所有在线资料均已是最新',
+    upd_toast_n: '已更新 {n} 项组件/资料', upd_toast_none: '所有组件与资料均已是最新',
     upd_toast_reset: '已还原为内置版本',
-    upd_toast_avail: '发现新版本 v{ver}', upd_toast_ok: '启动器已是最新',
+    upd_toast_avail: '发现新版 v{ver}', upd_toast_ok: '启动器已是最新',
     e_bad_mirror: '加速前缀必须为有效的公网 https:// 地址。',
+    e_bad_proxy: '请输入有效的代理主机和端口 (1–65535)。',
+    e_readonly_dir: '安装包目录只读，请手动前往下载更新。',
   },
 };
 const ROUTE_KEY = { 'optiscaler': 'optiscaler', 'reshade-feeder': 'reshade', 'reshade-feeder-vulkan': 'vulkan', 'reshade-feeder-dx9': 'dx9' };
@@ -324,7 +354,8 @@ const S = {
   info: null, games: [], loaded: false, scanning: false, selId: null, search: '',
   lang: 'en', themePref: 'system', forms: {}, job: null, jobLines: [], handled: new Set(), firstJobEvent: true,
   flash: {}, dialog: null, stopped: false, connected: true, status: null,
-  updates: null, updChecking: false, updBusy: '', mirrorOpen: false, mirrorDraft: '',
+  updates: null, updChecking: false, updBusy: '', alertsOpen: false, netOpen: false, mirrorDraft: '',
+  proxyModeDraft: 'system', proxyHostDraft: '', proxyPortDraft: '',
 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -441,9 +472,27 @@ function fmtRelativeTime(ts) {
   if (diff < 86400) return t('upd_hours_ago', { n: Math.floor(diff / 3600) });
   return t('upd_days_ago', { n: Math.floor(diff / 86400) });
 }
+function notifyPrefs() {
+  const n = (S.info && S.info.settings && S.info.settings.notifyUpdates) || {};
+  return {
+    launcher: n.launcher !== false,
+    data: n.data !== false,
+    dlssnr: n.dlssnr !== false,
+    openrr: n.openrr !== false,
+  };
+}
+function updInlineBtn(itemKey, label) {
+  const items = (S.updates && S.updates.items) || {};
+  const it = items[itemKey];
+  if (!it || !it.updateAvailable) return '';
+  const n = notifyPrefs();
+  const prefKey = itemKey === 'dlssnr' ? 'dlssnr' : itemKey === 'openrr' ? 'openrr' : 'data';
+  if (!n[prefKey]) return '';
+  return `<button class="upd-inline" data-act="open-updates" title="${esc(t('upd_inline_tip'))}">${esc(label)}</button>`;
+}
 function updatePillHtml() {
   const lu = S.updates && S.updates.launcher;
-  if (!lu || !lu.available || !lu.latest) return '';
+  if (!lu || !lu.available || !lu.latest || !notifyPrefs().launcher) return '';
   return `<button class="upd-pill" id="btn-upd-pill" data-act="open-updates" title="${esc(t('upd_pill_tip', { ver: lu.latest }))}">↑ v${esc(lu.latest)}</button>`;
 }
 function renderUpdatePill() {
@@ -597,11 +646,12 @@ function renderDetail() {
   const wantOptiPatcher = opti && hasOptiPatcher && f.optipatcher;
 
   // ASI plugins section (OptiScaler route on x86_64 when OpenRR is bundled)
+  const updItems = (S.updates && S.updates.items) || {};
   let pluginsSec = '';
   if (opti && hasOpenRr) {
     const dlssdBadge = g.hasNativeDlssd
-      ? `<span class="mstat ok" style="margin-left:8px">${icon('checkCircle')}${esc(t('p_dlssd_yes'))}</span>`
-      : `<span class="mstat missing" style="margin-left:8px">${icon('info')}${esc(t('p_dlssd_no'))}</span>`;
+      ? `<span class="mstat ok">${icon('checkCircle')}${esc(t('p_dlssd_yes'))}</span>`
+      : `<span class="mstat missing">${icon('info')}${esc(t('p_dlssd_no'))}</span>`;
     let dlssdRow = '';
     if (wantOpenRr) {
       const hasCached = !!dlssdInfo.cached;
@@ -621,14 +671,19 @@ function renderDetail() {
           : `<div class="ctl"><button class="btn subtle sm" data-act="toggle-dlssd">${esc(t('other_dlssd'))}</button></div>`}
         </div>`;
     }
+    const dnrPill = updInlineBtn('dlssnr', '↑ ' + ((updItems.dlssnr && updItems.dlssnr.remoteVersion) || ''));
+    const orrPill = updInlineBtn('openrr', '↑ ' + ((updItems.openrr && updItems.openrr.remoteVersion) || ''));
+    const opPill = updInlineBtn('optipatcher', t('upd_inline_upd'));
+    const dnrVer = (updItems.dlssnr && updItems.dlssnr.activeVersion) || p.upstreamVersion || '0.1.0m7';
+    const orrVer = (updItems.openrr && updItems.openrr.activeVersion) || p.openrr.version || '0.1.7.1plus5';
     const patcherRow = hasOptiPatcher ? `
-      <div class="row">${icon('wand')}<div><div class="t">${esc(t('p_optipatcher'))}</div><div class="d">${esc(t('p_optipatcher_d'))}</div></div>
+      <div class="row">${icon('wand')}<div><div class="t t-flex"><span>${esc(t('p_optipatcher'))}</span>${opPill}</div><div class="d">${esc(t('p_optipatcher_d'))}</div></div>
         <div class="ctl"><button class="switch" role="switch" aria-checked="${wantOptiPatcher}" data-act="optipatcher"><span class="lbl">${esc(wantOptiPatcher ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>` : '';
     pluginsSec = `<section class="section"><div class="section-head"><h3>${esc(t('sec_plugins'))}</h3></div>
       <div class="card">
-        <div class="row">${icon('chip')}<div><div class="t">${esc(t('p_nr', { ver: p.upstreamVersion || '0.1.0m7' }))}</div><div class="d">${esc(t('p_nr_d'))}</div></div>
+        <div class="row">${icon('chip')}<div><div class="t t-flex"><span>${esc(t('p_nr', { ver: dnrVer }))}</span>${dnrPill}</div><div class="d">${esc(t('p_nr_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.nr}" data-act="toggle-nr"><span class="lbl">${esc(f.nr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
-        <div class="row">${icon('layers')}<div><div class="t">${esc(t('p_openrr', { ver: p.openrr.version || '0.1.7.1plus5' }))}${dlssdBadge}</div><div class="d">${esc(t('p_openrr_d'))}</div></div>
+        <div class="row">${icon('layers')}<div><div class="t t-flex"><span>${esc(t('p_openrr', { ver: orrVer }))}</span>${orrPill}${dlssdBadge}</div><div class="d">${esc(t('p_openrr_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.openrr}" data-act="toggle-openrr"><span class="lbl">${esc(f.openrr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
         ${dlssdRow}
         ${patcherRow}
@@ -660,8 +715,9 @@ function renderDetail() {
       ? t('preset_lib_btn_m', { n: presets.length, cat: matchedCatText })
       : t('preset_lib_btn', { n: presets.length });
     const presetDesc = g.hasDlssnrIni ? t('preset_row_d', { n: presets.length }) : t('preset_need_ini');
+    const prPill = updInlineBtn('presetsOverlay', t('upd_inline_preset'));
     presetsSec = `<section class="section"><div class="section-head"><h3>${esc(t('sec_presets'))}</h3></div>
-      <div class="card"><div class="row">${icon('wand')}<div><div class="t">${esc(t('preset_row_t'))}</div><div class="d">${esc(presetDesc)}</div></div>
+      <div class="card"><div class="row">${icon('wand')}<div><div class="t t-flex"><span>${esc(t('preset_row_t'))}</span>${prPill}</div><div class="d">${esc(presetDesc)}</div></div>
         <div class="ctl"><button class="btn primary" data-act="open-preset-lib" ${running ? 'disabled' : ''}>${esc(libBtnLabel)}</button></div>
       </div></div></section>`;
   }
@@ -869,18 +925,20 @@ function updatesCardHtml() {
   const u = S.updates || info.updates || {};
   const lu = u.launcher || {};
   const items = u.items || {};
+  const dnr = items.dlssnr || {};
+  const orr = items.openrr || {};
   const op = items.optipatcher || {};
   const pr = items.presetsOverlay || {};
   const curVer = u.currentVersion || p.version || '—';
 
-  // Zone 1 status pill
+  // Zone 1 status pill (calm green, unified concise copy without redundant "Pre-release" prefix)
   let stCls = 'ok', stHtml = esc(t('upd_st_ok')), stTip = '';
   if (S.updChecking) {
     stCls = 'checking';
     stHtml = `<span class="upd-spinner" aria-hidden="true"></span>${esc(t('upd_st_checking'))}`;
   } else if (lu.available && lu.latest) {
     stCls = 'avail';
-    stHtml = esc(t(lu.isPrerelease ? 'upd_st_pre' : 'upd_st_avail', { ver: lu.latest }));
+    stHtml = esc(t('upd_st_avail', { ver: lu.latest }));
   } else if (u.state === 'offline') {
     stCls = 'warn'; stHtml = esc(t('upd_st_offline')); stTip = u.error || '';
   } else if (u.state === 'error') {
@@ -899,14 +957,37 @@ function updatesCardHtml() {
 
   const autoOn = set.autoCheckUpdates !== false;
   const preOn = typeof set.includePrerelease === 'boolean' ? set.includePrerelease : !!info.effectiveIncludePrerelease;
-  const mirrorVal = S.mirrorDraft !== null && S.mirrorOpen ? S.mirrorDraft : (set.githubMirror || '');
-  const hasMirror = !!(set.githubMirror && set.githubMirror.trim());
   const updDisabled = S.updChecking || !!S.updBusy || busy();
 
+  // Zone 3 helper for versioned component rows (mochizuki / OpenRR)
+  const compRow = (key, titleKey, comp, only64) => {
+    let meta = '', availCls = '';
+    if (!comp.supported) {
+      meta = only64 ? t('upd_op_only64') : '—';
+    } else if (comp.updateAvailable && comp.remoteVersion) {
+      meta = t('upd_comp_avail', { cur: comp.activeVersion || comp.bundledVersion || '—', remote: comp.remoteVersion });
+      availCls = ' avail';
+    } else if (comp.hasOverride) {
+      meta = t('upd_comp_override', { ver: comp.activeVersion || '—' });
+    } else {
+      meta = t('upd_comp_bundled', { ver: comp.bundledVersion || '—' });
+    }
+    let ctl = '';
+    if (!comp.supported) {
+      ctl = `<span class="upd-quiet">${esc(only64 ? t('upd_op_only64') : '—')}</span>`;
+    } else {
+      const busyThis = S.updBusy === key || S.updBusy === 'all';
+      const resetLink = comp.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="${key}" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
+      const btnCls = comp.updateAvailable ? 'btn sm upd-soft' : 'btn sm';
+      ctl = `${resetLink}<button class="${btnCls}" data-act="upd-apply" data-target="${key}" ${updDisabled ? 'disabled' : ''}>${esc(busyThis ? t('upd_updating') : t('upd_btn'))}</button>`;
+    }
+    return `<div class="upd-item"><div><div class="t">${esc(t(titleKey))}</div><div class="d${availCls}" title="${esc(meta)}">${esc(meta)}</div></div><div class="upd-item-ctl">${ctl}</div></div>`;
+  };
+
   // Zone 3: OptiPatcher row
-  let opMeta = '';
+  let opMeta = '', opAvailCls = '';
   if (!op.supported) opMeta = t('upd_op_only64');
-  else if (op.updateAvailable) opMeta = t('upd_op_avail', { ver: op.remoteVersion || op.remoteSha || '' });
+  else if (op.updateAvailable) { opMeta = t('upd_op_avail', { ver: op.remoteVersion || op.remoteSha || '' }); opAvailCls = ' avail'; }
   else if (op.hasOverride) opMeta = t('upd_op_override', { date: op.overrideUpdated || 'cached', sha: op.localSha || '' });
   else opMeta = t('upd_op_bundled', { sha: op.localSha || '—' });
 
@@ -916,29 +997,62 @@ function updatesCardHtml() {
   } else {
     const busyOp = S.updBusy === 'optipatcher' || S.updBusy === 'all';
     const resetLink = op.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="optipatcher" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
-    const btnCls = op.updateAvailable ? 'btn sm accent-soft' : 'btn sm';
+    const btnCls = op.updateAvailable ? 'btn sm upd-soft' : 'btn sm';
     opCtl = `${resetLink}<button class="${btnCls}" data-act="upd-apply" data-target="optipatcher" ${updDisabled ? 'disabled' : ''}>${esc(busyOp ? t('upd_updating') : t('upd_btn'))}</button>`;
   }
 
   // Zone 3: Presets overlay row
   const prCount = pr.totalCount || presetsList().length;
   const prRev = pr.activeRevision || 0;
-  let prMeta = '';
-  if (pr.updateAvailable) prMeta = t('upd_pr_avail', { rev: pr.remoteRevision });
+  let prMeta = '', prAvailCls = '';
+  if (pr.updateAvailable) { prMeta = t('upd_pr_avail', { rev: pr.remoteRevision }); prAvailCls = ' avail'; }
   else if (pr.hasOverride) prMeta = t('upd_pr_override', { n: prCount, rev: prRev });
   else prMeta = t('upd_pr_meta', { n: prCount, rev: prRev });
   const busyPr = S.updBusy === 'presetsOverlay' || S.updBusy === 'all';
   const prReset = pr.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
-  const prBtnCls = pr.updateAvailable ? 'btn sm accent-soft' : 'btn sm';
+  const prBtnCls = pr.updateAvailable ? 'btn sm upd-soft' : 'btn sm';
 
+  // Zone 1 primary CTA (calm green: in-app self-update if available, else browser release page)
+  const busySelf = S.updBusy === 'launcher';
   const launcherCtl = lu.available && lu.latest
     ? `<div class="upd-actions">
         <button class="btn sm icon-only" data-act="upd-check" title="${esc(t('upd_recheck'))}" aria-label="${esc(t('upd_recheck'))}" ${updDisabled ? 'disabled' : ''}>${icon('refresh', 'sm')}</button>
-        <button class="btn sm primary" data-act="upd-download" data-tag="${esc(lu.tag || '')}">${esc(t('upd_download'))}</button>
+        ${lu.canSelfUpdate
+          ? `<button class="btn sm upd-cta" data-act="upd-self-update" ${updDisabled ? 'disabled' : ''}>${esc(busySelf ? t('upd_updating') : t('upd_now'))}</button>`
+          : `<button class="btn sm upd-cta" data-act="upd-download" data-tag="${esc(lu.tag || '')}">${esc(t('upd_download'))}</button>`}
       </div>`
     : `<div class="upd-actions"><button class="btn sm" data-act="upd-check" ${updDisabled ? 'disabled' : ''}>${esc(S.updChecking ? t('upd_st_checking') : t('upd_check'))}</button></div>`;
 
-  const chevronSvg = '<svg class="upd-mirror-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
+  // Disclosure 1: Update alerts (2x2 neutral checkboxes)
+  const np = notifyPrefs();
+  const nOn = ['launcher', 'data', 'dlssnr', 'openrr'].filter((k) => np[k]).length;
+  const alertsBadge = nOn === 4 ? t('upd_alerts_all') : nOn === 0 ? t('upd_alerts_off') : t('upd_alerts_part', { n: nOn });
+
+  // Disclosure 2: Proxy & mirror (optional)
+  const savedMode = (set.proxyMode || 'system').toLowerCase();
+  const hasMirror = !!(set.githubMirror && set.githubMirror.trim());
+  const isCustomProxy = ['http', 'https', 'socks4', 'socks5'].includes(savedMode);
+  const proxyTag = isCustomProxy ? savedMode.toUpperCase() : (savedMode === 'direct' ? t('upd_net_direct') : t('upd_net_system'));
+  const netCustom = isCustomProxy || hasMirror;
+  const netBadge = isCustomProxy && hasMirror
+    ? `${proxyTag} · ${t('upd_net_mirror')}`
+    : hasMirror ? t('upd_net_mirror') : proxyTag;
+
+  const pMode = S.netOpen ? (S.proxyModeDraft || savedMode) : savedMode;
+  const pHost = S.netOpen ? S.proxyHostDraft : (set.proxyHost || '');
+  const pPort = S.netOpen ? S.proxyPortDraft : (set.proxyPort ? String(set.proxyPort) : '');
+  const showHostPort = ['http', 'https', 'socks4', 'socks5'].includes(pMode);
+  const mirrorVal = S.netOpen ? S.mirrorDraft : (set.githubMirror || '');
+
+  const chevronSvg = '<svg class="upd-disc-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
+  const proxyOpts = [
+    ['system', t('upd_proxy_system')],
+    ['direct', t('upd_proxy_direct')],
+    ['http', 'HTTP'],
+    ['https', 'HTTPS'],
+    ['socks4', 'SOCKS4'],
+    ['socks5', 'SOCKS5'],
+  ];
 
   return `<div class="settings-group" id="settings-updates"><div class="lbl">${esc(t('upd_sec'))}</div><div class="card upd-card">
     <div class="row">${icon('download')}<div>
@@ -951,19 +1065,48 @@ function updatesCardHtml() {
       <div class="ctl"><button class="switch" role="switch" aria-checked="${preOn}" data-act="upd-toggle-pre"><span class="lbl">${esc(preOn ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
     <div class="upd-subhead"><span>${esc(t('upd_hot_head'))}</span>
       <button class="btn sm subtle" data-act="upd-apply-all" ${updDisabled ? 'disabled' : ''}>${icon('refresh', 'sm')}${esc(S.updBusy === 'all' ? t('upd_updating') : t('upd_all'))}</button></div>
-    <div class="upd-item"><div><div class="t">${esc(t('upd_op_title'))}</div><div class="d" title="${esc(opMeta)}">${esc(opMeta)}</div></div><div class="upd-item-ctl">${opCtl}</div></div>
-    <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d" title="${esc(prMeta)}">${esc(prMeta)}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" data-act="upd-apply" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(busyPr ? t('upd_updating') : t('upd_btn'))}</button></div></div>
-    <button class="upd-mirror-toggle" data-act="upd-mirror-toggle" aria-expanded="${S.mirrorOpen}">
-      <span class="upd-mirror-lbl">${chevronSvg}<span>${esc(t('upd_mirror_lbl'))}</span></span>
-      <span class="upd-mirror-badge ${hasMirror ? 'on' : ''}">${esc(hasMirror ? t('upd_mirror_custom') : t('upd_mirror_direct'))}</span>
+    ${compRow('dlssnr', 'upd_dnr_title', dnr, false)}
+    ${compRow('openrr', 'upd_orr_title', orr, true)}
+    <div class="upd-item"><div><div class="t">${esc(t('upd_op_title'))}</div><div class="d${opAvailCls}" title="${esc(opMeta)}">${esc(opMeta)}</div></div><div class="upd-item-ctl">${opCtl}</div></div>
+    <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d${prAvailCls}" title="${esc(prMeta)}">${esc(prMeta)}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" data-act="upd-apply" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(busyPr ? t('upd_updating') : t('upd_btn'))}</button></div></div>
+    <button class="upd-disc-toggle" id="btn-upd-alerts" data-act="upd-alerts-toggle" aria-expanded="${S.alertsOpen}">
+      <span class="upd-disc-lbl">${chevronSvg}<span>${esc(t('upd_alerts_lbl'))}</span></span>
+      <span class="upd-disc-badge">${esc(alertsBadge)}</span>
     </button>
-    ${S.mirrorOpen ? `<div class="upd-mirror-body">
+    ${S.alertsOpen ? `<div class="upd-disc-body" id="upd-alerts-body">
+      <div class="upd-alert-grid">
+        <label class="upd-alert-chk"><input type="checkbox" data-notify="launcher" ${np.launcher ? 'checked' : ''}><span>${esc(t('upd_al_launcher'))}</span></label>
+        <label class="upd-alert-chk"><input type="checkbox" data-notify="data" ${np.data ? 'checked' : ''}><span>${esc(t('upd_al_data'))}</span></label>
+        <label class="upd-alert-chk"><input type="checkbox" data-notify="dlssnr" ${np.dlssnr ? 'checked' : ''}><span>${esc(t('upd_al_dlssnr'))}</span></label>
+        <label class="upd-alert-chk"><input type="checkbox" data-notify="openrr" ${np.openrr ? 'checked' : ''}><span>${esc(t('upd_al_openrr'))}</span></label>
+      </div>
+      <div class="upd-disc-hint">${esc(t('upd_alerts_hint'))}</div>
+    </div>` : ''}
+    <button class="upd-disc-toggle" id="btn-upd-net" data-act="upd-net-toggle" aria-expanded="${S.netOpen}">
+      <span class="upd-disc-lbl">${chevronSvg}<span>${esc(t('upd_net_lbl'))}</span></span>
+      <span class="upd-disc-badge ${netCustom ? 'on' : ''}">${esc(netBadge)}</span>
+    </button>
+    ${S.netOpen ? `<div class="upd-disc-body" id="upd-net-body">
+      <div class="upd-sub-lbl">${esc(t('upd_proxy_lbl'))}</div>
+      <div class="upd-proxy-row">
+        <select class="select sm" id="upd-proxy-mode" aria-label="${esc(t('upd_proxy_lbl'))}">
+          ${proxyOpts.map(([v, l]) => `<option value="${v}" ${pMode === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+        </select>
+        ${showHostPort ? `
+          <input class="input mono host" id="upd-proxy-host" spellcheck="false" placeholder="127.0.0.1" value="${esc(pHost)}">
+          <span class="upd-proxy-sep">:</span>
+          <input class="input mono port" id="upd-proxy-port" spellcheck="false" maxlength="5" inputmode="numeric" placeholder="7890" value="${esc(pPort)}">
+        ` : ''}
+        <button class="btn sm" data-act="upd-proxy-save">${esc(t('upd_proxy_save'))}</button>
+      </div>
+      <div class="upd-net-div"></div>
+      <div class="upd-sub-lbl">${esc(t('upd_mirror_lbl'))}</div>
       <div class="upd-mirror-row">
         <input class="input mono" id="upd-mirror" spellcheck="false" placeholder="${esc(t('upd_mirror_ph'))}" value="${esc(mirrorVal)}">
         <button class="btn sm" data-act="upd-mirror-save">${esc(t('upd_mirror_save'))}</button>
         ${(hasMirror || mirrorVal) ? `<button class="btn sm subtle" data-act="upd-mirror-clear">${esc(t('upd_mirror_clear'))}</button>` : ''}
       </div>
-      <div class="upd-mirror-hint">${esc(t('upd_mirror_hint'))}</div>
+      <div class="upd-disc-hint">${esc(t('upd_net_hint'))}</div>
     </div>` : ''}
   </div></div>`;
 }
@@ -1065,6 +1208,9 @@ async function loadInfo() {
   S.themePref = OPT.theme || s.theme || 'system';
   S.updates = S.info.updates || null;
   S.mirrorDraft = s.githubMirror || '';
+  S.proxyModeDraft = s.proxyMode || 'system';
+  S.proxyHostDraft = s.proxyHost || '';
+  S.proxyPortDraft = s.proxyPort ? String(s.proxyPort) : '';
   applyTheme();
 }
 async function checkUpdates(force, silent) {
@@ -1076,6 +1222,7 @@ async function checkUpdates(force, silent) {
     S.updates = r.updates || null;
     if (S.info) S.info.updates = S.updates;
     renderUpdatePill();
+    renderDetail();
     if (!silent) {
       const lu = S.updates && S.updates.launcher;
       if (S.updates && (S.updates.state === 'offline' || S.updates.state === 'error')) {
@@ -1213,6 +1360,34 @@ const ACT = {
     try { await api('/api/open', { target: 'release', tag: el.dataset.tag || '' }); }
     catch (e) { toast(errText(e), true); }
   },
+  async 'upd-self-update'() {
+    if (S.updBusy) return;
+    S.updBusy = 'launcher'; renderDialog();
+    try {
+      const r = await api('/api/updates/self-update', {});
+      toast(t('upd_restarting'));
+      if (r && r.restarting) {
+        // Poll until the restarted launcher is back on the same port + token, then reload cleanly
+        setTimeout(() => {
+          let tries = 0;
+          const timer = setInterval(async () => {
+            tries++;
+            try {
+              await api('/api/heartbeat', {});
+              clearInterval(timer);
+              window.location.reload();
+            } catch (e) {
+              if (tries >= 30) clearInterval(timer);
+            }
+          }, 500);
+        }, 700);
+      }
+    } catch (e) {
+      toast(errText(e), true);
+      S.updBusy = '';
+      renderDialog();
+    }
+  },
   async 'upd-toggle-auto'() {
     const cur = S.info && S.info.settings ? S.info.settings.autoCheckUpdates !== false : true;
     try {
@@ -1285,15 +1460,40 @@ const ACT = {
         if (Array.isArray(r.presets)) S.info.presets = r.presets;
         if (Array.isArray(r.presetCategories)) S.info.presetCategories = r.presetCategories;
       }
-      renderDetail(); toast(t('upd_toast_reset'));
+      renderUpdatePill(); renderDetail(); toast(t('upd_toast_reset'));
     } catch (e) { toast(errText(e), true); }
     finally { S.updBusy = ''; renderDialog(); }
   },
-  'upd-mirror-toggle'() {
-    S.mirrorOpen = !S.mirrorOpen;
-    if (S.mirrorOpen) S.mirrorDraft = (S.info && S.info.settings && S.info.settings.githubMirror) || '';
+  'upd-alerts-toggle'() {
+    S.alertsOpen = !S.alertsOpen;
     renderDialog();
-    if (S.mirrorOpen) { const inp = $('#upd-mirror'); if (inp) inp.focus(); }
+  },
+  'upd-net-toggle'() {
+    S.netOpen = !S.netOpen;
+    if (S.netOpen) {
+      const set = (S.info && S.info.settings) || {};
+      S.mirrorDraft = set.githubMirror || '';
+      S.proxyModeDraft = set.proxyMode || 'system';
+      S.proxyHostDraft = set.proxyHost || '';
+      S.proxyPortDraft = set.proxyPort ? String(set.proxyPort) : '';
+    }
+    renderDialog();
+  },
+  async 'upd-proxy-save'() {
+    const sel = $('#upd-proxy-mode');
+    const mode = sel ? sel.value : S.proxyModeDraft;
+    const hostEl = $('#upd-proxy-host');
+    const portEl = $('#upd-proxy-port');
+    const host = hostEl ? hostEl.value.trim() : S.proxyHostDraft.trim();
+    const port = portEl ? portEl.value.trim() : S.proxyPortDraft.trim();
+    try {
+      const r = await api('/api/settings', { proxyMode: mode, proxyHost: host, proxyPort: port || 0 });
+      if (S.info) S.info.settings = r.settings;
+      S.proxyModeDraft = r.settings.proxyMode || 'system';
+      S.proxyHostDraft = r.settings.proxyHost || '';
+      S.proxyPortDraft = r.settings.proxyPort ? String(r.settings.proxyPort) : '';
+      renderDialog(); toast(t('upd_proxy_saved'));
+    } catch (e) { toast(errText(e), true); }
   },
   async 'upd-mirror-save'() {
     const inp = $('#upd-mirror');
@@ -1479,6 +1679,8 @@ document.addEventListener('input', (ev) => {
   const id = ev.target.id;
   if (id === 'search') { S.search = ev.target.value; renderLibrary(); }
   else if (id === 'upd-mirror') { S.mirrorDraft = ev.target.value; }
+  else if (id === 'upd-proxy-host') { S.proxyHostDraft = ev.target.value; }
+  else if (id === 'upd-proxy-port') { S.proxyPortDraft = ev.target.value; }
   else if (id === 'dlssd') {
     const g = selected(); if (g) formFor(g).dlssd = ev.target.value;
   }
@@ -1493,14 +1695,33 @@ document.addEventListener('input', (ev) => {
     if (sum && needDll) sum.innerHTML = f.dll.trim() ? tv(g.status.installed ? 'sum_re' : 'sum_install', { route: routeName(g.status.installed ? g.status.route : f.route) }) : esc(t('sum_need_model'));
   }
 });
-document.addEventListener('change', (ev) => {
+document.addEventListener('change', async (ev) => {
   if (ev.target.id === 'sel-model') { formFor(selected()).model = ev.target.value; }
   else if (ev.target.id === 'sel-preset') { const g = selected(); if (g) { formFor(g).presetId = ev.target.value; renderDetail(); } }
   else if (ev.target.id === 'fb-hidden') { const d = S.dialog; d.hidden = ev.target.checked; browse(d, d.res ? d.res.path : ''); }
+  else if (ev.target.id === 'upd-proxy-mode') {
+    S.proxyModeDraft = ev.target.value;
+    if (['http', 'https', 'socks4', 'socks5'].includes(S.proxyModeDraft)) {
+      if (!S.proxyHostDraft) S.proxyHostDraft = '127.0.0.1';
+      if (!S.proxyPortDraft) S.proxyPortDraft = '7890';
+    }
+    renderDialog();
+  }
+  else if (ev.target.dataset && ev.target.dataset.notify) {
+    const key = ev.target.dataset.notify;
+    const cur = notifyPrefs();
+    cur[key] = !!ev.target.checked;
+    try {
+      const r = await api('/api/settings', { notifyUpdates: cur });
+      if (S.info) S.info.settings = r.settings;
+      renderUpdatePill(); renderDetail(); renderDialog();
+    } catch (e) { toast(errText(e), true); }
+  }
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && S.dialog) { closeDialog(); return; }
   if (ev.key === 'Enter' && ev.target.id === 'upd-mirror') { ACT['upd-mirror-save'](); return; }
+  if (ev.key === 'Enter' && (ev.target.id === 'upd-proxy-host' || ev.target.id === 'upd-proxy-port')) { ACT['upd-proxy-save'](); return; }
   if (ev.key === 'Enter' && ev.target.id === 'fb-path') { browse(S.dialog, ev.target.value.trim()); return; }
   if ((ev.ctrlKey && ev.key.toLowerCase() === 'f') || (ev.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(ev.target.tagName))) {
     ev.preventDefault(); const s = $('#search'); if (s) { s.focus(); s.select(); } return;

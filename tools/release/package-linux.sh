@@ -636,3 +636,26 @@ else
         exit "$failed"
     fi
 fi
+
+# Build compact launcher-only self-update archive (~80 KB): NEVER includes upstream install.sh!
+launcher_stage="$work/launcher-update"
+mkdir -p -- "$launcher_stage/launcher/web"
+cp -- "$repo/tools/linux/launcher"/*.py "$launcher_stage/launcher/"
+cp -- "$repo/tools/linux/launcher/web"/* "$launcher_stage/launcher/web/"
+cp -- "$repo/tools/linux/OptiScalerNR-Launcher.sh" "$launcher_stage/OptiScalerNR-Launcher.sh"
+cp -- "$repo/tools/linux/uninstall.sh" "$launcher_stage/uninstall.sh"
+printf '%s\n' "$version" > "$launcher_stage/VERSION"
+chmod 0644 "$launcher_stage/launcher"/*.py "$launcher_stage/launcher/web"/* "$launcher_stage/VERSION"
+chmod 0755 "$launcher_stage/OptiScalerNR-Launcher.sh" "$launcher_stage/uninstall.sh"
+rm -rf -- "$launcher_stage/launcher/__pycache__"
+
+launcher_tgz="$out/OptiScalerNR-Launcher-Update-Linux.tar.gz"
+rm -f -- "$launcher_tgz" "$launcher_tgz.sha256"
+tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" --format=gnu \
+    -C "$launcher_stage" -cf - launcher OptiScalerNR-Launcher.sh uninstall.sh VERSION \
+    | compress_stream 1 > "$launcher_tgz.part.$$"
+mv -f -- "$launcher_tgz.part.$$" "$launcher_tgz"
+(cd -- "$out" && sha256sum -- "OptiScalerNR-Launcher-Update-Linux.tar.gz" > "OptiScalerNR-Launcher-Update-Linux.tar.gz.sha256")
+echo "   $(du -h -- "$launcher_tgz" | cut -f1)  $launcher_tgz"
+echo "   sha256 $(cut -d' ' -f1 "$launcher_tgz.sha256")"
+rm -rf -- "$launcher_stage"

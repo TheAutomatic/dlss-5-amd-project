@@ -732,6 +732,17 @@ class TestUpdates(unittest.TestCase):
                     self.assertEqual(code, 200)
                     self.assertEqual(r["settings"]["githubMirror"], "https://gh-proxy.com/")
                     self.assertTrue(r["settings"]["includePrerelease"])
+                    # Proxy & notifyUpdates persisted and validated
+                    code, r = c.call("/api/settings", {"proxyMode": "socks5", "proxyHost": "127.0.0.1", "proxyPort": 7890,
+                                                       "notifyUpdates": {"launcher": True, "data": False, "dlssnr": True, "openrr": False}})
+                    self.assertEqual(code, 200)
+                    self.assertEqual(r["settings"]["proxyMode"], "socks5")
+                    self.assertEqual(r["settings"]["proxyHost"], "127.0.0.1")
+                    self.assertEqual(r["settings"]["proxyPort"], 7890)
+                    self.assertFalse(r["settings"]["notifyUpdates"]["data"])
+                    self.assertFalse(r["settings"]["notifyUpdates"]["openrr"])
+                    code, r = c.call("/api/settings", {"proxyMode": "socks5", "proxyHost": "127.0.0.1", "proxyPort": 99999})
+                    self.assertEqual(code, 400)
                     # Open release synthesizes canonical GitHub URL
                     code, r = c.call("/api/open", {"target": "release", "tag": "v2.1.2"})
                     self.assertEqual(code, 200)
@@ -743,6 +754,137 @@ class TestUpdates(unittest.TestCase):
                 os.environ.pop("OPTISCALER_NO_NETWORK", None)
             else:
                 os.environ["OPTISCALER_NO_NETWORK"] = old_env
+
+    def test_stage2_component_versions_and_proxy_packets(self):
+        self.assertEqual(updates.compare_component_versions("0.1.0m7", "0.1.0m8"), -1)
+        self.assertEqual(updates.compare_component_versions("0.1.0m8", "0.1.0m10"), -1)
+        self.assertEqual(updates.compare_component_versions("0.1.7.1plus5", "0.1.7.1plus6"), -1)
+        self.assertEqual(updates.compare_component_versions("0.1.7.1plus5", "0.1.7.1plus10"), -1)
+        self.assertEqual(updates.compare_component_versions("0.1.0m7", "0.1.0m7"), 0)
+        # Proxy sanitization allows localhost/LAN proxy endpoints while blocking credentials/injection
+        self.assertEqual(updates.sanitize_proxy("system"), {"mode": "system", "host": "", "port": 0})
+        self.assertEqual(updates.sanitize_proxy("direct"), {"mode": "direct", "host": "", "port": 0})
+        self.assertEqual(updates.sanitize_proxy("socks5", "127.0.0.1", "7890"), {"mode": "socks5", "host": "127.0.0.1", "port": 7890})
+        self.assertEqual(updates.sanitize_proxy("https", "[::1]", 8443), {"mode": "https", "host": "::1", "port": 8443})
+        for bad in (("ftp", "127.0.0.1", 80), ("http", "", 8080), ("socks5", "user@host", 1080), ("socks4", "127.0.0.1", 0), ("http", "a\r\nb", 80)):
+            with self.assertRaises(ValueError):
+                updates.sanitize_proxy(*bad)
+        # SOCKS4a and SOCKS5 hostname packet framing
+        s4 = updates._build_socks4a_request("github.com", 443)
+        self.assertTrue(s4.startswith(b"\x04\x01\x01\xbb\x00\x00\x00\x01\x00github.com\x00"))
+        s5 = updates._build_socks5_connect_request("github.com", 443)
+        self.assertEqual(s5, b"\x05\x01\x00\x03\x0agithub.com\x01\xbb")
+
+    def test_stage2_component_hot_updates_and_launcher_self_update(self):
+        import io as _io
+        import tarfile as _tf
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            pkg_root = d / "pkg"
+            (pkg_root / "launcher" / "web").mkdir(parents=True)
+            (pkg_root / "dlssnr-amd" / "lang" / "fonts").mkdir(parents=True)
+            (pkg_root / "optiscaler" / "release").mkdir(parents=True)
+            (pkg_root / "optiscaler" / "asi").mkdir(parents=True)
+            (pkg_root / "openrr-amd" / "shaders").mkdir(parents=True)
+            (pkg_root / "reshade").mkdir(parents=True)
+            (pkg_root / "install.sh").write_text("#!/bin/sh\necho bundled\n", encoding="utf-8")
+            (pkg_root / "OptiScalerNR-Launcher.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+            (pkg_root / "uninstall.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+            (pkg_root / "VERSION").write_text("2.1.1-alpha5\n", encoding="utf-8")
+            (pkg_root / "OptiScaler-NR-package.json").write_text(json.dumps({
+                "version": "2.1.1-alpha5", "arch": "x86_64", "bits": 64,
+                "upstreamVersion": "0.1.0m7", "openrrVersion": "0.1.7.1plus5",
+            }), encoding="utf-8")
+            (pkg_root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI")
+            (pkg_root / "dlssnr-amd" / "lang" / "zh-CN.txt").write_text("zh", encoding="utf-8")
+            (pkg_root / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf").write_bytes(b"FONT")
+            pe_buf = bytearray(4096)
+            pe_buf[0:2] = b"MZ"
+            struct.pack_into("<I", pe_buf, 0x3C, 0x80)
+            pe_buf[0x80:0x84] = b"PE\x00\x00"
+            struct.pack_into("<HHIIIHH", pe_buf, 0x84, 0x8664, 1, 0, 0, 0, 240, 0x2002)
+            struct.pack_into("<H", pe_buf, 0x98, 0x020B)
+            pe64 = bytes(pe_buf)
+            (pkg_root / "optiscaler" / "asi" / "openrr-amd.asi").write_bytes(pe64)
+            (pkg_root / "optiscaler" / "asi" / "OptiPatcher.asi").write_bytes(pe64)
+            (pkg_root / "optiscaler" / "asi" / "dlssnr-amd.asi").write_bytes(pe64)
+            (pkg_root / "reshade" / "dlssnr_amd.addon64").write_bytes(pe64)
+            (pkg_root / "launcher" / "__main__.py").write_text("# old\n", encoding="utf-8")
+            (pkg_root / "launcher" / "updates.py").write_text("# old\n", encoding="utf-8")
+            (pkg_root / "launcher" / "web" / "app.js").write_text("// old\n", encoding="utf-8")
+
+            pkg = Package(pkg_root)
+            mgr = updates.UpdateManager(d / "cache", pkg)
+
+            # 1) OpenRR zip hot-update skips aco/, activates, and resets cleanly
+            zbuf = _io.BytesIO()
+            with zipfile.ZipFile(zbuf, "w") as zf:
+                zf.writestr("OptiScaler/plugins/openrr-amd.asi", pe64)
+                zf.writestr("openrr-amd/shaders/ae.spv", b"NEWSPV")
+                zf.writestr("openrr-amd/aco/win-only.bin", b"SKIPME")
+                zf.writestr("openrr-amd.ini", b"[OpenRR]\n")
+            zbytes = zbuf.getvalue()
+            zsha = hashlib.sha256(zbytes).hexdigest()
+            self.assertTrue(mgr._stage_openrr_archive(zbytes, "0.1.7.1plus6", zsha, "2026-12-02"))
+            ov = mgr.active_openrr_override()
+            self.assertIsNotNone(ov)
+            self.assertEqual(ov["version"], "0.1.7.1plus6")
+            self.assertFalse((ov["assetsDir"] / "aco").exists())
+            mgr.reset("openrr")
+            self.assertIsNone(mgr.active_openrr_override())
+
+            # 2) DLSSNR tar.gz hot-update overlays bundled optiscaler/release & CJK lang, activates & resets
+            tbuf = _io.BytesIO()
+            with _tf.open(fileobj=tbuf, mode="w:gz") as tf:
+                for rel, content in [
+                    ("DLSSNR-AMD/install.sh", b"#!/bin/sh\necho m8\n"),
+                    ("DLSSNR-AMD/dlssnr-amd/readme.txt", b"m8"),
+                    ("DLSSNR-AMD/optiscaler/asi/dlssnr-amd.asi", pe64),
+                    ("DLSSNR-AMD/reshade/dlssnr_amd.addon64", pe64),
+                ]:
+                    ti = _tf.TarInfo(rel)
+                    ti.size = len(content)
+                    tf.addfile(ti, _io.BytesIO(content))
+            tbytes = tbuf.getvalue()
+            tsha = hashlib.sha256(tbytes).hexdigest()
+            self.assertTrue(mgr._stage_dlssnr_archive(tbytes, "0.1.0m8", tsha, "2026-12-02"))
+            dov = mgr.active_dlssnr_override()
+            self.assertIsNotNone(dov)
+            self.assertEqual(dov["version"], "0.1.0m8")
+            self.assertTrue((dov["path"] / "optiscaler" / "release" / "OptiScaler.dll").is_file())
+            self.assertTrue((dov["path"] / "dlssnr-amd" / "lang" / "zh-CN.txt").is_file())
+            mgr.reset("dlssnr")
+            self.assertIsNone(mgr.active_dlssnr_override())
+
+            # 3) Launcher tarball self-update refuses upstream install.sh and applies allowlisted files atomically
+            bad_buf = _io.BytesIO()
+            with _tf.open(fileobj=bad_buf, mode="w:gz") as tf:
+                ti = _tf.TarInfo("install.sh")
+                ti.size = 4
+                tf.addfile(ti, _io.BytesIO(b"evil"))
+            with self.assertRaises(ValueError):
+                mgr.apply_launcher_tarball(bad_buf.getvalue(), "2.2.0")
+
+            good_buf = _io.BytesIO()
+            with _tf.open(fileobj=good_buf, mode="w:gz") as tf:
+                for rel, content in [
+                    ("launcher/__main__.py", b"# new\n"),
+                    ("launcher/updates.py", b"# new\n"),
+                    ("launcher/web/app.js", b"// new\n"),
+                    ("OptiScalerNR-Launcher.sh", b"#!/bin/sh\n# new\n"),
+                    ("uninstall.sh", b"#!/bin/sh\n# new\n"),
+                    ("VERSION", b"2.2.0\n"),
+                ]:
+                    ti = _tf.TarInfo(rel)
+                    ti.size = len(content)
+                    tf.addfile(ti, _io.BytesIO(content))
+            res = mgr.apply_launcher_tarball(good_buf.getvalue(), "2.2.0")
+            self.assertTrue(res["ok"])
+            self.assertEqual((pkg_root / "VERSION").read_text(encoding="utf-8").strip(), "2.2.0")
+            meta = json.loads((pkg_root / "OptiScaler-NR-package.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["version"], "2.2.0")
+            self.assertEqual(meta["upstreamVersion"], "0.1.0m7")
+            self.assertIn("bundled", (pkg_root / "install.sh").read_text(encoding="utf-8"))
 
 
 class TestDesktopEntry(unittest.TestCase):

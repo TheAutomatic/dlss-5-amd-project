@@ -525,10 +525,21 @@ static class LauncherSmoke
         catch (TargetInvocationException) { blockedHttp = true; }
         Check(blockedHttp, "mirror sanitizer rejects http loopback");
 
+        var compCmp = updType.GetMethod("CompareComponentVersions", BindingFlags.Static | BindingFlags.Public);
+        Check(((int?)compCmp.Invoke(null, new object[] { "0.1.0m10", "0.1.0m7" })) > 0, "component natural order 0.1.0m10 > 0.1.0m7");
+        Check(((int?)compCmp.Invoke(null, new object[] { "0.1.7.1plus10", "0.1.7.1plus5" })) > 0, "component natural order 0.1.7.1plus10 > 0.1.7.1plus5");
+
+        var proxyMethod = updType.GetMethod("SanitizeProxy", BindingFlags.Static | BindingFlags.Public);
+        Check(proxyMethod.Invoke(null, new object[] { "socks5", "127.0.0.1", 7890 }) != null, "valid socks5 loopback proxy accepted");
+        bool blockedProxy = false;
+        try { proxyMethod.Invoke(null, new object[] { "ftp", "127.0.0.1", 21 }); }
+        catch (TargetInvocationException) { blockedProxy = true; }
+        Check(blockedProxy, "proxy sanitizer rejects unsupported scheme");
+
         var canonMethod = updType.GetMethod("CanonicalReleaseUrl", BindingFlags.Static | BindingFlags.Public);
         Check((string)canonMethod.Invoke(null, new object[] { "v2.2.0" }) == "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0", "canonical release URL synthesized");
 
-        // Verify Updates UI: topbar pill + Settings Updates card (Dark ZH, Light EN, expanded Mirror Dark ZH).
+        // Verify Updates UI: calm-green topbar pill + main-page inline component pills + Settings Updates card.
         _window.Width = 1240; _window.Height = 800;
         ((ScrollViewer)Find("DetailsScroll")).ScrollToTop();
         Invoke("SetTheme", "dark");
@@ -537,6 +548,10 @@ static class LauncherSmoke
         Pump(300);
         var pill = (Button)Find("UpdateAvailablePill");
         Check(pill.IsVisible && Convert.ToString(pill.Content) == "↑ v2.2.1-alpha1", "topbar UpdateAvailablePill visible with target version");
+        var mochiPill = (Button)Find("MochiUpdatePill");
+        var openRrPill = (Button)Find("OpenRrUpdatePill");
+        Check(mochiPill.IsVisible && Convert.ToString(mochiPill.Content) == "↑ 0.1.0m8", "inline MochiUpdatePill visible");
+        Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "↑ 0.1.7.1plus6", "inline OpenRrUpdatePill visible");
         AssertLayout("updates-topbar-dark-zh");
         Shot("win-topbar-update-dark-zh", false);
 
@@ -563,10 +578,19 @@ static class LauncherSmoke
         Invoke("SetLanguage", "zh");
         Call("SeedUpdatesPreviewForSmoke", true, true);
         Pump(250);
+        var alertsPanel = (FrameworkElement)Find("UpdatesAlertsPanel");
         var mirrorPanel = (FrameworkElement)Find("UpdatesMirrorPanel");
-        Check(mirrorPanel.IsVisible, "mirror disclosure panel visible when expanded");
+        var proxyHostPanel = (FrameworkElement)Find("UpdatesProxyHostPanel");
+        Check(alertsPanel.IsVisible, "alerts disclosure panel visible when expanded");
+        Check(mirrorPanel.IsVisible, "mirror/proxy disclosure panel visible when expanded");
+        Check(proxyHostPanel.IsVisible, "proxy host/port row visible for SOCKS5");
         if (sv != null && mirrorPanel != null) { mirrorPanel.BringIntoView(); Pump(250); }
         Shot("win-updates-mirror-dark-zh", false);
+
+        Invoke("SetTheme", "light");
+        Invoke("SetLanguage", "en");
+        if (sv != null && mirrorPanel != null) { mirrorPanel.BringIntoView(); Pump(250); }
+        Shot("win-updates-mirror-light-en", false);
 
         ((Button)Find("SettingsCloseButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Pump(150);

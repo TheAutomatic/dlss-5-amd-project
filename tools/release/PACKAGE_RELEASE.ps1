@@ -427,6 +427,11 @@ Get-ChildItem -LiteralPath $dlssnrResSrc -Recurse -File | ForEach-Object {
 $ownedSorted = [string[]]@($ownedSet)
 [Array]::Sort($ownedSorted, [StringComparer]::Ordinal)
 [IO.File]::WriteAllText((Join-Path $stage 'mochizuki-owned.txt'), (($ownedSorted -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
+$bundledVersionsJson = (@{
+    dlssnr = [string]$pinsManifest.dlssnr.version
+    openrr = [string]$pinsManifest.openrr.version
+} | ConvertTo-Json -Compress) + "`n"
+[IO.File]::WriteAllText((Join-Path $stage 'bundled-versions.json'), $bundledVersionsJson, [Text.UTF8Encoding]::new($false))
 
 @'
 @echo off
@@ -596,3 +601,45 @@ try {
 Write-Host "Product: $Version" -ForegroundColor Green
 Write-Host "Staged:  $stage" -ForegroundColor Green
 Write-Host "Zip:     $zip" -ForegroundColor Green
+
+# 12. Build compact launcher-only self-update zip from the ALREADY signed & BOM-normalized $stage
+$launcherUpdateZip = Join-Path $root "$OutDir/OptiScalerNR-Launcher-Update-Windows.zip"
+if (Test-Path -LiteralPath $launcherUpdateZip) { Remove-Item -LiteralPath $launcherUpdateZip -Force }
+$launcherUpdateEntries = [string[]]@(
+    'OptiScalerNRLauncher.exe',
+    'Setup.ps1',
+    'Uninstall_OptiScaler_NR.ps1',
+    'launcher-worker.ps1',
+    'install-capabilities.ps1',
+    'library-scan.ps1',
+    'proxy-probe.ps1',
+    'xess-compat.ps1',
+    'proxy-profiles.json',
+    'launcher-overrides.json',
+    'VERSION'
+)
+$launcherExpected = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($rel in $launcherUpdateEntries) {
+    $srcPath = Join-Path $stage $rel
+    if (-not (Test-Path -LiteralPath $srcPath -PathType Leaf)) {
+        throw "Launcher update entry missing from stage: $rel"
+    }
+    $launcherExpected[$rel] = $expectedEntries[$rel]
+}
+try {
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $lArchive = [IO.Compression.ZipFile]::Open($launcherUpdateZip, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($rel in $launcherUpdateEntries) {
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($lArchive, (Join-Path $stage $rel), $rel, [IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally {
+        $lArchive.Dispose()
+    }
+    [OptiScaler.ParallelPackageTool]::VerifyZipEntries($launcherUpdateZip, $launcherExpected, $forbidden, $launcherUpdateEntries, $Jobs)
+    Write-Host "LauncherUpdateZip: $launcherUpdateZip" -ForegroundColor Green
+} catch {
+    if (Test-Path -LiteralPath $launcherUpdateZip) { Remove-Item -LiteralPath $launcherUpdateZip -Force }
+    throw "Launcher update archive validation failed; zip removed: $($_.Exception.Message)"
+}

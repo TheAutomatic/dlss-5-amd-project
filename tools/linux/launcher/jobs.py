@@ -20,9 +20,11 @@ _ids = itertools.count(1)
 
 
 def build_command(pkg: Package, folder: str, action: str, route: str | None = None, model: str | None = None,
-                  style: str | None = None, lumenite: bool | None = None, dll: str | None = None) -> list:
+                  style: str | None = None, lumenite: bool | None = None, dll: str | None = None,
+                  install_sh_override: Path | None = None) -> list:
     """argv for install.sh. ``action`` is install | remove | logs."""
-    cmd = ["bash", str(pkg.install_sh), str(folder)]
+    script = install_sh_override if (action == "install" and install_sh_override) else pkg.install_sh
+    cmd = ["bash", str(script), str(folder)]
     if action == "remove":
         return cmd + ["remove"]
     if action == "logs":

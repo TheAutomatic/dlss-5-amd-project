@@ -1008,30 +1008,122 @@ if ($launcherDecisions -and $launcherDecisions.modelSourceDll) {
     $modelSourceCandidates = @($chosenModelSource) + $modelSourceCandidates
 }
 $nv = Find-FirstFile $modelSourceCandidates
+function Compare-ComponentVersion([string]$A, [string]$B) {
+    if (-not $A -or -not $B) { return $null }
+    $ta = [regex]::Matches($A.Trim().TrimStart('v', 'V'), '\d+|[A-Za-z]+')
+    $tb = [regex]::Matches($B.Trim().TrimStart('v', 'V'), '\d+|[A-Za-z]+')
+    if ($ta.Count -eq 0 -or $tb.Count -eq 0) { return $null }
+    $n = [Math]::Min($ta.Count, $tb.Count)
+    for ($i = 0; $i -lt $n; $i++) {
+        $sa = $ta[$i].Value; $sb = $tb[$i].Value
+        $na = 0L; $nb = 0L
+        $ia = [long]::TryParse($sa, [ref]$na)
+        $ib = [long]::TryParse($sb, [ref]$nb)
+        if ($ia -and $ib) {
+            if ($na -ne $nb) { return $na.CompareTo($nb) }
+        } else {
+            $c = [StringComparer]::OrdinalIgnoreCase.Compare($sa, $sb)
+            if ($c -ne 0) { return $c }
+        }
+    }
+    return $ta.Count.CompareTo($tb.Count)
+}
+$bundledDlssnrVer = ''
+$bundledOpenRrVer = ''
+try {
+    $bvPath = Find-FirstFile @((Join-Path $Root 'bundled-versions.json'), (Join-Path $release 'bundled-versions.json'))
+    if ($bvPath) {
+        $bvObj = Get-Content -LiteralPath $bvPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($bvObj) {
+            $bundledDlssnrVer = [string]$bvObj.dlssnr
+            $bundledOpenRrVer = [string]$bvObj.openrr
+        }
+    } else {
+        $pinsPath = Join-Path $Root 'tools/build/upstream-pins.json'
+        if (Test-Path -LiteralPath $pinsPath -PathType Leaf) {
+            $pinsObj = Get-Content -LiteralPath $pinsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($pinsObj) {
+                $bundledDlssnrVer = [string]$pinsObj.dlssnr.version
+                $bundledOpenRrVer = [string]$pinsObj.openrr.version
+            }
+        }
+    }
+} catch { }
+function Resolve-LauncherHotUpdateDir([string]$Component, [string]$RequiredSubDir, [string[]]$AsiCandidates, [string]$BundledVersion) {
+    try {
+        if (-not $env:LOCALAPPDATA) { return $null }
+        $base = Join-Path $env:LOCALAPPDATA "OptScalerNR\Launcher\updates\$Component"
+        $ptrPath = Join-Path $base 'active.json'
+        if (-not (Test-Path -LiteralPath $ptrPath -PathType Leaf)) { return $null }
+        $ptrItem = Get-Item -LiteralPath $ptrPath -Force -ErrorAction SilentlyContinue
+        if ($ptrItem -and ($ptrItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $null }
+        $ptr = Get-Content -LiteralPath $ptrPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if (-not $ptr -or ([string]$ptr.dir) -notmatch '^[0-9a-f]{12}$' -or ([string]$ptr.sha256) -notmatch '^[0-9a-f]{64}$') { return $null }
+        if ($BundledVersion) {
+            $pv = [string]$ptr.version
+            if (-not $pv) { return $null }
+            $cmp = Compare-ComponentVersion $pv $BundledVersion
+            if ($null -ne $cmp -and $cmp -le 0) { return $null }
+        }
+        $dir = Join-Path $base ([string]$ptr.dir)
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return $null }
+        $dirItem = Get-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue
+        if ($dirItem -and ($dirItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $null }
+        if ($RequiredSubDir -and -not (Test-Path -LiteralPath (Join-Path $dir $RequiredSubDir) -PathType Container)) { return $null }
+        if ($AsiCandidates -and $AsiCandidates.Count -gt 0) {
+            $okAsi = $false
+            foreach ($rel in $AsiCandidates) {
+                $cand = Join-Path $dir $rel
+                if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Test-ValidPePlugin $cand)) { $okAsi = $true; break }
+            }
+            if (-not $okAsi) { return $null }
+        }
+        return $dir
+    } catch { return $null }
+}
+$hotDlssnrRoot = Resolve-LauncherHotUpdateDir 'dlssnr' 'dlssnr-amd\aco' @('OptiScaler\plugins\dlssnr-amd.asi', 'dlssnr-amd.asi') $bundledDlssnrVer
+$hotOpenRrRoot = Resolve-LauncherHotUpdateDir 'openrr' 'openrr-amd\shaders' @('OptiScaler\plugins\openrr-amd.asi', 'openrr-amd.asi') $bundledOpenRrVer
+if ($hotDlssnrRoot) { Write-Host "Using hot-updated mochizuki (DLSSNR-AMD) cache: $hotDlssnrRoot" -ForegroundColor Cyan }
+if ($hotOpenRrRoot) { Write-Host "Using hot-updated OpenRR-ASI cache: $hotOpenRrRoot" -ForegroundColor Cyan }
+
 # Neural Rendering is the official dlssnr-amd.asi, not the retired built-in
 # MochizukiNrRuntime.dll. Installation checks names and layout only.
-$mochizukiAsi = Find-FirstFile @(
+$mochiAsiCands = @()
+if ($hotDlssnrRoot) {
+    $mochiAsiCands += @((Join-Path $hotDlssnrRoot 'OptiScaler/plugins/dlssnr-amd.asi'), (Join-Path $hotDlssnrRoot 'dlssnr-amd.asi'))
+}
+$mochiAsiCands += @(
     (Join-Path $release 'OptiScaler/plugins/dlssnr-amd.asi'),
     (Join-Path $Root 'OptiScaler/plugins/dlssnr-amd.asi'),
     (Join-Path $release 'dlssnr-amd.asi'),
     (Join-Path $Root 'dlssnr-amd.asi')
 )
+$mochizukiAsi = Find-FirstFile $mochiAsiCands
 $mochizukiAssetsRoot = $null
-foreach ($candidate in @($release, $Root)) {
+$mochiRootCands = @()
+if ($hotDlssnrRoot) { $mochiRootCands += $hotDlssnrRoot }
+$mochiRootCands += @($release, $Root)
+foreach ($candidate in $mochiRootCands) {
     if (-not $mochizukiAssetsRoot -and
         (Test-Path -LiteralPath (Join-Path $candidate 'dlssnr-amd/shaders') -PathType Container)) {
         $mochizukiAssetsRoot = $candidate
     }
 }
 $mochizukiAssets = if ($mochizukiAssetsRoot) { Join-Path $mochizukiAssetsRoot 'dlssnr-amd' } else { $null }
-$mochizukiTools = Find-FirstFile @(
+$mochiToolCands = @()
+if ($hotDlssnrRoot) { $mochiToolCands += (Join-Path $hotDlssnrRoot 'model-tools/dlssnr_extract_model.exe') }
+$mochiToolCands += @(
     (Join-Path $Root 'model-tools/dlssnr_extract_model.exe'),
     (Join-Path $release 'model-tools/dlssnr_extract_model.exe')
 )
-$mochizukiInt4Tool = Find-FirstFile @(
+$mochizukiTools = Find-FirstFile $mochiToolCands
+$mochiInt4Cands = @()
+if ($hotDlssnrRoot) { $mochiInt4Cands += (Join-Path $hotDlssnrRoot 'model-tools/dlssnr-int4-weights.exe') }
+$mochiInt4Cands += @(
     (Join-Path $Root 'model-tools/dlssnr-int4-weights.exe'),
     (Join-Path $release 'model-tools/dlssnr-int4-weights.exe')
 )
+$mochizukiInt4Tool = Find-FirstFile $mochiInt4Cands
 $mochizukiProbe = $null
 if ($mochizukiAssets) { $mochizukiProbe = Find-FirstFile @((Join-Path $mochizukiAssets 'nr_present_probe.exe')) }
 if (-not $mochizukiProbe) { $mochizukiProbe = Find-FirstFile @((Join-Path $release 'nr_present_probe.exe'), (Join-Path $Root 'nr_present_probe.exe')) }
@@ -1319,10 +1411,16 @@ if ($installMochizuki) {
             $mochizukiSmallModel = $extractedSmall
         }
         # Keep the models in the package for later installs when that folder is writable.
+        # Always persist into the package folder (never the ephemeral hot-update cache).
+        $modelCacheDir = $mochizukiAssets
+        $pkgMochiDir = Join-Path $Root 'dlssnr-amd'
+        $relMochiDir = Join-Path $release 'dlssnr-amd'
+        if (Test-Path -LiteralPath $pkgMochiDir -PathType Container) { $modelCacheDir = $pkgMochiDir }
+        elseif (Test-Path -LiteralPath $relMochiDir -PathType Container) { $modelCacheDir = $relMochiDir }
         # A failed cache copy must not delete the staged file the install still needs.
         foreach ($pair in @(@($extractedOriginal, 'CC_SILVER_AARDWOLD.bin'), @($extractedSmall, 'CC_SMALL_FP8.bin'))) {
             if (-not (Test-Path -LiteralPath $pair[0] -PathType Leaf)) { continue }
-            $target = Join-Path $mochizukiAssets $pair[1]
+            $target = Join-Path $modelCacheDir $pair[1]
             try {
                 Copy-Item -LiteralPath $pair[0] -Destination $target -Force -ErrorAction Stop
                 if ($pair[1] -eq 'CC_SILVER_AARDWOLD.bin') { $mochizukiModel = $target } else { $mochizukiSmallModel = $target }
@@ -1575,7 +1673,10 @@ $openRrShadersSrc = $null
 $openRrShadersGfx11Src = $null
 $openRrAssetsSrc = $null
 if ($wantOpenRr) {
-    $openRrAssetsSrc = @((Join-Path $release 'openrr-amd'), (Join-Path $Root 'openrr-amd')) |
+    $rrAssetCands = @()
+    if ($hotOpenRrRoot) { $rrAssetCands += (Join-Path $hotOpenRrRoot 'openrr-amd') }
+    $rrAssetCands += @((Join-Path $release 'openrr-amd'), (Join-Path $Root 'openrr-amd'))
+    $openRrAssetsSrc = $rrAssetCands |
         Where-Object { Test-Path -LiteralPath (Join-Path $_ 'shaders') -PathType Container } |
         Select-Object -First 1
     if ($openRrAssetsSrc) {
@@ -2393,13 +2494,16 @@ if ($installMochizuki) {
     $gameFullPrefix = [IO.Path]::GetFullPath($game).TrimEnd('\', '/') + '\'
 
     function Find-PkgFile([string]$rel) {
-        return Find-FirstFile @(
-            (Join-Path $Root $rel),
-            (Join-Path $release $rel)
-        )
+        $cands = @()
+        if ($hotDlssnrRoot) { $cands += (Join-Path $hotDlssnrRoot $rel) }
+        $cands += @((Join-Path $Root $rel), (Join-Path $release $rel))
+        return Find-FirstFile $cands
     }
     function Find-PkgDir([string]$rel) {
-        foreach ($baseDir in @($Root, $release)) {
+        $bases = @()
+        if ($hotDlssnrRoot) { $bases += $hotDlssnrRoot }
+        $bases += @($Root, $release)
+        foreach ($baseDir in $bases) {
             if (-not $baseDir) { continue }
             $cand = Join-Path $baseDir $rel
             if (Test-Path -LiteralPath $cand -PathType Container) { return $cand }
@@ -2518,26 +2622,11 @@ if ($installMochizuki) {
         if (-not (Test-Path -LiteralPath $BinPath -PathType Leaf)) { return $false }
         try { return ((Get-Sha256 $BinPath).ToUpperInvariant() -eq $expected) } catch { if ($ThrowOnError) { throw }; return $false }
     }
-    $expShaFile = Find-FirstFile @(
-        (Join-Path $Root 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256'),
-        (Join-Path $release 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256')
-    )
-    $optShaFile = Find-FirstFile @(
-        (Join-Path $Root 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256'),
-        (Join-Path $release 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256')
-    )
-    $int4ShaFile = Find-FirstFile @(
-        (Join-Path $Root 'model-tools/CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin.sha256'),
-        (Join-Path $release 'model-tools/CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin.sha256')
-    )
-    $smallInt4ShaFile = Find-FirstFile @(
-        (Join-Path $Root 'model-tools/CC_SMALL_FP8_OPTIMIZED_INT4.bin.sha256'),
-        (Join-Path $release 'model-tools/CC_SMALL_FP8_OPTIMIZED_INT4.bin.sha256')
-    )
-    $smallInt4SinkShaFile = Find-FirstFile @(
-        (Join-Path $Root 'model-tools/CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin.sha256'),
-        (Join-Path $release 'model-tools/CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin.sha256')
-    )
+    $expShaFile = Find-PkgFile 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256'
+    $optShaFile = Find-PkgFile 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256'
+    $int4ShaFile = Find-PkgFile 'model-tools/CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin.sha256'
+    $smallInt4ShaFile = Find-PkgFile 'model-tools/CC_SMALL_FP8_OPTIMIZED_INT4.bin.sha256'
+    $smallInt4SinkShaFile = Find-PkgFile 'model-tools/CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin.sha256'
 
     $resourceRoot = Join-Path $mochizukiAssets ''
     $modelNames = @(
@@ -2792,10 +2881,7 @@ if ($installMochizuki) {
         $int4Ready = $true
         Write-Host 'Reused existing CC_SILVER_AARDWOLD_OPTIMIZED weights.' -ForegroundColor Green
     } elseif ($generateInt4) {
-        $optimizedDelta = Find-FirstFile @(
-            (Join-Path $Root 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta'),
-            (Join-Path $release 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta')
-        )
+        $optimizedDelta = Find-PkgFile 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta'
         if (-not (Test-Path -LiteralPath (Join-Path $game 'dlssnr-amd/CC_SILVER_AARDWOLD.bin') -PathType Leaf)) {
             Fail 'CC_SILVER_AARDWOLD_OPTIMIZED needs the original model, which is not installed.'
         }
@@ -2876,10 +2962,7 @@ if ($installMochizuki) {
         $experimentalReady = $true
         Write-Host 'Reused existing CC_SMALL_FP8_OPTIMIZED weights.' -ForegroundColor Green
     } elseif ($generateExperimental) {
-        $experimentalDelta = Find-FirstFile @(
-            (Join-Path $Root 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta'),
-            (Join-Path $release 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta')
-        )
+        $experimentalDelta = Find-PkgFile 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta'
         if (-not $experimentalDelta) {
             Fail 'CC_SMALL_FP8_OPTIMIZED was requested, but CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta is missing. Re-extract the complete package.'
         }
@@ -3019,46 +3102,22 @@ if ($installMochizuki) {
 
     # The ASI config template is installed once; a user's later edits win.
     $asiIni = Join-Path $game 'dlssnr-amd.ini'
-    $templateCandidates = switch ($InstallMode) {
-        'standalone' {
-            @(
-                (Join-Path $Root 'ini\dlssnr-amd-standalone.ini'),
-                (Join-Path $release 'ini\dlssnr-amd-standalone.ini'),
-                (Join-Path $Root 'dlssnr-amd-standalone.ini'),
-                (Join-Path $release 'dlssnr-amd-standalone.ini')
-            )
-        }
-        { $_ -like 'reshade-feeder*' } {
-            @(
-                (Join-Path $Root 'ini\dlssnr-amd-addon.ini'),
-                (Join-Path $release 'ini\dlssnr-amd-addon.ini'),
-                (Join-Path $Root 'dlssnr-amd-addon.ini'),
-                (Join-Path $release 'dlssnr-amd-addon.ini')
-            )
-        }
+    $templateRelCandidates = switch ($InstallMode) {
+        'standalone' { @('ini\dlssnr-amd-standalone.ini', 'dlssnr-amd-standalone.ini') }
+        { $_ -like 'reshade-feeder*' } { @('ini\dlssnr-amd-addon.ini', 'dlssnr-amd-addon.ini') }
         default {
             if ($RenoDX -eq 'off') {
-                @(
-                    (Join-Path $Root 'ini\dlssnr-amd-optiscaler.ini'),
-                    (Join-Path $release 'ini\dlssnr-amd-optiscaler.ini'),
-                    (Join-Path $Root 'dlssnr-amd-optiscaler.ini'),
-                    (Join-Path $release 'dlssnr-amd-optiscaler.ini')
-                )
+                @('ini\dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler.ini')
             } else {
-                @(
-                    (Join-Path $Root 'ini\dlssnr-amd-optiscaler-renodx.ini'),
-                    (Join-Path $release 'ini\dlssnr-amd-optiscaler-renodx.ini'),
-                    (Join-Path $Root 'dlssnr-amd-optiscaler-renodx.ini'),
-                    (Join-Path $release 'dlssnr-amd-optiscaler-renodx.ini'),
-                    (Join-Path $Root 'ini\dlssnr-amd-optiscaler.ini'),
-                    (Join-Path $release 'ini\dlssnr-amd-optiscaler.ini'),
-                    (Join-Path $Root 'dlssnr-amd-optiscaler.ini'),
-                    (Join-Path $release 'dlssnr-amd-optiscaler.ini')
-                )
+                @('ini\dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'ini\dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler.ini')
             }
         }
     }
-    $asiTemplate = Find-FirstFile $templateCandidates
+    $asiTemplate = $null
+    foreach ($relTpl in $templateRelCandidates) {
+        $asiTemplate = Find-PkgFile $relTpl
+        if ($asiTemplate) { break }
+    }
     $asiIniExisted = Test-Path -LiteralPath $asiIni -PathType Leaf
     $asiIniFresh = (-not $asiIniExisted) -or $overwriteIni
     if ($asiIniFresh -and $asiTemplate) {
@@ -3461,7 +3520,11 @@ $gameFullPrefixForRr = [IO.Path]::GetFullPath($game).TrimEnd('\', '/') + '\'
 
 if ($wantOpenRr) {
     $openRrAsiSrc = $null
-    foreach ($cand in @(
+    $openRrAsiCands = @()
+    if ($hotOpenRrRoot) {
+        $openRrAsiCands += @((Join-Path $hotOpenRrRoot 'OptiScaler\plugins\openrr-amd.asi'), (Join-Path $hotOpenRrRoot 'openrr-amd.asi'))
+    }
+    $openRrAsiCands += @(
         (Join-Path $release 'OptiScaler\plugins\openrr-amd.asi'),
         (Join-Path $Root 'OptiScaler\plugins\openrr-amd.asi'),
         (Join-Path $release 'plugins\openrr-amd.asi'),
@@ -3470,7 +3533,8 @@ if ($wantOpenRr) {
         (Join-Path $Root 'OptiScaler\plugins\openrr.asi'),
         (Join-Path $release 'plugins\openrr.asi'),
         (Join-Path $Root 'openrr.asi')
-    )) {
+    )
+    foreach ($cand in $openRrAsiCands) {
         if (Test-Path -LiteralPath $cand -PathType Leaf) { $openRrAsiSrc = $cand; break }
     }
     if (-not (Test-Path -LiteralPath $openRrPluginDir -PathType Container)) {
@@ -3523,7 +3587,10 @@ if ($wantOpenRr) {
             }
         }
     }
-    $openRrIniSrc = Find-FirstFile @((Join-Path $release 'openrr-amd.ini'), (Join-Path $Root 'openrr-amd.ini'))
+    $openRrIniCands = @()
+    if ($hotOpenRrRoot) { $openRrIniCands += @((Join-Path $hotOpenRrRoot 'openrr-amd.ini'), (Join-Path $hotOpenRrRoot 'OptiScaler\openrr-amd.ini')) }
+    $openRrIniCands += @((Join-Path $release 'openrr-amd.ini'), (Join-Path $Root 'openrr-amd.ini'))
+    $openRrIniSrc = Find-FirstFile $openRrIniCands
     $gameOpenRrIni = Join-Path $game 'openrr-amd.ini'
     $openRrIniExisted = Test-Path -LiteralPath $gameOpenRrIni -PathType Leaf
     $openRrIniFresh = (-not $openRrIniExisted) -or $overwriteIni

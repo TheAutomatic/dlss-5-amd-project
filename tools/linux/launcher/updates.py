@@ -1,29 +1,37 @@
-"""Online launcher version checks and hot-updates (OptiPatcher.asi & presets-overlay.json).
+"""Online launcher version checks, proxy transport, component hot-updates, and self-update.
 
 Zero GitHub API rate-limit design:
 - Primary source: static ``assets/updates/manifest.json`` on ``raw.githubusercontent.com`` (plus
   ``HEAD https://github.com/.../releases/latest`` 302 Location fallback for stable releases).
-- Optional user-supplied HTTPS GitHub mirror prefix with strict SSRF / private-IP / DNS-rebinding /
-  redirect validation; direct ``raw.githubusercontent.com`` is tried first for the tiny manifest.
-- Mandatory 64-hex SHA-256 verification (fail-closed) + PE64+DLL / schema validation before atomic
-  writes into the launcher's isolated cache directory. Never mutates user model weights.
+- Optional user-supplied proxy (system / direct / HTTP / HTTPS / SOCKS4a / SOCKS5) and optional
+  HTTPS GitHub mirror prefix with strict target-host allowlist, TLS target hostname verification,
+  and SSRF / private-IP / redirect validation.
+- Mandatory 64-hex SHA-256 verification (fail-closed) + PE64/PE32 / schema / allowlist validation
+  before atomic activation into isolated cache dirs. Never mutates user model weights.
+- Atomic self-update & versioned component pointer pattern inspired by OpenNR-Installer (MIT).
 """
 from __future__ import annotations
 
 import datetime
 import hashlib
+import io
 import ipaddress
 import json
 import os
 import re
+import secrets
+import shutil
 import socket
+import ssl
 import struct
+import tarfile
 import tempfile
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Optional
 
@@ -40,8 +48,16 @@ RELEASES_TAG_PREFIX = f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/tag
 COOLDOWN_SECONDS = 6 * 3600
 MAX_JSON_BYTES = 512 * 1024
 MAX_ASI_BYTES = 8 * 1024 * 1024
+MAX_LAUNCHER_ARCHIVE_BYTES = 25 * 1024 * 1024
+MAX_COMPONENT_ARCHIVE_BYTES = 192 * 1024 * 1024
+MAX_COMPONENT_EXTRACTED_BYTES = 512 * 1024 * 1024
+MAX_COMPONENT_ENTRIES = 5000
+MAX_HEADER_BYTES = 32 * 1024
 MIN_ASI_BYTES = 4096
 MAX_REDIRECTS = 5
+
+PROXY_MODES = ("system", "direct", "http", "https", "socks4", "socks5")
+NOTIFY_KEYS = ("launcher", "data", "dlssnr", "openrr")
 
 _GITHUB_ORIGIN_HOSTS = frozenset({
     "github.com",
@@ -51,11 +67,24 @@ _GITHUB_ORIGIN_HOSTS = frozenset({
     "github-releases.githubusercontent.com",
 })
 
+_FORBIDDEN_RE = re.compile(
+    r"^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|"
+    r"dlssnr(?:-int4|-small)?\.bin|"
+    r"CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_INT4|"
+    r"SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|"
+    r"SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$",
+    re.I,
+)
+_LAUNCHER_ALLOWED_RE = re.compile(
+    r"^(launcher/(?:[A-Za-z0-9_.-]+\.py|web/[A-Za-z0-9_.-]+)|OptiScalerNR-Launcher\.sh|uninstall\.sh|VERSION)$"
+)
 _TAG_RE = re.compile(r"^v?([0-9]+(?:\.[0-9]+){2,3}(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?)$")
 _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_SHA12_RE = re.compile(r"^[0-9a-f]{12}$")
 _CORE_RE = re.compile(r"^v?([0-9]+)\.([0-9]+)(?:\.([0-9]+))?(?:\.([0-9]+))?(?:-([0-9A-Za-z][0-9A-Za-z.-]*))?(?:\+.*)?$")
 _TOKEN_SPLIT_RE = re.compile(r"([0-9]+|[A-Za-z]+)")
 _PRERELEASE_RANK = {"dev": 0, "a": 1, "alpha": 1, "b": 2, "beta": 2, "pre": 3, "rc": 4}
+_PROXY_HOST_BAD_RE = re.compile(r"[\x00-\x20\x7f@/?#\\]")
 
 
 def _network_disabled() -> bool:
@@ -66,7 +95,7 @@ def _network_disabled() -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Natural SemVer + prerelease ordering
+# Natural SemVer + component version ordering
 # ---------------------------------------------------------------------------
 
 def parse_version(raw: Optional[str]):
@@ -108,7 +137,7 @@ def _pre_chunks(pre: str) -> list:
 
 
 def compare_versions(a: Optional[str], b: Optional[str]) -> Optional[int]:
-    """Compare two version strings with natural numeric prerelease order (-1, 0, 1, or None)."""
+    """Compare two SemVer strings with natural numeric prerelease order (-1, 0, 1, or None)."""
     pa, pb = parse_version(a), parse_version(b)
     if pa is None or pb is None:
         return None
@@ -130,6 +159,29 @@ def compare_versions(a: Optional[str], b: Optional[str]) -> Optional[int]:
     return 0
 
 
+def compare_component_versions(a: Optional[str], b: Optional[str]) -> Optional[int]:
+    """Compare upstream component versions such as ``0.1.0m7`` vs ``0.1.0m10`` or ``0.1.7.1plus5`` vs ``0.1.7.1plus6``."""
+    if not a or not b or not isinstance(a, str) or not isinstance(b, str):
+        return None
+    sa = a.strip().lstrip("vV")
+    sb = b.strip().lstrip("vV")
+    if not sa or not sb:
+        return None
+    sem = compare_versions(sa, sb)
+    if sem is not None:
+        return sem
+    ta = [(0, int(tok), "") if tok.isdigit() else (1, 0, tok.lower()) for tok in _TOKEN_SPLIT_RE.findall(sa)]
+    tb = [(0, int(tok), "") if tok.isdigit() else (1, 0, tok.lower()) for tok in _TOKEN_SPLIT_RE.findall(sb)]
+    if not ta or not tb:
+        return None
+    for x, y in zip(ta, tb):
+        if x != y:
+            return -1 if x < y else 1
+    if len(ta) != len(tb):
+        return -1 if len(ta) < len(tb) else 1
+    return 0
+
+
 def canonical_release_url(tag: Optional[str]) -> str:
     """Synthesize a strictly allowlisted GitHub Release URL for ``tag`` (or releases/latest)."""
     if tag and isinstance(tag, str):
@@ -142,8 +194,42 @@ def canonical_release_url(tag: Optional[str]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Mirror sanitization & safe HTTPS transport
+# Proxy, mirror & notification preference validation
 # ---------------------------------------------------------------------------
+
+def sanitize_proxy(mode: Optional[str], host: Optional[str] = "", port: Optional[int | str] = 0) -> dict:
+    """Validate optional proxy configuration. Allows localhost/LAN for the proxy endpoint itself."""
+    m = (mode or "system").strip().lower() if isinstance(mode, str) else "system"
+    if m not in PROXY_MODES:
+        raise ValueError(f"Unsupported proxy protocol: {mode}")
+    if m in ("system", "direct"):
+        return {"mode": m, "host": "", "port": 0}
+    h = (host or "").strip() if isinstance(host, str) else ""
+    if h.startswith("[") and h.endswith("]"):
+        h = h[1:-1].strip()
+    if not h or len(h) > 255 or _PROXY_HOST_BAD_RE.search(h):
+        raise ValueError("Proxy host must be a valid hostname or IP address without credentials or path.")
+    try:
+        p = int(str(port).strip())
+    except (TypeError, ValueError):
+        raise ValueError("Proxy port must be an integer between 1 and 65535.")
+    if p < 1 or p > 65535:
+        raise ValueError("Proxy port must be between 1 and 65535.")
+    return {"mode": m, "host": h, "port": p}
+
+
+def sanitize_notify_updates(raw: Optional[dict], base: Optional[dict] = None) -> dict:
+    out = {k: True for k in NOTIFY_KEYS}
+    if isinstance(base, dict):
+        for k in NOTIFY_KEYS:
+            if isinstance(base.get(k), bool):
+                out[k] = base[k]
+    if isinstance(raw, dict):
+        for k in NOTIFY_KEYS:
+            if k in raw and isinstance(raw[k], bool):
+                out[k] = raw[k]
+    return out
+
 
 def _is_blocked_ip(ip_str: str) -> bool:
     try:
@@ -152,7 +238,6 @@ def _is_blocked_ip(ip_str: str) -> bool:
         return False
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
-    # Block private, loopback, link-local, multicast, unspecified, reserved, CGNAT (100.64.0.0/10)
     if (
         ip.is_private
         or ip.is_loopback
@@ -221,10 +306,25 @@ def _is_allowed_manifest_target_url(target: str, url: str) -> bool:
         return False
     if target == "launcher":
         return url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/")
+    if target == "launcherArchive":
+        return (
+            url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
+            and url.endswith("/OptiScalerNR-Launcher-Update-Linux.tar.gz")
+        )
     if target == "optipatcher":
         return (
             url.startswith("https://github.com/optiscaler/OptiPatcher/releases/")
             or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/")
+        )
+    if target == "openrr":
+        return (
+            url.startswith(f"https://github.com/{REPO_OWNER}/OpenRR-ASI/releases/download/")
+            or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
+        )
+    if target == "dlssnr":
+        return (
+            url.startswith(f"https://github.com/{REPO_OWNER}/DLSSNR-AMD/releases/download/")
+            or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
         )
     if target in ("launcherOverrides", "presetsOverlay"):
         return (
@@ -243,12 +343,350 @@ def rewrite_github_url(url: str, mirror: str) -> str:
     return url
 
 
+# ---------------------------------------------------------------------------
+# Pure-stdlib HTTPS transport (system / direct / HTTP / HTTPS / SOCKS4a / SOCKS5)
+# ---------------------------------------------------------------------------
+
+def _read_exact(sock, n: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            raise OSError("Unexpected EOF from proxy.")
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def _format_host_header(host: str, port: int) -> str:
+    h = f"[{host}]" if ":" in host else host
+    return h if port == 443 else f"{h}:{port}"
+
+
+def _build_socks4a_request(target_host: str, target_port: int) -> bytes:
+    hb = target_host.encode("ascii")
+    if len(hb) > 255:
+        raise ValueError("Target hostname too long for SOCKS4a.")
+    return struct.pack("!BBH4s", 0x04, 0x01, target_port, b"\x00\x00\x00\x01") + b"\x00" + hb + b"\x00"
+
+
+def _build_socks5_connect_request(target_host: str, target_port: int) -> bytes:
+    hb = target_host.encode("ascii")
+    if len(hb) > 255:
+        raise ValueError("Target hostname too long for SOCKS5.")
+    return struct.pack("!BBBB", 0x05, 0x01, 0x00, 0x03) + bytes([len(hb)]) + hb + struct.pack("!H", target_port)
+
+
+def _socks4a_handshake(sock, target_host: str, target_port: int) -> None:
+    sock.sendall(_build_socks4a_request(target_host, target_port))
+    rep = _read_exact(sock, 8)
+    if rep[1] != 0x5A:
+        raise OSError(f"SOCKS4a proxy rejected connection (code 0x{rep[1]:02x}).")
+
+
+def _socks5_handshake(sock, target_host: str, target_port: int) -> None:
+    sock.sendall(b"\x05\x01\x00")
+    greet = _read_exact(sock, 2)
+    if greet[0] != 0x05:
+        raise OSError("Invalid SOCKS5 proxy response.")
+    if greet[1] == 0xFF:
+        raise OSError("SOCKS5 proxy requires authentication (not supported).")
+    if greet[1] != 0x00:
+        raise OSError(f"Unsupported SOCKS5 auth method 0x{greet[1]:02x}.")
+    sock.sendall(_build_socks5_connect_request(target_host, target_port))
+    head = _read_exact(sock, 4)
+    if head[0] != 0x05 or head[1] != 0x00:
+        raise OSError(f"SOCKS5 CONNECT failed (reply 0x{head[1]:02x}).")
+    atyp = head[3]
+    if atyp == 0x01:
+        _read_exact(sock, 6)
+    elif atyp == 0x03:
+        alen = _read_exact(sock, 1)[0]
+        _read_exact(sock, alen + 2)
+    elif atyp == 0x04:
+        _read_exact(sock, 18)
+    else:
+        raise OSError(f"Unknown SOCKS5 address type 0x{atyp:02x}.")
+
+
+def _http_connect_handshake(sock, target_host: str, target_port: int) -> None:
+    authority = f"[{target_host}]:{target_port}" if ":" in target_host else f"{target_host}:{target_port}"
+    req = f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\nProxy-Connection: keep-alive\r\n\r\n".encode("ascii")
+    sock.sendall(req)
+    buf = bytearray()
+    while b"\r\n\r\n" not in buf:
+        chunk = sock.recv(4096)
+        if not chunk:
+            raise OSError("Proxy closed connection during CONNECT.")
+        buf.extend(chunk)
+        if len(buf) > MAX_HEADER_BYTES:
+            raise OSError("Proxy CONNECT response headers too large.")
+    status_line = bytes(buf).split(b"\r\n", 1)[0].decode("latin-1", "replace")
+    parts = status_line.split(" ", 2)
+    code = int(parts[1]) if len(parts) >= 2 and parts[1].isdigit() else 0
+    if code == 407:
+        raise OSError("HTTP proxy requires authentication (HTTP 407).")
+    if code != 200:
+        raise OSError(f"Proxy CONNECT failed: {status_line}")
+
+
+class _MemoryBioTlsStream:
+    """Pumps an inner TLS 1.2+ session over an outer TLS ``SSLSocket`` using ``ssl.MemoryBIO``."""
+
+    def __init__(self, outer_sock, inner_ctx: ssl.SSLContext, server_hostname: str):
+        self._outer = outer_sock
+        self._in_bio = ssl.MemoryBIO()
+        self._out_bio = ssl.MemoryBIO()
+        self._ssl_obj = inner_ctx.wrap_bio(self._in_bio, self._out_bio, server_hostname=server_hostname)
+        self._handshake()
+
+    def _flush_out(self) -> None:
+        out = self._out_bio.read()
+        if out:
+            self._outer.sendall(out)
+
+    def _feed_in(self) -> bool:
+        data = self._outer.recv(16384)
+        if not data:
+            self._in_bio.write_eof()
+            return False
+        self._in_bio.write(data)
+        return True
+
+    def _handshake(self) -> None:
+        while True:
+            try:
+                self._ssl_obj.do_handshake()
+                self._flush_out()
+                return
+            except ssl.SSLWantReadError:
+                self._flush_out()
+                if not self._feed_in():
+                    raise OSError("TLS handshake over HTTPS proxy truncated.")
+            except ssl.SSLWantWriteError:
+                self._flush_out()
+
+    def sendall(self, data: bytes) -> None:
+        mv = memoryview(data)
+        off = 0
+        while off < len(mv):
+            try:
+                n = self._ssl_obj.write(mv[off:])
+                off += n
+                self._flush_out()
+            except ssl.SSLWantReadError:
+                self._flush_out()
+                if not self._feed_in():
+                    raise OSError("HTTPS proxy closed during write.")
+            except ssl.SSLWantWriteError:
+                self._flush_out()
+
+    def recv(self, n: int) -> bytes:
+        while True:
+            try:
+                return self._ssl_obj.read(n)
+            except ssl.SSLWantReadError:
+                self._flush_out()
+                if not self._feed_in():
+                    return b""
+            except ssl.SSLWantWriteError:
+                self._flush_out()
+            except ssl.SSLEOFError:
+                return b""
+
+    def close(self) -> None:
+        try:
+            self._outer.close()
+        except OSError:
+            pass
+
+
+def _read_http_response(stream, method: str, max_bytes: int):
+    """Parse an HTTP/1.1 response from ``stream`` (supports Content-Length, chunked, and HEAD/204/304)."""
+    raw = bytearray()
+    while b"\r\n\r\n" not in raw:
+        chunk = stream.recv(8192)
+        if not chunk:
+            raise OSError("Connection closed before HTTP headers completed.")
+        raw.extend(chunk)
+        if len(raw) > MAX_HEADER_BYTES:
+            raise ValueError("HTTP response headers too large.")
+    sep = raw.index(b"\r\n\r\n")
+    head_bytes = bytes(raw[:sep])
+    leftover = bytes(raw[sep + 4:])
+
+    lines = head_bytes.split(b"\r\n")
+    status_line = lines[0].decode("latin-1", "replace")
+    parts = status_line.split(" ", 2)
+    if len(parts) < 2 or not parts[1].isdigit():
+        raise ValueError(f"Invalid HTTP status line: {status_line}")
+    status = int(parts[1])
+    headers: dict[str, str] = {}
+    for line in lines[1:]:
+        if b":" not in line:
+            continue
+        k, v = line.split(b":", 1)
+        headers[k.decode("latin-1").strip()] = v.decode("latin-1").strip()
+
+    if method.upper() == "HEAD" or status in (204, 304) or (300 <= status < 400):
+        return status, headers, b""
+
+    # Case-insensitive header lookup
+    hdr_low = {k.lower(): v for k, v in headers.items()}
+    te = hdr_low.get("transfer-encoding", "").lower()
+    if "chunked" in te:
+        buf = bytearray(leftover)
+        out = bytearray()
+
+        def ensure(need: int) -> None:
+            while len(buf) < need:
+                c = stream.recv(16384)
+                if not c:
+                    raise OSError("Truncated chunked HTTP response.")
+                buf.extend(c)
+
+        while True:
+            while b"\r\n" not in buf:
+                if len(buf) > 4096:
+                    raise ValueError("Chunk size line too long.")
+                c = stream.recv(8192)
+                if not c:
+                    raise OSError("Truncated chunk size line.")
+                buf.extend(c)
+            idx = buf.index(b"\r\n")
+            if idx > 4096:
+                raise ValueError("Chunk size line too long.")
+            size_tok = bytes(buf[:idx]).split(b";", 1)[0].strip()
+            del buf[:idx + 2]
+            try:
+                chunk_len = int(size_tok, 16)
+            except ValueError:
+                raise ValueError("Invalid HTTP chunk size.")
+            if chunk_len < 0 or len(out) + chunk_len > max_bytes:
+                raise ValueError("Response stream exceeded maximum allowed size.")
+            if chunk_len == 0:
+                break
+            ensure(chunk_len + 2)
+            out.extend(buf[:chunk_len])
+            if buf[chunk_len:chunk_len + 2] != b"\r\n":
+                raise ValueError("Missing CRLF after HTTP chunk.")
+            del buf[:chunk_len + 2]
+        return status, headers, bytes(out)
+
+    cl_str = hdr_low.get("content-length")
+    if cl_str and cl_str.isdigit():
+        expected = int(cl_str)
+        if expected > max_bytes:
+            raise ValueError("Response exceeds maximum allowed size.")
+        out = bytearray(leftover[:expected])
+        while len(out) < expected:
+            c = stream.recv(min(65536, expected - len(out)))
+            if not c:
+                raise OSError("Truncated HTTP response body.")
+            out.extend(c)
+        return status, headers, bytes(out)
+
+    out = bytearray(leftover)
+    if len(out) > max_bytes:
+        raise ValueError("Response stream exceeded maximum allowed size.")
+    while True:
+        c = stream.recv(65536)
+        if not c:
+            break
+        out.extend(c)
+        if len(out) > max_bytes:
+            raise ValueError("Response stream exceeded maximum allowed size.")
+    return status, headers, bytes(out)
+
+
+def _request_via_proxy_tunnel(
+    url: str, method: str, req_headers: dict, max_bytes: int, timeout: float, proxy: dict
+):
+    parsed = urllib.parse.urlsplit(url)
+    target_host = parsed.hostname or ""
+    target_port = parsed.port or 443
+    path_q = parsed.path or "/"
+    if parsed.query:
+        path_q += "?" + parsed.query
+    if any(ch in target_host or ch in path_q for ch in ("\r", "\n")):
+        raise ValueError("Invalid characters in request URL.")
+
+    raw_sock = socket.create_connection((proxy["host"], proxy["port"]), timeout=timeout)
+    stream = None
+    try:
+        raw_sock.settimeout(timeout)
+        inner_ctx = ssl.create_default_context()
+        inner_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        mode = proxy["mode"]
+        if mode == "http":
+            _http_connect_handshake(raw_sock, target_host, target_port)
+            stream = inner_ctx.wrap_socket(raw_sock, server_hostname=target_host)
+        elif mode == "https":
+            outer_ctx = ssl.create_default_context()
+            outer_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+            outer_tls = outer_ctx.wrap_socket(raw_sock, server_hostname=proxy["host"])
+            raw_sock = outer_tls
+            _http_connect_handshake(outer_tls, target_host, target_port)
+            stream = _MemoryBioTlsStream(outer_tls, inner_ctx, server_hostname=target_host)
+        elif mode == "socks4":
+            _socks4a_handshake(raw_sock, target_host, target_port)
+            stream = inner_ctx.wrap_socket(raw_sock, server_hostname=target_host)
+        elif mode == "socks5":
+            _socks5_handshake(raw_sock, target_host, target_port)
+            stream = inner_ctx.wrap_socket(raw_sock, server_hostname=target_host)
+        else:
+            raise ValueError(f"Unsupported tunnel proxy mode: {mode}")
+
+        lines = [
+            f"{method.upper()} {path_q} HTTP/1.1",
+            f"Host: {_format_host_header(target_host, target_port)}",
+            "Accept-Encoding: identity",
+            "Connection: close",
+        ]
+        for k, v in req_headers.items():
+            if any(ch in k or ch in str(v) for ch in ("\r", "\n")):
+                continue
+            lines.append(f"{k}: {v}")
+        req_bytes = ("\r\n".join(lines) + "\r\n\r\n").encode("ascii")
+        stream.sendall(req_bytes)
+        return _read_http_response(stream, method, max_bytes)
+    finally:
+        if stream is not None:
+            try:
+                stream.close()
+            except OSError:
+                pass
+        else:
+            try:
+                raw_sock.close()
+            except OSError:
+                pass
+
+
+def _resolve_system_proxy() -> Optional[dict]:
+    """Detect system HTTPS/ALL_PROXY if it uses SOCKS/HTTPS proxy schemes urllib cannot handle."""
+    proxies = urllib.request.getproxies()
+    raw = proxies.get("https") or proxies.get("all") or ""
+    if not raw:
+        return None
+    p = urllib.parse.urlsplit(raw)
+    sch = p.scheme.lower()
+    if sch in ("socks5", "socks5h"):
+        return sanitize_proxy("socks5", p.hostname or "", p.port or 1080)
+    if sch in ("socks4", "socks4a"):
+        return sanitize_proxy("socks4", p.hostname or "", p.port or 1080)
+    if sch == "https" and p.hostname:
+        return sanitize_proxy("https", p.hostname, p.port or 443)
+    return None
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
-def _open_https_once(url: str, method: str, headers: dict, timeout: float, allowed_mirror_host: str):
+def _open_https_once(
+    url: str, method: str, headers: dict, max_bytes: int, timeout: float, allowed_mirror_host: str, proxy: dict
+):
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme.lower() != "https":
         raise ValueError("Refusing non-HTTPS URL.")
@@ -258,84 +696,51 @@ def _open_https_once(url: str, method: str, headers: dict, timeout: float, allow
         allowed_hosts.add(allowed_mirror_host.lower())
     if host not in allowed_hosts:
         raise ValueError(f"Host not allowlisted: {host}")
-    if _host_is_private_or_internal(host, resolve_dns=True):
+
+    is_github_origin = host in _GITHUB_ORIGIN_HOSTS
+    eff_proxy = proxy
+    if proxy["mode"] == "system":
+        sys_p = _resolve_system_proxy()
+        if sys_p is not None:
+            eff_proxy = sys_p
+
+    use_tunnel = eff_proxy["mode"] in ("http", "https", "socks4", "socks5")
+    # Static private/internal check always runs; only resolve DNS locally for non-GitHub mirror hosts without a proxy
+    resolve_dns = (not is_github_origin) and (not use_tunnel)
+    if _host_is_private_or_internal(host, resolve_dns=resolve_dns):
         raise ValueError(f"Refusing private/internal host: {host}")
+
+    if use_tunnel:
+        return _request_via_proxy_tunnel(url, method, headers, max_bytes, timeout, eff_proxy)
+
     req = urllib.request.Request(url, method=method, headers=headers)
-    opener = urllib.request.build_opener(_NoRedirect)
+    handlers = [_NoRedirect]
+    if eff_proxy["mode"] == "direct":
+        handlers.append(urllib.request.ProxyHandler({}))
+    opener = urllib.request.build_opener(*handlers)
     try:
         resp = opener.open(req, timeout=timeout)
-        return resp.status, dict(resp.headers.items()), resp
     except urllib.error.HTTPError as e:
-        return e.code, dict(e.headers.items()), e
-
-
-def _http_get_bytes(url: str, max_bytes: int, timeout: float = 15.0, mirror: str = "", etag: str = ""):
-    """Fetch HTTPS resource with manual redirect validation and strict byte limit.
-    Returns ``(status, bytes_or_None, headers)``.
-    """
-    clean_mirror = sanitize_mirror(mirror)
-    mirror_host = (urllib.parse.urlsplit(clean_mirror).hostname or "").lower() if clean_mirror else ""
-    cur_url = rewrite_github_url(url, clean_mirror)
-    req_headers = {"User-Agent": "OptiScalerNR-Launcher-Linux"}
-    if etag:
-        req_headers["If-None-Match"] = etag
-
-    for _ in range(MAX_REDIRECTS + 1):
-        status, resp_headers, resp = _open_https_once(cur_url, "GET", req_headers, timeout, mirror_host)
-        try:
-            if status in (301, 302, 303, 307, 308):
-                loc = resp_headers.get("Location") or resp_headers.get("location") or ""
-                if not loc:
-                    raise ValueError("Redirect missing Location header.")
-                nxt = urllib.parse.urljoin(cur_url, loc)
-                cur_url = nxt
-                # Drop ETag on cross-host redirect
-                req_headers.pop("If-None-Match", None)
-                continue
-            if status == 304:
-                return 304, None, resp_headers
-            if status != 200:
-                raise ValueError(f"HTTP {status}")
-            cl = resp_headers.get("Content-Length") or resp_headers.get("content-length")
-            if cl and cl.isdigit() and int(cl) > max_bytes:
-                raise ValueError("Response exceeds maximum allowed size.")
-            chunks = []
-            total = 0
-            while True:
-                buf = resp.read(16384)
-                if not buf:
-                    break
-                total += len(buf)
-                if total > max_bytes:
-                    raise ValueError("Response stream exceeded maximum allowed size.")
-                chunks.append(buf)
-            return 200, b"".join(chunks), resp_headers
-        finally:
-            try:
-                resp.close()
-            except Exception:
-                pass
-    raise ValueError("Too many redirects.")
-
-
-def _head_releases_latest_tag(timeout: float = 10.0, mirror: str = "") -> Optional[str]:
-    """Zero-rate-limit stable release check via ``HEAD /releases/latest`` 302 Location."""
-    clean_mirror = sanitize_mirror(mirror)
-    mirror_host = (urllib.parse.urlsplit(clean_mirror).hostname or "").lower() if clean_mirror else ""
-    url = rewrite_github_url(RELEASES_LATEST_URL, clean_mirror)
-    status, headers, resp = _open_https_once(url, "HEAD", {"User-Agent": "OptiScalerNR-Launcher-Linux"}, timeout, mirror_host)
+        resp = e
     try:
-        if status not in (301, 302, 303, 307, 308):
-            return None
-        loc = headers.get("Location") or headers.get("location") or ""
-        marker = f"/{REPO_OWNER}/{REPO_NAME}/releases/tag/"
-        idx = loc.find(marker)
-        if idx < 0:
-            return None
-        tag = loc[idx + len(marker):].split("?", 1)[0].split("#", 1)[0].strip("/")
-        if _TAG_RE.match(tag):
-            return tag
-        return None
+        status = resp.status
+        resp_headers = dict(resp.headers.items())
+        if method.upper() == "HEAD" or status in (204, 304) or (300 <= status < 400):
+            return status, resp_headers, b""
+        cl = resp_headers.get("Content-Length") or resp_headers.get("content-length")
+        if cl and cl.isdigit() and int(cl) > max_bytes:
+            raise ValueError("Response exceeds maximum allowed size.")
+        chunks = []
+        total = 0
+        while True:
+            buf = resp.read(65536)
+            if not buf:
+                break
+            total += len(buf)
+            if total > max_bytes:
+                raise ValueError("Response stream exceeded maximum allowed size.")
+            chunks.append(buf)
+        return status, resp_headers, b"".join(chunks)
     finally:
         try:
             resp.close()
@@ -343,16 +748,72 @@ def _head_releases_latest_tag(timeout: float = 10.0, mirror: str = "") -> Option
             pass
 
 
+def _http_get_bytes(
+    url: str,
+    max_bytes: int,
+    timeout: float = 15.0,
+    mirror: str = "",
+    etag: str = "",
+    proxy: Optional[dict] = None,
+):
+    """Fetch HTTPS resource with manual redirect validation and strict byte limit."""
+    clean_mirror = sanitize_mirror(mirror)
+    clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
+    mirror_host = (urllib.parse.urlsplit(clean_mirror).hostname or "").lower() if clean_mirror else ""
+    cur_url = rewrite_github_url(url, clean_mirror)
+    req_headers = {"User-Agent": "OptiScalerNR-Launcher-Linux"}
+    if etag:
+        req_headers["If-None-Match"] = etag
+
+    for _ in range(MAX_REDIRECTS + 1):
+        status, resp_headers, body = _open_https_once(
+            cur_url, "GET", req_headers, max_bytes, timeout, mirror_host, clean_proxy
+        )
+        if status in (301, 302, 303, 307, 308):
+            loc = resp_headers.get("Location") or resp_headers.get("location") or ""
+            if not loc:
+                raise ValueError("Redirect missing Location header.")
+            cur_url = urllib.parse.urljoin(cur_url, loc)
+            req_headers.pop("If-None-Match", None)
+            continue
+        if status == 304:
+            return 304, None, resp_headers
+        if status != 200:
+            raise ValueError(f"HTTP {status}")
+        return 200, body, resp_headers
+    raise ValueError("Too many redirects.")
+
+
+def _head_releases_latest_tag(timeout: float = 10.0, mirror: str = "", proxy: Optional[dict] = None) -> Optional[str]:
+    """Zero-rate-limit stable release check via ``HEAD /releases/latest`` 302 Location."""
+    clean_mirror = sanitize_mirror(mirror)
+    clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
+    mirror_host = (urllib.parse.urlsplit(clean_mirror).hostname or "").lower() if clean_mirror else ""
+    url = rewrite_github_url(RELEASES_LATEST_URL, clean_mirror)
+    status, headers, _ = _open_https_once(
+        url, "HEAD", {"User-Agent": "OptiScalerNR-Launcher-Linux"}, 0, timeout, mirror_host, clean_proxy
+    )
+    if status not in (301, 302, 303, 307, 308):
+        return None
+    loc = headers.get("Location") or headers.get("location") or ""
+    marker = f"/{REPO_OWNER}/{REPO_NAME}/releases/tag/"
+    idx = loc.find(marker)
+    if idx < 0:
+        return None
+    tag = loc[idx + len(marker):].split("?", 1)[0].split("#", 1)[0].strip("/")
+    return tag if _TAG_RE.match(tag) else None
+
+
 # ---------------------------------------------------------------------------
-# PE64 + DLL verification & file helpers
+# PE verification & safe archive extraction helpers
 # ---------------------------------------------------------------------------
 
-def is_valid_asi_pe64(data: bytes) -> bool:
-    """Verify ``data`` is a valid 64-bit Windows DLL (AMD64 PE32+ with IMAGE_FILE_DLL)."""
+def is_valid_pe_dll(data: bytes, bits: int = 64, max_bytes: int = MAX_ASI_BYTES) -> bool:
+    """Verify ``data`` is a valid Windows DLL (PE32+ AMD64 for bits=64, PE32 x86 for bits=32)."""
     if not isinstance(data, (bytes, bytearray)):
         return False
     n = len(data)
-    if n < MIN_ASI_BYTES or n > MAX_ASI_BYTES or data[:2] != b"MZ":
+    if n < MIN_ASI_BYTES or n > max_bytes or data[:2] != b"MZ":
         return False
     (e_lfanew,) = struct.unpack_from("<I", data, 0x3C)
     if e_lfanew < 0x40 or e_lfanew + 26 > n:
@@ -360,14 +821,30 @@ def is_valid_asi_pe64(data: bytes) -> bool:
     if data[e_lfanew:e_lfanew + 4] != b"PE\x00\x00":
         return False
     machine, _sections, _ts, _sym, _nsym, opt_size, chars = struct.unpack_from("<HHIIIHH", data, e_lfanew + 4)
-    if machine != 0x8664:
-        return False
     if (chars & 0x2000) == 0:  # IMAGE_FILE_DLL
         return False
     if opt_size < 2 or e_lfanew + 24 + 2 > n:
         return False
     (opt_magic,) = struct.unpack_from("<H", data, e_lfanew + 24)
-    return opt_magic == 0x020B  # PE32+
+    if bits == 64:
+        return machine == 0x8664 and opt_magic == 0x020B
+    return machine == 0x014C and opt_magic == 0x010B
+
+
+def is_valid_asi_pe64(data: bytes) -> bool:
+    return is_valid_pe_dll(data, bits=64, max_bytes=MAX_ASI_BYTES)
+
+
+def _is_valid_pe_file(path: Path, bits: int = 64, max_bytes: int = 64 * 1024 * 1024) -> bool:
+    try:
+        if path.is_symlink() or not path.is_file():
+            return False
+        st = path.stat()
+        if st.st_size < MIN_ASI_BYTES or st.st_size > max_bytes:
+            return False
+        return is_valid_pe_dll(path.read_bytes(), bits=bits, max_bytes=max_bytes)
+    except OSError:
+        return False
 
 
 def _sha256_file(path: Path) -> str:
@@ -386,7 +863,7 @@ def _sha256_file(path: Path) -> str:
         return ""
 
 
-def _atomic_write_bytes(dest: Path, data: bytes) -> None:
+def _atomic_write_bytes(dest: Path, data: bytes, mode: int = 0o644) -> None:
     if dest.is_symlink():
         raise ValueError(f"Refusing to overwrite symlink: {dest}")
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -394,7 +871,7 @@ def _atomic_write_bytes(dest: Path, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-        os.chmod(tmp, 0o644)
+        os.chmod(tmp, mode)
         os.replace(tmp, dest)
     except BaseException:
         try:
@@ -417,12 +894,167 @@ def _parse_iso_date_ts(s: Optional[str]) -> float:
     return 0.0
 
 
+def _clean_archive_relpath(raw: str) -> Optional[str]:
+    if not raw or "\x00" in raw:
+        raise ValueError("Archive entry contains NUL byte.")
+    norm = raw.replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if norm.startswith("/") or ":" in norm:
+        raise ValueError(f"Unsafe archive path: {raw}")
+    parts = [p for p in norm.split("/") if p and p != "."]
+    if any(p == ".." for p in parts):
+        raise ValueError(f"Path traversal in archive: {raw}")
+    if not parts:
+        return None
+    if _FORBIDDEN_RE.match(parts[-1]):
+        raise ValueError(f"Forbidden file in archive: {raw}")
+    return "/".join(parts)
+
+
+def _write_exclusive_stream(dest: Path, src_fp, budget: list[int], mode: int = 0o644) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(str(dest), flags, mode)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            while True:
+                buf = src_fp.read(65536)
+                if not buf:
+                    break
+                budget[0] -= len(buf)
+                if budget[0] < 0:
+                    raise ValueError("Archive expanded size exceeded safety limit.")
+                out.write(buf)
+        os.chmod(dest, mode)
+    except BaseException:
+        try:
+            dest.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def safe_extract_tar_gz(
+    data: bytes,
+    dest_dir: Path,
+    *,
+    allow_re: Optional[re.Pattern] = None,
+    strip_single_root: bool = False,
+    max_bytes: int = MAX_COMPONENT_EXTRACTED_BYTES,
+    max_entries: int = MAX_COMPONENT_ENTRIES,
+) -> list[str]:
+    """Safely extract a ``.tar.gz`` byte payload into ``dest_dir`` with streaming byte caps."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    budget = [max_bytes]
+    written: list[str] = []
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+        members = tf.getmembers()
+        if len(members) > max_entries:
+            raise ValueError("Archive contains too many entries.")
+        # Determine optional single top-level directory to strip
+        prefix = ""
+        if strip_single_root:
+            roots = set()
+            for m in members:
+                if m.issym() or m.islnk() or m.isdev() or m.isfifo():
+                    raise ValueError(f"Refusing special tar entry: {m.name}")
+                rel = _clean_archive_relpath(m.name)
+                if rel:
+                    roots.add(rel.split("/", 1)[0])
+            if len(roots) == 1:
+                only = next(iter(roots))
+                # Only strip if all non-root files are under only/
+                if all((_clean_archive_relpath(m.name) or "").startswith(only + "/") or _clean_archive_relpath(m.name) == only for m in members):
+                    prefix = only + "/"
+
+        for m in members:
+            if m.issym() or m.islnk() or m.isdev() or m.isfifo():
+                raise ValueError(f"Refusing symlink/special entry in tar archive: {m.name}")
+            rel = _clean_archive_relpath(m.name)
+            if not rel:
+                continue
+            if prefix and rel == prefix[:-1]:
+                continue
+            if prefix and rel.startswith(prefix):
+                rel = rel[len(prefix):]
+            if not rel:
+                continue
+            if m.isdir():
+                continue
+            if not m.isfile():
+                raise ValueError(f"Unsupported tar entry type: {m.name}")
+            if allow_re is not None and not allow_re.match(rel):
+                raise ValueError(f"Archive entry not in allowlist: {rel}")
+            fp = tf.extractfile(m)
+            if fp is None:
+                continue
+            mode = 0o755 if (rel.endswith(".sh") or (m.mode & 0o111) != 0 and rel.startswith("int4/")) else 0o644
+            _write_exclusive_stream(dest_dir / rel, fp, budget, mode=mode)
+            written.append(rel)
+    return written
+
+
+def safe_extract_zip(
+    data: bytes,
+    dest_dir: Path,
+    *,
+    skip_prefixes: tuple[str, ...] = (),
+    strip_single_root: bool = False,
+    max_bytes: int = MAX_COMPONENT_EXTRACTED_BYTES,
+    max_entries: int = MAX_COMPONENT_ENTRIES,
+) -> list[str]:
+    """Safely extract a ``.zip`` byte payload into ``dest_dir`` with streaming byte caps."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    budget = [max_bytes]
+    written: list[str] = []
+    with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+        infos = zf.infolist()
+        if len(infos) > max_entries:
+            raise ValueError("Zip archive contains too many entries.")
+        prefix = ""
+        if strip_single_root:
+            roots = set()
+            for info in infos:
+                rel = _clean_archive_relpath(info.filename)
+                if rel:
+                    roots.add(rel.split("/", 1)[0])
+            if len(roots) == 1:
+                only = next(iter(roots))
+                if any((_clean_archive_relpath(i.filename) or "").startswith(only + "/") for i in infos):
+                    prefix = only + "/"
+
+        for info in infos:
+            # Reject Unix symlinks in zip external_attr
+            unix_mode = (info.external_attr >> 16) & 0o170000
+            if unix_mode == 0o120000:
+                raise ValueError(f"Refusing symlink in zip archive: {info.filename}")
+            if info.is_dir():
+                continue
+            rel = _clean_archive_relpath(info.filename)
+            if not rel:
+                continue
+            if prefix and rel.startswith(prefix):
+                rel = rel[len(prefix):]
+            if not rel:
+                continue
+            low = rel.lower()
+            if any(low == sp or low.startswith(sp + "/") for sp in skip_prefixes):
+                continue
+            with zf.open(info, "r") as fp:
+                _write_exclusive_stream(dest_dir / rel, fp, budget, mode=0o644)
+            written.append(rel)
+    return written
+
+
 # ---------------------------------------------------------------------------
 # UpdateManager
 # ---------------------------------------------------------------------------
 
 class UpdateManager:
-    """Manages cached launcher update status & hot-updates inside an isolated ``cache_dir``."""
+    """Manages cached launcher update status, component hot-updates & self-update."""
 
     def __init__(self, cache_dir: Path, pkg):
         self.cache_dir = Path(cache_dir)
@@ -432,6 +1064,8 @@ class UpdateManager:
         self._optipatcher_path = self.cache_dir / "OptiPatcher.asi"
         self._optipatcher_meta = self.cache_dir / "OptiPatcher.meta.json"
         self._presets_overlay_path = self.cache_dir / "presets-overlay.json"
+        self._openrr_root = self.cache_dir / "updates" / "openrr"
+        self._dlssnr_root = self.cache_dir / "updates" / "dlssnr"
         self._state = self._load_state()
 
     def _load_state(self) -> dict:
@@ -453,6 +1087,80 @@ class UpdateManager:
             if p.is_file() and not p.is_symlink():
                 return p
         return None
+
+    def _read_active_pointer(self, comp_root: Path) -> Optional[dict]:
+        ptr = comp_root / "active.json"
+        if not ptr.is_file() or ptr.is_symlink():
+            return None
+        try:
+            doc = json.loads(ptr.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(doc, dict):
+            return None
+        dname = str(doc.get("dir") or "")
+        sha = str(doc.get("sha256") or "").lower()
+        ver = str(doc.get("version") or "").strip()
+        if not _SHA12_RE.match(dname) or not _SHA256_RE.match(sha) or not ver:
+            return None
+        target_dir = comp_root / dname
+        if not target_dir.is_dir() or target_dir.is_symlink():
+            return None
+        doc["path"] = target_dir
+        return doc
+
+    def active_openrr_override(self) -> Optional[dict]:
+        """Return active hot-updated OpenRR pointer ``{path, version, sha256, ...}`` if valid & newer than bundled."""
+        if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_openrr):
+            return None
+        ptr = self._read_active_pointer(self._openrr_root)
+        if not ptr:
+            return None
+        bundled_ver = self.pkg.openrr_version or ""
+        if bundled_ver:
+            cmp_val = compare_component_versions(ptr["version"], bundled_ver)
+            if cmp_val is not None and cmp_val <= 0:
+                return None
+        root = ptr["path"]
+        asi = root / "OptiScaler" / "plugins" / "openrr-amd.asi"
+        if not asi.is_file():
+            asi = root / "openrr-amd.asi"
+        if not _is_valid_pe_file(asi, bits=64) or not (root / "openrr-amd").is_dir():
+            return None
+        ptr["asiPath"] = asi
+        ptr["assetsDir"] = root / "openrr-amd"
+        ini = root / "openrr-amd.ini"
+        if not ini.is_file():
+            ini = root / "OptiScaler" / "openrr-amd.ini"
+        ptr["iniPath"] = ini if ini.is_file() else None
+        return ptr
+
+    def active_dlssnr_override(self) -> Optional[dict]:
+        """Return active hot-updated DLSSNR-AMD pointer if valid, arch-matched, and newer than bundled."""
+        if not (self.pkg and self.pkg.ok):
+            return None
+        ptr = self._read_active_pointer(self._dlssnr_root)
+        if not ptr:
+            return None
+        if str(ptr.get("arch") or "") != self.pkg.arch:
+            return None
+        bundled_ver = self.pkg.upstream_version or ""
+        if bundled_ver:
+            cmp_val = compare_component_versions(ptr["version"], bundled_ver)
+            if cmp_val is not None and cmp_val <= 0:
+                return None
+        root = ptr["path"]
+        if not (root / "install.sh").is_file() or not (root / "dlssnr-amd").is_dir():
+            return None
+        if self.pkg.bits == 64:
+            if not _is_valid_pe_file(root / "reshade" / "dlssnr_amd.addon64", bits=64):
+                return None
+            if not _is_valid_pe_file(root / "optiscaler" / "asi" / "dlssnr-amd.asi", bits=64):
+                return None
+        else:
+            if not _is_valid_pe_file(root / "reshade" / "dlssnr_amd.addon32", bits=32):
+                return None
+        return ptr
 
     def active_optipatcher_path(self) -> Optional[Path]:
         """Return cached hot-updated ``OptiPatcher.asi`` only if valid PE64+DLL and not older than bundled."""
@@ -477,7 +1185,6 @@ class UpdateManager:
                     float(meta.get("downloadedAt") or 0.0),
                     cand.stat().st_mtime,
                 )
-                # Prevent stale cache from downgrading a newer package build
                 if cached_ts + 60 < bundled_mtime:
                     return None
             except (OSError, ValueError):
@@ -514,13 +1221,20 @@ class UpdateManager:
                 item = launcher.get(ch)
                 if isinstance(item, dict) and parse_version(item.get("version")):
                     tag = str(item.get("tag") or ("v" + str(item["version"]).lstrip("v")))
-                    out["launcher"][ch] = {
+                    entry = {
                         "version": str(item["version"]).lstrip("v"),
                         "tag": tag,
                         "url": canonical_release_url(tag),
                         "summaryZh": str(item.get("summaryZh") or "")[:240],
                         "summaryEn": str(item.get("summaryEn") or "")[:240],
                     }
+                    lu_url = str(item.get("linuxUpdateUrl") or "")
+                    lu_sha = str(item.get("linuxUpdateSha256") or "").lower()
+                    if _is_allowed_manifest_target_url("launcherArchive", lu_url) and _SHA256_RE.match(lu_sha):
+                        entry["linuxUpdateUrl"] = lu_url
+                        entry["linuxUpdateSha256"] = lu_sha
+                    out["launcher"][ch] = entry
+
         for key in ("optipatcher", "presetsOverlay"):
             item = doc.get(key)
             if not isinstance(item, dict):
@@ -541,6 +1255,46 @@ class UpdateManager:
                 entry["revision"] = int(item.get("revision") or 0)
                 entry["extraCount"] = int(item.get("extraCount") or 0)
             out[key] = entry
+
+        # OpenRR-ASI component
+        orr = doc.get("openrr")
+        if isinstance(orr, dict):
+            ver = str(orr.get("version") or "").strip()
+            url = str(orr.get("url") or "")
+            sha = str(orr.get("sha256") or "").lower()
+            if ver and _is_allowed_manifest_target_url("openrr", url) and _SHA256_RE.match(sha):
+                out["openrr"] = {
+                    "version": ver,
+                    "updated": str(orr.get("updated") or ""),
+                    "url": url,
+                    "sha256": sha,
+                    "minLauncherVersion": str(orr.get("minLauncherVersion") or ""),
+                }
+
+        # DLSSNR-AMD (mochizuki) component
+        dnr = doc.get("dlssnr")
+        if isinstance(dnr, dict):
+            ver = str(dnr.get("version") or "").strip()
+            u64 = str(dnr.get("linux64Url") or "")
+            s64 = str(dnr.get("linux64Sha256") or "").lower()
+            u32 = str(dnr.get("linux32Url") or "")
+            s32 = str(dnr.get("linux32Sha256") or "").lower()
+            entry = {
+                "version": ver,
+                "updated": str(dnr.get("updated") or ""),
+                "minLauncherVersion": str(dnr.get("minLauncherVersion") or ""),
+            }
+            has_any = False
+            if ver and _is_allowed_manifest_target_url("dlssnr", u64) and _SHA256_RE.match(s64):
+                entry["linux64Url"] = u64
+                entry["linux64Sha256"] = s64
+                has_any = True
+            if ver and _is_allowed_manifest_target_url("dlssnr", u32) and _SHA256_RE.match(s32):
+                entry["linux32Url"] = u32
+                entry["linux32Sha256"] = s32
+                has_any = True
+            if has_any:
+                out["dlssnr"] = entry
         return out
 
     def _min_version_ok(self, min_ver: str) -> bool:
@@ -549,8 +1303,24 @@ class UpdateManager:
         cur = self.pkg.version if self.pkg else ""
         cmp_val = compare_versions(cur, min_ver)
         if cmp_val is None:
-            return True  # dev build
+            return True
         return cmp_val >= 0
+
+    def _pkg_dir_writable(self) -> bool:
+        if not (self.pkg and self.pkg.root and self.pkg.root.is_dir()):
+            return False
+        probe = self.pkg.root / f".upd-probe-{os.getpid()}-{secrets.token_hex(4)}"
+        try:
+            with open(probe, "wb") as f:
+                f.write(b"ok")
+            probe.unlink()
+            return True
+        except OSError:
+            try:
+                probe.unlink()
+            except OSError:
+                pass
+            return False
 
     def _resolve_launcher_candidate(self, manifest: dict, fallback_stable_tag: Optional[str], include_prerelease: bool) -> dict:
         cur = (self.pkg.version if self.pkg else "") or ""
@@ -572,9 +1342,17 @@ class UpdateManager:
             if best is None or (compare_versions(pre["version"], best["version"]) or 0) > 0:
                 best = pre
         if best is None:
-            return {"available": False, "latest": None}
+            return {"available": False, "latest": None, "canSelfUpdate": False}
         cmp_val = compare_versions(best["version"], cur)
         avail = bool(cmp_val is not None and cmp_val > 0)
+        can_self = bool(
+            avail
+            and best.get("linuxUpdateUrl")
+            and best.get("linuxUpdateSha256")
+            and self.pkg
+            and self.pkg.ok
+            and (self.pkg.root / "launcher").is_dir()
+        )
         return {
             "available": avail,
             "latest": best["version"],
@@ -583,6 +1361,7 @@ class UpdateManager:
             "isPrerelease": is_prerelease(best["version"]),
             "summaryZh": best.get("summaryZh") or "",
             "summaryEn": best.get("summaryEn") or "",
+            "canSelfUpdate": can_self,
         }
 
     def status(self, include_prerelease: bool = False) -> dict:
@@ -592,7 +1371,38 @@ class UpdateManager:
             fb_tag = self._state.get("fallbackStableTag")
             launcher_info = self._resolve_launcher_candidate(manifest, fb_tag, include_prerelease)
 
-            # OptiPatcher status (64-bit only)
+            # DLSSNR-AMD (mochizuki)
+            dnr_supported = bool(self.pkg and self.pkg.ok)
+            dnr_bundled = (self.pkg.upstream_version if self.pkg else "") or "0.1.0m7"
+            dnr_ov = self.active_dlssnr_override()
+            dnr_active_ver = dnr_ov["version"] if dnr_ov else dnr_bundled
+            remote_dnr = manifest.get("dlssnr") if isinstance(manifest, dict) else None
+            dnr_arch_ok = bool(
+                remote_dnr
+                and (
+                    (self.pkg and self.pkg.bits == 64 and remote_dnr.get("linux64Url"))
+                    or (self.pkg and self.pkg.bits == 32 and remote_dnr.get("linux32Url"))
+                )
+            )
+            dnr_compat = self._min_version_ok((remote_dnr or {}).get("minLauncherVersion") or "")
+            dnr_cmp = compare_component_versions(
+                (remote_dnr or {}).get("version") or "", dnr_active_ver
+            ) if remote_dnr else None
+            dnr_avail = bool(dnr_supported and dnr_arch_ok and dnr_compat and dnr_cmp is not None and dnr_cmp > 0)
+
+            # OpenRR-ASI (64-bit only)
+            orr_supported = bool(self.pkg and self.pkg.bits == 64 and self.pkg.has_openrr)
+            orr_bundled = (self.pkg.openrr_version if self.pkg else "") or ""
+            orr_ov = self.active_openrr_override()
+            orr_active_ver = orr_ov["version"] if orr_ov else orr_bundled
+            remote_orr = manifest.get("openrr") if isinstance(manifest, dict) else None
+            orr_compat = self._min_version_ok((remote_orr or {}).get("minLauncherVersion") or "")
+            orr_cmp = compare_component_versions(
+                (remote_orr or {}).get("version") or "", orr_active_ver
+            ) if (remote_orr and orr_active_ver) else None
+            orr_avail = bool(orr_supported and remote_orr and orr_compat and orr_cmp is not None and orr_cmp > 0)
+
+            # OptiPatcher (64-bit only)
             op_supported = bool(self.pkg and self.pkg.bits == 64 and self.pkg.has_optiscaler)
             bundled_op = self._bundled_optipatcher_path()
             cached_op = self.active_optipatcher_path()
@@ -615,7 +1425,7 @@ class UpdateManager:
                 except (OSError, ValueError):
                     pass
 
-            # Presets overlay status
+            # Presets overlay
             overlay_path = self.active_presets_overlay_path()
             active_rev = presets_mod.BASE_REVISION
             extra_count = 0
@@ -641,6 +1451,26 @@ class UpdateManager:
                 "error": self._state.get("lastError") or "",
                 "launcher": launcher_info,
                 "items": {
+                    "dlssnr": {
+                        "supported": dnr_supported,
+                        "hasOverride": bool(dnr_ov),
+                        "bundledVersion": dnr_bundled,
+                        "activeVersion": dnr_active_ver,
+                        "remoteVersion": (remote_dnr.get("version") or "") if remote_dnr else "",
+                        "remoteUpdated": (remote_dnr.get("updated") or "") if remote_dnr else "",
+                        "compatible": dnr_compat,
+                        "updateAvailable": dnr_avail,
+                    },
+                    "openrr": {
+                        "supported": orr_supported,
+                        "hasOverride": bool(orr_ov),
+                        "bundledVersion": orr_bundled,
+                        "activeVersion": orr_active_ver,
+                        "remoteVersion": (remote_orr.get("version") or "") if remote_orr else "",
+                        "remoteUpdated": (remote_orr.get("updated") or "") if remote_orr else "",
+                        "compatible": orr_compat,
+                        "updateAvailable": orr_avail,
+                    },
                     "optipatcher": {
                         "supported": op_supported,
                         "hasOverride": bool(cached_op),
@@ -666,9 +1496,16 @@ class UpdateManager:
                 },
             }
 
-    def check(self, force: bool = False, include_prerelease: bool = False, mirror: str = "") -> dict:
-        """Check GitHub for launcher & hot-update metadata (respects 6h cooldown unless ``force``)."""
+    def check(
+        self,
+        force: bool = False,
+        include_prerelease: bool = False,
+        mirror: str = "",
+        proxy: Optional[dict] = None,
+    ) -> dict:
+        """Check GitHub for launcher & component hot-update metadata."""
         clean_mirror = sanitize_mirror(mirror)
+        clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
         with self._lock:
             now = int(time.time())
             last = int(self._state.get("checkedAt") or 0)
@@ -686,16 +1523,18 @@ class UpdateManager:
         new_etag = etag_used
         err_msg = ""
 
-        # Try direct raw.githubusercontent.com first (short timeout) to keep manifest trust pinned
-        # even when a mirror is configured; fall back to mirror only on network error.
         attempts = [("", 4.5 if clean_mirror else 12.0)]
         if clean_mirror:
             attempts.append((clean_mirror, 12.0))
         for use_mirror, tout in attempts:
             try:
                 st, raw, hdrs = _http_get_bytes(
-                    MANIFEST_URL, MAX_JSON_BYTES, timeout=tout, mirror=use_mirror,
+                    MANIFEST_URL,
+                    MAX_JSON_BYTES,
+                    timeout=tout,
+                    mirror=use_mirror,
                     etag="" if use_mirror else etag_used,
+                    proxy=clean_proxy,
                 )
                 if st == 304 and self._state.get("manifest"):
                     manifest = self._state["manifest"]
@@ -710,11 +1549,10 @@ class UpdateManager:
             except Exception as e:
                 err_msg = str(e)
 
-        # Zero-rate-limit HEAD /releases/latest fallback for stable tag
         fb_tag = None
         for use_mirror, tout in attempts:
             try:
-                fb_tag = _head_releases_latest_tag(timeout=tout, mirror=use_mirror)
+                fb_tag = _head_releases_latest_tag(timeout=tout, mirror=use_mirror, proxy=clean_proxy)
                 if fb_tag:
                     break
             except Exception:
@@ -737,26 +1575,60 @@ class UpdateManager:
             self._save_state()
             return self.status(include_prerelease=include_prerelease)
 
-    def apply(self, target: str, mirror: str = "", include_prerelease: bool = False) -> dict:
+    def _download_with_fallback(
+        self, url: str, max_bytes: int, timeout: float, clean_mirror: str, clean_proxy: dict
+    ) -> bytes:
+        try:
+            st, payload, _ = _http_get_bytes(url, max_bytes, timeout=timeout, mirror=clean_mirror, proxy=clean_proxy)
+            if st == 200 and payload is not None:
+                return payload
+            raise RuntimeError(f"HTTP {st}")
+        except Exception:
+            if not clean_mirror:
+                raise
+            st, payload, _ = _http_get_bytes(url, max_bytes, timeout=timeout, mirror="", proxy=clean_proxy)
+            if st == 200 and payload is not None:
+                return payload
+            raise RuntimeError(f"HTTP {st}")
+
+    def _prune_old_dirs(self, comp_root: Path, keep_dir: str) -> None:
+        if not comp_root.is_dir():
+            return
+        for child in comp_root.iterdir():
+            if child.name in ("active.json", keep_dir):
+                continue
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child, ignore_errors=True)
+
+    def apply(
+        self,
+        target: str,
+        mirror: str = "",
+        include_prerelease: bool = False,
+        proxy: Optional[dict] = None,
+    ) -> dict:
         """Download, SHA-256 verify, validate, and atomically apply a hot-update target."""
-        if target not in ("optipatcher", "presetsOverlay", "all"):
+        if target not in ("dlssnr", "openrr", "optipatcher", "presetsOverlay", "all"):
             raise ValueError(f"Unsupported update target: {target}")
         clean_mirror = sanitize_mirror(mirror)
+        clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
         if _network_disabled():
             raise RuntimeError("Network is disabled.")
 
-        # Refresh manifest first if we don't have one cached yet
         if not self._state.get("manifest"):
-            self.check(force=True, include_prerelease=include_prerelease, mirror=clean_mirror)
+            self.check(force=True, include_prerelease=include_prerelease, mirror=clean_mirror, proxy=clean_proxy)
 
-        targets = ["optipatcher", "presetsOverlay"] if target == "all" else [target]
+        if target == "all":
+            targets = ["dlssnr", "openrr", "optipatcher", "presetsOverlay"]
+        else:
+            targets = [target]
         updated = []
         skipped = []
         errors = {}
 
         for item_key in targets:
             try:
-                changed = self._apply_one(item_key, clean_mirror)
+                changed = self._apply_one(item_key, clean_mirror, clean_proxy)
                 if changed:
                     updated.append(item_key)
                 else:
@@ -773,7 +1645,7 @@ class UpdateManager:
             "status": self.status(include_prerelease=include_prerelease),
         }
 
-    def _apply_one(self, item_key: str, clean_mirror: str) -> bool:
+    def _apply_one(self, item_key: str, clean_mirror: str, clean_proxy: dict) -> bool:
         with self._lock:
             manifest = self._state.get("manifest") or {}
             spec = manifest.get(item_key)
@@ -782,35 +1654,22 @@ class UpdateManager:
         if not self._min_version_ok(spec.get("minLauncherVersion") or ""):
             raise ValueError(f"{item_key} requires launcher >= {spec['minLauncherVersion']}.")
 
-        url = spec["url"]
-        expected_sha = spec["sha256"].lower()
-        if not _is_allowed_manifest_target_url(item_key, url) or not _SHA256_RE.match(expected_sha):
-            raise ValueError("Invalid manifest entry URL or SHA-256.")
-
-        def _download_with_fallback(max_bytes: int, timeout: float) -> bytes:
-            try:
-                st, payload, _ = _http_get_bytes(url, max_bytes, timeout=timeout, mirror=clean_mirror)
-                if st == 200 and payload is not None:
-                    return payload
-                raise RuntimeError(f"HTTP {st}")
-            except Exception:
-                if not clean_mirror:
-                    raise
-                st, payload, _ = _http_get_bytes(url, max_bytes, timeout=timeout, mirror="")
-                if st == 200 and payload is not None:
-                    return payload
-                raise RuntimeError(f"HTTP {st}")
-
         if item_key == "optipatcher":
             if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_optiscaler):
+                if not self.pkg or self.pkg.bits != 64:
+                    return False
                 raise ValueError("OptiPatcher is only supported on 64-bit (x86_64) packages.")
+            url = spec["url"]
+            expected_sha = spec["sha256"].lower()
+            if not _is_allowed_manifest_target_url("optipatcher", url) or not _SHA256_RE.match(expected_sha):
+                raise ValueError("Invalid OptiPatcher manifest entry.")
             active_op = self.active_optipatcher_path() or self._bundled_optipatcher_path()
             if active_op and _sha256_file(active_op).lower() == expected_sha:
                 return False
-            data = _download_with_fallback(MAX_ASI_BYTES, 25.0)
+            data = self._download_with_fallback(url, MAX_ASI_BYTES, 25.0, clean_mirror, clean_proxy)
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
-                raise ValueError("OptiPatcher.asi SHA-256 mismatch (upstream rolling build may have updated; awaiting manifest checksum refresh).")
+                raise ValueError("OptiPatcher.asi SHA-256 mismatch (upstream rolling build may have updated).")
             if not is_valid_asi_pe64(data):
                 raise ValueError("Downloaded OptiPatcher.asi failed 64-bit DLL PE validation.")
             with self._lock:
@@ -829,10 +1688,14 @@ class UpdateManager:
             return True
 
         if item_key == "presetsOverlay":
+            url = spec["url"]
+            expected_sha = spec["sha256"].lower()
+            if not _is_allowed_manifest_target_url("presetsOverlay", url) or not _SHA256_RE.match(expected_sha):
+                raise ValueError("Invalid presetsOverlay manifest entry.")
             cur_path = self.active_presets_overlay_path()
             if cur_path and _sha256_file(cur_path).lower() == expected_sha:
                 return False
-            data = _download_with_fallback(MAX_JSON_BYTES, 15.0)
+            data = self._download_with_fallback(url, MAX_JSON_BYTES, 15.0, clean_mirror, clean_proxy)
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
                 raise ValueError("Presets overlay SHA-256 mismatch.")
@@ -845,11 +1708,308 @@ class UpdateManager:
                 _atomic_write_bytes(self._presets_overlay_path, data)
             return True
 
+        if item_key == "openrr":
+            if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_openrr):
+                return False
+            remote_ver = str(spec.get("version") or "").strip()
+            cur_ov = self.active_openrr_override()
+            cur_ver = cur_ov["version"] if cur_ov else (self.pkg.openrr_version or "")
+            if cur_ver and (compare_component_versions(remote_ver, cur_ver) or 0) <= 0:
+                return False
+            url = str(spec.get("url") or "")
+            expected_sha = str(spec.get("sha256") or "").lower()
+            if not _is_allowed_manifest_target_url("openrr", url) or not _SHA256_RE.match(expected_sha):
+                raise ValueError("Invalid OpenRR manifest entry.")
+            data = self._download_with_fallback(url, MAX_COMPONENT_ARCHIVE_BYTES, 90.0, clean_mirror, clean_proxy)
+            actual_sha = hashlib.sha256(data).hexdigest().lower()
+            if actual_sha != expected_sha:
+                raise ValueError("OpenRR archive SHA-256 mismatch.")
+            return self._stage_openrr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""))
+
+        if item_key == "dlssnr":
+            if not (self.pkg and self.pkg.ok):
+                raise ValueError("Package root not found.")
+            remote_ver = str(spec.get("version") or "").strip()
+            cur_ov = self.active_dlssnr_override()
+            cur_ver = cur_ov["version"] if cur_ov else (self.pkg.upstream_version or "")
+            if cur_ver and (compare_component_versions(remote_ver, cur_ver) or 0) <= 0:
+                return False
+            if self.pkg.bits == 64:
+                url = str(spec.get("linux64Url") or "")
+                expected_sha = str(spec.get("linux64Sha256") or "").lower()
+            else:
+                url = str(spec.get("linux32Url") or "")
+                expected_sha = str(spec.get("linux32Sha256") or "").lower()
+            if not _is_allowed_manifest_target_url("dlssnr", url) or not _SHA256_RE.match(expected_sha):
+                raise ValueError("Invalid DLSSNR-AMD manifest entry for this architecture.")
+            data = self._download_with_fallback(url, MAX_COMPONENT_ARCHIVE_BYTES, 120.0, clean_mirror, clean_proxy)
+            actual_sha = hashlib.sha256(data).hexdigest().lower()
+            if actual_sha != expected_sha:
+                raise ValueError("DLSSNR-AMD archive SHA-256 mismatch.")
+            return self._stage_dlssnr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""))
+
         raise ValueError(f"Unknown target: {item_key}")
+
+    def _stage_openrr_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str) -> bool:
+        sha12 = sha256_hex[:12]
+        self._openrr_root.mkdir(parents=True, exist_ok=True)
+        stage = self._openrr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
+        final_dir = self._openrr_root / sha12
+        try:
+            safe_extract_zip(zip_bytes, stage, skip_prefixes=("openrr-amd/aco",), strip_single_root=False)
+            asi = stage / "OptiScaler" / "plugins" / "openrr-amd.asi"
+            if not asi.is_file():
+                asi = stage / "openrr-amd.asi"
+            if not _is_valid_pe_file(asi, bits=64):
+                raise ValueError("OpenRR archive missing valid 64-bit openrr-amd.asi.")
+            if not (stage / "openrr-amd").is_dir():
+                raise ValueError("OpenRR archive missing openrr-amd/ assets directory.")
+            with self._lock:
+                if final_dir.exists():
+                    shutil.rmtree(final_dir)
+                os.replace(stage, final_dir)
+                ptr = {
+                    "dir": sha12,
+                    "version": version,
+                    "sha256": sha256_hex,
+                    "updated": updated,
+                    "installedAt": int(time.time()),
+                }
+                _atomic_write_bytes(
+                    self._openrr_root / "active.json",
+                    (json.dumps(ptr, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+                )
+                self._prune_old_dirs(self._openrr_root, sha12)
+            return True
+        except BaseException:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
+
+    def _stage_dlssnr_archive(self, tgz_bytes: bytes, version: str, sha256_hex: str, updated: str) -> bool:
+        sha12 = sha256_hex[:12]
+        self._dlssnr_root.mkdir(parents=True, exist_ok=True)
+        stage = self._dlssnr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
+        final_dir = self._dlssnr_root / sha12
+        try:
+            safe_extract_tar_gz(tgz_bytes, stage, strip_single_root=True)
+            if not (stage / "install.sh").is_file() or not (stage / "dlssnr-amd").is_dir():
+                raise ValueError("DLSSNR-AMD archive missing install.sh or dlssnr-amd/.")
+            if self.pkg.bits == 64:
+                if not _is_valid_pe_file(stage / "reshade" / "dlssnr_amd.addon64", bits=64):
+                    raise ValueError("DLSSNR-AMD x86_64 archive missing valid dlssnr_amd.addon64.")
+                if not _is_valid_pe_file(stage / "optiscaler" / "asi" / "dlssnr-amd.asi", bits=64):
+                    raise ValueError("DLSSNR-AMD x86_64 archive missing valid dlssnr-amd.asi.")
+            else:
+                if not _is_valid_pe_file(stage / "reshade" / "dlssnr_amd.addon32", bits=32):
+                    raise ValueError("DLSSNR-AMD i686 archive missing valid dlssnr_amd.addon32.")
+
+            # Overlay bundled optiscaler/release/ and CJK dlssnr-amd/lang/ so upstream install.sh works seamlessly
+            if self.pkg.root:
+                bundled_opti_rel = self.pkg.root / "optiscaler" / "release"
+                if self.pkg.bits == 64 and bundled_opti_rel.is_dir() and not (stage / "optiscaler" / "release").is_dir():
+                    shutil.copytree(bundled_opti_rel, stage / "optiscaler" / "release")
+                bundled_lang = self.pkg.root / "dlssnr-amd" / "lang"
+                if bundled_lang.is_dir():
+                    dst_lang = stage / "dlssnr-amd" / "lang"
+                    dst_lang.mkdir(parents=True, exist_ok=True)
+                    for root_d, _dirs, files in os.walk(bundled_lang):
+                        rel_d = Path(root_d).relative_to(bundled_lang)
+                        (dst_lang / rel_d).mkdir(parents=True, exist_ok=True)
+                        for fn in files:
+                            src_f = Path(root_d) / fn
+                            dst_f = dst_lang / rel_d / fn
+                            if not dst_f.exists() and not src_f.is_symlink():
+                                shutil.copy2(src_f, dst_f)
+
+            # Ensure executable scripts/tools have +x
+            for exe_rel in ("install.sh", "model-tools/extract_model.sh", "int4/dlssnr-int4-weights"):
+                p = stage / exe_rel
+                if p.is_file() and not p.is_symlink():
+                    os.chmod(p, 0o755)
+
+            with self._lock:
+                if final_dir.exists():
+                    shutil.rmtree(final_dir)
+                os.replace(stage, final_dir)
+                ptr = {
+                    "dir": sha12,
+                    "version": version,
+                    "arch": self.pkg.arch,
+                    "sha256": sha256_hex,
+                    "updated": updated,
+                    "installedAt": int(time.time()),
+                }
+                _atomic_write_bytes(
+                    self._dlssnr_root / "active.json",
+                    (json.dumps(ptr, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+                )
+                self._prune_old_dirs(self._dlssnr_root, sha12)
+            return True
+        except BaseException:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
+
+    def prepare_dlssnr_install_sh(self) -> Path:
+        """Return active hot-updated ``install.sh`` (linking cached user models read-only) or bundled ``install.sh``."""
+        ov = self.active_dlssnr_override()
+        if not ov:
+            return self.pkg.install_sh
+        ov_root = ov["path"]
+        # Link user's cached model weights from bundled package into active dir without moving/deleting originals
+        if self.pkg.root:
+            src_models = self.pkg.root / "dlssnr-amd"
+            dst_models = ov_root / "dlssnr-amd"
+            for name in ("CC_SILVER_AARDWOLD.bin", "CC_SMALL_FP8.bin"):
+                s = src_models / name
+                d = dst_models / name
+                if s.is_file() and not s.is_symlink() and not d.exists():
+                    try:
+                        os.symlink(s, d)
+                    except OSError:
+                        shutil.copy2(s, d)
+        return ov_root / "install.sh"
+
+    def sync_extracted_models_back(self) -> None:
+        """If ``--dll`` extracted new model weights into a hot-updated DLSSNR dir, persist them to package root."""
+        ov = self.active_dlssnr_override()
+        if not ov or not self.pkg.root:
+            return
+        ov_models = ov["path"] / "dlssnr-amd"
+        pkg_models = self.pkg.root / "dlssnr-amd"
+        for name in ("CC_SILVER_AARDWOLD.bin", "CC_SMALL_FP8.bin"):
+            src = ov_models / name
+            dst = pkg_models / name
+            if src.is_file() and not src.is_symlink() and not dst.exists():
+                try:
+                    pkg_models.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dst)
+                except OSError:
+                    pass
+
+    def self_update_launcher(
+        self,
+        include_prerelease: bool = False,
+        mirror: str = "",
+        proxy: Optional[dict] = None,
+    ) -> dict:
+        """Download, verify, and atomically swap Linux launcher files (NEVER touches upstream ``install.sh``)."""
+        if not (self.pkg and self.pkg.ok and self.pkg.root and (self.pkg.root / "launcher").is_dir()):
+            raise ValueError("Self-update is only available when running from an extracted Linux package.")
+        if not self._pkg_dir_writable():
+            raise PermissionError("Package folder is read-only; please download the release archive manually.")
+        clean_mirror = sanitize_mirror(mirror)
+        clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
+        if _network_disabled():
+            raise RuntimeError("Network is disabled.")
+
+        with self._lock:
+            manifest = self._state.get("manifest") or {}
+            fb_tag = self._state.get("fallbackStableTag")
+        launcher_info = self._resolve_launcher_candidate(manifest, fb_tag, include_prerelease)
+        if not launcher_info.get("available"):
+            raise ValueError("Launcher is already up to date.")
+
+        # Resolve exact channel entry containing linuxUpdateUrl + linuxUpdateSha256
+        launcher_map = (manifest or {}).get("launcher") or {}
+        chosen = None
+        for ch in ("prerelease", "stable"):
+            cand = launcher_map.get(ch)
+            if isinstance(cand, dict) and cand.get("version") == launcher_info.get("latest"):
+                chosen = cand
+                break
+        if not chosen or not chosen.get("linuxUpdateUrl") or not chosen.get("linuxUpdateSha256"):
+            raise ValueError("No in-app Linux launcher update archive is published for this version.")
+
+        url = str(chosen["linuxUpdateUrl"])
+        expected_sha = str(chosen["linuxUpdateSha256"]).lower()
+        if not _is_allowed_manifest_target_url("launcherArchive", url) or not _SHA256_RE.match(expected_sha):
+            raise ValueError("Invalid launcher self-update manifest entry.")
+
+        data = self._download_with_fallback(url, MAX_LAUNCHER_ARCHIVE_BYTES, 60.0, clean_mirror, clean_proxy)
+        actual_sha = hashlib.sha256(data).hexdigest().lower()
+        if actual_sha != expected_sha:
+            raise ValueError("Launcher update archive SHA-256 mismatch.")
+        return self.apply_launcher_tarball(data, launcher_info["latest"])
+
+    def apply_launcher_tarball(self, tgz_bytes: bytes, new_version: str) -> dict:
+        """Atomically stage and swap a verified Linux launcher update tarball with full rollback on error."""
+        root = self.pkg.root
+        if not root or not (root / "launcher").is_dir():
+            raise ValueError("Package root missing launcher/.")
+        tok = secrets.token_hex(4)
+        stage = root / f".launcher-stage-{tok}"
+        backup = root / f".launcher-backup-{tok}"
+        try:
+            written = safe_extract_tar_gz(
+                tgz_bytes,
+                stage,
+                allow_re=_LAUNCHER_ALLOWED_RE,
+                strip_single_root=False,
+                max_bytes=MAX_LAUNCHER_ARCHIVE_BYTES,
+                max_entries=200,
+            )
+            for req in ("launcher/__main__.py", "launcher/updates.py", "launcher/web/app.js", "VERSION"):
+                if req not in written:
+                    raise ValueError(f"Launcher update archive missing required file: {req}")
+
+            # Backup current launcher/ and root scripts
+            backup.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(root / "launcher"), str(backup / "launcher"))
+            for fn in ("OptiScalerNR-Launcher.sh", "uninstall.sh", "VERSION"):
+                cur_f = root / fn
+                if cur_f.is_file() and not cur_f.is_symlink():
+                    shutil.copy2(cur_f, backup / fn)
+
+            # Swap staged files into place
+            shutil.move(str(stage / "launcher"), str(root / "launcher"))
+            for fn in ("OptiScalerNR-Launcher.sh", "uninstall.sh", "VERSION"):
+                src_f = stage / fn
+                if src_f.is_file():
+                    mode = 0o755 if fn.endswith(".sh") else 0o644
+                    _atomic_write_bytes(root / fn, src_f.read_bytes(), mode=mode)
+
+            # Purge stale __pycache__ so updated .py always loads cleanly
+            shutil.rmtree(root / "launcher" / "__pycache__", ignore_errors=True)
+
+            # Atomically update OptiScaler-NR-package.json version only (preserving arch/bits/upstreamVersion/openrrVersion)
+            meta_path = root / "OptiScaler-NR-package.json"
+            if meta_path.is_file() and not meta_path.is_symlink():
+                try:
+                    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                    if isinstance(meta, dict):
+                        meta["version"] = new_version
+                        _atomic_write_bytes(
+                            meta_path,
+                            (json.dumps(meta, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+                        )
+                except (OSError, ValueError):
+                    pass
+
+            shutil.rmtree(backup, ignore_errors=True)
+            shutil.rmtree(stage, ignore_errors=True)
+            return {"ok": True, "version": new_version}
+        except BaseException:
+            # Roll back launcher/ and scripts if backup was taken
+            if (backup / "launcher").is_dir():
+                shutil.rmtree(root / "launcher", ignore_errors=True)
+                try:
+                    shutil.move(str(backup / "launcher"), str(root / "launcher"))
+                except OSError:
+                    pass
+                for fn in ("OptiScalerNR-Launcher.sh", "uninstall.sh", "VERSION"):
+                    bf = backup / fn
+                    if bf.is_file():
+                        try:
+                            shutil.copy2(bf, root / fn)
+                        except OSError:
+                            pass
+            shutil.rmtree(stage, ignore_errors=True)
+            shutil.rmtree(backup, ignore_errors=True)
+            raise
 
     def reset(self, target: str, include_prerelease: bool = False) -> dict:
         """Remove a cached hot-update override and fall back to the bundled copy."""
-        if target not in ("optipatcher", "presetsOverlay"):
+        if target not in ("dlssnr", "openrr", "optipatcher", "presetsOverlay"):
             raise ValueError(f"Unsupported reset target: {target}")
         with self._lock:
             if target == "optipatcher":
@@ -865,4 +2025,8 @@ class UpdateManager:
                         self._presets_overlay_path.unlink()
                 except OSError:
                     pass
+            elif target == "openrr":
+                shutil.rmtree(self._openrr_root, ignore_errors=True)
+            elif target == "dlssnr":
+                shutil.rmtree(self._dlssnr_root, ignore_errors=True)
             return {"reset": target, "status": self.status(include_prerelease=include_prerelease)}

@@ -586,6 +586,7 @@ def apply_optiscaler_addons(
     log: Callable[[str, str], None],
     lang: str = "en",
     optipatcher_override: Optional[Path] = None,
+    openrr_override: Optional[dict] = None,
 ) -> int:
     """Overlay OpenRR and/or OptiPatcher onto an installed OptiScaler game folder."""
     root = pkg.root
@@ -621,17 +622,20 @@ def apply_optiscaler_addons(
             if not pkg.has_openrr:
                 log("err", "OpenRR is not bundled in this package (x86_64 only).")
                 return 1
+            orr_asi_src = (openrr_override or {}).get("asiPath") or (root / "optiscaler" / "asi" / "openrr-amd.asi")
+            orr_assets_src = (openrr_override or {}).get("assetsDir") or (root / "openrr-amd")
+            orr_ini_src = (openrr_override or {}).get("iniPath") or (root / "openrr-amd.ini")
+            orr_ver_label = (openrr_override or {}).get("version") or pkg.openrr_version or "0.1.7.1plus5"
             _put_dir(game, "OptiScaler/plugins", new_entries, owned, owned_dirs)
-            _put_file(game, root / "optiscaler" / "asi" / "openrr-amd.asi", "OptiScaler/plugins/openrr-amd.asi", new_entries, owned, owned_dirs)
+            _put_file(game, Path(orr_asi_src), "OptiScaler/plugins/openrr-amd.asi", new_entries, owned, owned_dirs)
             _save_existing(game, "openrr-amd", new_entries, owned)
             shutil.rmtree(game / "openrr-amd" / "lang", ignore_errors=True)
-            _copy_tree_filtered(root / "openrr-amd", game / "openrr-amd", skip_top=("aco",))
+            _copy_tree_filtered(Path(orr_assets_src), game / "openrr-amd", skip_top=("aco",))
             shutil.rmtree(game / "openrr-amd" / "aco", ignore_errors=True)
             new_entries.append("D openrr-amd")
             owned.add("openrr-amd")
-            ini_src = root / "openrr-amd.ini"
-            if ini_src.is_file():
-                _put_file(game, ini_src, "openrr-amd.ini", new_entries, owned, owned_dirs)
+            if orr_ini_src and Path(orr_ini_src).is_file():
+                _put_file(game, Path(orr_ini_src), "openrr-amd.ini", new_entries, owned, owned_dirs)
 
             # Resolve nvngx_dlssd.dll: user-provided (cached in package) -> package cache -> game folder -> backed-up openrr-amd
             pkg_cached_dlssd = root / "openrr-amd" / "nvngx_dlssd.dll"
@@ -676,7 +680,7 @@ def apply_optiscaler_addons(
                 cjk_font_path = _to_wine_path(cjk_font)
 
             _record_logs(game, ("openrr-amd.log", "openrr-control.bin", "openrr-amd-crash.dmp"), new_entries, owned)
-            log("out", "OpenRR %s installed (spoof: %s)." % (pkg.openrr_version or "0.1.7.1plus5", "auto" if openrr_spoof == "auto" else "full"))
+            log("out", "OpenRR %s installed (spoof: %s)." % (orr_ver_label, "auto" if openrr_spoof == "auto" else "full"))
 
         apply_plugin_language(game, lang=lang, want_nr=want_nr, want_openrr=want_openrr)
 

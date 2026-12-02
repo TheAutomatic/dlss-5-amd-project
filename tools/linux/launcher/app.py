@@ -74,6 +74,12 @@ def main(argv=None) -> int:
     finally:
         app.quit.set()
         httpd.server_close()
+    if getattr(app, "restart_requested", False) and pkg.root:
+        os.environ["OPTISCALER_NR_SESSION_TOKEN"] = app.token
+        os.environ["OPTISCALER_NR_PACKAGE"] = str(pkg.root)
+        cmd = [sys.executable, "-m", "launcher", "--no-browser", "--port", str(app.port), "--package", str(pkg.root)]
+        os.chdir(str(pkg.root))
+        os.execv(sys.executable, cmd)
     return 0
 
 

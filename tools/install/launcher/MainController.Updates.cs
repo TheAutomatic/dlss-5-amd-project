@@ -16,26 +16,44 @@ namespace OptScalerNR.Launcher
         bool _autoCheckUpdates = true;
         bool? _includePrereleaseSetting;
         string _githubMirror = "";
+        string _proxyMode = "system";
+        string _proxyHost = "";
+        int _proxyPort;
+        bool _notifyLauncher = true;
+        bool _notifyData = true;
+        bool _notifyDlssnr = true;
+        bool _notifyOpenRr = true;
+
         bool _updatesChecking;
         string _updatesBusyTarget = "";
+        bool _updatesAlertsOpen;
         bool _updatesMirrorOpen;
         bool _updatingUpdateToggles;
         string _updatesMirrorHintKind = "default";
 
+        static readonly string[] ProxyModeKeys = new[] { "system", "direct", "http", "https", "socks4", "socks5" };
+
         Button _updateAvailablePill;
+        Button _mochiUpdatePill, _openRrUpdatePill, _optiPatcherUpdatePill, _presetUpdatePill;
         Button _updatesCheckButton, _updatesRecheckButton, _updatesDownloadButton, _updatesAllButton;
+        Button _updatesDlssnrButton, _updatesDlssnrReset;
+        Button _updatesOpenRrButton, _updatesOpenRrReset;
         Button _updatesOptiPatcherButton, _updatesOptiPatcherReset;
         Button _updatesPresetsButton, _updatesPresetsReset;
         Button _updatesOverridesButton, _updatesOverridesReset;
-        Button _updatesMirrorToggle, _updatesMirrorSave, _updatesMirrorClear;
+        Button _updatesAlertsToggle, _updatesMirrorToggle;
+        Button _updatesProxySave, _updatesMirrorSave, _updatesMirrorClear;
         CheckBox _autoCheckUpdatesToggle, _includePrereleaseToggle;
+        CheckBox _notifyLauncherCheck, _notifyDataCheck, _notifyDlssnrCheck, _notifyOpenRrCheck;
+        ComboBox _updatesProxyModeCombo;
         Border _updatesStatusBadge;
         TextBlock _updatesStatusText, _updatesCurrentVer, _updatesMetaText;
-        TextBlock _updatesOptiPatcherMeta, _updatesPresetsMeta, _updatesOverridesMeta;
+        TextBlock _updatesDlssnrMeta, _updatesOpenRrMeta, _updatesOptiPatcherMeta, _updatesPresetsMeta, _updatesOverridesMeta;
+        TextBlock _updatesAlertsBadge, _updatesAlertsHint;
         TextBlock _updatesMirrorBadge, _updatesMirrorHint;
-        TextBox _updatesMirrorBox;
-        FrameworkElement _updatesMirrorPanel;
-        System.Windows.Shapes.Path _updatesMirrorChevron;
+        TextBox _updatesProxyHostBox, _updatesProxyPortBox, _updatesMirrorBox;
+        FrameworkElement _updatesAlertsPanel, _updatesMirrorPanel, _updatesProxyHostPanel;
+        System.Windows.Shapes.Path _updatesAlertsChevron, _updatesMirrorChevron;
         ScrollViewer _settingsScrollViewer;
 
         static readonly Regex PrereleasePrefixRegex = new Regex(@"^(?:预览版[：:]\s*|Pre-release:\s*)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -47,6 +65,12 @@ namespace OptScalerNR.Launcher
                 if (_includePrereleaseSetting.HasValue) return _includePrereleaseSetting.Value;
                 return LauncherUpdateManager.IsPrerelease(GetLauncherProductVersion());
             }
+        }
+
+        UpdateProxyConfig CurrentUpdateProxy()
+        {
+            try { return LauncherUpdateManager.SanitizeProxy(_proxyMode, _proxyHost, _proxyPort); }
+            catch { return new UpdateProxyConfig { Mode = "system", Host = "", Port = 0 }; }
         }
 
         string GetLauncherProductVersion()
@@ -70,49 +94,97 @@ namespace OptScalerNR.Launcher
             _updates = new LauncherUpdateManager(_settingsDir, GetLauncherProductVersion());
 
             _updateAvailablePill = _window.FindName("UpdateAvailablePill") as Button;
+            _mochiUpdatePill = _window.FindName("MochiUpdatePill") as Button;
+            _openRrUpdatePill = _window.FindName("OpenRrUpdatePill") as Button;
+            _optiPatcherUpdatePill = _window.FindName("OptiPatcherUpdatePill") as Button;
+            _presetUpdatePill = _window.FindName("PresetUpdatePill") as Button;
+
             _updatesCheckButton = _window.FindName("UpdatesCheckButton") as Button;
             _updatesRecheckButton = _window.FindName("UpdatesRecheckButton") as Button;
             _updatesDownloadButton = _window.FindName("UpdatesDownloadButton") as Button;
             _updatesAllButton = _window.FindName("UpdatesAllButton") as Button;
+            _updatesDlssnrButton = _window.FindName("UpdatesDlssnrButton") as Button;
+            _updatesDlssnrReset = _window.FindName("UpdatesDlssnrReset") as Button;
+            _updatesOpenRrButton = _window.FindName("UpdatesOpenRrButton") as Button;
+            _updatesOpenRrReset = _window.FindName("UpdatesOpenRrReset") as Button;
             _updatesOptiPatcherButton = _window.FindName("UpdatesOptiPatcherButton") as Button;
             _updatesOptiPatcherReset = _window.FindName("UpdatesOptiPatcherReset") as Button;
             _updatesPresetsButton = _window.FindName("UpdatesPresetsButton") as Button;
             _updatesPresetsReset = _window.FindName("UpdatesPresetsReset") as Button;
             _updatesOverridesButton = _window.FindName("UpdatesOverridesButton") as Button;
             _updatesOverridesReset = _window.FindName("UpdatesOverridesReset") as Button;
+
+            _updatesAlertsToggle = _window.FindName("UpdatesAlertsToggle") as Button;
+            _updatesAlertsPanel = _window.FindName("UpdatesAlertsPanel") as FrameworkElement;
+            _updatesAlertsChevron = _window.FindName("UpdatesAlertsChevron") as System.Windows.Shapes.Path;
+            _updatesAlertsBadge = _window.FindName("UpdatesAlertsBadge") as TextBlock;
+            _updatesAlertsHint = _window.FindName("UpdatesAlertsHint") as TextBlock;
+            _notifyLauncherCheck = _window.FindName("NotifyLauncherCheck") as CheckBox;
+            _notifyDataCheck = _window.FindName("NotifyDataCheck") as CheckBox;
+            _notifyDlssnrCheck = _window.FindName("NotifyDlssnrCheck") as CheckBox;
+            _notifyOpenRrCheck = _window.FindName("NotifyOpenRrCheck") as CheckBox;
+
             _updatesMirrorToggle = _window.FindName("UpdatesMirrorToggle") as Button;
+            _updatesMirrorPanel = _window.FindName("UpdatesMirrorPanel") as FrameworkElement;
+            _updatesMirrorChevron = _window.FindName("UpdatesMirrorChevron") as System.Windows.Shapes.Path;
+            _updatesMirrorBadge = _window.FindName("UpdatesMirrorBadge") as TextBlock;
+            _updatesMirrorHint = _window.FindName("UpdatesMirrorHint") as TextBlock;
+            _updatesProxyModeCombo = _window.FindName("UpdatesProxyModeCombo") as ComboBox;
+            _updatesProxyHostPanel = _window.FindName("UpdatesProxyHostPanel") as FrameworkElement;
+            _updatesProxyHostBox = _window.FindName("UpdatesProxyHostBox") as TextBox;
+            _updatesProxyPortBox = _window.FindName("UpdatesProxyPortBox") as TextBox;
+            _updatesProxySave = _window.FindName("UpdatesProxySave") as Button;
+            _updatesMirrorBox = _window.FindName("UpdatesMirrorBox") as TextBox;
             _updatesMirrorSave = _window.FindName("UpdatesMirrorSave") as Button;
             _updatesMirrorClear = _window.FindName("UpdatesMirrorClear") as Button;
+
             _autoCheckUpdatesToggle = _window.FindName("AutoCheckUpdatesToggle") as CheckBox;
             _includePrereleaseToggle = _window.FindName("IncludePrereleaseToggle") as CheckBox;
             _updatesStatusBadge = _window.FindName("UpdatesStatusBadge") as Border;
             _updatesStatusText = _window.FindName("UpdatesStatusText") as TextBlock;
             _updatesCurrentVer = _window.FindName("UpdatesCurrentVer") as TextBlock;
             _updatesMetaText = _window.FindName("UpdatesMetaText") as TextBlock;
+            _updatesDlssnrMeta = _window.FindName("UpdatesDlssnrMeta") as TextBlock;
+            _updatesOpenRrMeta = _window.FindName("UpdatesOpenRrMeta") as TextBlock;
             _updatesOptiPatcherMeta = _window.FindName("UpdatesOptiPatcherMeta") as TextBlock;
             _updatesPresetsMeta = _window.FindName("UpdatesPresetsMeta") as TextBlock;
             _updatesOverridesMeta = _window.FindName("UpdatesOverridesMeta") as TextBlock;
-            _updatesMirrorBadge = _window.FindName("UpdatesMirrorBadge") as TextBlock;
-            _updatesMirrorHint = _window.FindName("UpdatesMirrorHint") as TextBlock;
-            _updatesMirrorBox = _window.FindName("UpdatesMirrorBox") as TextBox;
-            _updatesMirrorPanel = _window.FindName("UpdatesMirrorPanel") as FrameworkElement;
-            _updatesMirrorChevron = _window.FindName("UpdatesMirrorChevron") as System.Windows.Shapes.Path;
             _settingsScrollViewer = _window.FindName("SettingsScrollViewer") as ScrollViewer;
 
             if (_updateAvailablePill != null) _updateAvailablePill.Click += delegate { OpenUpdatesInSettings(); };
+            if (_mochiUpdatePill != null) _mochiUpdatePill.Click += delegate { OpenUpdatesInSettings(); };
+            if (_openRrUpdatePill != null) _openRrUpdatePill.Click += delegate { OpenUpdatesInSettings(); };
+            if (_optiPatcherUpdatePill != null) _optiPatcherUpdatePill.Click += delegate { OpenUpdatesInSettings(); };
+            if (_presetUpdatePill != null) _presetUpdatePill.Click += delegate { OpenUpdatesInSettings(); };
+
             if (_updatesCheckButton != null) _updatesCheckButton.Click += delegate { RunUpdateCheckAsync(true, false); };
             if (_updatesRecheckButton != null) _updatesRecheckButton.Click += delegate { RunUpdateCheckAsync(true, false); };
-            if (_updatesDownloadButton != null) _updatesDownloadButton.Click += delegate { OpenLatestReleasePage(); };
+            if (_updatesDownloadButton != null) _updatesDownloadButton.Click += delegate { OnLauncherUpdateCtaClick(); };
             if (_updatesAllButton != null) _updatesAllButton.Click += delegate { RunApplyUpdateAsync("all"); };
+            if (_updatesDlssnrButton != null) _updatesDlssnrButton.Click += delegate { RunApplyUpdateAsync("dlssnr"); };
+            if (_updatesDlssnrReset != null) _updatesDlssnrReset.Click += delegate { RunResetUpdateTarget("dlssnr"); };
+            if (_updatesOpenRrButton != null) _updatesOpenRrButton.Click += delegate { RunApplyUpdateAsync("openrr"); };
+            if (_updatesOpenRrReset != null) _updatesOpenRrReset.Click += delegate { RunResetUpdateTarget("openrr"); };
             if (_updatesOptiPatcherButton != null) _updatesOptiPatcherButton.Click += delegate { RunApplyUpdateAsync("optipatcher"); };
             if (_updatesOptiPatcherReset != null) _updatesOptiPatcherReset.Click += delegate { RunResetUpdateTarget("optipatcher"); };
             if (_updatesPresetsButton != null) _updatesPresetsButton.Click += delegate { RunApplyUpdateAsync("presetsOverlay"); };
             if (_updatesPresetsReset != null) _updatesPresetsReset.Click += delegate { RunResetUpdateTarget("presetsOverlay"); };
             if (_updatesOverridesButton != null) _updatesOverridesButton.Click += delegate { RunApplyUpdateAsync("launcherOverrides"); };
             if (_updatesOverridesReset != null) _updatesOverridesReset.Click += delegate { RunResetUpdateTarget("launcherOverrides"); };
+
+            if (_updatesAlertsToggle != null) _updatesAlertsToggle.Click += delegate { ToggleUpdatesAlertsPanel(); };
             if (_updatesMirrorToggle != null) _updatesMirrorToggle.Click += delegate { ToggleUpdatesMirrorPanel(); };
+            if (_updatesProxySave != null) _updatesProxySave.Click += delegate { SaveUpdatesProxy(); };
             if (_updatesMirrorSave != null) _updatesMirrorSave.Click += delegate { SaveUpdatesMirror(); };
             if (_updatesMirrorClear != null) _updatesMirrorClear.Click += delegate { ClearUpdatesMirror(); };
+
+            if (_updatesProxyModeCombo != null)
+                _updatesProxyModeCombo.SelectionChanged += delegate { OnProxyModeComboChanged(); };
+
+            BindNotifyCheck(_notifyLauncherCheck);
+            BindNotifyCheck(_notifyDataCheck);
+            BindNotifyCheck(_notifyDlssnrCheck);
+            BindNotifyCheck(_notifyOpenRrCheck);
 
             if (_autoCheckUpdatesToggle != null)
             {
@@ -128,6 +200,69 @@ namespace OptScalerNR.Launcher
             _lastUpdateSnapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
         }
 
+        void BindNotifyCheck(CheckBox chk)
+        {
+            if (chk == null) return;
+            chk.Checked += delegate { OnNotifyChecksChanged(); };
+            chk.Unchecked += delegate { OnNotifyChecksChanged(); };
+        }
+
+        void PopulateProxyModeCombo(string selectedMode)
+        {
+            if (_updatesProxyModeCombo == null) return;
+            var prev = _updatingUpdateToggles;
+            _updatingUpdateToggles = true;
+            try
+            {
+                var labels = new[]
+                {
+                    L("跟随系统", "System"),
+                    L("直接连接", "Direct"),
+                    "HTTP",
+                    "HTTPS",
+                    "SOCKS4",
+                    "SOCKS5"
+                };
+                _updatesProxyModeCombo.Items.Clear();
+                var selIdx = 0;
+                for (var i = 0; i < ProxyModeKeys.Length; i++)
+                {
+                    _updatesProxyModeCombo.Items.Add(labels[i]);
+                    if (string.Equals(ProxyModeKeys[i], selectedMode, StringComparison.OrdinalIgnoreCase)) selIdx = i;
+                }
+                _updatesProxyModeCombo.SelectedIndex = selIdx;
+            }
+            finally { _updatingUpdateToggles = prev; }
+        }
+
+        string SelectedProxyModeInCombo()
+        {
+            if (_updatesProxyModeCombo == null) return _proxyMode ?? "system";
+            var idx = _updatesProxyModeCombo.SelectedIndex;
+            if (idx < 0 || idx >= ProxyModeKeys.Length) return "system";
+            return ProxyModeKeys[idx];
+        }
+
+        void UpdateProxyHostPanelVisibility(string mode)
+        {
+            if (_updatesProxyHostPanel == null) return;
+            var needHost = mode == "http" || mode == "https" || mode == "socks4" || mode == "socks5";
+            _updatesProxyHostPanel.Visibility = needHost ? Visibility.Visible : Visibility.Collapsed;
+            if (needHost)
+            {
+                if (_updatesProxyHostBox != null && string.IsNullOrWhiteSpace(_updatesProxyHostBox.Text))
+                    _updatesProxyHostBox.Text = string.IsNullOrEmpty(_proxyHost) ? "127.0.0.1" : _proxyHost;
+                if (_updatesProxyPortBox != null && string.IsNullOrWhiteSpace(_updatesProxyPortBox.Text))
+                    _updatesProxyPortBox.Text = _proxyPort > 0 ? _proxyPort.ToString(CultureInfo.InvariantCulture) : "7890";
+            }
+        }
+
+        void OnProxyModeComboChanged()
+        {
+            if (_updatingUpdateToggles) return;
+            UpdateProxyHostPanelVisibility(SelectedProxyModeInCombo());
+        }
+
         void SyncUpdatesControlsFromSettings()
         {
             _updatingUpdateToggles = true;
@@ -135,6 +270,14 @@ namespace OptScalerNR.Launcher
             {
                 if (_autoCheckUpdatesToggle != null) _autoCheckUpdatesToggle.IsChecked = _autoCheckUpdates;
                 if (_includePrereleaseToggle != null) _includePrereleaseToggle.IsChecked = EffectiveIncludePrerelease;
+                if (_notifyLauncherCheck != null) _notifyLauncherCheck.IsChecked = _notifyLauncher;
+                if (_notifyDataCheck != null) _notifyDataCheck.IsChecked = _notifyData;
+                if (_notifyDlssnrCheck != null) _notifyDlssnrCheck.IsChecked = _notifyDlssnr;
+                if (_notifyOpenRrCheck != null) _notifyOpenRrCheck.IsChecked = _notifyOpenRr;
+                PopulateProxyModeCombo(_proxyMode);
+                if (_updatesProxyHostBox != null) _updatesProxyHostBox.Text = _proxyHost ?? "";
+                if (_updatesProxyPortBox != null) _updatesProxyPortBox.Text = _proxyPort > 0 ? _proxyPort.ToString(CultureInfo.InvariantCulture) : "";
+                UpdateProxyHostPanelVisibility(_proxyMode);
                 if (_updatesMirrorBox != null) _updatesMirrorBox.Text = _githubMirror ?? "";
             }
             finally { _updatingUpdateToggles = false; }
@@ -160,6 +303,26 @@ namespace OptScalerNR.Launcher
             RefreshUpdatesUi();
         }
 
+        void OnNotifyChecksChanged()
+        {
+            if (_updatingUpdateToggles || _loadingSettings) return;
+            _notifyLauncher = _notifyLauncherCheck == null || _notifyLauncherCheck.IsChecked == true;
+            _notifyData = _notifyDataCheck == null || _notifyDataCheck.IsChecked == true;
+            _notifyDlssnr = _notifyDlssnrCheck == null || _notifyDlssnrCheck.IsChecked == true;
+            _notifyOpenRr = _notifyOpenRrCheck == null || _notifyOpenRrCheck.IsChecked == true;
+            SaveSettings();
+            RefreshUpdatesUi();
+        }
+
+        void ToggleUpdatesAlertsPanel()
+        {
+            _updatesAlertsOpen = !_updatesAlertsOpen;
+            if (_updatesAlertsPanel != null)
+                _updatesAlertsPanel.Visibility = _updatesAlertsOpen ? Visibility.Visible : Visibility.Collapsed;
+            if (_updatesAlertsChevron != null)
+                _updatesAlertsChevron.RenderTransform = _updatesAlertsOpen ? new RotateTransform(90) : null;
+        }
+
         void ToggleUpdatesMirrorPanel()
         {
             _updatesMirrorOpen = !_updatesMirrorOpen;
@@ -167,9 +330,47 @@ namespace OptScalerNR.Launcher
                 _updatesMirrorPanel.Visibility = _updatesMirrorOpen ? Visibility.Visible : Visibility.Collapsed;
             if (_updatesMirrorChevron != null)
                 _updatesMirrorChevron.RenderTransform = _updatesMirrorOpen ? new RotateTransform(90) : null;
-            if (_updatesMirrorOpen && _updatesMirrorBox != null)
-                _updatesMirrorBox.Text = _githubMirror ?? "";
+            if (_updatesMirrorOpen)
+            {
+                PopulateProxyModeCombo(_proxyMode);
+                if (_updatesProxyHostBox != null) _updatesProxyHostBox.Text = _proxyHost ?? "";
+                if (_updatesProxyPortBox != null) _updatesProxyPortBox.Text = _proxyPort > 0 ? _proxyPort.ToString(CultureInfo.InvariantCulture) : "";
+                UpdateProxyHostPanelVisibility(_proxyMode);
+                if (_updatesMirrorBox != null) _updatesMirrorBox.Text = _githubMirror ?? "";
+            }
             RefreshUpdatesMirrorControls();
+        }
+
+        void SaveUpdatesProxy()
+        {
+            var mode = SelectedProxyModeInCombo();
+            var host = _updatesProxyHostBox != null ? (_updatesProxyHostBox.Text ?? "").Trim() : "";
+            var portRaw = _updatesProxyPortBox != null ? (_updatesProxyPortBox.Text ?? "").Trim() : "";
+            int port = 0;
+            if (mode == "http" || mode == "https" || mode == "socks4" || mode == "socks5")
+            {
+                if (!int.TryParse(portRaw, NumberStyles.None, CultureInfo.InvariantCulture, out port))
+                {
+                    _updatesMirrorHintKind = "invalid_proxy";
+                    RefreshUpdatesMirrorControls();
+                    return;
+                }
+            }
+            try
+            {
+                var clean = LauncherUpdateManager.SanitizeProxy(mode, host, port);
+                _proxyMode = clean.Mode;
+                _proxyHost = clean.Host;
+                _proxyPort = clean.Port;
+                SaveSettings();
+                _updatesMirrorHintKind = "proxy_saved";
+                RefreshUpdatesMirrorControls();
+            }
+            catch
+            {
+                _updatesMirrorHintKind = "invalid_proxy";
+                RefreshUpdatesMirrorControls();
+            }
         }
 
         void SaveUpdatesMirror()
@@ -230,6 +431,66 @@ namespace OptScalerNR.Launcher
             OpenUrl(url);
         }
 
+        void OnLauncherUpdateCtaClick()
+        {
+            var snap = _lastUpdateSnapshot;
+            if (snap != null && snap.LauncherCanSelfUpdate)
+                RunLauncherSelfUpdateAsync();
+            else
+                OpenLatestReleasePage();
+        }
+
+        async void RunLauncherSelfUpdateAsync()
+        {
+            if (_updates == null || _updatesChecking || !string.IsNullOrEmpty(_updatesBusyTarget) || _writeBusy) return;
+            if (_session != null && _session.IsRunning && !_session.CanKill) return;
+            _updatesBusyTarget = "launcher";
+            RefreshUpdatesUi();
+            SetStatus("正在下载并校验启动器更新…", "Downloading and verifying launcher update…");
+            try
+            {
+                await _updates.SelfUpdateLauncherAsync(
+                    EffectiveIncludePrerelease,
+                    _githubMirror,
+                    CurrentUpdateProxy(),
+                    delegate
+                    {
+                        _window.Dispatcher.Invoke(new Action(delegate
+                        {
+                            if (_session != null && _session.IsRunning && _session.CanKill)
+                            {
+                                _session.CancelInspect();
+                                Detach(_session);
+                                _session = null;
+                            }
+                        }));
+                    });
+                if (!_window.Dispatcher.HasShutdownStarted)
+                {
+                    SetStatus("启动器更新完成，正在重启…", "Launcher updated. Restarting…");
+                    Application.Current.Shutdown();
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                if (!_window.Dispatcher.HasShutdownStarted)
+                {
+                    SetStatus("当前目录无写入权限，已为你打开下载页面。", "Install folder is read-only; opened release download page.");
+                    OpenLatestReleasePage();
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!_window.Dispatcher.HasShutdownStarted)
+                    SetStatus("启动器更新失败：" + ex.Message, "Launcher update failed: " + ex.Message);
+            }
+            finally
+            {
+                _updatesBusyTarget = "";
+                if (!_window.Dispatcher.HasShutdownStarted) RefreshUpdatesUi();
+            }
+        }
+
         void ScheduleStartupUpdateCheck()
         {
             if (!_autoCheckUpdates || _updates == null || LauncherUpdateManager.IsNetworkDisabled()) return;
@@ -243,15 +504,15 @@ namespace OptScalerNR.Launcher
             RefreshUpdatesUi();
             try
             {
-                var snap = await _updates.CheckAsync(force, EffectiveIncludePrerelease, _githubMirror, _packageRoot, _recommendations);
+                var snap = await _updates.CheckAsync(force, EffectiveIncludePrerelease, _githubMirror, _packageRoot, _recommendations, CurrentUpdateProxy());
                 if (_window.Dispatcher.HasShutdownStarted) return;
                 _lastUpdateSnapshot = snap;
                 if (!silent)
                 {
                     if (snap.State == "offline" || snap.State == "error")
-                        SetStatus("检查更新失败（网络不可达），可稍后重试或配置加速前缀。", "Update check failed (offline). Retry later or configure a mirror.");
+                        SetStatus("检查更新失败（网络不可达），可稍后重试或配置代理/加速。", "Update check failed (offline). Retry later or configure proxy/mirror.");
                     else if (snap.LauncherUpdateAvailable && !string.IsNullOrEmpty(snap.LauncherLatestVersion))
-                        SetStatus("发现新版本 v" + snap.LauncherLatestVersion + "，可在设置中前往下载。", "New version v" + snap.LauncherLatestVersion + " available in Settings.");
+                        SetStatus("发现新版 v" + snap.LauncherLatestVersion + "，可在设置中一键更新。", "New version v" + snap.LauncherLatestVersion + " available in Settings.");
                     else
                         SetStatus("启动器已是最新版本。", "Launcher is up to date.");
                 }
@@ -275,36 +536,41 @@ namespace OptScalerNR.Launcher
             RefreshUpdatesUi();
             try
             {
-                // Ensure we have a fresh manifest before applying.
-                await _updates.CheckAsync(false, EffectiveIncludePrerelease, _githubMirror, _packageRoot, _recommendations);
+                var proxy = CurrentUpdateProxy();
+                await _updates.CheckAsync(false, EffectiveIncludePrerelease, _githubMirror, _packageRoot, _recommendations, proxy);
                 if (_window.Dispatcher.HasShutdownStarted) return;
 
                 if (target == "all")
                 {
-                    var targets = new[] { "optipatcher", "presetsOverlay", "launcherOverrides" };
+                    var targets = new[] { "dlssnr", "openrr", "optipatcher", "presetsOverlay", "launcherOverrides" };
                     var applied = 0;
                     string lastErr = "";
                     for (var i = 0; i < targets.Length; i++)
                     {
                         try
                         {
-                            await _updates.ApplyTargetAsync(targets[i], _githubMirror, _packageRoot, _recommendations);
-                            applied++;
+                            if (await _updates.ApplyTargetAsync(targets[i], _githubMirror, _packageRoot, _recommendations, proxy))
+                                applied++;
                         }
                         catch (Exception ex) { lastErr = ex.Message; }
                     }
                     OnHotUpdateStateChanged();
                     if (applied > 0)
-                        SetStatus("在线资料更新完成（已更新 " + applied.ToString(CultureInfo.InvariantCulture) + " 项）。", "Online data updated (" + applied.ToString(CultureInfo.InvariantCulture) + " items).");
-                    else
+                        SetStatus("更新完成（已更新 " + applied.ToString(CultureInfo.InvariantCulture) + " 项）。", "Updated " + applied.ToString(CultureInfo.InvariantCulture) + " item(s).");
+                    else if (!string.IsNullOrEmpty(lastErr))
                         SetStatus("更新失败：" + lastErr, "Update failed: " + lastErr);
+                    else
+                        SetStatus("所有组件与资料均已是最新。", "All components & data are up to date.");
                 }
                 else
                 {
-                    await _updates.ApplyTargetAsync(target, _githubMirror, _packageRoot, _recommendations);
+                    var changed = await _updates.ApplyTargetAsync(target, _githubMirror, _packageRoot, _recommendations, proxy);
                     if (_window.Dispatcher.HasShutdownStarted) return;
                     OnHotUpdateStateChanged();
-                    SetStatus("在线资料已更新并验证 SHA-256。", "Online data updated and verified with SHA-256.");
+                    if (changed)
+                        SetStatus("已更新并验证 SHA-256。", "Updated and verified with SHA-256.");
+                    else
+                        SetStatus("当前已是最新版本。", "Already up to date.");
                 }
             }
             catch (Exception ex)
@@ -348,13 +614,14 @@ namespace OptScalerNR.Launcher
             if (_updates == null || _recommendations == null || LauncherUpdateManager.IsNetworkDisabled()) return;
             try
             {
-                await _updates.CheckAsync(false, EffectiveIncludePrerelease, _githubMirror, _packageRoot, _recommendations);
+                var proxy = CurrentUpdateProxy();
+                await _updates.CheckAsync(false, EffectiveIncludePrerelease, _githubMirror, _packageRoot, _recommendations, proxy);
                 var snap = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
                 if (snap.OverridesUpdateAvailable)
-                    await _updates.ApplyTargetAsync("launcherOverrides", _githubMirror, _packageRoot, _recommendations);
+                    await _updates.ApplyTargetAsync("launcherOverrides", _githubMirror, _packageRoot, _recommendations, proxy);
                 _lastUpdateSnapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
             }
-            catch { /* Best-effort alongside Wiki refresh. */ }
+            catch { }
         }
 
         static string FormatRelativeChecked(long unixSec, bool zh)
@@ -380,11 +647,16 @@ namespace OptScalerNR.Launcher
         void RefreshUpdatesMirrorControls()
         {
             var hasMirror = !string.IsNullOrWhiteSpace(_githubMirror);
+            var isCustomProxy = _proxyMode == "http" || _proxyMode == "https" || _proxyMode == "socks4" || _proxyMode == "socks5";
+            var netCustom = isCustomProxy || hasMirror;
             if (_updatesMirrorBadge != null)
             {
-                _updatesMirrorBadge.Text = hasMirror ? L("已配置加速", "Custom mirror") : L("直连 GitHub", "Direct");
-                _updatesMirrorBadge.Foreground = LauncherTheme.Brush(hasMirror ? "ThemeAccentText" : "ThemeFaint");
-                _updatesMirrorBadge.FontWeight = hasMirror ? FontWeights.SemiBold : FontWeights.Normal;
+                var proxyTag = isCustomProxy ? _proxyMode.ToUpperInvariant() : (_proxyMode == "direct" ? L("直连", "Direct") : L("跟随系统", "System"));
+                _updatesMirrorBadge.Text = (isCustomProxy && hasMirror)
+                    ? (proxyTag + " · " + L("镜像", "Mirror"))
+                    : (hasMirror ? L("镜像", "Mirror") : proxyTag);
+                _updatesMirrorBadge.Foreground = LauncherTheme.Brush(netCustom ? "ThemeSuccess" : "ThemeFaint");
+                _updatesMirrorBadge.FontWeight = netCustom ? FontWeights.SemiBold : FontWeights.Normal;
             }
             if (_updatesMirrorClear != null)
                 _updatesMirrorClear.Visibility = hasMirror ? Visibility.Visible : Visibility.Collapsed;
@@ -392,33 +664,39 @@ namespace OptScalerNR.Launcher
             {
                 switch (_updatesMirrorHintKind)
                 {
+                    case "proxy_saved":
+                        _updatesMirrorHint.Text = L("已保存代理设置，更新检查与下载时仍强制执行 SHA-256 校验。", "Proxy saved. SHA-256 verification stays enforced.");
+                        break;
+                    case "invalid_proxy":
+                        _updatesMirrorHint.Text = L("请输入有效的代理主机和端口 (1–65535)。", "Enter a valid proxy host and port (1–65535).");
+                        break;
                     case "saved":
-                        _updatesMirrorHint.Text = L("已保存加速前缀，下载时仍强制执行 SHA-256 校验。", "Mirror saved. SHA-256 verification is always enforced.");
+                        _updatesMirrorHint.Text = L("已保存加速前缀，下载时仍强制执行 SHA-256 校验。", "Mirror saved. SHA-256 verification stays enforced.");
                         break;
                     case "direct":
-                        _updatesMirrorHint.Text = L("已恢复直连 GitHub，仍强制执行 SHA-256 校验。", "Switched back to direct GitHub. SHA-256 verification is always enforced.");
+                        _updatesMirrorHint.Text = L("已恢复直连 GitHub，仍强制执行 SHA-256 校验。", "Switched back to direct GitHub.");
                         break;
                     case "cleared":
                         _updatesMirrorHint.Text = L("已清空加速前缀，恢复直连 GitHub。", "Mirror cleared; using direct GitHub.");
                         break;
                     case "invalid":
-                        _updatesMirrorHint.Text = L("加速前缀仅支持公网 https:// 域名（不支持内网地址或 HTTP）。", "Mirror must be a public https:// host (no HTTP or private addresses).");
+                        _updatesMirrorHint.Text = L("加速前缀仅支持公网 https:// 域名（不支持内网地址或 HTTP）。", "Mirror must be a public https:// host.");
                         break;
                     default:
-                        _updatesMirrorHint.Text = L("示例：https://gh-proxy.com/（留空直连）。仅加速下载，仍强制执行 SHA-256 校验。", "Example: https://gh-proxy.com/ (leave blank for direct). SHA-256 verification is always enforced.");
+                        _updatesMirrorHint.Text = L("仅用于更新检查与下载，仍强制执行 SHA-256 校验。", "Used for update checks & downloads only; SHA-256 verification stays enforced.");
                         break;
                 }
             }
         }
 
-        void ApplySoftAccentButtonStyle(Button btn, bool highlight)
+        void ApplySoftSuccessButtonStyle(Button btn, bool highlight)
         {
             if (btn == null) return;
             if (highlight)
             {
-                btn.Background = LauncherTheme.Brush("ThemeAccentSoft");
-                btn.BorderBrush = LauncherTheme.Brush("ThemeAccentBorder");
-                btn.Foreground = LauncherTheme.Brush("ThemeAccentText");
+                btn.Background = LauncherTheme.Brush("ThemeSuccessBg");
+                btn.BorderBrush = LauncherTheme.Brush("ThemeSuccessBorder");
+                btn.Foreground = LauncherTheme.Brush("ThemeSuccess");
                 btn.FontWeight = FontWeights.SemiBold;
             }
             else
@@ -427,6 +705,28 @@ namespace OptScalerNR.Launcher
                 btn.ClearValue(Button.BorderBrushProperty);
                 btn.ClearValue(Button.ForegroundProperty);
                 btn.FontWeight = FontWeights.Normal;
+            }
+        }
+
+        void SetMetaAvailabilityColor(TextBlock tb, bool avail)
+        {
+            if (tb == null) return;
+            tb.Foreground = LauncherTheme.Brush(avail ? "ThemeSuccess" : "ThemeMuted");
+            tb.FontWeight = avail ? FontWeights.Medium : FontWeights.Normal;
+        }
+
+        void RefreshInlinePill(Button pill, bool show, string text)
+        {
+            if (pill == null) return;
+            if (show && !string.IsNullOrEmpty(text))
+            {
+                pill.Content = text;
+                pill.ToolTip = L("有可用更新 · 点击打开设置", "Update available · Open Settings");
+                pill.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                pill.Visibility = Visibility.Collapsed;
             }
         }
 
@@ -439,31 +739,48 @@ namespace OptScalerNR.Launcher
 
             SetLabel("UpdatesSectionHeading", "更新与在线资料", "Updates & Online Data");
             SetLabel("UpdatesLauncherLabel", "启动器", "Launcher");
-            SetLabel("UpdatesHotHeading", "在线热更新资料", "Online data & components");
+            SetLabel("UpdatesHotHeading", "组件与在线资料", "Components & online data");
             SetLabel("UpdatesPresetsTitle", "内置预设库 (Al菲比)", "Preset Library (Al菲比)");
             SetLabel("UpdatesOverridesTitle", "代理与游戏推荐规则", "Proxy Recommendations");
-            SetLabel("UpdatesMirrorLabel", "GitHub 加速前缀（可选）", "GitHub mirror (optional)");
+            SetLabel("UpdatesAlertsLabel", "更新提醒项目", "Update alerts");
+            SetLabel("UpdatesMirrorLabel", "网络代理与加速（可选）", "Proxy & mirror (optional)");
+            SetLabel("UpdatesProxyLabel", "代理协议", "Proxy protocol");
+            SetLabel("UpdatesMirrorSubLabel", "GitHub 加速前缀（可选）", "GitHub mirror (optional)");
 
             if (_autoCheckUpdatesToggle != null) _autoCheckUpdatesToggle.Content = L("启动时检查更新", "Check for updates on startup");
-            if (_includePrereleaseToggle != null) _includePrereleaseToggle.Content = L("接收预览版更新 (Pre-release)", "Include pre-release builds");
+            if (_includePrereleaseToggle != null) _includePrereleaseToggle.Content = L("包含预览版", "Include pre-releases");
+            if (_notifyLauncherCheck != null) _notifyLauncherCheck.Content = L("启动器本体", "Launcher");
+            if (_notifyDataCheck != null) _notifyDataCheck.Content = L("预设库与热更资料", "Presets & online data");
+            if (_notifyDlssnrCheck != null) _notifyDlssnrCheck.Content = "mochizuki";
+            if (_notifyOpenRrCheck != null) _notifyOpenRrCheck.Content = "OpenRR";
+            if (_updatesAlertsHint != null)
+                _updatesAlertsHint.Text = L("启动器更新提示在顶部栏，组件与预设仅在主界面对应项旁轻提示。", "Launcher alerts appear in the top bar; component hints appear inline beside each item.");
+            if (_updatesAlertsBadge != null)
+            {
+                var nOn = (_notifyLauncher ? 1 : 0) + (_notifyData ? 1 : 0) + (_notifyDlssnr ? 1 : 0) + (_notifyOpenRr ? 1 : 0);
+                _updatesAlertsBadge.Text = nOn == 4 ? L("全部开启", "All on") : nOn == 0 ? L("已关闭", "Off") : L("已选 " + nOn.ToString(CultureInfo.InvariantCulture) + "/4", nOn.ToString(CultureInfo.InvariantCulture) + "/4 on");
+            }
+
             if (_updatesAllButton != null)
             {
                 _updatesAllButton.Content = _updatesBusyTarget == "all" ? L("更新中…", "Updating…") : L("全部更新", "Update all");
                 _updatesAllButton.IsEnabled = !disabled;
             }
+            if (_updatesProxySave != null) _updatesProxySave.Content = L("保存", "Save");
             if (_updatesMirrorSave != null) _updatesMirrorSave.Content = L("保存", "Save");
             if (_updatesMirrorClear != null) _updatesMirrorClear.Content = L("清空", "Clear");
+            PopulateProxyModeCombo(SelectedProxyModeInCombo());
 
             if (_updatesCurrentVer != null)
                 _updatesCurrentVer.Text = "v" + (string.IsNullOrEmpty(snap.CurrentVersion) ? "—" : snap.CurrentVersion);
 
-            // Topbar pill
+            // Topbar pill: strictly Launcher-only + respects _notifyLauncher
             if (_updateAvailablePill != null)
             {
-                if (snap.LauncherUpdateAvailable && !string.IsNullOrEmpty(snap.LauncherLatestVersion))
+                if (_notifyLauncher && snap.LauncherUpdateAvailable && !string.IsNullOrEmpty(snap.LauncherLatestVersion))
                 {
                     _updateAvailablePill.Content = "↑ v" + snap.LauncherLatestVersion;
-                    _updateAvailablePill.ToolTip = L("发现新版本 v" + snap.LauncherLatestVersion + " · 点击查看更新", "Update available: v" + snap.LauncherLatestVersion + " · Click to view");
+                    _updateAvailablePill.ToolTip = L("发现新版 v" + snap.LauncherLatestVersion + " · 点击查看更新", "Update v" + snap.LauncherLatestVersion + " · Click to view");
                     _updateAvailablePill.Visibility = Visibility.Visible;
                 }
                 else
@@ -472,7 +789,13 @@ namespace OptScalerNR.Launcher
                 }
             }
 
-            // Zone 1 status pill & buttons
+            // Main-page calm-green inline component pills
+            RefreshInlinePill(_mochiUpdatePill, _notifyDlssnr && snap.DlssnrUpdateAvailable && !string.IsNullOrEmpty(snap.DlssnrRemoteVersion), "↑ " + snap.DlssnrRemoteVersion);
+            RefreshInlinePill(_openRrUpdatePill, _notifyOpenRr && snap.OpenRrUpdateAvailable && !string.IsNullOrEmpty(snap.OpenRrRemoteVersion), "↑ " + snap.OpenRrRemoteVersion);
+            RefreshInlinePill(_optiPatcherUpdatePill, _notifyData && snap.OptiPatcherUpdateAvailable, L("↑ 可更新", "↑ Update"));
+            RefreshInlinePill(_presetUpdatePill, _notifyData && snap.PresetsUpdateAvailable, L("↑ 新预设", "↑ New"));
+
+            // Zone 1 status pill (calm green, concise unified copy)
             if (_updatesStatusBadge != null && _updatesStatusText != null)
             {
                 if (_updatesChecking)
@@ -484,12 +807,10 @@ namespace OptScalerNR.Launcher
                 }
                 else if (snap.LauncherUpdateAvailable && !string.IsNullOrEmpty(snap.LauncherLatestVersion))
                 {
-                    _updatesStatusBadge.Background = LauncherTheme.Brush("ThemeAccentSoft");
-                    _updatesStatusBadge.BorderBrush = LauncherTheme.Brush("ThemeAccentBorder");
-                    _updatesStatusText.Foreground = LauncherTheme.Brush("ThemeAccentText");
-                    _updatesStatusText.Text = snap.LauncherIsPrerelease
-                        ? L("预览版 v" + snap.LauncherLatestVersion, "Pre-release v" + snap.LauncherLatestVersion)
-                        : L("新版本 v" + snap.LauncherLatestVersion, "v" + snap.LauncherLatestVersion + " available");
+                    _updatesStatusBadge.Background = LauncherTheme.Brush("ThemeSuccessBg");
+                    _updatesStatusBadge.BorderBrush = LauncherTheme.Brush("ThemeSuccessBorder");
+                    _updatesStatusText.Foreground = LauncherTheme.Brush("ThemeSuccess");
+                    _updatesStatusText.Text = L("新版 v" + snap.LauncherLatestVersion, "New v" + snap.LauncherLatestVersion);
                 }
                 else if (snap.State == "offline" || snap.State == "error")
                 {
@@ -527,23 +848,75 @@ namespace OptScalerNR.Launcher
                 _updatesMetaText.ToolTip = (snap.LauncherUpdateAvailable && !string.IsNullOrEmpty(rawSummary)) ? ("v" + snap.LauncherLatestVersion + ": " + rawSummary) : meta;
             }
 
-            var showDownload = snap.LauncherUpdateAvailable && !string.IsNullOrEmpty(snap.LauncherLatestVersion);
+            var showCta = snap.LauncherUpdateAvailable && !string.IsNullOrEmpty(snap.LauncherLatestVersion);
             if (_updatesDownloadButton != null)
             {
-                _updatesDownloadButton.Content = L("前往下载", "Download");
-                _updatesDownloadButton.Visibility = showDownload ? Visibility.Visible : Visibility.Collapsed;
+                var busySelf = _updatesBusyTarget == "launcher";
+                _updatesDownloadButton.Content = busySelf ? L("更新中…", "Updating…") : (snap.LauncherCanSelfUpdate ? L("立即更新", "Update now") : L("前往下载", "Download"));
+                _updatesDownloadButton.Visibility = showCta ? Visibility.Visible : Visibility.Collapsed;
+                _updatesDownloadButton.IsEnabled = !disabled;
             }
             if (_updatesRecheckButton != null)
             {
                 _updatesRecheckButton.ToolTip = L("重新检查更新", "Re-check updates");
-                _updatesRecheckButton.Visibility = showDownload ? Visibility.Visible : Visibility.Collapsed;
+                _updatesRecheckButton.Visibility = showCta ? Visibility.Visible : Visibility.Collapsed;
                 _updatesRecheckButton.IsEnabled = !disabled;
             }
             if (_updatesCheckButton != null)
             {
                 _updatesCheckButton.Content = _updatesChecking ? L("检查中…", "Checking…") : L("立即检查", "Check now");
-                _updatesCheckButton.Visibility = showDownload ? Visibility.Collapsed : Visibility.Visible;
+                _updatesCheckButton.Visibility = showCta ? Visibility.Collapsed : Visibility.Visible;
                 _updatesCheckButton.IsEnabled = !disabled;
+            }
+
+            // Zone 3: mochizuki (DLSSNR-AMD)
+            if (_updatesDlssnrMeta != null)
+            {
+                if (snap.DlssnrUpdateAvailable && !string.IsNullOrEmpty(snap.DlssnrRemoteVersion))
+                    _updatesDlssnrMeta.Text = snap.DlssnrActiveVersion + " → " + snap.DlssnrRemoteVersion;
+                else if (snap.DlssnrHasOverride)
+                    _updatesDlssnrMeta.Text = L("已热更新 " + snap.DlssnrActiveVersion, "Hot-updated " + snap.DlssnrActiveVersion);
+                else
+                    _updatesDlssnrMeta.Text = L("内置 " + snap.DlssnrBundledVersion, "Bundled " + snap.DlssnrBundledVersion);
+                SetMetaAvailabilityColor(_updatesDlssnrMeta, snap.DlssnrUpdateAvailable);
+            }
+            if (_updatesDlssnrButton != null)
+            {
+                var busyD = _updatesBusyTarget == "dlssnr" || _updatesBusyTarget == "all";
+                _updatesDlssnrButton.Content = busyD ? L("更新中…", "Updating…") : L("更新", "Update");
+                _updatesDlssnrButton.IsEnabled = !disabled;
+                ApplySoftSuccessButtonStyle(_updatesDlssnrButton, snap.DlssnrUpdateAvailable);
+            }
+            if (_updatesDlssnrReset != null)
+            {
+                _updatesDlssnrReset.Content = L("还原", "Reset");
+                _updatesDlssnrReset.Visibility = snap.DlssnrHasOverride ? Visibility.Visible : Visibility.Collapsed;
+                _updatesDlssnrReset.IsEnabled = !disabled;
+            }
+
+            // Zone 3: OpenRR-ASI
+            if (_updatesOpenRrMeta != null)
+            {
+                if (snap.OpenRrUpdateAvailable && !string.IsNullOrEmpty(snap.OpenRrRemoteVersion))
+                    _updatesOpenRrMeta.Text = snap.OpenRrActiveVersion + " → " + snap.OpenRrRemoteVersion;
+                else if (snap.OpenRrHasOverride)
+                    _updatesOpenRrMeta.Text = L("已热更新 " + snap.OpenRrActiveVersion, "Hot-updated " + snap.OpenRrActiveVersion);
+                else
+                    _updatesOpenRrMeta.Text = L("内置 " + snap.OpenRrBundledVersion, "Bundled " + snap.OpenRrBundledVersion);
+                SetMetaAvailabilityColor(_updatesOpenRrMeta, snap.OpenRrUpdateAvailable);
+            }
+            if (_updatesOpenRrButton != null)
+            {
+                var busyO = _updatesBusyTarget == "openrr" || _updatesBusyTarget == "all";
+                _updatesOpenRrButton.Content = busyO ? L("更新中…", "Updating…") : L("更新", "Update");
+                _updatesOpenRrButton.IsEnabled = !disabled;
+                ApplySoftSuccessButtonStyle(_updatesOpenRrButton, snap.OpenRrUpdateAvailable);
+            }
+            if (_updatesOpenRrReset != null)
+            {
+                _updatesOpenRrReset.Content = L("还原", "Reset");
+                _updatesOpenRrReset.Visibility = snap.OpenRrHasOverride ? Visibility.Visible : Visibility.Collapsed;
+                _updatesOpenRrReset.IsEnabled = !disabled;
             }
 
             // Zone 3: OptiPatcher.asi
@@ -551,20 +924,21 @@ namespace OptScalerNR.Launcher
             {
                 if (snap.OptiPatcherUpdateAvailable)
                     _updatesOptiPatcherMeta.Text = L("可更新至 " + (string.IsNullOrEmpty(snap.OptiPatcherRemoteVersion) ? snap.OptiPatcherRemoteUpdated : snap.OptiPatcherRemoteVersion),
-                        "Update available (" + (string.IsNullOrEmpty(snap.OptiPatcherRemoteVersion) ? snap.OptiPatcherRemoteUpdated : snap.OptiPatcherRemoteVersion) + ")");
+                        "Update: " + (string.IsNullOrEmpty(snap.OptiPatcherRemoteVersion) ? snap.OptiPatcherRemoteUpdated : snap.OptiPatcherRemoteVersion));
                 else if (snap.OptiPatcherHasOverride)
-                    _updatesOptiPatcherMeta.Text = L("已热更新 (" + (string.IsNullOrEmpty(snap.OptiPatcherOverrideUpdated) ? "cached" : snap.OptiPatcherOverrideUpdated) + " · " + snap.OptiPatcherLocalSha + ")",
-                        "Updated (" + (string.IsNullOrEmpty(snap.OptiPatcherOverrideUpdated) ? "cached" : snap.OptiPatcherOverrideUpdated) + " · " + snap.OptiPatcherLocalSha + ")");
+                    _updatesOptiPatcherMeta.Text = L("已热更新 (" + (string.IsNullOrEmpty(snap.OptiPatcherOverrideUpdated) ? "cached" : snap.OptiPatcherOverrideUpdated) + ") · " + snap.OptiPatcherLocalSha,
+                        "Hot-updated (" + (string.IsNullOrEmpty(snap.OptiPatcherOverrideUpdated) ? "cached" : snap.OptiPatcherOverrideUpdated) + ") · " + snap.OptiPatcherLocalSha);
                 else
-                    _updatesOptiPatcherMeta.Text = L("随包版本" + (string.IsNullOrEmpty(snap.OptiPatcherLocalSha) ? "" : " (" + snap.OptiPatcherLocalSha + ")"),
-                        "Bundled" + (string.IsNullOrEmpty(snap.OptiPatcherLocalSha) ? "" : " (" + snap.OptiPatcherLocalSha + ")"));
+                    _updatesOptiPatcherMeta.Text = L("内置" + (string.IsNullOrEmpty(snap.OptiPatcherLocalSha) ? "" : " · " + snap.OptiPatcherLocalSha),
+                        "Bundled" + (string.IsNullOrEmpty(snap.OptiPatcherLocalSha) ? "" : " · " + snap.OptiPatcherLocalSha));
+                SetMetaAvailabilityColor(_updatesOptiPatcherMeta, snap.OptiPatcherUpdateAvailable);
             }
             if (_updatesOptiPatcherButton != null)
             {
                 var busyOp = _updatesBusyTarget == "optipatcher" || _updatesBusyTarget == "all";
                 _updatesOptiPatcherButton.Content = busyOp ? L("更新中…", "Updating…") : L("更新", "Update");
                 _updatesOptiPatcherButton.IsEnabled = !disabled;
-                ApplySoftAccentButtonStyle(_updatesOptiPatcherButton, snap.OptiPatcherUpdateAvailable);
+                ApplySoftSuccessButtonStyle(_updatesOptiPatcherButton, snap.OptiPatcherUpdateAvailable);
             }
             if (_updatesOptiPatcherReset != null)
             {
@@ -577,21 +951,22 @@ namespace OptScalerNR.Launcher
             if (_updatesPresetsMeta != null)
             {
                 if (snap.PresetsUpdateAvailable)
-                    _updatesPresetsMeta.Text = L("有新预设扩展（版本 " + snap.PresetsRemoteRevision.ToString(CultureInfo.InvariantCulture) + "）",
-                        "Update available (rev " + snap.PresetsRemoteRevision.ToString(CultureInfo.InvariantCulture) + ")");
+                    _updatesPresetsMeta.Text = L("新预设 · rev " + snap.PresetsRemoteRevision.ToString(CultureInfo.InvariantCulture),
+                        "Update · rev " + snap.PresetsRemoteRevision.ToString(CultureInfo.InvariantCulture));
                 else if (snap.PresetsHasOverride)
-                    _updatesPresetsMeta.Text = L("已热更新 · " + snap.PresetsTotalCount.ToString(CultureInfo.InvariantCulture) + " 个预设（版本 " + snap.PresetsActiveRevision.ToString(CultureInfo.InvariantCulture) + "）",
-                        "Updated · " + snap.PresetsTotalCount.ToString(CultureInfo.InvariantCulture) + " presets (rev " + snap.PresetsActiveRevision.ToString(CultureInfo.InvariantCulture) + ")");
+                    _updatesPresetsMeta.Text = L("已热更新 · " + snap.PresetsTotalCount.ToString(CultureInfo.InvariantCulture) + " 套预设 · rev " + snap.PresetsActiveRevision.ToString(CultureInfo.InvariantCulture),
+                        "Hot-updated · " + snap.PresetsTotalCount.ToString(CultureInfo.InvariantCulture) + " presets · rev " + snap.PresetsActiveRevision.ToString(CultureInfo.InvariantCulture));
                 else
-                    _updatesPresetsMeta.Text = L(snap.PresetsTotalCount.ToString(CultureInfo.InvariantCulture) + " 个内置预设（版本 " + snap.PresetsActiveRevision.ToString(CultureInfo.InvariantCulture) + "）",
-                        snap.PresetsTotalCount.ToString(CultureInfo.InvariantCulture) + " presets (rev " + snap.PresetsActiveRevision.ToString(CultureInfo.InvariantCulture) + ")");
+                    _updatesPresetsMeta.Text = L(snap.PresetsTotalCount.ToString(CultureInfo.InvariantCulture) + " 套预设 · rev " + snap.PresetsActiveRevision.ToString(CultureInfo.InvariantCulture),
+                        snap.PresetsTotalCount.ToString(CultureInfo.InvariantCulture) + " presets · rev " + snap.PresetsActiveRevision.ToString(CultureInfo.InvariantCulture));
+                SetMetaAvailabilityColor(_updatesPresetsMeta, snap.PresetsUpdateAvailable);
             }
             if (_updatesPresetsButton != null)
             {
                 var busyPr = _updatesBusyTarget == "presetsOverlay" || _updatesBusyTarget == "all";
                 _updatesPresetsButton.Content = busyPr ? L("更新中…", "Updating…") : L("更新", "Update");
                 _updatesPresetsButton.IsEnabled = !disabled;
-                ApplySoftAccentButtonStyle(_updatesPresetsButton, snap.PresetsUpdateAvailable);
+                ApplySoftSuccessButtonStyle(_updatesPresetsButton, snap.PresetsUpdateAvailable);
             }
             if (_updatesPresetsReset != null)
             {
@@ -604,21 +979,22 @@ namespace OptScalerNR.Launcher
             if (_updatesOverridesMeta != null)
             {
                 if (snap.OverridesUpdateAvailable)
-                    _updatesOverridesMeta.Text = L("有新推荐规则（版本 " + snap.OverridesRemoteRevision.ToString(CultureInfo.InvariantCulture) + "）",
-                        "Update available (rev " + snap.OverridesRemoteRevision.ToString(CultureInfo.InvariantCulture) + ")");
+                    _updatesOverridesMeta.Text = L("可更新 · rev " + snap.OverridesRemoteRevision.ToString(CultureInfo.InvariantCulture),
+                        "Update · rev " + snap.OverridesRemoteRevision.ToString(CultureInfo.InvariantCulture));
                 else if (snap.OverridesHasOverride)
-                    _updatesOverridesMeta.Text = L("已热更新 · " + snap.OverridesCount.ToString(CultureInfo.InvariantCulture) + " 条优先规则（版本 " + snap.OverridesActiveRevision.ToString(CultureInfo.InvariantCulture) + "）",
-                        "Updated · " + snap.OverridesCount.ToString(CultureInfo.InvariantCulture) + " overrides (rev " + snap.OverridesActiveRevision.ToString(CultureInfo.InvariantCulture) + ")");
+                    _updatesOverridesMeta.Text = L("已热更新 · rev " + snap.OverridesActiveRevision.ToString(CultureInfo.InvariantCulture),
+                        "Hot-updated · rev " + snap.OverridesActiveRevision.ToString(CultureInfo.InvariantCulture));
                 else
-                    _updatesOverridesMeta.Text = L("随包 " + snap.OverridesCount.ToString(CultureInfo.InvariantCulture) + " 条优先规则（版本 " + snap.OverridesActiveRevision.ToString(CultureInfo.InvariantCulture) + "）",
-                        "Bundled · " + snap.OverridesCount.ToString(CultureInfo.InvariantCulture) + " overrides (rev " + snap.OverridesActiveRevision.ToString(CultureInfo.InvariantCulture) + ")");
+                    _updatesOverridesMeta.Text = L("内置规则 · rev " + snap.OverridesActiveRevision.ToString(CultureInfo.InvariantCulture),
+                        "Bundled · rev " + snap.OverridesActiveRevision.ToString(CultureInfo.InvariantCulture));
+                SetMetaAvailabilityColor(_updatesOverridesMeta, snap.OverridesUpdateAvailable);
             }
             if (_updatesOverridesButton != null)
             {
                 var busyOv = _updatesBusyTarget == "launcherOverrides" || _updatesBusyTarget == "all";
                 _updatesOverridesButton.Content = busyOv ? L("更新中…", "Updating…") : L("更新", "Update");
                 _updatesOverridesButton.IsEnabled = !disabled;
-                ApplySoftAccentButtonStyle(_updatesOverridesButton, snap.OverridesUpdateAvailable);
+                ApplySoftSuccessButtonStyle(_updatesOverridesButton, snap.OverridesUpdateAvailable);
             }
             if (_updatesOverridesReset != null)
             {
@@ -638,18 +1014,29 @@ namespace OptScalerNR.Launcher
             {
                 _updates.SeedPreviewStateForSmoke(
                     "2.2.1-alpha1",
-                    "实验性 DLSS-RR 调试采集与新预设。",
-                    "Experimental DLSS-RR debug capture & new presets.",
+                    "新增启动器内一键更新、组件热更与代理支持。",
+                    "In-app launcher self-update, component hot-updates & proxy selector.",
                     true
                 );
                 _includePrereleaseSetting = true;
             }
             _lastUpdateSnapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
+            _updatesAlertsOpen = openMirror;
+            if (_updatesAlertsPanel != null)
+                _updatesAlertsPanel.Visibility = openMirror ? Visibility.Visible : Visibility.Collapsed;
+            if (_updatesAlertsChevron != null)
+                _updatesAlertsChevron.RenderTransform = openMirror ? new RotateTransform(90) : null;
             _updatesMirrorOpen = openMirror;
             if (_updatesMirrorPanel != null)
                 _updatesMirrorPanel.Visibility = openMirror ? Visibility.Visible : Visibility.Collapsed;
             if (_updatesMirrorChevron != null)
                 _updatesMirrorChevron.RenderTransform = openMirror ? new RotateTransform(90) : null;
+            if (openMirror)
+            {
+                _proxyMode = "socks5";
+                _proxyHost = "127.0.0.1";
+                _proxyPort = 7890;
+            }
             SyncUpdatesControlsFromSettings();
         }
     }

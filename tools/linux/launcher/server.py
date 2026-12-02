@@ -60,10 +60,12 @@ class App:
         self.pkg = pkg
         self.state = state
         self.home = Path(home) if home else Path.home()
-        self.token = secrets.token_urlsafe(24)
+        inherited_token = os.environ.pop("OPTISCALER_NR_SESSION_TOKEN", None)
+        self.token = inherited_token if (inherited_token and len(inherited_token) >= 16) else secrets.token_urlsafe(24)
         self.jobs = JobRunner()
         self.port = 0
         self.entry_script = entry_script
+        self.restart_requested = False
         self._games = None
         self._games_lock = threading.Lock()
         self._updates_lock = threading.Lock()
@@ -83,6 +85,13 @@ class App:
         if isinstance(val, bool):
             return val
         return updates.is_prerelease(self.pkg.version if self.pkg else "")
+
+    def proxy_config(self, settings: dict | None = None) -> dict:
+        s = settings if settings is not None else self.state.snapshot().get("settings", {})
+        try:
+            return updates.sanitize_proxy(s.get("proxyMode"), s.get("proxyHost"), s.get("proxyPort"))
+        except ValueError:
+            return {"mode": "system", "host": "", "port": 0}
 
     # -- library ----------------------------------------------------------------------------
     def games(self, refresh: bool = False) -> list:
@@ -213,15 +222,20 @@ class App:
             if not path_ok_for_dll(dlssd):
                 raise ApiError(400, "dlssd_invalid", "Not an nvngx_dlssd.dll or .zip file: %s" % dlssd)
 
-        cmd = build_command(self.pkg, folder, "install", route, model, style, lumenite, dll) if want_nr else None
+        install_sh_ov = self.updates.prepare_dlssnr_install_sh() if want_nr else None
+        cmd = build_command(
+            self.pkg, folder, "install", route, model, style, lumenite, dll,
+            install_sh_override=install_sh_ov,
+        ) if want_nr else None
         runner = None if want_nr else (lambda log: addons.install_optiscaler_only(self.pkg, Path(folder), log))
         active_lang = (self.state.snapshot().get("settings", {}).get("lang") or default_lang())
         post_step = None
         if route == "optiscaler":
             op_override = self.updates.active_optipatcher_path() if want_optipatcher else None
+            orr_override = self.updates.active_openrr_override() if want_openrr else None
             post_step = lambda log: addons.apply_optiscaler_addons(  # noqa: E731
                 self.pkg, Path(folder), want_nr, want_openrr, openrr_spoof, want_optipatcher, dlssd, log,
-                lang=active_lang, optipatcher_override=op_override,
+                lang=active_lang, optipatcher_override=op_override, openrr_override=orr_override,
             )
         elif active_lang == "zh" and want_nr:
             def _apply_zh(log):
@@ -243,6 +257,8 @@ class App:
 
         def done(job):
             if job.exit_code == 0:
+                if want_nr and dll:
+                    self.updates.sync_extracted_models_back()
                 rec = {
                     "route": route, "model": meta["model"], "style": style, "lumenite": lumenite,
                     "nr": want_nr, "openrr": want_openrr, "openrrSpoof": openrr_spoof, "optipatcher": want_optipatcher,
@@ -527,6 +543,23 @@ class Handler(BaseHTTPRequestHandler):
         else:
             clean_mirror = None
 
+        cur_settings = self.app.state.snapshot().get("settings", {})
+        clean_proxy = None
+        if any(k in b for k in ("proxyMode", "proxyHost", "proxyPort")):
+            p_mode = b.get("proxyMode", cur_settings.get("proxyMode", "system"))
+            p_host = b.get("proxyHost", cur_settings.get("proxyHost", ""))
+            p_port = b.get("proxyPort", cur_settings.get("proxyPort", 0))
+            try:
+                clean_proxy = updates.sanitize_proxy(p_mode, p_host, p_port)
+            except ValueError as e:
+                raise ApiError(400, "bad_proxy", str(e))
+
+        clean_notify = None
+        if "notifyUpdates" in b:
+            if not isinstance(b.get("notifyUpdates"), dict):
+                raise ApiError(400, "bad_notify", "notifyUpdates must be an object.")
+            clean_notify = updates.sanitize_notify_updates(b.get("notifyUpdates"), cur_settings.get("notifyUpdates"))
+
         def apply(d):
             s = d["settings"]
             if "lang" in b and b["lang"] in ("zh", "en", None):
@@ -539,6 +572,12 @@ class Handler(BaseHTTPRequestHandler):
                 s["includePrerelease"] = b["includePrerelease"]
             if clean_mirror is not None:
                 s["githubMirror"] = clean_mirror
+            if clean_proxy is not None:
+                s["proxyMode"] = clean_proxy["mode"]
+                s["proxyHost"] = clean_proxy["host"]
+                s["proxyPort"] = clean_proxy["port"]
+            if clean_notify is not None:
+                s["notifyUpdates"] = clean_notify
         self.app.state.update(apply)
         snap = self.app.state.snapshot()
         inc_pre = self.app.include_prerelease(snap["settings"])
@@ -558,25 +597,29 @@ class Handler(BaseHTTPRequestHandler):
         force = bool(b.get("force", True))
         inc_pre = self.app.include_prerelease(s)
         mirror = s.get("githubMirror") or ""
+        proxy = self.app.proxy_config(s)
         with self.app._updates_lock:
-            st = self.app.updates.check(force=force, include_prerelease=inc_pre, mirror=mirror)
+            st = self.app.updates.check(force=force, include_prerelease=inc_pre, mirror=mirror, proxy=proxy)
         return {"ok": True, "updates": st}
 
     def api_updates_apply(self, q, b):
         if self.app.jobs.busy():
             raise ApiError(409, "busy", "Another operation is still running.")
         target = str(b.get("target") or "").strip()
-        if target not in ("optipatcher", "presetsOverlay", "all"):
+        if target not in ("dlssnr", "openrr", "optipatcher", "presetsOverlay", "all"):
             raise ApiError(400, "bad_target", "Unknown update target: %s" % target)
         if target == "optipatcher" and not (self.app.pkg.bits == 64 and self.app.pkg.has_optiscaler):
             raise ApiError(400, "optipatcher_unavailable", "OptiPatcher is only available on 64-bit (x86_64) packages.")
+        if target == "openrr" and not (self.app.pkg.bits == 64 and self.app.pkg.has_openrr):
+            raise ApiError(400, "openrr_unavailable", "OpenRR is only available on 64-bit (x86_64) packages.")
         snap = self.app.state.snapshot()
         s = snap.get("settings") or {}
         inc_pre = self.app.include_prerelease(s)
         mirror = s.get("githubMirror") or ""
+        proxy = self.app.proxy_config(s)
         try:
             with self.app._updates_lock:
-                res = self.app.updates.apply(target=target, mirror=mirror, include_prerelease=inc_pre)
+                res = self.app.updates.apply(target=target, mirror=mirror, include_prerelease=inc_pre, proxy=proxy)
         except ValueError as e:
             raise ApiError(400, "update_invalid", str(e))
         except Exception as e:
@@ -596,7 +639,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.app.jobs.busy():
             raise ApiError(409, "busy", "Another operation is still running.")
         target = str(b.get("target") or "").strip()
-        if target not in ("optipatcher", "presetsOverlay"):
+        if target not in ("dlssnr", "openrr", "optipatcher", "presetsOverlay"):
             raise ApiError(400, "bad_target", "Unknown reset target: %s" % target)
         inc_pre = self.app.include_prerelease()
         with self.app._updates_lock:
@@ -609,6 +652,37 @@ class Handler(BaseHTTPRequestHandler):
             "presets": presets.public_list(ov_path),
             "presetCategories": presets.public_categories(ov_path),
         }
+
+    def api_updates_self_update(self, q, b):
+        if self.app.jobs.busy():
+            raise ApiError(409, "busy", "Another operation is still running.")
+        snap = self.app.state.snapshot()
+        s = snap.get("settings") or {}
+        inc_pre = self.app.include_prerelease(s)
+        mirror = s.get("githubMirror") or ""
+        proxy = self.app.proxy_config(s)
+        try:
+            with self.app._updates_lock:
+                if self.app.restart_requested:
+                    raise ApiError(409, "restarting", "Restart already in progress.")
+                res = self.app.updates.self_update_launcher(include_prerelease=inc_pre, mirror=mirror, proxy=proxy)
+                self.app.restart_requested = True
+        except ApiError:
+            raise
+        except PermissionError as e:
+            raise ApiError(403, "readonly_dir", str(e))
+        except ValueError as e:
+            raise ApiError(400, "update_invalid", str(e))
+        except Exception as e:
+            raise ApiError(502, "update_failed", str(e))
+        self._json({"ok": True, "restarting": True, "version": res.get("version") or ""})
+
+        def _trigger_restart():
+            time.sleep(0.35)
+            self.app.shutdown()
+
+        threading.Thread(target=_trigger_restart, name="self-update-restart", daemon=True).start()
+        return None
 
     def api_library_add(self, q, b):
         raw = os.path.expanduser(str(b.get("path") or "").strip())
@@ -818,6 +892,7 @@ ROUTES = {
     ("POST", "/api/updates/check"): Handler.api_updates_check,
     ("POST", "/api/updates/apply"): Handler.api_updates_apply,
     ("POST", "/api/updates/reset"): Handler.api_updates_reset,
+    ("POST", "/api/updates/self-update"): Handler.api_updates_self_update,
     ("POST", "/api/library/add"): Handler.api_library_add,
     ("POST", "/api/library/remove"): Handler.api_library_remove,
     ("POST", "/api/library/override"): Handler.api_library_override,

@@ -19,6 +19,7 @@ namespace OptScalerNR.Launcher
         public static int Main(string[] args)
         {
             StartedUtc = DateTime.UtcNow;
+            LauncherUpdateManager.SweepOldExe();
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;
             var window = MainController.Create(args);

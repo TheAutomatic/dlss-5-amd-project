@@ -40,6 +40,28 @@
     "sha256": "34904504059d969b7104d24be9cfa8a1e5775a258c782c018acf3a05bbf5982e",
     "minLauncherVersion": "2.1.1-alpha4"
   },
+  "dlssnr": {
+    "version": "0.1.0m7",
+    "updated": "2026-12-01",
+    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m7/DLSSNR-AMD-Vulkan-Windows-0.1.0m7-preview-x86_64.zip",
+    "win64Sha256": "4cf38335a5ef8f1749fa3f0f6d6a0fa85b2e64676d0bbdb89558dae31db09c09",
+    "win32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m7/DLSSNR-AMD-Vulkan-Windows-0.1.0m7-preview-i686.zip",
+    "win32Sha256": "74a3ece3e61e3d9816f52c10d64dc12393371b458b3905b240d0241de5c8d17a",
+    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m7/DLSSNR-AMD-Vulkan-Linux-0.1.0m7-x86_64.tar.gz",
+    "linux64Sha256": "0f96ef9dd70bba49cd2d85c7e6dbfdd1af765aebc0bff8f94fe8ad49f6f94a74",
+    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m7/DLSSNR-AMD-Vulkan-Linux-0.1.0m7-i686.tar.gz",
+    "linux32Sha256": "947d21f4e780ce7e12b9ef05bf2bc87995f3bcd8891e1659254831bddead1271",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m7",
+    "minLauncherVersion": "2.1.1-alpha5"
+  },
+  "openrr": {
+    "version": "0.1.7.1plus5",
+    "updated": "2026-12-01",
+    "url": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v0.1.7.1plus5/OpenRR-v0.1.7.1plus5-OptiScaler.zip",
+    "sha256": "2e499911c95a2dff7a33ef76d4a8b4bf5afef463513066dc5781021ba830b3c9",
+    "releaseUrl": "https://github.com/TheAutomatic/OpenRR-ASI/releases/tag/v0.1.7.1plus5",
+    "minLauncherVersion": "2.1.1-alpha5"
+  },
   "components": {
     "dlssnr": "0.1.0m7",
     "openrr": "0.1.7.1plus5",

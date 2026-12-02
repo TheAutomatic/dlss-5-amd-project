@@ -38,6 +38,15 @@ DEFAULTS = {
         "autoCheckUpdates": True,
         "includePrerelease": None,
         "githubMirror": "",
+        "proxyMode": "system",
+        "proxyHost": "",
+        "proxyPort": 0,
+        "notifyUpdates": {
+            "launcher": True,
+            "data": True,
+            "dlssnr": True,
+            "openrr": True,
+        },
     },
     # manually added game folders (absolute paths)
     "manual": [],
@@ -69,7 +78,13 @@ class State:
                 value = raw.get(key, copy.deepcopy(default))
                 if isinstance(default, dict) and isinstance(value, dict):
                     merged = copy.deepcopy(default)
-                    merged.update(value)
+                    for subk, subv in value.items():
+                        if isinstance(default.get(subk), dict) and isinstance(subv, dict):
+                            subm = copy.deepcopy(default[subk])
+                            subm.update(subv)
+                            merged[subk] = subm
+                        else:
+                            merged[subk] = subv
                     value = merged
                 if not isinstance(value, type(default)):
                     value = copy.deepcopy(default)

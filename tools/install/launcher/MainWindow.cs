@@ -1049,6 +1049,18 @@ namespace OptScalerNR.Launcher
                 _includePrereleaseSetting = rec.IncludePrerelease;
                 try { _githubMirror = LauncherUpdateManager.SanitizeMirror(rec.GithubMirror); }
                 catch { _githubMirror = ""; }
+                try
+                {
+                    var p = LauncherUpdateManager.SanitizeProxy(rec.ProxyMode, rec.ProxyHost, rec.ProxyPort);
+                    _proxyMode = p.Mode;
+                    _proxyHost = p.Host;
+                    _proxyPort = p.Port;
+                }
+                catch { _proxyMode = "system"; _proxyHost = ""; _proxyPort = 0; }
+                _notifyLauncher = !rec.NotifyLauncher.HasValue || rec.NotifyLauncher.Value;
+                _notifyData = !rec.NotifyData.HasValue || rec.NotifyData.Value;
+                _notifyDlssnr = !rec.NotifyDlssnr.HasValue || rec.NotifyDlssnr.Value;
+                _notifyOpenRr = !rec.NotifyOpenRr.HasValue || rec.NotifyOpenRr.Value;
             }
             SyncUpdatesControlsFromSettings();
         }
@@ -1083,7 +1095,14 @@ namespace OptScalerNR.Launcher
                     OpenRrForceUnlockedByGame = _openRrForceUnlockedByGame,
                     AutoCheckUpdates = _autoCheckUpdates,
                     IncludePrerelease = _includePrereleaseSetting,
-                    GithubMirror = string.IsNullOrEmpty(_githubMirror) ? null : _githubMirror
+                    GithubMirror = string.IsNullOrEmpty(_githubMirror) ? null : _githubMirror,
+                    ProxyMode = string.IsNullOrEmpty(_proxyMode) || _proxyMode == "system" ? null : _proxyMode,
+                    ProxyHost = string.IsNullOrEmpty(_proxyHost) ? null : _proxyHost,
+                    ProxyPort = _proxyPort,
+                    NotifyLauncher = _notifyLauncher,
+                    NotifyData = _notifyData,
+                    NotifyDlssnr = _notifyDlssnr,
+                    NotifyOpenRr = _notifyOpenRr
                 };
                 JsonUtil.WriteFile(_settingsPath, set);
             }
@@ -1196,6 +1215,13 @@ namespace OptScalerNR.Launcher
             [System.Runtime.Serialization.DataMember(Name = "autoCheckUpdates", EmitDefaultValue = false)] public bool? AutoCheckUpdates;
             [System.Runtime.Serialization.DataMember(Name = "includePrerelease", EmitDefaultValue = false)] public bool? IncludePrerelease;
             [System.Runtime.Serialization.DataMember(Name = "githubMirror", EmitDefaultValue = false)] public string GithubMirror;
+            [System.Runtime.Serialization.DataMember(Name = "proxyMode", EmitDefaultValue = false)] public string ProxyMode;
+            [System.Runtime.Serialization.DataMember(Name = "proxyHost", EmitDefaultValue = false)] public string ProxyHost;
+            [System.Runtime.Serialization.DataMember(Name = "proxyPort", EmitDefaultValue = false)] public int ProxyPort;
+            [System.Runtime.Serialization.DataMember(Name = "notifyLauncher", EmitDefaultValue = false)] public bool? NotifyLauncher;
+            [System.Runtime.Serialization.DataMember(Name = "notifyData", EmitDefaultValue = false)] public bool? NotifyData;
+            [System.Runtime.Serialization.DataMember(Name = "notifyDlssnr", EmitDefaultValue = false)] public bool? NotifyDlssnr;
+            [System.Runtime.Serialization.DataMember(Name = "notifyOpenRr", EmitDefaultValue = false)] public bool? NotifyOpenRr;
         }
 
         [System.Runtime.Serialization.DataContract]

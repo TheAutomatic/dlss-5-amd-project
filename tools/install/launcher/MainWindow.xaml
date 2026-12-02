@@ -387,6 +387,37 @@
         </Setter.Value>
       </Setter>
     </Style>
+
+    <!-- Calm-green clickable inline update pill for main-page component & preset hints -->
+    <Style x:Key="InlineUpdatePill" TargetType="Button">
+      <Setter Property="Height" Value="20"/>
+      <Setter Property="MinHeight" Value="20"/>
+      <Setter Property="Padding" Value="7,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Background" Value="{DynamicResource ThemeSuccessBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource ThemeSuccessBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Foreground" Value="{DynamicResource ThemeSuccess}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid x:Name="PillRoot" SnapsToDevicePixels="True">
+              <Border x:Name="Bg" CornerRadius="10" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
+              <Border x:Name="Hover" CornerRadius="10" Background="{TemplateBinding Foreground}" Opacity="0" IsHitTestVisible="False"/>
+              <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.08"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="PillRoot" Property="Opacity" Value="0.82"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Window.Resources>
 
   <Grid x:Name="RootLayout" Background="{DynamicResource ThemeCanvas}">
@@ -437,8 +468,8 @@
       <!-- Tools -->
       <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
         <Button x:Name="UpdateAvailablePill" Visibility="Collapsed" Height="24" MinHeight="24" Margin="0,0,6,0" Padding="9,0" Cursor="Hand"
-                Background="{DynamicResource ThemeAccentSoft}" BorderBrush="{DynamicResource ThemeAccentBorder}" BorderThickness="1"
-                Foreground="{DynamicResource ThemeAccentText}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                Background="{DynamicResource ThemeSuccessBg}" BorderBrush="{DynamicResource ThemeSuccessBorder}" BorderThickness="1"
+                Foreground="{DynamicResource ThemeSuccess}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
                 FocusVisualStyle="{x:Null}" WindowChrome.IsHitTestVisibleInChrome="True">
           <Button.Template>
             <ControlTemplate TargetType="Button">
@@ -689,7 +720,10 @@
                           <Button x:Name="MochiHotkeysButton" Style="{DynamicResource CardAction}" Margin="0,0,8,0"/>
                           <Button x:Name="MochiShareCodeButton" Style="{DynamicResource CardAction}"/>
                         </StackPanel>
-                        <CheckBox x:Name="MochiCheck" Style="{DynamicResource ToggleSwitch}" Content="mochizuki 0.1.0m7" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" IsChecked="True" IsEnabled="True"/>
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <CheckBox x:Name="MochiCheck" Style="{DynamicResource ToggleSwitch}" Content="mochizuki 0.1.0m7" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" IsChecked="True" IsEnabled="True"/>
+                          <Button x:Name="MochiUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
+                        </WrapPanel>
                       </DockPanel>
                       <TextBlock x:Name="MochiDescription" Grid.Row="1" Style="{StaticResource Caption}" Margin="52,6,0,0"/>
                       <TextBlock x:Name="MochiMcWarningText" Grid.Row="2" FontSize="12" Foreground="{DynamicResource ThemeMuted}" Margin="52,6,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
@@ -725,7 +759,10 @@
                         <Button x:Name="RelockOpenRrBtn" Style="{DynamicResource CardAction}" Margin="0,0,8,0" Content="重新锁定" Visibility="Collapsed"
                                 local:DialogTheme.Icon="M 3.75 7.25 H 12.25 V 13.75 H 3.75 Z M 5.5 7.25 V 5 A 2.5 2.5 0 0 1 10.5 5 V 7.25"/>
                       </StackPanel>
-                      <CheckBox x:Name="OpenRrToggle" Style="{DynamicResource ToggleSwitch}" Content="OpenRR 0.1.7.1plus5" IsChecked="False" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"/>
+                      <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="OpenRrToggle" Style="{DynamicResource ToggleSwitch}" Content="OpenRR 0.1.7.1plus5" IsChecked="False" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"/>
+                        <Button x:Name="OpenRrUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
+                      </WrapPanel>
                     </DockPanel>
                     <TextBlock x:Name="OpenRrDescription" Style="{StaticResource Caption}" Margin="52,6,0,0"/>
                     <TextBlock x:Name="OpenRrNoDlssdWarningText" FontSize="12" Foreground="{DynamicResource ThemeMuted}" Margin="52,6,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
@@ -897,10 +934,11 @@
                   <TextBlock x:Name="InstallOptionsHeading" Visibility="Collapsed"/>
                   <CheckBox x:Name="ReplaceIni" Style="{DynamicResource ToggleSwitch}" IsChecked="True" FontSize="13"/>
                   <StackPanel x:Name="OptiScalerInstallExtras">
-                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                      <CheckBox x:Name="OptiPatcherToggle" Style="{DynamicResource ToggleSwitch}" FontSize="13"/>
+                    <WrapPanel Orientation="Horizontal" Margin="0,12,0,0">
+                      <CheckBox x:Name="OptiPatcherToggle" Style="{DynamicResource ToggleSwitch}" FontSize="13" VerticalAlignment="Center"/>
+                      <Button x:Name="OptiPatcherUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
                       <TextBlock x:Name="OptiPatcherWikiTag" FontSize="11" Foreground="{DynamicResource ThemeMuted}" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
-                    </StackPanel>
+                    </WrapPanel>
                     <DockPanel Margin="0,12,0,0">
                       <WrapPanel VerticalAlignment="Center">
                         <TextBlock x:Name="PluginHeading" Foreground="{DynamicResource ThemeMuted}" FontSize="12" VerticalAlignment="Center"/>
@@ -934,7 +972,10 @@
                   <TextBlock x:Name="IniHeading" Style="{StaticResource SectionHeader}" Margin="0,0,0,12"/>
                   <Border x:Name="StyleShareBar" Padding="0,0,0,12">
                     <StackPanel>
-                      <TextBlock x:Name="StyleShareTitle" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource ThemeInk}"/>
+                      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="StyleShareTitle" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource ThemeInk}" VerticalAlignment="Center"/>
+                        <Button x:Name="PresetUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
+                      </StackPanel>
                       <TextBlock x:Name="StyleShareSub" Style="{StaticResource Caption}" FontSize="11.5" Margin="0,4,0,6" TextWrapping="Wrap"/>
                       <WrapPanel>
                         <Button x:Name="PresetLibraryButton" Style="{DynamicResource PrimaryButton}" Height="30" Padding="12,0" Margin="0,0,8,0" FontSize="12"
@@ -1158,7 +1199,8 @@
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="UpdatesRecheckButton" Style="{DynamicResource GhostButton}" Width="28" Height="28" MinHeight="28" Padding="0" Margin="0,0,6,0" Visibility="Collapsed"
                                 local:DialogTheme.Icon="M 13.25 8 A 5.25 5.25 0 1 1 11.71 4.29 M 12.25 1.75 V 4.75 H 9.25"/>
-                        <Button x:Name="UpdatesDownloadButton" Style="{DynamicResource DialogPrimary}" Height="28" MinHeight="28" Padding="12,0" FontSize="12" Visibility="Collapsed"/>
+                        <Button x:Name="UpdatesDownloadButton" Style="{DynamicResource DialogPrimary}" Height="28" MinHeight="28" Padding="12,0" FontSize="12"
+                                Background="{DynamicResource ThemeSuccessCta}" BorderBrush="{DynamicResource ThemeSuccessCta}" Foreground="{DynamicResource ThemeOnAccent}" Visibility="Collapsed"/>
                         <Button x:Name="UpdatesCheckButton" Style="{DynamicResource GhostButton}" Height="28" MinHeight="28" Padding="11,0" FontSize="12"/>
                       </StackPanel>
                     </Grid>
@@ -1175,7 +1217,7 @@
                   </Border>
                   <Border Background="{DynamicResource ThemeBorder}" Height="1" Margin="16,0"/>
 
-                  <!-- Zone 3: Online data & hot-updates -->
+                  <!-- Zone 3: Components & online data (5 rows) -->
                   <Border Padding="16,9,10,4">
                     <DockPanel>
                       <Button x:Name="UpdatesAllButton" DockPanel.Dock="Right" Style="{DynamicResource CardAction}" Height="24" MinHeight="24" Padding="8,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}"
@@ -1184,8 +1226,40 @@
                     </DockPanel>
                   </Border>
 
+                  <!-- Row: mochizuki (DLSSNR-AMD) -->
+                  <Border Padding="16,6">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="UpdatesDlssnrTitle" Text="mochizuki (DLSSNR-AMD)" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesDlssnrMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UpdatesDlssnrReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                        <Button x:Name="UpdatesDlssnrButton" Style="{DynamicResource GhostButton}" Height="26" MinHeight="26" Padding="10,0" FontSize="11.5"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
+
+                  <!-- Row: OpenRR-ASI -->
+                  <Border Padding="16,6">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="UpdatesOpenRrTitle" Text="OpenRR-ASI" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesOpenRrMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UpdatesOpenRrReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                        <Button x:Name="UpdatesOpenRrButton" Style="{DynamicResource GhostButton}" Height="26" MinHeight="26" Padding="10,0" FontSize="11.5"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
+
                   <!-- Row: OptiPatcher.asi -->
-                  <Border Padding="16,7">
+                  <Border Padding="16,6">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
@@ -1201,7 +1275,7 @@
                   <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
 
                   <!-- Row: Built-in Preset Library -->
-                  <Border Padding="16,7">
+                  <Border Padding="16,6">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
@@ -1217,7 +1291,7 @@
                   <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
 
                   <!-- Row: Proxy Recommendations Overrides -->
-                  <Border Padding="16,7,16,9">
+                  <Border Padding="16,6,16,8">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
@@ -1231,9 +1305,31 @@
                     </Grid>
                   </Border>
 
-                  <!-- Zone 4: Collapsible GitHub Mirror -->
+                  <!-- Zone 4a: Collapsible Update Alerts (2x2 checkboxes) -->
                   <Border Background="{DynamicResource ThemeBorder}" Height="1" Margin="16,0"/>
-                  <Button x:Name="UpdatesMirrorToggle" Style="{DynamicResource CardAction}" Height="34" MinHeight="34" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                  <Button x:Name="UpdatesAlertsToggle" Style="{DynamicResource CardAction}" Height="36" MinHeight="36" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Grid Width="{Binding ActualWidth, ElementName=UpdatesAlertsToggle}">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,8,0">
+                        <Path x:Name="UpdatesAlertsChevron" Data="M 4 2 L 9 7 L 4 12" Stroke="{DynamicResource ThemeFaint}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="10" Height="10" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+                        <TextBlock x:Name="UpdatesAlertsLabel" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"/>
+                      </StackPanel>
+                      <TextBlock x:Name="UpdatesAlertsBadge" Grid.Column="1" FontSize="11.5" Foreground="{DynamicResource ThemeFaint}" VerticalAlignment="Center" Margin="8,0,16,0"/>
+                    </Grid>
+                  </Button>
+                  <StackPanel x:Name="UpdatesAlertsPanel" Visibility="Collapsed" Margin="16,4,16,12">
+                    <UniformGrid Columns="2">
+                      <CheckBox x:Name="NotifyLauncherCheck" IsChecked="True" FontSize="12.5" Foreground="{DynamicResource ThemeInk}" Margin="0,0,12,8" VerticalContentAlignment="Center"/>
+                      <CheckBox x:Name="NotifyDataCheck" IsChecked="True" FontSize="12.5" Foreground="{DynamicResource ThemeInk}" Margin="0,0,0,8" VerticalContentAlignment="Center"/>
+                      <CheckBox x:Name="NotifyDlssnrCheck" IsChecked="True" FontSize="12.5" Foreground="{DynamicResource ThemeInk}" Margin="0,0,12,0" VerticalContentAlignment="Center"/>
+                      <CheckBox x:Name="NotifyOpenRrCheck" IsChecked="True" FontSize="12.5" Foreground="{DynamicResource ThemeInk}" VerticalContentAlignment="Center"/>
+                    </UniformGrid>
+                    <TextBlock x:Name="UpdatesAlertsHint" FontSize="11" Foreground="{DynamicResource ThemeFaint}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+
+                  <!-- Zone 4b: Collapsible Proxy & GitHub Mirror -->
+                  <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
+                  <Button x:Name="UpdatesMirrorToggle" Style="{DynamicResource CardAction}" Height="36" MinHeight="36" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <Grid Width="{Binding ActualWidth, ElementName=UpdatesMirrorToggle}">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,8,0">
@@ -1243,7 +1339,29 @@
                       <TextBlock x:Name="UpdatesMirrorBadge" Grid.Column="1" FontSize="11.5" Foreground="{DynamicResource ThemeFaint}" VerticalAlignment="Center" Margin="8,0,16,0"/>
                     </Grid>
                   </Button>
-                  <StackPanel x:Name="UpdatesMirrorPanel" Visibility="Collapsed" Margin="16,2,16,12">
+                  <StackPanel x:Name="UpdatesMirrorPanel" Visibility="Collapsed" Margin="16,6,16,12">
+                    <TextBlock x:Name="UpdatesProxyLabel" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,0,0,6"/>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="116"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <ComboBox x:Name="UpdatesProxyModeCombo" Grid.Column="0" Height="28" FontSize="12" VerticalContentAlignment="Center"/>
+                      <Grid x:Name="UpdatesProxyHostPanel" Grid.Column="1" Margin="6,0,0,0" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition Width="66"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="UpdatesProxyHostBox" Grid.Column="0" Height="28" VerticalContentAlignment="Center" Padding="8,0" FontSize="12" FontFamily="Cascadia Mono, Consolas, Segoe UI"/>
+                        <TextBlock Grid.Column="1" Text=":" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="4,0"/>
+                        <TextBox x:Name="UpdatesProxyPortBox" Grid.Column="2" Height="28" VerticalContentAlignment="Center" Padding="8,0" FontSize="12" MaxLength="5" FontFamily="Cascadia Mono, Consolas, Segoe UI"/>
+                      </Grid>
+                      <Button x:Name="UpdatesProxySave" Grid.Column="2" Style="{DynamicResource GhostButton}" Height="28" MinHeight="28" Padding="10,0" Margin="6,0,0,0" FontSize="11.5"/>
+                    </Grid>
+                    <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="0,10"/>
+                    <TextBlock x:Name="UpdatesMirrorSubLabel" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,0,0,6"/>
                     <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -1254,7 +1372,7 @@
                       <Button x:Name="UpdatesMirrorSave" Grid.Column="1" Style="{DynamicResource GhostButton}" Height="28" MinHeight="28" Padding="10,0" Margin="6,0,0,0" FontSize="11.5"/>
                       <Button x:Name="UpdatesMirrorClear" Grid.Column="2" Style="{DynamicResource SubtleButton}" Height="28" MinHeight="28" Padding="8,0" Margin="4,0,0,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
                     </Grid>
-                    <TextBlock x:Name="UpdatesMirrorHint" FontSize="11" Foreground="{DynamicResource ThemeFaint}" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="UpdatesMirrorHint" FontSize="11" Foreground="{DynamicResource ThemeFaint}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
                 </StackPanel>
               </Border>
