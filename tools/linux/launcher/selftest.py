@@ -1455,7 +1455,7 @@ class E2E(unittest.TestCase):
                 orig_mc = snapshot(mc_sdk)
                 status, r = c.call("/api/library/add", {"path": str(mc_sdk.parent)})
                 self.assertEqual(status, 200, r)
-                mc_g = r["game"]
+                mc_g = c.call("/api/game?refresh=1&id=" + urllib.request.quote(r["id"]))[1]["game"]
                 self.assertTrue(mc_g["isRtxRemixMc"])
                 self.assertEqual(Path(mc_g["folder"]), mc_sdk)
                 status, r = c.call("/api/install", {
@@ -1473,9 +1473,11 @@ class E2E(unittest.TestCase):
                 self.assertNotEqual((mc_sdk / "remixbridge.dll").read_bytes(), orig_bridge)
                 self.assertEqual((mc_sdk / addons.BACKUP_DIR / "remixbridge.dll").read_bytes(), orig_bridge)
                 self.check_manifest(mc_sdk)
-                p = subprocess.run(["bash", str(pkg / "uninstall.sh"), str(mc_sdk)], stdin=subprocess.DEVNULL,
-                                   capture_output=True, text=True)
-                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                status, r = c.call("/api/uninstall", {"id": mc_g["id"]})
+                self.assertEqual(status, 200, r)
+                job = c.wait_job(r["job"]["id"])
+                self.assertEqual(job["state"], "done", job)
+                self.assertTrue(job["result"]["removed"])
                 self.assertEqual(snapshot(mc_sdk), orig_mc, "RTX Remix MC uninstall did not restore remix-sdk")
                 c.call("/api/library/remove", {"id": mc_g["id"]})
                 print("[e2e]   rtx-remix-mc (experimental) install -> remove OK", flush=True)
