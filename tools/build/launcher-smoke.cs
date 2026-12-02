@@ -542,12 +542,15 @@ static class LauncherSmoke
         // Verify Updates UI: calm-green topbar pill + main-page inline component pills + Settings Updates card.
         _window.Width = 1240; _window.Height = 800;
         SelectGame((ListBox)Find("GameList"), false);
-        var unlockOpenRr = Find("UnlockOpenRrBtn") as Button;
+        var modeKey = Call("ModeKey") as string;
+        var unlockMapField = _controller.GetType().GetField("_openRrForceUnlockedByGame", BindingFlags.Instance | BindingFlags.NonPublic);
+        var unlockMap = unlockMapField != null ? unlockMapField.GetValue(_controller) as System.Collections.Generic.Dictionary<string, bool> : null;
         var unlockedForUpdates = false;
-        if (unlockOpenRr != null && unlockOpenRr.IsVisible)
+        if (unlockMap != null && !string.IsNullOrEmpty(modeKey) && !unlockMap.ContainsKey(modeKey))
         {
-            unlockOpenRr.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Pump(200);
+            unlockMap[modeKey] = true;
+            Call("ApplyModeVisibility");
+            Pump(150);
             unlockedForUpdates = true;
         }
         ((ScrollViewer)Find("DetailsScroll")).ScrollToTop();
@@ -563,14 +566,11 @@ static class LauncherSmoke
         Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "↑ 0.1.7.1plus6", "inline OpenRrUpdatePill visible");
         AssertLayout("updates-topbar-dark-zh");
         Shot("win-topbar-update-dark-zh", false);
-        if (unlockedForUpdates)
+        if (unlockedForUpdates && unlockMap != null)
         {
-            var relockOpenRr = Find("RelockOpenRrBtn") as Button;
-            if (relockOpenRr != null && relockOpenRr.IsVisible)
-            {
-                relockOpenRr.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Pump(150);
-            }
+            unlockMap.Remove(modeKey);
+            Call("ApplyModeVisibility");
+            Pump(100);
         }
 
         // Clicking the topbar pill opens Settings and scrolls to the Updates card.
