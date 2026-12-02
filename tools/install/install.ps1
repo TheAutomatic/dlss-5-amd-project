@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Install official OptiScaler together with dlssnr-amd.asi and openrr-amd.asi into a game folder.
   Run OptiScalerNRLauncher.exe, or pass -GameDir to Setup.ps1.
