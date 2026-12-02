@@ -120,27 +120,27 @@ const STR = {
     upd_pill_tip: 'Update v{ver} · Click to view',
     upd_sec: 'Updates & Online Data',
     upd_ver_lbl: 'Launcher',
-    upd_st_ok: 'Up to date', upd_st_avail: 'New v{ver}',
+    upd_st_ok: 'Up to date', upd_st_avail: 'v{ver}',
     upd_st_checking: 'Checking…', upd_st_offline: 'Offline', upd_st_err: 'Check failed',
     upd_checked: 'Last checked: {time}', upd_never: 'Not checked yet',
     upd_just_now: 'just now', upd_mins_ago: '{n}m ago', upd_hours_ago: '{n}h ago', upd_days_ago: '{n}d ago',
-    upd_check: 'Check now', upd_recheck: 'Check again', upd_now: 'Update now', upd_download: 'Download',
+    upd_check: 'Check', upd_recheck: 'Check for updates', upd_now: 'Update now', upd_download: 'Download',
     upd_restarting: 'Updated! Restarting launcher…',
     upd_auto: 'Check for updates on startup', upd_pre: 'Include pre-releases',
     upd_hot_head: 'Components & online data', upd_all: 'Update all',
-    upd_dnr_title: 'mochizuki (DLSSNR-AMD)',
-    upd_orr_title: 'OpenRR-ASI',
+    upd_dnr_title: 'mochizuki',
+    upd_orr_title: 'OpenRR',
     upd_comp_bundled: 'Bundled {ver}', upd_comp_override: 'Hot-updated {ver}',
     upd_comp_avail: '{cur} → {remote}',
-    upd_op_title: 'OptiPatcher.asi',
+    upd_op_title: 'OptiPatcher',
     upd_op_only64: 'x86_64 only',
     upd_op_bundled: 'Bundled · {sha}', upd_op_override: 'Hot-updated ({date}) · {sha}',
-    upd_op_avail: 'Update: {ver}',
+    upd_op_avail: 'Update · {ver}',
     upd_pr_title: 'Preset Library (Al菲比)',
     upd_pr_meta: '{n} presets · rev {rev}', upd_pr_override: 'Hot-updated · {n} presets · rev {rev}',
     upd_pr_avail: 'Update · rev {rev}',
-    upd_btn: 'Update', upd_updating: 'Updating…', upd_reset: 'Reset',
-    upd_inline_upd: '↑ Update', upd_inline_preset: '↑ New', upd_inline_tip: 'Update available · Open Settings',
+    upd_btn: 'Update', upd_btn_idle: 'Check', upd_updating: 'Updating…', upd_reset: 'Reset',
+    upd_inline_upd: 'Update', upd_inline_preset: 'New', upd_inline_tip: 'Update available · Open Settings',
     upd_alerts_lbl: 'Update alerts', upd_alerts_all: 'All on', upd_alerts_part: '{n}/4 on', upd_alerts_off: 'Off',
     upd_al_launcher: 'Launcher', upd_al_data: 'Presets & online data', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OpenRR',
     upd_alerts_hint: 'Launcher alerts appear in the top bar; component hints appear inline beside each item.',
@@ -261,7 +261,7 @@ const STR = {
     upd_pill_tip: '发现新版 v{ver} · 点击查看更新',
     upd_sec: '更新与在线资料',
     upd_ver_lbl: '启动器',
-    upd_st_ok: '已是最新', upd_st_avail: '新版 v{ver}',
+    upd_st_ok: '已是最新', upd_st_avail: 'v{ver}',
     upd_st_checking: '检查中…', upd_st_offline: '网络不可达', upd_st_err: '检查失败',
     upd_checked: '上次检查：{time}', upd_never: '尚未检查更新',
     upd_just_now: '刚刚', upd_mins_ago: '{n} 分钟前', upd_hours_ago: '{n} 小时前', upd_days_ago: '{n} 天前',
@@ -269,19 +269,19 @@ const STR = {
     upd_restarting: '已更新，正在重启启动器…',
     upd_auto: '启动时检查更新', upd_pre: '包含预览版',
     upd_hot_head: '组件与在线资料', upd_all: '全部更新',
-    upd_dnr_title: 'mochizuki (DLSSNR-AMD)',
-    upd_orr_title: 'OpenRR-ASI',
+    upd_dnr_title: 'mochizuki',
+    upd_orr_title: 'OpenRR',
     upd_comp_bundled: '内置 {ver}', upd_comp_override: '已热更新 {ver}',
     upd_comp_avail: '{cur} → {remote}',
-    upd_op_title: 'OptiPatcher.asi',
+    upd_op_title: 'OptiPatcher',
     upd_op_only64: '仅 x86_64',
     upd_op_bundled: '内置 · {sha}', upd_op_override: '已热更新 ({date}) · {sha}',
-    upd_op_avail: '可更新至 {ver}',
+    upd_op_avail: '可更新 · {ver}',
     upd_pr_title: '内置预设库 (Al菲比)',
     upd_pr_meta: '{n} 套预设 · rev {rev}', upd_pr_override: '已热更新 · {n} 套预设 · rev {rev}',
     upd_pr_avail: '新预设 · rev {rev}',
-    upd_btn: '更新', upd_updating: '更新中…', upd_reset: '还原',
-    upd_inline_upd: '↑ 可更新', upd_inline_preset: '↑ 新预设', upd_inline_tip: '有可用更新 · 点击打开设置',
+    upd_btn: '更新', upd_btn_idle: '检查', upd_updating: '更新中…', upd_reset: '还原',
+    upd_inline_upd: '可更新', upd_inline_preset: '新预设', upd_inline_tip: '有可用更新 · 点击打开设置',
     upd_alerts_lbl: '更新提醒项目', upd_alerts_all: '全部开启', upd_alerts_part: '已选 {n}/4', upd_alerts_off: '已关闭',
     upd_al_launcher: '启动器本体', upd_al_data: '预设库与热更资料', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OpenRR',
     upd_alerts_hint: '启动器更新提示在顶部栏，组件与预设仅在主界面对应项旁轻提示。',
@@ -488,12 +488,12 @@ function updInlineBtn(itemKey, label) {
   const n = notifyPrefs();
   const prefKey = itemKey === 'dlssnr' ? 'dlssnr' : itemKey === 'openrr' ? 'openrr' : 'data';
   if (!n[prefKey]) return '';
-  return `<button class="upd-inline" data-act="open-updates" title="${esc(t('upd_inline_tip'))}">${esc(label)}</button>`;
+  return `<button class="upd-inline" data-act="open-updates" title="${esc(t('upd_inline_tip'))}"><span class="upd-dot" aria-hidden="true"></span><span>${esc(label)}</span></button>`;
 }
 function updatePillHtml() {
   const lu = S.updates && S.updates.launcher;
   if (!lu || !lu.available || !lu.latest || !notifyPrefs().launcher) return '';
-  return `<button class="upd-pill" id="btn-upd-pill" data-act="open-updates" title="${esc(t('upd_pill_tip', { ver: lu.latest }))}">↑ v${esc(lu.latest)}</button>`;
+  return `<button class="upd-pill" id="btn-upd-pill" data-act="open-updates" title="${esc(t('upd_pill_tip', { ver: lu.latest }))}"><span class="upd-dot lg" aria-hidden="true"></span><span>v${esc(lu.latest)}</span></button>`;
 }
 function renderUpdatePill() {
   const actions = $('.topbar .actions');
@@ -671,8 +671,8 @@ function renderDetail() {
           : `<div class="ctl"><button class="btn subtle sm" data-act="toggle-dlssd">${esc(t('other_dlssd'))}</button></div>`}
         </div>`;
     }
-    const dnrPill = updInlineBtn('dlssnr', '↑ ' + ((updItems.dlssnr && updItems.dlssnr.remoteVersion) || ''));
-    const orrPill = updInlineBtn('openrr', '↑ ' + ((updItems.openrr && updItems.openrr.remoteVersion) || ''));
+    const dnrPill = updInlineBtn('dlssnr', (updItems.dlssnr && updItems.dlssnr.remoteVersion) || '');
+    const orrPill = updInlineBtn('openrr', (updItems.openrr && updItems.openrr.remoteVersion) || '');
     const opPill = updInlineBtn('optipatcher', t('upd_inline_upd'));
     const dnrVer = (updItems.dlssnr && updItems.dlssnr.activeVersion) || p.upstreamVersion || '0.1.0m7';
     const orrVer = (updItems.openrr && updItems.openrr.activeVersion) || p.openrr.version || '0.1.7.1plus5';
@@ -931,14 +931,14 @@ function updatesCardHtml() {
   const pr = items.presetsOverlay || {};
   const curVer = u.currentVersion || p.version || '—';
 
-  // Zone 1 status pill (calm green, unified concise copy without redundant "Pre-release" prefix)
+  // Zone 1 status pill (Refined Option B: neutral capsule + 5px Cobalt dot)
   let stCls = 'ok', stHtml = esc(t('upd_st_ok')), stTip = '';
   if (S.updChecking) {
     stCls = 'checking';
     stHtml = `<span class="upd-spinner" aria-hidden="true"></span>${esc(t('upd_st_checking'))}`;
   } else if (lu.available && lu.latest) {
     stCls = 'avail';
-    stHtml = esc(t('upd_st_avail', { ver: lu.latest }));
+    stHtml = `<span class="upd-dot" aria-hidden="true"></span><span>${esc(t('upd_st_avail', { ver: lu.latest }))}</span>`;
   } else if (u.state === 'offline') {
     stCls = 'warn'; stHtml = esc(t('upd_st_offline')); stTip = u.error || '';
   } else if (u.state === 'error') {
@@ -959,18 +959,24 @@ function updatesCardHtml() {
   const preOn = typeof set.includePrerelease === 'boolean' ? set.includePrerelease : !!info.effectiveIncludePrerelease;
   const updDisabled = S.updChecking || !!S.updBusy || busy();
 
+  const availCount = [dnr, orr, pr, op].filter((x) => x && x.updateAvailable).length;
+
   // Zone 3 helper for versioned component rows (mochizuki / OpenRR)
   const compRow = (key, titleKey, comp, only64) => {
-    let meta = '', availCls = '';
+    let metaHtml = '', metaTipStr = '';
     if (!comp.supported) {
-      meta = only64 ? t('upd_op_only64') : '—';
+      metaTipStr = only64 ? t('upd_op_only64') : '—';
+      metaHtml = esc(metaTipStr);
     } else if (comp.updateAvailable && comp.remoteVersion) {
-      meta = t('upd_comp_avail', { cur: comp.activeVersion || comp.bundledVersion || '—', remote: comp.remoteVersion });
-      availCls = ' avail';
+      const curV = comp.activeVersion || comp.bundledVersion || '—';
+      metaTipStr = t('upd_comp_avail', { cur: curV, remote: comp.remoteVersion });
+      metaHtml = `<span>${esc(curV)} →</span><span class="upd-dot" aria-hidden="true"></span><span class="upd-target">${esc(comp.remoteVersion)}</span>`;
     } else if (comp.hasOverride) {
-      meta = t('upd_comp_override', { ver: comp.activeVersion || '—' });
+      metaTipStr = t('upd_comp_override', { ver: comp.activeVersion || '—' });
+      metaHtml = esc(metaTipStr);
     } else {
-      meta = t('upd_comp_bundled', { ver: comp.bundledVersion || '—' });
+      metaTipStr = t('upd_comp_bundled', { ver: comp.bundledVersion || '—' });
+      metaHtml = esc(metaTipStr);
     }
     let ctl = '';
     if (!comp.supported) {
@@ -978,18 +984,48 @@ function updatesCardHtml() {
     } else {
       const busyThis = S.updBusy === key || S.updBusy === 'all';
       const resetLink = comp.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="${key}" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
-      const btnCls = comp.updateAvailable ? 'btn sm upd-soft' : 'btn sm';
-      ctl = `${resetLink}<button class="${btnCls}" data-act="upd-apply" data-target="${key}" ${updDisabled ? 'disabled' : ''}>${esc(busyThis ? t('upd_updating') : t('upd_btn'))}</button>`;
+      const btnCls = comp.updateAvailable ? 'btn sm' : 'btn sm upd-idle';
+      const btnLbl = busyThis ? t('upd_updating') : (comp.updateAvailable ? t('upd_btn') : t('upd_btn_idle'));
+      ctl = `${resetLink}<button class="${btnCls}" data-act="upd-apply" data-target="${key}" ${updDisabled ? 'disabled' : ''}>${esc(btnLbl)}</button>`;
     }
-    return `<div class="upd-item"><div><div class="t">${esc(t(titleKey))}</div><div class="d${availCls}" title="${esc(meta)}">${esc(meta)}</div></div><div class="upd-item-ctl">${ctl}</div></div>`;
+    return `<div class="upd-item"><div><div class="t">${esc(t(titleKey))}</div><div class="d" title="${esc(metaTipStr)}">${metaHtml}</div></div><div class="upd-item-ctl">${ctl}</div></div>`;
   };
 
-  // Zone 3: OptiPatcher row
-  let opMeta = '', opAvailCls = '';
-  if (!op.supported) opMeta = t('upd_op_only64');
-  else if (op.updateAvailable) { opMeta = t('upd_op_avail', { ver: op.remoteVersion || op.remoteSha || '' }); opAvailCls = ' avail'; }
-  else if (op.hasOverride) opMeta = t('upd_op_override', { date: op.overrideUpdated || 'cached', sha: op.localSha || '' });
-  else opMeta = t('upd_op_bundled', { sha: op.localSha || '—' });
+  // Zone 3: Presets overlay row
+  const prCount = pr.totalCount || presetsList().length;
+  const prRev = pr.activeRevision || 0;
+  let prMetaHtml = '', prMetaTip = '';
+  if (pr.updateAvailable) {
+    prMetaTip = t('upd_pr_avail', { rev: pr.remoteRevision });
+    prMetaHtml = `<span>${esc(S.lang === 'zh' ? '新预设' : 'Update')}</span><span class="upd-dot" aria-hidden="true"></span><span class="upd-target">rev ${esc(String(pr.remoteRevision))}</span>`;
+  } else if (pr.hasOverride) {
+    prMetaTip = t('upd_pr_override', { n: prCount, rev: prRev });
+    prMetaHtml = esc(prMetaTip);
+  } else {
+    prMetaTip = t('upd_pr_meta', { n: prCount, rev: prRev });
+    prMetaHtml = esc(prMetaTip);
+  }
+  const busyPr = S.updBusy === 'presetsOverlay' || S.updBusy === 'all';
+  const prReset = pr.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
+  const prBtnCls = pr.updateAvailable ? 'btn sm' : 'btn sm upd-idle';
+  const prBtnLbl = busyPr ? t('upd_updating') : (pr.updateAvailable ? t('upd_btn') : t('upd_btn_idle'));
+
+  // Zone 3: OptiPatcher row (placed last)
+  let opMetaHtml = '', opMetaTip = '';
+  if (!op.supported) {
+    opMetaTip = t('upd_op_only64');
+    opMetaHtml = esc(opMetaTip);
+  } else if (op.updateAvailable) {
+    const v = op.remoteVersion || op.remoteSha || '';
+    opMetaTip = t('upd_op_avail', { ver: v });
+    opMetaHtml = `<span>${esc(S.lang === 'zh' ? '可更新' : 'Update')}</span><span class="upd-dot" aria-hidden="true"></span><span class="upd-target">${esc(v)}</span>`;
+  } else if (op.hasOverride) {
+    opMetaTip = t('upd_op_override', { date: op.overrideUpdated || 'cached', sha: op.localSha || '' });
+    opMetaHtml = esc(opMetaTip);
+  } else {
+    opMetaTip = t('upd_op_bundled', { sha: op.localSha || '—' });
+    opMetaHtml = esc(opMetaTip);
+  }
 
   let opCtl = '';
   if (!op.supported) {
@@ -997,31 +1033,25 @@ function updatesCardHtml() {
   } else {
     const busyOp = S.updBusy === 'optipatcher' || S.updBusy === 'all';
     const resetLink = op.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="optipatcher" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
-    const btnCls = op.updateAvailable ? 'btn sm upd-soft' : 'btn sm';
-    opCtl = `${resetLink}<button class="${btnCls}" data-act="upd-apply" data-target="optipatcher" ${updDisabled ? 'disabled' : ''}>${esc(busyOp ? t('upd_updating') : t('upd_btn'))}</button>`;
+    const btnCls = op.updateAvailable ? 'btn sm' : 'btn sm upd-idle';
+    const btnLbl = busyOp ? t('upd_updating') : (op.updateAvailable ? t('upd_btn') : t('upd_btn_idle'));
+    opCtl = `${resetLink}<button class="${btnCls}" data-act="upd-apply" data-target="optipatcher" ${updDisabled ? 'disabled' : ''}>${esc(btnLbl)}</button>`;
   }
 
-  // Zone 3: Presets overlay row
-  const prCount = pr.totalCount || presetsList().length;
-  const prRev = pr.activeRevision || 0;
-  let prMeta = '', prAvailCls = '';
-  if (pr.updateAvailable) { prMeta = t('upd_pr_avail', { rev: pr.remoteRevision }); prAvailCls = ' avail'; }
-  else if (pr.hasOverride) prMeta = t('upd_pr_override', { n: prCount, rev: prRev });
-  else prMeta = t('upd_pr_meta', { n: prCount, rev: prRev });
-  const busyPr = S.updBusy === 'presetsOverlay' || S.updBusy === 'all';
-  const prReset = pr.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
-  const prBtnCls = pr.updateAvailable ? 'btn sm upd-soft' : 'btn sm';
-
-  // Zone 1 primary CTA (calm green: in-app self-update if available, else browser release page)
+  // Zone 1 solo primary CTA (Monochrome Ink; Check/Refresh lives cleanly in the section heading)
   const busySelf = S.updBusy === 'launcher';
   const launcherCtl = lu.available && lu.latest
     ? `<div class="upd-actions">
-        <button class="btn sm icon-only" data-act="upd-check" title="${esc(t('upd_recheck'))}" aria-label="${esc(t('upd_recheck'))}" ${updDisabled ? 'disabled' : ''}>${icon('refresh', 'sm')}</button>
         ${lu.canSelfUpdate
           ? `<button class="btn sm upd-cta" data-act="upd-self-update" ${updDisabled ? 'disabled' : ''}>${esc(busySelf ? t('upd_updating') : t('upd_now'))}</button>`
           : `<button class="btn sm upd-cta" data-act="upd-download" data-tag="${esc(lu.tag || '')}">${esc(t('upd_download'))}</button>`}
       </div>`
-    : `<div class="upd-actions"><button class="btn sm" data-act="upd-check" ${updDisabled ? 'disabled' : ''}>${esc(S.updChecking ? t('upd_st_checking') : t('upd_check'))}</button></div>`;
+    : '';
+
+  const allLabel = S.updBusy === 'all'
+    ? t('upd_updating')
+    : (availCount > 0 ? `${t('upd_all')} (${availCount})` : t('upd_all'));
+  const allBtnCls = (!lu.available && availCount > 0) ? 'btn sm upd-cta' : 'btn sm upd-all-pill';
 
   // Disclosure 1: Update alerts (2x2 neutral checkboxes)
   const np = notifyPrefs();
@@ -1037,6 +1067,9 @@ function updatesCardHtml() {
   const netBadge = isCustomProxy && hasMirror
     ? `${proxyTag} · ${t('upd_net_mirror')}`
     : hasMirror ? t('upd_net_mirror') : proxyTag;
+  const netBadgeHtml = netCustom
+    ? `<span class="upd-conn-dot" aria-hidden="true"></span><span>${esc(netBadge)}</span>`
+    : esc(netBadge);
 
   const pMode = S.netOpen ? (S.proxyModeDraft || savedMode) : savedMode;
   const pHost = S.netOpen ? S.proxyHostDraft : (set.proxyHost || '');
@@ -1054,21 +1087,26 @@ function updatesCardHtml() {
     ['socks5', 'SOCKS5'],
   ];
 
-  return `<div class="settings-group" id="settings-updates"><div class="lbl">${esc(t('upd_sec'))}</div><div class="card upd-card">
+  return `<div class="settings-group" id="settings-updates">
+    <div class="upd-sec-head">
+      <div class="lbl">${esc(t('upd_sec'))}</div>
+      <button class="btn sm subtle" data-act="upd-check" title="${esc(t('upd_recheck'))}" ${updDisabled ? 'disabled' : ''}>${icon('refresh', 'sm')}${esc(S.updChecking ? t('upd_st_checking') : t('upd_check'))}</button>
+    </div>
+    <div class="card upd-card">
     <div class="row">${icon('download')}<div>
       <div class="upd-head"><span class="t">${esc(t('upd_ver_lbl'))}</span><span class="upd-cur-ver">v${esc(curVer)}</span><span class="upd-status ${stCls}" title="${esc(stTip)}">${stHtml}</span></div>
       <div class="upd-meta" title="${esc(metaTip)}">${esc(metaText)}</div>
-    </div><div class="ctl">${launcherCtl}</div></div>
+    </div>${launcherCtl ? `<div class="ctl">${launcherCtl}</div>` : ''}</div>
     <div class="row compact">${icon('checkCircle')}<div class="t">${esc(t('upd_auto'))}</div>
       <div class="ctl"><button class="switch" role="switch" aria-checked="${autoOn}" data-act="upd-toggle-auto"><span class="lbl">${esc(autoOn ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
     <div class="row compact">${icon('layers')}<div class="t">${esc(t('upd_pre'))}</div>
       <div class="ctl"><button class="switch" role="switch" aria-checked="${preOn}" data-act="upd-toggle-pre"><span class="lbl">${esc(preOn ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
     <div class="upd-subhead"><span>${esc(t('upd_hot_head'))}</span>
-      <button class="btn sm subtle" data-act="upd-apply-all" ${updDisabled ? 'disabled' : ''}>${icon('refresh', 'sm')}${esc(S.updBusy === 'all' ? t('upd_updating') : t('upd_all'))}</button></div>
+      <button class="${allBtnCls}" data-act="upd-apply-all" ${updDisabled ? 'disabled' : ''}>${icon('refresh', 'sm')}${esc(allLabel)}</button></div>
     ${compRow('dlssnr', 'upd_dnr_title', dnr, false)}
     ${compRow('openrr', 'upd_orr_title', orr, true)}
-    <div class="upd-item"><div><div class="t">${esc(t('upd_op_title'))}</div><div class="d${opAvailCls}" title="${esc(opMeta)}">${esc(opMeta)}</div></div><div class="upd-item-ctl">${opCtl}</div></div>
-    <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d${prAvailCls}" title="${esc(prMeta)}">${esc(prMeta)}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" data-act="upd-apply" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(busyPr ? t('upd_updating') : t('upd_btn'))}</button></div></div>
+    <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d" title="${esc(prMetaTip)}">${prMetaHtml}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" data-act="upd-apply" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(prBtnLbl)}</button></div></div>
+    <div class="upd-item"><div><div class="t">${esc(t('upd_op_title'))}</div><div class="d" title="${esc(opMetaTip)}">${opMetaHtml}</div></div><div class="upd-item-ctl">${opCtl}</div></div>
     <button class="upd-disc-toggle" id="btn-upd-alerts" data-act="upd-alerts-toggle" aria-expanded="${S.alertsOpen}">
       <span class="upd-disc-lbl">${chevronSvg}<span>${esc(t('upd_alerts_lbl'))}</span></span>
       <span class="upd-disc-badge">${esc(alertsBadge)}</span>
@@ -1084,7 +1122,7 @@ function updatesCardHtml() {
     </div>` : ''}
     <button class="upd-disc-toggle" id="btn-upd-net" data-act="upd-net-toggle" aria-expanded="${S.netOpen}">
       <span class="upd-disc-lbl">${chevronSvg}<span>${esc(t('upd_net_lbl'))}</span></span>
-      <span class="upd-disc-badge ${netCustom ? 'on' : ''}">${esc(netBadge)}</span>
+      <span class="upd-disc-badge ${netCustom ? 'on' : ''}">${netBadgeHtml}</span>
     </button>
     ${S.netOpen ? `<div class="upd-disc-body" id="upd-net-body">
       <div class="upd-sub-lbl">${esc(t('upd_proxy_lbl'))}</div>

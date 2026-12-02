@@ -23,7 +23,7 @@ namespace OptScalerNR.Launcher
             "ThemeDanger", "ThemeDangerBg", "ThemeInputBg", "ThemeControl", "ThemeControlHover", "ThemeControlPressed",
             "ThemeScrim", "ThemeHeroTint", "ThemeSelected", "ThemeOverlay",
             "ThemeHeroBg", "ThemeHeroInk", "ThemeHeroMuted", "ThemeHeroHover", "ThemeOnInk", "ThemeCloseHover", "ThemeClosePressed",
-            "ThemeSuccessBorder", "ThemeSuccessCta" };
+            "ThemeSuccessBorder", "ThemeSuccessCta", "ThemeUpdateDot", "ThemeConnectedDot" };
         static readonly string[] Light = {
             "#F3F3F3", "#FFFFFF", "#F6F6F6", "#1B1B1B", "#5F5F5F", "#E1E1E1", "#E3122B", "#EFEFEF", "#0E6B2E", "#E7F6EC", "#9D5D00", "#FFF4CE", "#FFFFFF",
             "#F3F3F3", "#F9F9F9", "#F3F3F3", "#FFFFFF", "#FBFBFB", "#E5E5E5", "#696969",
@@ -31,7 +31,7 @@ namespace OptScalerNR.Launcher
             "#A82418", "#FDE7E9", "#FFFFFF", "#FBFBFB", "#F4F4F4", "#EDEDED",
             "#59000000", "#FCEEF0", "#EAEAEA", "#FFFFFF",
             "#101522", "#F0F6FC", "#B8C3D4", "#293344", "#FFFFFF", "#C42B1C", "#A82418",
-            "#A8DDB9", "#137333" };
+            "#A8DDB9", "#137333", "#2563EB", "#1A7F37" };
         static readonly string[] Dark = {
             "#202020", "#2B2B2B", "#323232", "#F3F3F3", "#ADADAD", "#3D3D3D", "#E3122B", "#383838", "#68D391", "#1A3324", "#F2C661", "#3D3218", "#FFFFFF",
             "#202020", "#272727", "#202020", "#2D2D2D", "#323232", "#383838", "#8B8B8B",
@@ -39,7 +39,7 @@ namespace OptScalerNR.Launcher
             "#FF99A4", "#442726", "#2A2A2A", "#333333", "#3B3B3B", "#2E2E2E",
             "#8C000000", "#36252A", "#3A3A3A", "#000000",
             "#181818", "#F3F3F3", "#BDBDBD", "#383838", "#202020", "#C42B1C", "#A82418",
-            "#2D5E41", "#1B7640" };
+            "#2D5E41", "#1B7640", "#60A5FA", "#3FB950" };
         static readonly string[] Classic = {
             "#FFFFFF", "#FFFFFF", "#F7F8FB", "#0D1220", "#66708A", "#E7E9F0", "#E3122B", "#ECEFF5", "#0F6E39", "#EAF7EF", "#94500A", "#FDF6E7", "#FFFFFF",
             "#FFFFFF", "#FFFFFF", "#FFFFFF", "#F7F8FB", "#ECEFF5", "#F7F8FB", "#66708A",
@@ -47,7 +47,7 @@ namespace OptScalerNR.Launcher
             "#A82418", "#FDE7E9", "#FFFFFF", "#F7F8FB", "#ECEFF5", "#E7E9F0",
             "#59000000", "#FCEEF0", "#ECEFF5", "#FFFFFF",
             "#101522", "#F0F6FC", "#B8C3D4", "#293344", "#FFFFFF", "#C42B1C", "#A82418",
-            "#A6DBBB", "#137333" };
+            "#A6DBBB", "#137333", "#2563EB", "#1A7F37" };
         static readonly string[] Midnight = {
             "#0E1117", "#161B22", "#1F242D", "#F0F6FC", "#9BA8BA", "#30363D", "#E3122B", "#29313E", "#5FD68D", "#142B22", "#FFCA70", "#392D18", "#FFFFFF",
             "#0E1117", "#161B22", "#0E1117", "#1F242D", "#29313E", "#30363D", "#9BA8BA",
@@ -55,7 +55,7 @@ namespace OptScalerNR.Launcher
             "#FF99A4", "#442726", "#161B22", "#1F242D", "#29313E", "#30363D",
             "#8C000000", "#35232D", "#29313E", "#000000",
             "#1B2638", "#F0F6FC", "#B8C3D4", "#293344", "#0E1117", "#C42B1C", "#A82418",
-            "#255940", "#1B7640" };
+            "#255940", "#1B7640", "#60A5FA", "#3FB950" };
         // With a Mica backdrop the outer layers become (semi) transparent so DWM material shows through.
         static readonly string[] MicaKeys = { "ThemeCanvas", "ThemeSidebar", "ThemeLayer" };
         static readonly string[] MicaLight = { "#00000000", "#00000000", "#B3FAFAFA" };

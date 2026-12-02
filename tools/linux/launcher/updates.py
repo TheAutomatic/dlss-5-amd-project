@@ -1262,9 +1262,14 @@ class UpdateManager:
             ver = str(orr.get("version") or "").strip()
             url = str(orr.get("url") or "")
             sha = str(orr.get("sha256") or "").lower()
+            try:
+                ls = int(orr.get("layoutSchema") or 1)
+            except (TypeError, ValueError):
+                ls = 0
             if ver and _is_allowed_manifest_target_url("openrr", url) and _SHA256_RE.match(sha):
                 out["openrr"] = {
                     "version": ver,
+                    "layoutSchema": ls,
                     "updated": str(orr.get("updated") or ""),
                     "url": url,
                     "sha256": sha,
@@ -1279,8 +1284,13 @@ class UpdateManager:
             s64 = str(dnr.get("linux64Sha256") or "").lower()
             u32 = str(dnr.get("linux32Url") or "")
             s32 = str(dnr.get("linux32Sha256") or "").lower()
+            try:
+                ls = int(dnr.get("layoutSchema") or 1)
+            except (TypeError, ValueError):
+                ls = 0
             entry = {
                 "version": ver,
+                "layoutSchema": ls,
                 "updated": str(dnr.get("updated") or ""),
                 "minLauncherVersion": str(dnr.get("minLauncherVersion") or ""),
             }
@@ -1384,7 +1394,7 @@ class UpdateManager:
                     or (self.pkg and self.pkg.bits == 32 and remote_dnr.get("linux32Url"))
                 )
             )
-            dnr_compat = self._min_version_ok((remote_dnr or {}).get("minLauncherVersion") or "")
+            dnr_compat = self._min_version_ok((remote_dnr or {}).get("minLauncherVersion") or "") and self.is_layout_schema_supported("dlssnr", (remote_dnr or {}).get("layoutSchema", 1))
             dnr_cmp = compare_component_versions(
                 (remote_dnr or {}).get("version") or "", dnr_active_ver
             ) if remote_dnr else None
@@ -1396,7 +1406,7 @@ class UpdateManager:
             orr_ov = self.active_openrr_override()
             orr_active_ver = orr_ov["version"] if orr_ov else orr_bundled
             remote_orr = manifest.get("openrr") if isinstance(manifest, dict) else None
-            orr_compat = self._min_version_ok((remote_orr or {}).get("minLauncherVersion") or "")
+            orr_compat = self._min_version_ok((remote_orr or {}).get("minLauncherVersion") or "") and self.is_layout_schema_supported("openrr", (remote_orr or {}).get("layoutSchema", 1))
             orr_cmp = compare_component_versions(
                 (remote_orr or {}).get("version") or "", orr_active_ver
             ) if (remote_orr and orr_active_ver) else None
@@ -1654,6 +1664,9 @@ class UpdateManager:
         if not self._min_version_ok(spec.get("minLauncherVersion") or ""):
             raise ValueError(f"{item_key} requires launcher >= {spec['minLauncherVersion']}.")
 
+        if item_key in ("openrr", "dlssnr") and not self.is_layout_schema_supported(item_key, spec.get("layoutSchema", 1)):
+            raise ValueError(f"{item_key} layoutSchema {spec.get('layoutSchema')} is not supported by this launcher; please update the launcher first.")
+
         if item_key == "optipatcher":
             if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_optiscaler):
                 if not self.pkg or self.pkg.bits != 64:
@@ -1750,6 +1763,47 @@ class UpdateManager:
 
         raise ValueError(f"Unknown target: {item_key}")
 
+    SUPPORTED_LAYOUT_SCHEMAS = {
+        "dlssnr": (1,),
+        "openrr": (1,),
+        "opensr": (1,),
+        "rtxRemixMc": (1,),
+    }
+
+    @classmethod
+    def is_layout_schema_supported(cls, component: str, schema) -> bool:
+        allowed = cls.SUPPORTED_LAYOUT_SCHEMAS.get(component)
+        if not allowed:
+            return True
+        if schema is None or schema == "":
+            return 1 in allowed
+        try:
+            val = int(schema)
+        except (TypeError, ValueError):
+            return False
+        return val in allowed
+
+    def _verify_archive_compat(self, stage: Path, component: str) -> None:
+        compat_path = stage / "compat.json"
+        if not compat_path.exists():
+            return
+        if compat_path.is_symlink() or not compat_path.is_file() or compat_path.stat().st_size > 16384:
+            raise ValueError(f"{component} archive contains invalid compat.json.")
+        try:
+            doc = json.loads(compat_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise ValueError(f"{component} archive compat.json is not valid JSON: {exc}")
+        if not isinstance(doc, dict):
+            raise ValueError(f"{component} archive compat.json must be a JSON object.")
+        decl_comp = str(doc.get("component") or "").strip()
+        if decl_comp and decl_comp.lower() != component.lower():
+            raise ValueError(f"Archive compat.json component mismatch: expected {component}, got {decl_comp}.")
+        if "layoutSchema" in doc and not self.is_layout_schema_supported(component, doc.get("layoutSchema")):
+            raise ValueError(f"{component} archive layoutSchema {doc.get('layoutSchema')} is not supported by this launcher.")
+        min_ver = str(doc.get("minLauncherVersion") or "").strip()
+        if min_ver and not self._min_version_ok(min_ver):
+            raise ValueError(f"{component} archive requires launcher >= {min_ver}.")
+
     def _stage_openrr_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str) -> bool:
         sha12 = sha256_hex[:12]
         self._openrr_root.mkdir(parents=True, exist_ok=True)
@@ -1757,6 +1811,7 @@ class UpdateManager:
         final_dir = self._openrr_root / sha12
         try:
             safe_extract_zip(zip_bytes, stage, skip_prefixes=("openrr-amd/aco",), strip_single_root=False)
+            self._verify_archive_compat(stage, "openrr")
             asi = stage / "OptiScaler" / "plugins" / "openrr-amd.asi"
             if not asi.is_file():
                 asi = stage / "openrr-amd.asi"
@@ -1792,6 +1847,7 @@ class UpdateManager:
         final_dir = self._dlssnr_root / sha12
         try:
             safe_extract_tar_gz(tgz_bytes, stage, strip_single_root=True)
+            self._verify_archive_compat(stage, "dlssnr")
             if not (stage / "install.sh").is_file() or not (stage / "dlssnr-amd").is_dir():
                 raise ValueError("DLSSNR-AMD archive missing install.sh or dlssnr-amd/.")
             if self.pkg.bits == 64:

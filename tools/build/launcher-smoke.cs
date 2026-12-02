@@ -536,10 +536,17 @@ static class LauncherSmoke
         catch (TargetInvocationException) { blockedProxy = true; }
         Check(blockedProxy, "proxy sanitizer rejects unsupported scheme");
 
+        var schemaMethod = updType.GetMethod("IsLayoutSchemaSupported", BindingFlags.Static | BindingFlags.Public);
+        Check((bool)schemaMethod.Invoke(null, new object[] { "dlssnr", 1 }), "layoutSchema 1 supported for dlssnr");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "openrr", 0 }), "missing layoutSchema defaults to 1");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 1 }), "layoutSchema 1 supported for rtxRemixMc");
+        Check(!(bool)schemaMethod.Invoke(null, new object[] { "openrr", 2 }), "unsupported layoutSchema 2 rejected");
+        Check(!(bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 2 }), "unsupported layoutSchema 2 rejected for rtxRemixMc");
+
         var canonMethod = updType.GetMethod("CanonicalReleaseUrl", BindingFlags.Static | BindingFlags.Public);
         Check((string)canonMethod.Invoke(null, new object[] { "v2.2.0" }) == "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0", "canonical release URL synthesized");
 
-        // Verify Updates UI: calm-green topbar pill + main-page inline component pills + Settings Updates card.
+        // Verify Updates UI: Refined Option B neutral micro-dot pills + Settings Updates card.
         _window.Width = 1240; _window.Height = 800;
         SelectGame((ListBox)Find("GameList"), false);
         var modeKey = Call("ModeKey") as string;
@@ -559,11 +566,11 @@ static class LauncherSmoke
         Call("SeedUpdatesPreviewForSmoke", true, false);
         Pump(300);
         var pill = (Button)Find("UpdateAvailablePill");
-        Check(pill.IsVisible && Convert.ToString(pill.Content) == "↑ v2.2.1-alpha1", "topbar UpdateAvailablePill visible with target version");
+        Check(pill.IsVisible && Convert.ToString(pill.Content) == "v2.2.1-alpha1", "topbar UpdateAvailablePill visible with target version");
         var mochiPill = (Button)Find("MochiUpdatePill");
         var openRrPill = (Button)Find("OpenRrUpdatePill");
-        Check(mochiPill.IsVisible && Convert.ToString(mochiPill.Content) == "↑ 0.1.0m8", "inline MochiUpdatePill visible");
-        Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "↑ 0.1.7.1plus6", "inline OpenRrUpdatePill visible");
+        Check(mochiPill.IsVisible && Convert.ToString(mochiPill.Content) == "0.1.0m8", "inline MochiUpdatePill visible");
+        Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "0.1.7.1plus6", "inline OpenRrUpdatePill visible");
         AssertLayout("updates-topbar-dark-zh");
         Shot("win-topbar-update-dark-zh", false);
         if (unlockedForUpdates && unlockMap != null)

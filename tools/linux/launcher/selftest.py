@@ -856,6 +856,29 @@ class TestUpdates(unittest.TestCase):
             mgr.reset("dlssnr")
             self.assertIsNone(mgr.active_dlssnr_override())
 
+            # 2b) Bidirectional layoutSchema + archive compat.json protocol
+            self.assertTrue(updates.UpdateManager.is_layout_schema_supported("dlssnr", 1))
+            self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", None))
+            self.assertTrue(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 1))
+            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("openrr", 2))
+            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("dlssnr", 2))
+
+            bad_schema_zip = _io.BytesIO()
+            with zipfile.ZipFile(bad_schema_zip, "w") as zf:
+                zf.writestr("OptiScaler/plugins/openrr-amd.asi", pe64)
+                zf.writestr("openrr-amd/shaders/ae.spv", b"NEWSPV")
+                zf.writestr("compat.json", json.dumps({"component": "openrr", "layoutSchema": 2}))
+            with self.assertRaises(ValueError):
+                mgr._stage_openrr_archive(bad_schema_zip.getvalue(), "0.2.0", hashlib.sha256(bad_schema_zip.getvalue()).hexdigest(), "2026-12-02")
+
+            bad_min_zip = _io.BytesIO()
+            with zipfile.ZipFile(bad_min_zip, "w") as zf:
+                zf.writestr("OptiScaler/plugins/openrr-amd.asi", pe64)
+                zf.writestr("openrr-amd/shaders/ae.spv", b"NEWSPV")
+                zf.writestr("compat.json", json.dumps({"component": "openrr", "layoutSchema": 1, "minLauncherVersion": "9.9.9"}))
+            with self.assertRaises(ValueError):
+                mgr._stage_openrr_archive(bad_min_zip.getvalue(), "0.2.0", hashlib.sha256(bad_min_zip.getvalue()).hexdigest(), "2026-12-02")
+
             # 3) Launcher tarball self-update refuses upstream install.sh and applies allowlisted files atomically
             bad_buf = _io.BytesIO()
             with _tf.open(fileobj=bad_buf, mode="w:gz") as tf:

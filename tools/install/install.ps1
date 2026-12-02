@@ -1030,6 +1030,7 @@ function Compare-ComponentVersion([string]$A, [string]$B) {
 }
 $bundledDlssnrVer = ''
 $bundledOpenRrVer = ''
+$bundledRtxMcVer = ''
 try {
     $bvPath = Find-FirstFile @((Join-Path $Root 'bundled-versions.json'), (Join-Path $release 'bundled-versions.json'))
     if ($bvPath) {
@@ -1037,6 +1038,7 @@ try {
         if ($bvObj) {
             $bundledDlssnrVer = [string]$bvObj.dlssnr
             $bundledOpenRrVer = [string]$bvObj.openrr
+            $bundledRtxMcVer = [string]$bvObj.rtxRemixMc
         }
     } else {
         $pinsPath = Join-Path $Root 'tools/build/upstream-pins.json'
@@ -1045,6 +1047,7 @@ try {
             if ($pinsObj) {
                 $bundledDlssnrVer = [string]$pinsObj.dlssnr.version
                 $bundledOpenRrVer = [string]$pinsObj.openrr.version
+                $bundledRtxMcVer = [string]$pinsObj.rtxRemixMc.version
             }
         }
     }
@@ -1083,8 +1086,10 @@ function Resolve-LauncherHotUpdateDir([string]$Component, [string]$RequiredSubDi
 }
 $hotDlssnrRoot = Resolve-LauncherHotUpdateDir 'dlssnr' 'dlssnr-amd\aco' @('OptiScaler\plugins\dlssnr-amd.asi', 'dlssnr-amd.asi') $bundledDlssnrVer
 $hotOpenRrRoot = Resolve-LauncherHotUpdateDir 'openrr' 'openrr-amd\shaders' @('OptiScaler\plugins\openrr-amd.asi', 'openrr-amd.asi') $bundledOpenRrVer
+$hotRtxMcRoot = Resolve-LauncherHotUpdateDir 'rtx-remix-mc' '' @('remixbridge.dll', 'rtx-remix-mc\remixbridge.dll') $bundledRtxMcVer
 if ($hotDlssnrRoot) { Write-Host "Using hot-updated mochizuki (DLSSNR-AMD) cache: $hotDlssnrRoot" -ForegroundColor Cyan }
 if ($hotOpenRrRoot) { Write-Host "Using hot-updated OpenRR-ASI cache: $hotOpenRrRoot" -ForegroundColor Cyan }
+if ($hotRtxMcRoot) { Write-Host "Using hot-updated RTX Remix Minecraft patch cache: $hotRtxMcRoot" -ForegroundColor Cyan }
 
 # Neural Rendering is the official dlssnr-amd.asi, not the retired built-in
 # MochizukiNrRuntime.dll. Installation checks names and layout only.
@@ -2298,10 +2303,15 @@ if ($isOptiMode) {
     Write-Host "Installing $productTitle as $effectiveProxy ..." -ForegroundColor Cyan
     Install-One (Join-Path $release 'OptiScaler.dll') $effectiveProxy
     if ($isRtxRemixMc) {
-        $rtxBridgeSrc = Find-FirstFile @(
+        $rtxBridgeCands = @()
+        if ($hotRtxMcRoot) {
+            $rtxBridgeCands += @((Join-Path $hotRtxMcRoot 'remixbridge.dll'), (Join-Path $hotRtxMcRoot 'rtx-remix-mc\remixbridge.dll'))
+        }
+        $rtxBridgeCands += @(
             (Join-Path $Root 'rtx-remix-mc\remixbridge.dll'),
             (Join-Path $release 'rtx-remix-mc\remixbridge.dll')
         )
+        $rtxBridgeSrc = Find-FirstFile $rtxBridgeCands
         if (-not $rtxBridgeSrc) { Fail 'Missing rtx-remix-mc\remixbridge.dll in package.' }
         $bridgeDst = Join-Path $game 'remixbridge.dll'
         $bridgeBakDir = Join-Path $game 'dlssnr-amd-backup'

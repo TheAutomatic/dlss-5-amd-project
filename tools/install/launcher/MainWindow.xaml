@@ -388,30 +388,33 @@
       </Setter>
     </Style>
 
-    <!-- Calm-green clickable inline update pill for main-page component & preset hints -->
+    <!-- Refined Option B: neutral clickable inline update pill with 5px Cobalt micro-dot -->
     <Style x:Key="InlineUpdatePill" TargetType="Button">
       <Setter Property="Height" Value="20"/>
       <Setter Property="MinHeight" Value="20"/>
       <Setter Property="Padding" Value="7,0"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FontSize" Value="11"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontWeight" Value="Medium"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-      <Setter Property="Background" Value="{DynamicResource ThemeSuccessBg}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource ThemeSuccessBorder}"/>
+      <Setter Property="Background" Value="{DynamicResource ThemeSubtle}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Foreground" Value="{DynamicResource ThemeSuccess}"/>
+      <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid x:Name="PillRoot" SnapsToDevicePixels="True">
               <Border x:Name="Bg" CornerRadius="10" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
               <Border x:Name="Hover" CornerRadius="10" Background="{TemplateBinding Foreground}" Opacity="0" IsHitTestVisible="False"/>
-              <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <StackPanel Orientation="Horizontal" Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Ellipse Width="5" Height="5" Fill="{DynamicResource ThemeUpdateDot}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                <ContentPresenter VerticalAlignment="Center"/>
+              </StackPanel>
             </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.08"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.07"/></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="PillRoot" Property="Opacity" Value="0.82"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -506,18 +509,21 @@
       <!-- Tools -->
       <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
         <Button x:Name="UpdateAvailablePill" Visibility="Collapsed" Height="24" MinHeight="24" Margin="0,0,6,0" Padding="9,0" Cursor="Hand"
-                Background="{DynamicResource ThemeSuccessBg}" BorderBrush="{DynamicResource ThemeSuccessBorder}" BorderThickness="1"
-                Foreground="{DynamicResource ThemeSuccess}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                Background="{DynamicResource ThemeControl}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1"
+                Foreground="{DynamicResource ThemeInk}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
                 FocusVisualStyle="{x:Null}" WindowChrome.IsHitTestVisibleInChrome="True">
           <Button.Template>
             <ControlTemplate TargetType="Button">
               <Grid x:Name="PillRoot" SnapsToDevicePixels="True">
                 <Border x:Name="Bg" CornerRadius="12" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
                 <Border x:Name="Hover" CornerRadius="12" Background="{TemplateBinding Foreground}" Opacity="0" IsHitTestVisible="False"/>
-                <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <Ellipse Width="6" Height="6" Fill="{DynamicResource ThemeUpdateDot}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                  <ContentPresenter VerticalAlignment="Center"/>
+                </StackPanel>
               </Grid>
               <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.08"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.06"/></Trigger>
                 <Trigger Property="IsPressed" Value="True"><Setter TargetName="PillRoot" Property="Opacity" Value="0.82"/></Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -680,8 +686,8 @@
                   <RadioButton x:Name="ModeOptiScalerRadio" GroupName="InstallMode" Style="{StaticResource ModeCardRadio}" Margin="0,0,6,0" IsChecked="True">
                     <StackPanel>
                       <DockPanel Margin="0,0,0,5">
-                        <Border DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0">
-                          <TextBlock x:Name="ModeOptiTag" Text="推荐" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeSuccess}"/>
+                        <Border DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0" CornerRadius="4" Padding="5,1" Background="{DynamicResource ThemeAccentSoft}">
+                          <TextBlock x:Name="ModeOptiTag" Text="推荐" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccentText}"/>
                         </Border>
                         <TextBlock x:Name="ModeOptiTitle" Text="OptiScaler（默认）" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource ThemeInk}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                       </DockPanel>
@@ -719,9 +725,12 @@
                     <StackPanel Margin="16,13,14,13">
                       <DockPanel Margin="0,0,0,6">
                         <Border DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0">
-                          <TextBlock x:Name="RtxRemixMcTag" Text="专用模式" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeSuccess}"/>
+                          <TextBlock x:Name="RtxRemixMcTag" Text="专用模式" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccentText}"/>
                         </Border>
-                        <TextBlock x:Name="RtxRemixMcTitle" Text="RTX Remix for Minecraft（Java 版）" FontWeight="SemiBold" FontSize="13.5" Foreground="{DynamicResource ThemeInk}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <TextBlock x:Name="RtxRemixMcTitle" Text="RTX Remix for Minecraft（Java 版）" FontWeight="SemiBold" FontSize="13.5" Foreground="{DynamicResource ThemeInk}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                          <Button x:Name="RtxMcUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
+                        </WrapPanel>
                       </DockPanel>
                       <TextBlock x:Name="RtxRemixMcDesc" Text="自动向 remix-sdk\ 原名部署 OptiScaler.dll 与 AMD 兼容版 remixbridge.dll（自动备份 NVIDIA 原版，完整卸载可无损还原），并自动启用 VulkanExtensionSpoofing = true。建议使用 OpenRR 光线重建；Mochizuki 神经渲染默认锁定且不建议用于 MC。" FontSize="12" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" LineHeight="18"/>
                     </StackPanel>
@@ -1212,11 +1221,15 @@
               </StackPanel>
               </Border>
 
-              <!-- ===== Updates & Online Data ===== -->
-              <TextBlock x:Name="UpdatesSectionHeading" Style="{StaticResource SectionHeader}" FontSize="13" Margin="2,18,0,8"/>
+              <!-- ===== Updates & Online Data (Refined Option B) ===== -->
+              <DockPanel Margin="2,18,0,8">
+                <Button x:Name="UpdatesCheckButton" DockPanel.Dock="Right" Style="{DynamicResource CardAction}" Height="24" MinHeight="24" Padding="8,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"
+                        local:DialogTheme.Icon="M 13.25 8 A 5.25 5.25 0 1 1 11.71 4.29 M 12.25 1.75 V 4.75 H 9.25"/>
+                <TextBlock x:Name="UpdatesSectionHeading" Style="{StaticResource SectionHeader}" FontSize="13" VerticalAlignment="Center"/>
+              </DockPanel>
               <Border x:Name="UpdatesCard" Style="{StaticResource Card}" Padding="0">
                 <StackPanel>
-                  <!-- Zone 1: Launcher version & status -->
+                  <!-- Zone 1: Launcher version & status (solo Monochrome Ink primary CTA) -->
                   <Border Padding="16,12">
                     <Grid>
                       <Grid.ColumnDefinitions>
@@ -1229,17 +1242,18 @@
                           <TextBlock x:Name="UpdatesCurrentVer" FontSize="12.5" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                           <Border x:Name="UpdatesStatusBadge" CornerRadius="10" Padding="8,2" BorderThickness="1" VerticalAlignment="Center"
                                   Background="{DynamicResource ThemeSubtle}" BorderBrush="Transparent">
-                            <TextBlock x:Name="UpdatesStatusText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ThemeMuted}"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                              <Ellipse x:Name="UpdatesStatusDot" Width="5" Height="5" Fill="{DynamicResource ThemeUpdateDot}" VerticalAlignment="Center" Margin="0,0,5,0" Visibility="Collapsed"/>
+                              <TextBlock x:Name="UpdatesStatusText" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource ThemeMuted}"/>
+                            </StackPanel>
                           </Border>
                         </WrapPanel>
-                        <TextBlock x:Name="UpdatesMetaText" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="UpdatesMetaText" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,5,0,0" TextWrapping="Wrap"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="UpdatesRecheckButton" Style="{DynamicResource GhostButton}" Width="28" Height="28" MinHeight="28" Padding="0" Margin="0,0,6,0" Visibility="Collapsed"
-                                local:DialogTheme.Icon="M 13.25 8 A 5.25 5.25 0 1 1 11.71 4.29 M 12.25 1.75 V 4.75 H 9.25"/>
-                        <Button x:Name="UpdatesDownloadButton" Style="{DynamicResource DialogPrimary}" Height="28" MinHeight="28" Padding="12,0" FontSize="12"
-                                Background="{DynamicResource ThemeSuccessCta}" BorderBrush="{DynamicResource ThemeSuccessCta}" Foreground="{DynamicResource ThemeOnAccent}" Visibility="Collapsed"/>
-                        <Button x:Name="UpdatesCheckButton" Style="{DynamicResource GhostButton}" Height="28" MinHeight="28" Padding="11,0" FontSize="12"/>
+                        <Button x:Name="UpdatesRecheckButton" Visibility="Collapsed" Width="0" Height="0"/>
+                        <Button x:Name="UpdatesDownloadButton" Style="{DynamicResource DialogPrimary}" Height="28" MinHeight="28" Padding="13,0" FontSize="12" FontWeight="SemiBold"
+                                Background="{DynamicResource ThemeInk}" BorderBrush="{DynamicResource ThemeInk}" Foreground="{DynamicResource ThemeOnInk}" Visibility="Collapsed"/>
                       </StackPanel>
                     </Grid>
                   </Border>
@@ -1255,22 +1269,22 @@
                   </Border>
                   <Border Background="{DynamicResource ThemeBorder}" Height="1" Margin="16,0"/>
 
-                  <!-- Zone 3: Components & online data (5 rows) -->
-                  <Border Padding="16,9,10,4">
+                  <!-- Zone 3: Components & online data (6 rows; OptiPatcher last) -->
+                  <Border Padding="16,9,16,5">
                     <DockPanel>
-                      <Button x:Name="UpdatesAllButton" DockPanel.Dock="Right" Style="{DynamicResource CardAction}" Height="24" MinHeight="24" Padding="8,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}"
+                      <Button x:Name="UpdatesAllButton" DockPanel.Dock="Right" Style="{DynamicResource GhostButton}" Height="24" MinHeight="24" Padding="9,0" FontSize="11" Foreground="{DynamicResource ThemeInk}"
                               local:DialogTheme.Icon="M 13.25 8 A 5.25 5.25 0 1 1 11.71 4.29 M 12.25 1.75 V 4.75 H 9.25"/>
                       <TextBlock x:Name="UpdatesHotHeading" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"/>
                     </DockPanel>
                   </Border>
 
-                  <!-- Row: mochizuki (DLSSNR-AMD) -->
+                  <!-- Row 1: mochizuki -->
                   <Border Padding="16,6">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                        <TextBlock x:Name="UpdatesDlssnrTitle" Text="mochizuki (DLSSNR-AMD)" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
-                        <TextBlock x:Name="UpdatesDlssnrMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="UpdatesDlssnrTitle" Text="mochizuki" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesDlssnrMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="UpdatesDlssnrReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
@@ -1280,13 +1294,13 @@
                   </Border>
                   <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
 
-                  <!-- Row: OpenRR-ASI -->
+                  <!-- Row 2: OpenRR -->
                   <Border Padding="16,6">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                        <TextBlock x:Name="UpdatesOpenRrTitle" Text="OpenRR-ASI" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
-                        <TextBlock x:Name="UpdatesOpenRrMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="UpdatesOpenRrTitle" Text="OpenRR" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesOpenRrMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="UpdatesOpenRrReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
@@ -1296,29 +1310,29 @@
                   </Border>
                   <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
 
-                  <!-- Row: OptiPatcher.asi -->
+                  <!-- Row 3: RTX Remix Minecraft -->
                   <Border Padding="16,6">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                        <TextBlock x:Name="UpdatesOptiPatcherTitle" Text="OptiPatcher.asi" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
-                        <TextBlock x:Name="UpdatesOptiPatcherMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="UpdatesRtxMcTitle" Text="RTX Remix Minecraft" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesRtxMcMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="UpdatesOptiPatcherReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
-                        <Button x:Name="UpdatesOptiPatcherButton" Style="{DynamicResource GhostButton}" Height="26" MinHeight="26" Padding="10,0" FontSize="11.5"/>
+                        <Button x:Name="UpdatesRtxMcReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                        <Button x:Name="UpdatesRtxMcButton" Style="{DynamicResource GhostButton}" Height="26" MinHeight="26" Padding="10,0" FontSize="11.5"/>
                       </StackPanel>
                     </Grid>
                   </Border>
                   <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
 
-                  <!-- Row: Built-in Preset Library -->
+                  <!-- Row 4: Built-in Preset Library -->
                   <Border Padding="16,6">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
                         <TextBlock x:Name="UpdatesPresetsTitle" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
-                        <TextBlock x:Name="UpdatesPresetsMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="UpdatesPresetsMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="UpdatesPresetsReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
@@ -1328,13 +1342,13 @@
                   </Border>
                   <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
 
-                  <!-- Row: Proxy Recommendations Overrides -->
-                  <Border Padding="16,6,16,8">
+                  <!-- Row 4: Game Proxy & Compatibility Rules -->
+                  <Border Padding="16,6">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
                         <TextBlock x:Name="UpdatesOverridesTitle" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
-                        <TextBlock x:Name="UpdatesOverridesMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="UpdatesOverridesMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="UpdatesOverridesReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
@@ -1342,8 +1356,24 @@
                       </StackPanel>
                     </Grid>
                   </Border>
+                  <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
 
-                  <!-- Zone 4a: Collapsible Update Alerts (2x2 checkboxes) -->
+                  <!-- Row 5: OptiPatcher (last) -->
+                  <Border Padding="16,6,16,8">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="UpdatesOptiPatcherTitle" Text="OptiPatcher" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesOptiPatcherMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UpdatesOptiPatcherReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                        <Button x:Name="UpdatesOptiPatcherButton" Style="{DynamicResource GhostButton}" Height="26" MinHeight="26" Padding="10,0" FontSize="11.5"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+
+                  <!-- Zone 4a: Collapsible Update Alerts (2x2 neutral checkboxes) -->
                   <Border Background="{DynamicResource ThemeBorder}" Height="1" Margin="16,0"/>
                   <Button x:Name="UpdatesAlertsToggle" Style="{DynamicResource CardAction}" Height="36" MinHeight="36" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <Grid Width="{Binding ActualWidth, ElementName=UpdatesAlertsToggle}">
@@ -1374,7 +1404,12 @@
                         <Path x:Name="UpdatesMirrorChevron" Data="M 4 2 L 9 7 L 4 12" Stroke="{DynamicResource ThemeFaint}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="10" Height="10" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
                         <TextBlock x:Name="UpdatesMirrorLabel" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"/>
                       </StackPanel>
-                      <TextBlock x:Name="UpdatesMirrorBadge" Grid.Column="1" FontSize="11.5" Foreground="{DynamicResource ThemeFaint}" VerticalAlignment="Center" Margin="8,0,16,0"/>
+                      <Border x:Name="UpdatesMirrorBadgePill" Grid.Column="1" CornerRadius="10" VerticalAlignment="Center" Margin="8,0,16,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Ellipse x:Name="UpdatesMirrorConnDot" Width="6" Height="6" Fill="{DynamicResource ThemeConnectedDot}" VerticalAlignment="Center" Margin="0,0,5,0" Visibility="Collapsed"/>
+                          <TextBlock x:Name="UpdatesMirrorBadge" FontSize="11.5" Foreground="{DynamicResource ThemeFaint}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                      </Border>
                     </Grid>
                   </Button>
                   <StackPanel x:Name="UpdatesMirrorPanel" Visibility="Collapsed" Margin="16,6,16,12">

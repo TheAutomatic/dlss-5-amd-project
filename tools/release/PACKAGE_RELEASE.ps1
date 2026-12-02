@@ -430,6 +430,7 @@ $ownedSorted = [string[]]@($ownedSet)
 $bundledVersionsJson = (@{
     dlssnr = [string]$pinsManifest.dlssnr.version
     openrr = [string]$pinsManifest.openrr.version
+    rtxRemixMc = [string]$pinsManifest.rtxRemixMc.version
 } | ConvertTo-Json -Compress) + "`n"
 [IO.File]::WriteAllText((Join-Path $stage 'bundled-versions.json'), $bundledVersionsJson, [Text.UTF8Encoding]::new($false))
 

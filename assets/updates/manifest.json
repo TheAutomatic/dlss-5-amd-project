@@ -42,6 +42,7 @@
   },
   "dlssnr": {
     "version": "0.1.0m7",
+    "layoutSchema": 1,
     "updated": "2026-12-01",
     "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m7/DLSSNR-AMD-Vulkan-Windows-0.1.0m7-preview-x86_64.zip",
     "win64Sha256": "4cf38335a5ef8f1749fa3f0f6d6a0fa85b2e64676d0bbdb89558dae31db09c09",
@@ -56,10 +57,20 @@
   },
   "openrr": {
     "version": "0.1.7.1plus5",
+    "layoutSchema": 1,
     "updated": "2026-12-01",
     "url": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v0.1.7.1plus5/OpenRR-v0.1.7.1plus5-OptiScaler.zip",
     "sha256": "2e499911c95a2dff7a33ef76d4a8b4bf5afef463513066dc5781021ba830b3c9",
     "releaseUrl": "https://github.com/TheAutomatic/OpenRR-ASI/releases/tag/v0.1.7.1plus5",
+    "minLauncherVersion": "2.1.1-alpha5"
+  },
+  "rtxRemixMc": {
+    "version": "0.1.1-amd.3",
+    "layoutSchema": 1,
+    "updated": "2026-12-01",
+    "url": "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases/download/v0.1.1-amd.3/rtx-remix-minecraft-0.1.1-amd-patch.zip",
+    "sha256": "65a37d0ad1a6899cc79ba0d3ea95d4678a2633db16a635c310ebc90007ef803e",
+    "releaseUrl": "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases/tag/v0.1.1-amd.3",
     "minLauncherVersion": "2.1.1-alpha5"
   },
   "components": {
