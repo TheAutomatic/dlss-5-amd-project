@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-01",
+  "generated": "2026-12-02",
   "launcher": {
     "stable": {
       "version": "2.1.0",
@@ -10,18 +10,18 @@
       "summaryEn": "OptiScaler + DLSSNR-AMD + OpenRR stable release"
     },
     "prerelease": {
-      "version": "2.1.1-alpha5",
-      "tag": "v2.1.1-alpha5",
-      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.1.1-alpha5",
-      "summaryZh": "新增在线更新中心、OptiPatcher/预设库/推荐规则热更新与可选 GitHub 加速前缀",
-      "summaryEn": "Online Update Center, OptiPatcher/presets/overrides hot-updates & optional GitHub mirror"
+      "version": "2.1.1-alpha6",
+      "tag": "v2.1.1-alpha6",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.1.1-alpha6",
+      "summaryZh": "新增 OpenSR 超分插件与热更新，同步升级全部上游组件（0.1.0m8 / OpenRR plus6 / OptiScaler 1201）",
+      "summaryEn": "Added OpenSR Super Resolution plugin & hot-updates, plus updated upstream components (0.1.0m8 / OpenRR plus6 / OptiScaler 1201)"
     }
   },
   "optipatcher": {
     "version": "v0.42-rolling",
-    "updated": "2026-11-29",
+    "updated": "2026-12-02",
     "url": "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi",
-    "sha256": "6ec03313f1e2bcc92ea8b83360636076269101e3eaf379548318aaca22e6000f",
+    "sha256": "6a97031f51de039dadf293cb63e0ccb30f120b9509b1f6cd62db717ab9457579",
     "minLauncherVersion": "2.1.1-alpha4"
   },
   "launcherOverrides": {
@@ -41,28 +41,37 @@
     "minLauncherVersion": "2.1.1-alpha4"
   },
   "dlssnr": {
-    "version": "0.1.0m7",
+    "version": "0.1.0m8",
     "layoutSchema": 1,
-    "updated": "2026-12-01",
-    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m7/DLSSNR-AMD-Vulkan-Windows-0.1.0m7-preview-x86_64.zip",
-    "win64Sha256": "4cf38335a5ef8f1749fa3f0f6d6a0fa85b2e64676d0bbdb89558dae31db09c09",
-    "win32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m7/DLSSNR-AMD-Vulkan-Windows-0.1.0m7-preview-i686.zip",
-    "win32Sha256": "74a3ece3e61e3d9816f52c10d64dc12393371b458b3905b240d0241de5c8d17a",
-    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m7/DLSSNR-AMD-Vulkan-Linux-0.1.0m7-x86_64.tar.gz",
-    "linux64Sha256": "0f96ef9dd70bba49cd2d85c7e6dbfdd1af765aebc0bff8f94fe8ad49f6f94a74",
-    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m7/DLSSNR-AMD-Vulkan-Linux-0.1.0m7-i686.tar.gz",
-    "linux32Sha256": "947d21f4e780ce7e12b9ef05bf2bc87995f3bcd8891e1659254831bddead1271",
-    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m7",
+    "updated": "2026-12-02",
+    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Windows-0.1.0m8-preview-x86_64.zip",
+    "win64Sha256": "600751722905fa9442423afba39c2866ee93d767766c4d9000262089325975eb",
+    "win32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Windows-0.1.0m8-preview-i686.zip",
+    "win32Sha256": "92a87e0f303bc30d8d7cec7207eaa0585c9960a364bd4aa582d50e085fb99fd3",
+    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Linux-0.1.0m8-x86_64.tar.gz",
+    "linux64Sha256": "3d07db22b79da69568e296c36832160ec26a74a15c6f464cb33fab26594ce207",
+    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Linux-0.1.0m8-i686.tar.gz",
+    "linux32Sha256": "dc2c1d5338de38400f003d0802e26b19258f082db6e4e7f490f8d2902aea082b",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m8",
     "minLauncherVersion": "2.1.1-alpha5"
   },
   "openrr": {
-    "version": "0.1.7.1plus5",
+    "version": "0.1.7.1plus6",
     "layoutSchema": 1,
-    "updated": "2026-12-01",
-    "url": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v0.1.7.1plus5/OpenRR-v0.1.7.1plus5-OptiScaler.zip",
-    "sha256": "2e499911c95a2dff7a33ef76d4a8b4bf5afef463513066dc5781021ba830b3c9",
-    "releaseUrl": "https://github.com/TheAutomatic/OpenRR-ASI/releases/tag/v0.1.7.1plus5",
+    "updated": "2026-12-02",
+    "url": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v0.1.7.1plus6/OpenRR-v0.1.7.1plus6-OptiScaler.zip",
+    "sha256": "502af4d304bdb8dc7b90eb7b531fe13c4f4b5e6b73f5c5dd7bacef2b3cdd5b2f",
+    "releaseUrl": "https://github.com/TheAutomatic/OpenRR-ASI/releases/tag/v0.1.7.1plus6",
     "minLauncherVersion": "2.1.1-alpha5"
+  },
+  "opensr": {
+    "version": "0.1.0plus1",
+    "layoutSchema": 1,
+    "updated": "2026-12-02",
+    "url": "https://github.com/TheAutomatic/OpenSR/releases/download/v0.1.0plus1/OpenSR-v0.1.0plus1-OptiScaler.zip",
+    "sha256": "2d1f1088122e935cf082231197769f0ac67c7230dcc13083232f4b041f525844",
+    "releaseUrl": "https://github.com/TheAutomatic/OpenSR/releases/tag/v0.1.0plus1",
+    "minLauncherVersion": "2.1.1-alpha6"
   },
   "rtxRemixMc": {
     "version": "0.1.1-amd.3",
@@ -74,9 +83,10 @@
     "minLauncherVersion": "2.1.1-alpha5"
   },
   "components": {
-    "dlssnr": "0.1.0m7",
-    "openrr": "0.1.7.1plus5",
-    "optiscaler": "v10.0.0-pre1_20261130_3323e847",
+    "dlssnr": "0.1.0m8",
+    "openrr": "0.1.7.1plus6",
+    "opensr": "0.1.0plus1",
+    "optiscaler": "v10.0.0-pre1_20261201_3323e847",
     "rtxRemixMc": "0.1.1-amd.3"
   }
 }

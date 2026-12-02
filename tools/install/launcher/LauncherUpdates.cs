@@ -25,6 +25,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "launcher", EmitDefaultValue = false)] public UpdateManifestLauncher Launcher;
         [DataMember(Name = "dlssnr", EmitDefaultValue = false)] public UpdateManifestDlssnrItem Dlssnr;
         [DataMember(Name = "openrr", EmitDefaultValue = false)] public UpdateManifestBinaryItem OpenRr;
+        [DataMember(Name = "opensr", EmitDefaultValue = false)] public UpdateManifestBinaryItem OpenSr;
         [DataMember(Name = "rtxRemixMc", EmitDefaultValue = false)] public UpdateManifestBinaryItem RtxRemixMc;
         [DataMember(Name = "optipatcher", EmitDefaultValue = false)] public UpdateManifestBinaryItem OptiPatcher;
         [DataMember(Name = "launcherOverrides", EmitDefaultValue = false)] public UpdateManifestDataItem LauncherOverrides;
@@ -161,6 +162,13 @@ namespace OptScalerNR.Launcher
         public string OpenRrActiveVersion;
         public string OpenRrRemoteVersion;
 
+        public bool OpenSrHasOverride;
+        public bool OpenSrUpdateAvailable;
+        public bool OpenSrCompatible;
+        public string OpenSrBundledVersion;
+        public string OpenSrActiveVersion;
+        public string OpenSrRemoteVersion;
+
         public bool RtxMcHasOverride;
         public bool RtxMcUpdateAvailable;
         public bool RtxMcCompatible;
@@ -270,6 +278,7 @@ namespace OptScalerNR.Launcher
         readonly string _optiPatcherMetaPath;
         readonly string _presetsOverlayPath;
         readonly string _openRrRoot;
+        readonly string _openSrRoot;
         readonly string _dlssnrRoot;
         readonly string _rtxMcRoot;
         readonly string _currentVersion;
@@ -285,6 +294,7 @@ namespace OptScalerNR.Launcher
             _optiPatcherMetaPath = Path.Combine(_updatesDir, "OptiPatcher.meta.json");
             _presetsOverlayPath = Path.Combine(_updatesDir, "presets-overlay.json");
             _openRrRoot = Path.Combine(_updatesDir, "openrr");
+            _openSrRoot = Path.Combine(_updatesDir, "opensr");
             _dlssnrRoot = Path.Combine(_updatesDir, "dlssnr");
             _rtxMcRoot = Path.Combine(_updatesDir, "rtx-remix-mc");
             _currentVersion = (currentVersion ?? "").Trim().TrimStart('v', 'V');
@@ -571,6 +581,11 @@ namespace OptScalerNR.Launcher
                 return url.StartsWith("https://github.com/" + RepoOwner + "/OpenRR-ASI/releases/download/", StringComparison.OrdinalIgnoreCase)
                     || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
             }
+            if (kind == "opensr")
+            {
+                return url.StartsWith("https://github.com/" + RepoOwner + "/OpenSR/releases/download/", StringComparison.OrdinalIgnoreCase)
+                    || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
+            }
             if (kind == "dlssnr")
             {
                 return url.StartsWith("https://github.com/" + RepoOwner + "/DLSSNR-AMD/releases/download/", StringComparison.OrdinalIgnoreCase)
@@ -784,6 +799,7 @@ namespace OptScalerNR.Launcher
                     if (allUnderRoot && !string.IsNullOrEmpty(onlyRoot) &&
                         !string.Equals(onlyRoot, "OptiScaler", StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(onlyRoot, "openrr-amd", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(onlyRoot, "opensr-amd", StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(onlyRoot, "dlssnr-amd", StringComparison.OrdinalIgnoreCase))
                     {
                         stripPrefix = onlyRoot + "/";
@@ -884,6 +900,20 @@ namespace OptScalerNR.Launcher
             if (!File.Exists(asi)) asi = Path.Combine(root, "openrr-amd.asi");
             if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024)) return null;
             if (!Directory.Exists(Path.Combine(root, "openrr-amd", "shaders"))) return null;
+            return ptr;
+        }
+
+        public ActiveComponentPointer ResolveActiveOpenSr()
+        {
+            var ptr = ReadActivePointer(_openSrRoot);
+            if (ptr == null) return null;
+            var cmp = CompareComponentVersions(ptr.Version, BundledVersions.OpenSr);
+            if (cmp.HasValue && cmp.Value <= 0) return null;
+            var root = Path.Combine(_openSrRoot, ptr.Dir);
+            var asi = Path.Combine(root, "OptiScaler", "plugins", "opensr-amd.asi");
+            if (!File.Exists(asi)) asi = Path.Combine(root, "opensr-amd.asi");
+            if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024)) return null;
+            if (!Directory.Exists(Path.Combine(root, "opensr-amd", "shaders"))) return null;
             return ptr;
         }
 
@@ -1474,6 +1504,21 @@ namespace OptScalerNR.Launcher
                     MinLauncherVersion = doc.OpenRr.MinLauncherVersion ?? ""
                 };
             }
+            if (doc.OpenSr != null && !string.IsNullOrWhiteSpace(doc.OpenSr.Version) &&
+                IsAllowedManifestTargetUrl("opensr", doc.OpenSr.Url) &&
+                !string.IsNullOrEmpty(doc.OpenSr.Sha256) &&
+                Sha256Regex.IsMatch(doc.OpenSr.Sha256.ToLowerInvariant()))
+            {
+                clean.OpenSr = new UpdateManifestBinaryItem
+                {
+                    Version = doc.OpenSr.Version.Trim(),
+                    LayoutSchema = doc.OpenSr.LayoutSchema > 0 ? doc.OpenSr.LayoutSchema : 1,
+                    Updated = doc.OpenSr.Updated ?? "",
+                    Url = doc.OpenSr.Url,
+                    Sha256 = doc.OpenSr.Sha256.ToLowerInvariant(),
+                    MinLauncherVersion = doc.OpenSr.MinLauncherVersion ?? ""
+                };
+            }
             if (doc.RtxRemixMc != null && !string.IsNullOrWhiteSpace(doc.RtxRemixMc.Version) &&
                 IsAllowedManifestTargetUrl("rtxRemixMc", doc.RtxRemixMc.Url) &&
                 !string.IsNullOrEmpty(doc.RtxRemixMc.Sha256) &&
@@ -1647,6 +1692,20 @@ namespace OptScalerNR.Launcher
                     snap.OpenRrRemoteVersion = remoteOrr.Version ?? "";
                     var cmpO = CompareComponentVersions(remoteOrr.Version, snap.OpenRrActiveVersion);
                     snap.OpenRrUpdateAvailable = snap.OpenRrCompatible && cmpO.HasValue && cmpO.Value > 0;
+                }
+
+                // OpenSR-ASI
+                snap.OpenSrBundledVersion = BundledVersions.OpenSr;
+                var osrOv = ResolveActiveOpenSr();
+                snap.OpenSrHasOverride = osrOv != null;
+                snap.OpenSrActiveVersion = osrOv != null ? osrOv.Version : BundledVersions.OpenSr;
+                var remoteOsr = manifest != null ? manifest.OpenSr : null;
+                snap.OpenSrCompatible = remoteOsr == null || (MeetsMinVersion(remoteOsr.MinLauncherVersion) && IsLayoutSchemaSupported("opensr", remoteOsr.LayoutSchema));
+                if (remoteOsr != null)
+                {
+                    snap.OpenSrRemoteVersion = remoteOsr.Version ?? "";
+                    var cmpOs = CompareComponentVersions(remoteOsr.Version, snap.OpenSrActiveVersion);
+                    snap.OpenSrUpdateAvailable = snap.OpenSrCompatible && cmpOs.HasValue && cmpOs.Value > 0;
                 }
 
                 // RTX Remix Minecraft AMD Patch
@@ -1949,6 +2008,25 @@ namespace OptScalerNR.Launcher
                     return StageOpenRrZip(zip, spec.Version, actual, spec.Updated ?? "");
                 }
 
+                if (target == "opensr")
+                {
+                    var spec = manifest.OpenSr;
+                    if (spec == null) throw new InvalidOperationException("No OpenSR entry in manifest.");
+                    if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
+                    if (!IsLayoutSchemaSupported("opensr", spec.LayoutSchema)) throw new InvalidOperationException("OpenSR layoutSchema " + spec.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
+                    if (!IsAllowedManifestTargetUrl("opensr", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
+                        throw new InvalidOperationException("Invalid OpenSR manifest entry.");
+                    var cur = ResolveActiveOpenSr();
+                    var curVer = cur != null ? cur.Version : BundledVersions.OpenSr;
+                    var cmp = CompareComponentVersions(spec.Version, curVer);
+                    if (cmp.HasValue && cmp.Value <= 0) return false;
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 90000, cleanMirror, cleanProxy);
+                    var actual = Sha256Hex(zip);
+                    if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("OpenSR archive SHA-256 mismatch.");
+                    return StageOpenSrZip(zip, spec.Version, actual, spec.Updated ?? "");
+                }
+
                 if (target == "dlssnr")
                 {
                     var spec = manifest.Dlssnr;
@@ -2060,6 +2138,46 @@ namespace OptScalerNR.Launcher
                     };
                     AtomicWriteBytes(Path.Combine(_openRrRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
                     PruneOldComponentDirs(_openRrRoot, sha12);
+                }
+                return true;
+            }
+            catch
+            {
+                try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
+                throw;
+            }
+        }
+
+        public bool StageOpenSrZip(byte[] zipBytes, string version, string sha256Hex, string updated)
+        {
+            var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
+            Directory.CreateDirectory(_openSrRoot);
+            var stage = Path.Combine(_openSrRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var finalDir = Path.Combine(_openSrRoot, sha12);
+            try
+            {
+                SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
+                VerifyArchiveCompatJson(stage, "opensr");
+                var asi = Path.Combine(stage, "OptiScaler", "plugins", "opensr-amd.asi");
+                if (!File.Exists(asi)) asi = Path.Combine(stage, "opensr-amd.asi");
+                if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024))
+                    throw new InvalidDataException("OpenSR archive missing valid 64-bit opensr-amd.asi.");
+                if (!Directory.Exists(Path.Combine(stage, "opensr-amd", "shaders")))
+                    throw new InvalidDataException("OpenSR archive missing opensr-amd/shaders.");
+                lock (_gate)
+                {
+                    if (Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
+                    Directory.Move(stage, finalDir);
+                    var ptr = new ActiveComponentPointer
+                    {
+                        Dir = sha12,
+                        Version = version,
+                        Sha256 = sha256Hex.ToLowerInvariant(),
+                        Updated = updated ?? "",
+                        InstalledAt = NowUnix()
+                    };
+                    AtomicWriteBytes(Path.Combine(_openSrRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
+                    PruneOldComponentDirs(_openSrRoot, sha12);
                 }
                 return true;
             }
@@ -2366,6 +2484,10 @@ namespace OptScalerNR.Launcher
             {
                 try { if (Directory.Exists(_openRrRoot)) Directory.Delete(_openRrRoot, true); } catch { }
             }
+            else if (target == "opensr")
+            {
+                try { if (Directory.Exists(_openSrRoot)) Directory.Delete(_openSrRoot, true); } catch { }
+            }
             else if (target == "dlssnr")
             {
                 try { if (Directory.Exists(_dlssnrRoot)) Directory.Delete(_dlssnrRoot, true); } catch { }
@@ -2407,21 +2529,30 @@ namespace OptScalerNR.Launcher
                         },
                         Dlssnr = new UpdateManifestDlssnrItem
                         {
-                            Version = "0.1.0m8",
+                            Version = "0.1.0m9",
                             LayoutSchema = 1,
                             Updated = "2026-12-02",
-                            Win64Url = "https://github.com/" + RepoOwner + "/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Windows-0.1.0m8-preview-x86_64.zip",
+                            Win64Url = "https://github.com/" + RepoOwner + "/DLSSNR-AMD/releases/download/v0.1.0m9/DLSSNR-AMD-Vulkan-Windows-0.1.0m9-preview-x86_64.zip",
                             Win64Sha256 = new string('b', 64),
                             MinLauncherVersion = "2.1.1-alpha5"
                         },
                         OpenRr = new UpdateManifestBinaryItem
                         {
-                            Version = "0.1.7.1plus6",
+                            Version = "0.1.7.1plus7",
                             LayoutSchema = 1,
                             Updated = "2026-12-02",
-                            Url = "https://github.com/" + RepoOwner + "/OpenRR-ASI/releases/download/v0.1.7.1plus6/OpenRR-v0.1.7.1plus6-OptiScaler.zip",
+                            Url = "https://github.com/" + RepoOwner + "/OpenRR-ASI/releases/download/v0.1.7.1plus7/OpenRR-v0.1.7.1plus7-OptiScaler.zip",
                             Sha256 = new string('c', 64),
                             MinLauncherVersion = "2.1.1-alpha5"
+                        },
+                        OpenSr = new UpdateManifestBinaryItem
+                        {
+                            Version = "0.1.0plus2",
+                            LayoutSchema = 1,
+                            Updated = "2026-12-02",
+                            Url = "https://github.com/" + RepoOwner + "/OpenSR/releases/download/v0.1.0plus2/OpenSR-v0.1.0plus2-OptiScaler.zip",
+                            Sha256 = new string('7', 64),
+                            MinLauncherVersion = "2.1.1-alpha6"
                         },
                         RtxRemixMc = new UpdateManifestBinaryItem
                         {

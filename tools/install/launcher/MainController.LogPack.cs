@@ -202,6 +202,7 @@ namespace OptScalerNR.Launcher
         static readonly string[] GameLogPatterns = {
             "OptiScaler.log", "OptiScaler.?.log", "OptiScaler.ini",
             "opennr_rr.log", "opennr_rr*.log", "openrr.log", "openrr*.log", "openrr.ini", "openrr-amd.log", "openrr-amd*.log", "openrr-amd.ini", "openrr-amd-crash.dmp",
+            "opensr.log", "opensr*.log", "opensr-amd.log", "opensr-amd*.log", "opensr-amd-crash.dmp",
             "dlssnr-amd.ini", "dlssnr-amd.default.ini", "nr-report.txt", "nr-report-series.txt",
             "mochizuki_nr.log", "dlssnr-amd*.log", "dlssnr-amd-crash.dmp",
             "ReShade.log", "ReShade.ini", "ReShadePreset.ini", "*_dxgi.log", "*_d3d9.log",

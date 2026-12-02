@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Install official OptiScaler together with dlssnr-amd.asi and openrr-amd.asi into a game folder.
   Run OptiScalerNRLauncher.exe, or pass -GameDir to Setup.ps1.
@@ -671,10 +671,12 @@ if (Test-Path -LiteralPath $priorRecordPath -PathType Leaf) {
 }
 # Capture legacy installation evidence before an uninstall/update removes it.
 $priorOpenRrInstalled = [bool]$priorOpenRrSpoof -or (Test-Path -LiteralPath (Join-Path $game 'openrr-amd.ini') -PathType Leaf)
+$priorOpenSrInstalled = Test-Path -LiteralPath (Join-Path $game 'opensr-amd') -PathType Container
 foreach ($priorDir in $priorOpenRrPluginDirs) {
     foreach ($priorName in @('openrr-amd.asi', 'openrr.asi')) {
         if (Test-Path -LiteralPath (Join-Path $priorDir $priorName) -PathType Leaf) { $priorOpenRrInstalled = $true }
     }
+    if (Test-Path -LiteralPath (Join-Path $priorDir 'opensr-amd.asi') -PathType Leaf) { $priorOpenSrInstalled = $true }
 }
 if (-not $hasOpenRrSpoofSelection -and $priorOpenRrSpoof) { $OpenRrSpoof = $priorOpenRrSpoof }
 Save-LastGameDir $game
@@ -1030,6 +1032,7 @@ function Compare-ComponentVersion([string]$A, [string]$B) {
 }
 $bundledDlssnrVer = ''
 $bundledOpenRrVer = ''
+$bundledOpenSrVer = ''
 $bundledRtxMcVer = ''
 try {
     $bvPath = Find-FirstFile @((Join-Path $Root 'bundled-versions.json'), (Join-Path $release 'bundled-versions.json'))
@@ -1038,6 +1041,7 @@ try {
         if ($bvObj) {
             $bundledDlssnrVer = [string]$bvObj.dlssnr
             $bundledOpenRrVer = [string]$bvObj.openrr
+            if ($bvObj.PSObject.Properties['opensr']) { $bundledOpenSrVer = [string]$bvObj.opensr }
             $bundledRtxMcVer = [string]$bvObj.rtxRemixMc
         }
     } else {
@@ -1047,6 +1051,7 @@ try {
             if ($pinsObj) {
                 $bundledDlssnrVer = [string]$pinsObj.dlssnr.version
                 $bundledOpenRrVer = [string]$pinsObj.openrr.version
+                if ($pinsObj.PSObject.Properties['opensr']) { $bundledOpenSrVer = [string]$pinsObj.opensr.version }
                 $bundledRtxMcVer = [string]$pinsObj.rtxRemixMc.version
             }
         }
@@ -1086,9 +1091,11 @@ function Resolve-LauncherHotUpdateDir([string]$Component, [string]$RequiredSubDi
 }
 $hotDlssnrRoot = Resolve-LauncherHotUpdateDir 'dlssnr' 'dlssnr-amd\aco' @('OptiScaler\plugins\dlssnr-amd.asi', 'dlssnr-amd.asi') $bundledDlssnrVer
 $hotOpenRrRoot = Resolve-LauncherHotUpdateDir 'openrr' 'openrr-amd\shaders' @('OptiScaler\plugins\openrr-amd.asi', 'openrr-amd.asi') $bundledOpenRrVer
+$hotOpenSrRoot = Resolve-LauncherHotUpdateDir 'opensr' 'opensr-amd\shaders' @('OptiScaler\plugins\opensr-amd.asi', 'opensr-amd.asi') $bundledOpenSrVer
 $hotRtxMcRoot = Resolve-LauncherHotUpdateDir 'rtx-remix-mc' '' @('remixbridge.dll', 'rtx-remix-mc\remixbridge.dll') $bundledRtxMcVer
 if ($hotDlssnrRoot) { Write-Host "Using hot-updated mochizuki (DLSSNR-AMD) cache: $hotDlssnrRoot" -ForegroundColor Cyan }
 if ($hotOpenRrRoot) { Write-Host "Using hot-updated OpenRR-ASI cache: $hotOpenRrRoot" -ForegroundColor Cyan }
+if ($hotOpenSrRoot) { Write-Host "Using hot-updated OpenSR-ASI cache: $hotOpenSrRoot" -ForegroundColor Cyan }
 if ($hotRtxMcRoot) { Write-Host "Using hot-updated RTX Remix Minecraft patch cache: $hotRtxMcRoot" -ForegroundColor Cyan }
 
 # Neural Rendering is the official dlssnr-amd.asi, not the retired built-in
@@ -1472,7 +1479,7 @@ if ($installMochizuki) {
 function Test-ExcludedDlssdFolder([string]$name) {
     if ([string]::IsNullOrEmpty($name)) { return $true }
     if ($name -imatch 'backup') { return $true }
-    return ($name.ToLowerInvariant() -in @('openrr-amd', 'opennr-rr', 'dlssnr-amd'))
+    return ($name.ToLowerInvariant() -in @('openrr-amd', 'opennr-rr', 'opensr-amd', 'dlssnr-amd'))
 }
 
 function Test-ClimbableGameSubdir([string]$name) {
@@ -1630,6 +1637,7 @@ function Test-GameHasNativeDlssd([string]$gameDir) {
 }
 
 $wantOpenRr = $isOptiMode -and ((-not $launcherDecisions) -or (-not $launcherDecisions.PSObject.Properties['openRr']) -or ([string]$launcherDecisions.openRr -ne 'skip'))
+$wantOpenSr = $isOptiMode -and (-not $isRtxRemixMc) -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['openSr'] -and ([string]$launcherDecisions.openSr -eq 'install')
 $openRrExplicit = $isOptiMode -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['openRr'] -and ([string]$launcherDecisions.openRr -eq 'install')
 if ($wantOpenRr -and (-not $launcherDecisions) -and (-not (Test-GameHasNativeDlssd $game))) {
     $wantOpenRr = $false
@@ -1960,7 +1968,7 @@ if (Test-Path -LiteralPath $priorInstallMark -PathType Leaf) {
             if ($cleanLine -match '^(?i)extPlugin=([a-f0-9]{64})\|(.+)$') {
                 $extSha = $Matches[1].ToLowerInvariant()
                 $extPath = [IO.Path]::GetFullPath($Matches[2].Trim())
-                if ([IO.Path]::GetFileName($extPath) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll') -and
+                if ([IO.Path]::GetFileName($extPath) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi') -and
                     -not $extPath.StartsWith($gameRootPrefixForExt, [StringComparison]::OrdinalIgnoreCase)) {
                     $priorExternalPlugins[$extPath] = $extSha
                 }
@@ -3760,6 +3768,137 @@ if ($wantOpenRr) {
 
     Write-Host 'Removed/skipped OpenRR ASI plugin (unchecked).' -ForegroundColor Cyan
 }
+
+# OpenSR ASI plugin (opensr-amd.asi + opensr-amd/{shaders,shaders-gfx11,lang} + [Upscalers] Dx12Upscaler=OpenSR)
+if ($wantOpenSr) {
+    $openSrAsiSrc = $null
+    $openSrAsiCands = @()
+    if ($hotOpenSrRoot) {
+        $openSrAsiCands += @((Join-Path $hotOpenSrRoot 'OptiScaler\plugins\opensr-amd.asi'), (Join-Path $hotOpenSrRoot 'opensr-amd.asi'))
+    }
+    $openSrAsiCands += @(
+        (Join-Path $release 'OptiScaler\plugins\opensr-amd.asi'),
+        (Join-Path $Root 'OptiScaler\plugins\opensr-amd.asi'),
+        (Join-Path $release 'plugins\opensr-amd.asi'),
+        (Join-Path $Root 'opensr-amd.asi')
+    )
+    foreach ($cand in $openSrAsiCands) {
+        if (Test-Path -LiteralPath $cand -PathType Leaf) { $openSrAsiSrc = $cand; break }
+    }
+    if (-not (Test-Path -LiteralPath $openRrPluginDir -PathType Container)) {
+        [void][IO.Directory]::CreateDirectory($openRrPluginDir)
+    }
+    $openSrTargetFull = [IO.Path]::GetFullPath((Join-Path $openRrPluginDir 'opensr-amd.asi'))
+    $openSrTargetRel = if ($openSrTargetFull.StartsWith($gameFullPrefixForRr, [StringComparison]::OrdinalIgnoreCase)) {
+        $openSrTargetFull.Substring($gameFullPrefixForRr.Length)
+    } else { $null }
+    foreach ($staleSrAsi in @(
+        (Join-Path $game 'OptiScaler\plugins\opensr-amd.asi'),
+        (Join-Path $game 'plugins\opensr-amd.asi')
+    )) {
+        if ([IO.Path]::GetFullPath($staleSrAsi) -ine $openSrTargetFull -and (Test-Path -LiteralPath $staleSrAsi -PathType Leaf)) {
+            [void](Remove-PluginFileChecked $staleSrAsi)
+        }
+    }
+    if ($openSrAsiSrc -and (Test-ValidPePlugin $openSrAsiSrc)) {
+        if ($openSrTargetRel) {
+            Install-One $openSrAsiSrc $openSrTargetRel
+            Write-Host "Installed OpenSR ASI plugin ($openSrTargetRel)." -ForegroundColor Green
+        } else {
+            Copy-Item -LiteralPath $openSrAsiSrc -Destination $openSrTargetFull -Force
+            if (-not $script:installedExternalPlugins) { $script:installedExternalPlugins = New-Object System.Collections.Generic.List[string] }
+            $script:installedExternalPlugins.Add(("{0}|{1}" -f (Get-Sha256 $openSrTargetFull).ToLowerInvariant(), $openSrTargetFull))
+            Write-Host "Installed OpenSR ASI plugin ($openSrTargetFull)." -ForegroundColor Green
+        }
+    } else {
+        Fail 'OpenSR ASI payload (opensr-amd.asi) is missing or invalid in this package.'
+    }
+    $openSrAssetsSrc = $null
+    $srAssetCands = @()
+    if ($hotOpenSrRoot) { $srAssetCands += (Join-Path $hotOpenSrRoot 'opensr-amd') }
+    $srAssetCands += @((Join-Path $release 'opensr-amd'), (Join-Path $Root 'opensr-amd'))
+    foreach ($cand in $srAssetCands) {
+        if (Test-Path -LiteralPath (Join-Path $cand 'shaders') -PathType Container) { $openSrAssetsSrc = $cand; break }
+    }
+    if ($openSrAssetsSrc) {
+        $srDir = Join-Path $game 'opensr-amd'
+        $srDlssStage = $null
+        $existingSrDlss = Join-Path $srDir 'nvngx_dlss.dll'
+        try {
+            if (Test-Path -LiteralPath $existingSrDlss -PathType Leaf) {
+                $srDlssStage = Join-Path ([IO.Path]::GetTempPath()) ("opensr-dlss-" + [guid]::NewGuid().ToString('N') + '.dll')
+                Copy-Item -LiteralPath $existingSrDlss -Destination $srDlssStage -Force -ErrorAction Stop
+            }
+            Remove-OwnedTreeSafe $srDir
+            [void][IO.Directory]::CreateDirectory($srDir)
+            Copy-Item -Path (Join-Path $openSrAssetsSrc '*') -Destination $srDir -Recurse -Force
+            # Populate deduplicated CJK font into opensr-amd\lang\fonts\ so OpenSR menu renders CJK cleanly
+            $srFontDst = Join-Path $srDir 'lang\fonts\NotoSansCJKsc-Regular.ttf'
+            if (-not (Test-Path -LiteralPath $srFontDst -PathType Leaf)) {
+                $sharedFontSrc = Find-FirstFile @(
+                    (Join-Path $release 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+                    (Join-Path $Root 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
+                )
+                if ($sharedFontSrc) {
+                    [void][IO.Directory]::CreateDirectory((Split-Path -Parent $srFontDst))
+                    Copy-Item -LiteralPath $sharedFontSrc -Destination $srFontDst -Force
+                }
+            }
+            if ($srDlssStage -and (Test-Path -LiteralPath $srDlssStage -PathType Leaf)) {
+                Move-Item -LiteralPath $srDlssStage -Destination (Join-Path $srDir 'nvngx_dlss.dll') -Force -ErrorAction Stop
+                $srDlssStage = $null
+                Write-Host 'Preserved existing opensr-amd\nvngx_dlss.dll.' -ForegroundColor Green
+            }
+            Write-Host 'Installed OpenSR resources (opensr-amd\shaders, shaders-gfx11, lang).' -ForegroundColor Green
+        } finally {
+            if ($srDlssStage -and (Test-Path -LiteralPath $srDlssStage -PathType Leaf)) {
+                Remove-Item -LiteralPath $srDlssStage -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+    if (Test-Path -LiteralPath $gameIni -PathType Leaf) {
+        Set-IniSettings $gameIni 'Plugins' ([ordered]@{ 'LoadAsiPlugins' = 'true' })
+        Set-IniSettings $gameIni 'Upscalers' ([ordered]@{ 'Dx12Upscaler' = 'OpenSR' })
+        if ($asiMenuLanguage -eq 'zh-CN') {
+            Set-IniSettings $gameIni 'Plugin.opensr-amd' ([ordered]@{ 'Language' = 'zh-CN' }) -OnlyMissing
+        }
+        $srCjkFontFile = Join-Path $game 'opensr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'
+        if (Test-Path -LiteralPath $srCjkFontFile -PathType Leaf) {
+            $curTtfFont = Get-IniSetting $gameIni 'Menu' 'TTFFontPath'
+            $curTtfTrim = if ($curTtfFont) { $curTtfFont.Trim().Trim('"', "'") } else { '' }
+            if (-not $curTtfTrim -or $curTtfTrim -match '^(?i)auto(?:\s*[;#].*)?$') {
+                $srCjkFontFull = [IO.Path]::GetFullPath($srCjkFontFile)
+                $srFontPatch = [ordered]@{ 'UseHQFont' = 'true'; 'TTFFontPath' = $srCjkFontFull }
+                $curFontSize = Get-IniSetting $gameIni 'Menu' 'FontSize'
+                $curFontSizeTrim = if ($curFontSize) { $curFontSize.Trim().Trim('"', "'") } else { '' }
+                if (-not $curFontSizeTrim -or $curFontSizeTrim -match '^(?i)auto(?:\s*[;#].*)?$') {
+                    $srFontPatch['FontSize'] = '16'
+                }
+                Set-IniSettings $gameIni 'Menu' $srFontPatch
+            }
+        }
+        Write-Host 'Configured OptiScaler.ini for OpenSR ([Plugins] LoadAsiPlugins=true, [Upscalers] Dx12Upscaler=OpenSR).' -ForegroundColor Green
+    }
+} else {
+    foreach ($staleSrPlugin in @(
+        (Join-Path $openRrPluginDir 'opensr-amd.asi'),
+        (Join-Path $game 'OptiScaler\plugins\opensr-amd.asi'),
+        (Join-Path $game 'plugins\opensr-amd.asi'),
+        (Join-Path $game 'opensr-amd.log')
+    )) {
+        if (Test-Path -LiteralPath $staleSrPlugin -PathType Leaf) {
+            [void](Remove-PluginFileChecked $staleSrPlugin)
+        }
+    }
+    Remove-OwnedTreeSafe (Join-Path $game 'opensr-amd')
+    if ($isOptiMode -and $priorOpenSrInstalled -and (Test-Path -LiteralPath $gameIni -PathType Leaf)) {
+        $curDx12Up = Get-IniSetting $gameIni 'Upscalers' 'Dx12Upscaler'
+        if ($curDx12Up -and $curDx12Up.Trim() -ieq 'OpenSR') {
+            Set-IniSettings $gameIni 'Upscalers' ([ordered]@{ 'Dx12Upscaler' = 'auto' })
+            Write-Host 'Reset [Upscalers] Dx12Upscaler from OpenSR back to auto in OptiScaler.ini.' -ForegroundColor Cyan
+        }
+    }
+}
 if ($isOptiMode -and (Test-Path -LiteralPath $gameIni -PathType Leaf)) {
     $curNvngxPath = Get-IniSetting $gameIni 'Libraries' 'NvngxPath'
     if ($curNvngxPath -and $curNvngxPath -match '(?i)openrr-ngx-host') {
@@ -3979,6 +4118,9 @@ if ($installMochizuki) {
 }
 if ($wantOpenRr) {
     Write-Host "  OpenRR ASI:     Installed (OptiScaler/plugins/openrr-amd.asi + openrr-amd/{shaders,aco,lang})" -ForegroundColor Green
+}
+if ($wantOpenSr) {
+    Write-Host "  OpenSR ASI:     Installed (OptiScaler/plugins/opensr-amd.asi + opensr-amd/{shaders,shaders-gfx11,lang}, Dx12Upscaler=OpenSR)" -ForegroundColor Green
 }
 if ($installedOptiPatcher) {
     Write-Host "  OptiPatcher:    Installed (DLSS spoofing enhancement, LoadAsiPlugins=true)" -ForegroundColor Green

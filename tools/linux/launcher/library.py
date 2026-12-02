@@ -273,6 +273,8 @@ RUNTIME_FILES = {
     "openrr-amd.log",
     "openrr-control.bin",
     "openrr-amd-crash.dmp",
+    "opensr-amd.log",
+    "opensr-amd-crash.dmp",
 }
 
 
@@ -349,7 +351,7 @@ def has_native_dlssd(folder, install_dir=None) -> bool:
                     if (
                         e.is_dir(follow_symlinks=False)
                         and depth < 4
-                        and low not in ("openrr-amd", "opennr-rr", "dlssnr-amd", "optiscaler", ".git")
+                        and low not in ("openrr-amd", "opennr-rr", "opensr-amd", "dlssnr-amd", "optiscaler", ".git")
                         and not e.name.startswith(".")
                     ):
                         stack.append((Path(e.path), depth + 1))
@@ -359,7 +361,7 @@ def has_native_dlssd(folder, install_dir=None) -> bool:
 
 
 def detect_install(folder) -> dict:
-    """Is OptiScaler NR / DLSSNR-AMD / OpenRR installed in this folder, and by which route?
+    """Is OptiScaler NR / DLSSNR-AMD / OpenRR / OpenSR installed in this folder, and by which route?
 
     ``installed`` follows the installer's manifest. The route is inferred from the files:
     dxgi.dll + OptiScaler.ini => optiscaler, vulkan-1.dll + winevulkan.dll => vulkan (dx9 when the
@@ -406,6 +408,7 @@ def detect_install(folder) -> dict:
         route not in ("optiscaler", "rtx-remix-mc") or (folder / "OptiScaler" / "plugins" / "dlssnr-amd.asi").is_file()
     )
     openrr = bool(entries) and (folder / "OptiScaler" / "plugins" / "openrr-amd.asi").is_file()
+    opensr = bool(entries) and (folder / "OptiScaler" / "plugins" / "opensr-amd.asi").is_file()
     optipatcher = bool(entries) and (folder / "OptiScaler" / "plugins" / "OptiPatcher.asi").is_file()
     openrr_spoof = "auto"
     if openrr:
@@ -425,6 +428,7 @@ def detect_install(folder) -> dict:
         "style": style,
         "nr": nr,
         "openrr": openrr,
+        "opensr": opensr,
         "optipatcher": optipatcher,
         "openrrSpoof": openrr_spoof,
     }

@@ -21,7 +21,7 @@ namespace OptScalerNR.Launcher
         RadioButton _modeOptiScalerRadio, _modeStandaloneRadio, _modeReShadeRadio;
         Border _modeDetectBadge, _modeSwitchNotice, _mochiRequiredBadge, _mochiMcWarningBadge, _openRrNoDlssdWarningBadge;
         TextBlock _modeDetectText, _modeSwitchNoticeText, _mochiMcWarningText, _openRrNoDlssdWarningText;
-        FrameworkElement _mochiCard, _mochiCollapsedBar, _openRrCard, _openRrCollapsedBar, _openRrUnsupportedBar, _proxyCard, _standaloneModeCard, _reShadeModeCard, _modeCardsGrid, _rtxRemixMcModeCard;
+        FrameworkElement _mochiCard, _mochiCollapsedBar, _openRrCard, _openRrCollapsedBar, _openRrUnsupportedBar, _openSrCard, _proxyCard, _standaloneModeCard, _reShadeModeCard, _modeCardsGrid, _rtxRemixMcModeCard;
         FrameworkElement _compatPanel, _optiScalerInstallExtras, _optiScalerIniButtonsLeft, _optiScalerIniProfileGroup;
         Button _switchToOptiScalerBtn, _unlockMochiMcBtn, _relockMochiMcBtn, _unlockOpenRrBtn, _relockOpenRrBtn, _lumeniteZipBrowseBtn, _lumeniteZipClearBtn;
         RadioButton _reshadeApiDxRadio, _reshadeApiDx9Radio, _reshadeApiVulkanRadio;
@@ -61,6 +61,7 @@ namespace OptScalerNR.Launcher
             _openRrCard = (FrameworkElement)_window.FindName("OpenRrCard");
             _openRrCollapsedBar = (FrameworkElement)_window.FindName("OpenRrCollapsedBar");
             _openRrUnsupportedBar = (FrameworkElement)_window.FindName("OpenRrUnsupportedBar");
+            _openSrCard = (FrameworkElement)_window.FindName("OpenSrCard");
             _unlockOpenRrBtn = (Button)_window.FindName("UnlockOpenRrBtn");
             _relockOpenRrBtn = (Button)_window.FindName("RelockOpenRrBtn");
             _switchToOptiScalerBtn = (Button)_window.FindName("SwitchToOptiScalerBtn");
@@ -548,6 +549,7 @@ namespace OptScalerNR.Launcher
             if (_openRrCard != null) _openRrCard.Visibility = (isOpti && !openRrUnsupportedLocked) ? Visibility.Visible : Visibility.Collapsed;
             if (_openRrUnsupportedBar != null) _openRrUnsupportedBar.Visibility = openRrUnsupportedLocked ? Visibility.Visible : Visibility.Collapsed;
             if (_openRrCollapsedBar != null) _openRrCollapsedBar.Visibility = isOpti ? Visibility.Collapsed : Visibility.Visible;
+            if (_openSrCard != null) _openSrCard.Visibility = (isOpti && !isRtxMc) ? Visibility.Visible : Visibility.Collapsed;
             if (_openRrNoDlssdWarningBadge != null) _openRrNoDlssdWarningBadge.Visibility = openRrUnsupportedForceUnlocked ? Visibility.Visible : Visibility.Collapsed;
             if (_relockOpenRrBtn != null) _relockOpenRrBtn.Visibility = openRrUnsupportedForceUnlocked ? Visibility.Visible : Visibility.Collapsed;
             if (_openRrNoDlssdWarningText != null) _openRrNoDlssdWarningText.Visibility = openRrUnsupportedForceUnlocked ? Visibility.Visible : Visibility.Collapsed;
@@ -581,18 +583,22 @@ namespace OptScalerNR.Launcher
                         _mochiCheck.IsEnabled = false;
                     }
                     _selectingOpenRr = true;
+                    _selectingOpenSr = true;
                     _selectingOptiPatcher = true;
                     try
                     {
                         if (_openRrToggle != null) _openRrToggle.IsChecked = false;
+                        if (_openSrToggle != null) _openSrToggle.IsChecked = false;
                         if (_optiPatcherToggle != null) _optiPatcherToggle.IsChecked = false;
                     }
                     finally
                     {
                         _selectingOpenRr = false;
+                        _selectingOpenSr = false;
                         _selectingOptiPatcher = false;
                     }
                     _decisions.OpenRr = "skip";
+                    _decisions.OpenSr = "skip";
                     _decisions.OptiPatcher = "skip";
                 }
                 else
@@ -613,12 +619,27 @@ namespace OptScalerNR.Launcher
                     if (isRtxMc)
                     {
                         _selectingOptiPatcher = true;
+                        _selectingOpenSr = true;
                         try
                         {
                             if (_optiPatcherToggle != null) _optiPatcherToggle.IsChecked = false;
+                            if (_openSrToggle != null)
+                            {
+                                _openSrToggle.IsChecked = false;
+                                _openSrToggle.IsEnabled = false;
+                            }
                         }
-                        finally { _selectingOptiPatcher = false; }
+                        finally
+                        {
+                            _selectingOptiPatcher = false;
+                            _selectingOpenSr = false;
+                        }
                         _decisions.OptiPatcher = "skip";
+                        _decisions.OpenSr = "skip";
+                    }
+                    else
+                    {
+                        if (_openSrToggle != null) _openSrToggle.IsEnabled = true;
                     }
                     if (openRrUnsupportedLocked)
                     {
@@ -650,6 +671,7 @@ namespace OptScalerNR.Launcher
             else if (_selectedGame != null)
             {
                 RefreshOpenRrCard();
+                RefreshOpenSrCard();
             }
 
             RefreshBackendHints();
@@ -748,7 +770,7 @@ namespace OptScalerNR.Launcher
             SetLabel("InstallModeHeading", "安装模式", "Installation Mode");
             SetLabel("ModeOptiTitle", "OptiScaler", "OptiScaler");
             SetLabel("ModeOptiTag", "推荐", "Default");
-            SetCardDescription("ModeOptiDesc", "大多数场景选这个", "Best for most cases", "DLSS / FSR / XeSS 现代游戏 · 支持 OpenRR / OptiPatcher", "Modern DLSS / FSR / XeSS games · OpenRR & OptiPatcher");
+            SetCardDescription("ModeOptiDesc", "大多数场景选这个", "Best for most cases", "DLSS / FSR / XeSS 现代游戏 · 支持 OpenRR / OpenSR / OptiPatcher", "Modern DLSS / FSR / XeSS games · OpenRR, OpenSR & OptiPatcher");
             SetLabel("ModeStandaloneTitle", "独立直通", "Standalone");
             SetLabel("ModeStandaloneTag", "直通", "Direct");
             SetCardDescription("ModeStandaloneDesc", "视频播放器、OBS 等非游戏程序", "Video players, OBS and other apps", "DX11/12 / Vulkan · 视频 / OBS / 任意程序 · 免超分接管", "DX11/12 / Vulkan · video players, OBS, generic apps");
@@ -771,8 +793,8 @@ namespace OptScalerNR.Launcher
                 "⚠ 不建议在 RTX Remix Minecraft 中启用神经渲染（NR）：可能导致像素纹理风格失真、闪烁或额外性能开销，仅建议自行测试。",
                 "⚠ Not recommended for RTX Remix Minecraft: Neural Rendering (NR) may cause voxel texture distortion, shimmering, or extra GPU overhead; for testing only.");
             SetLabel("OpenRrCollapsedText",
-                "当前模式仅适用 DLSSNR-AMD；OpenRR 与 OptiPatcher 已自动禁用",
-                "Current mode runs DLSSNR-AMD only; OpenRR & OptiPatcher are disabled.");
+                "当前模式仅适用 DLSSNR-AMD；OpenRR / OpenSR / OptiPatcher 已自动禁用",
+                "Current mode runs DLSSNR-AMD only; OpenRR, OpenSR & OptiPatcher are disabled.");
             SetLabel("UnlockOpenRrBtn", "强制解锁", "Force unlock");
             SetLabel("RelockOpenRrBtn", "重新锁定", "Lock again");
             SetLabel("OpenRrNoDlssdWarningBadgeText", "未检测到原生 DLSSD", "No native DLSSD");

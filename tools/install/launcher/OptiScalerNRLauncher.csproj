@@ -70,8 +70,12 @@
       <_PinsText Condition="Exists('$(_PinsFile)')">$([System.IO.File]::ReadAllText('$(_PinsFile)'))</_PinsText>
       <_DlssnrVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"dlssnr"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_DlssnrVersion>
       <_OpenRrVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"openrr"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_OpenRrVersion>
-      <_DlssnrVersion Condition="'$(_DlssnrVersion)' == ''">0.1.0m7</_DlssnrVersion>
-      <_OpenRrVersion Condition="'$(_OpenRrVersion)' == ''">0.1.7.1plus5</_OpenRrVersion>
+      <_OpenSrVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"opensr"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_OpenSrVersion>
+      <_RtxMcVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"rtxRemixMc"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_RtxMcVersion>
+      <_DlssnrVersion Condition="'$(_DlssnrVersion)' == ''">0.1.0m8</_DlssnrVersion>
+      <_OpenRrVersion Condition="'$(_OpenRrVersion)' == ''">0.1.7.1plus6</_OpenRrVersion>
+      <_OpenSrVersion Condition="'$(_OpenSrVersion)' == ''">0.1.0plus1</_OpenSrVersion>
+      <_RtxMcVersion Condition="'$(_RtxMcVersion)' == ''">0.1.1-amd.3</_RtxMcVersion>
       <_BundledVerFile>$(IntermediateOutputPath)AssemblyVersionInfo.g.cs</_BundledVerFile>
     </PropertyGroup>
     <ItemGroup>
@@ -85,6 +89,8 @@
       <_BundledVerLines Include="    {" />
       <_BundledVerLines Include="        public const string Dlssnr = &quot;$(_DlssnrVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
       <_BundledVerLines Include="        public const string OpenRr = &quot;$(_OpenRrVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
+      <_BundledVerLines Include="        public const string OpenSr = &quot;$(_OpenSrVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
+      <_BundledVerLines Include="        public const string RtxRemixMc = &quot;$(_RtxMcVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
       <_BundledVerLines Include="    }" />
       <_BundledVerLines Include="}" />
       <Compile Include="$(_BundledVerFile)" />

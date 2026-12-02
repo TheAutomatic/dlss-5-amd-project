@@ -40,6 +40,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "optiPatcher")] public string OptiPatcher;
         [DataMember(Name = "openRr")] public string OpenRr;
         [DataMember(Name = "openRrSpoof")] public string OpenRrSpoof;
+        [DataMember(Name = "openSr", EmitDefaultValue = false)] public string OpenSr;
         [DataMember(Name = "foreignProxy")] public Dictionary<string, string> ForeignProxy;
         [DataMember(Name = "xessGroups")] public string[] XessGroups;
         [DataMember(Name = "modelSourceDll")] public string ModelSourceDll;

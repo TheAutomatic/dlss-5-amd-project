@@ -9,6 +9,8 @@ param(
     [string]$MochiDir = '',
     [string]$OpenRrArchive = '',
     [string]$OpenRrDir = '',
+    [string]$OpenSrArchive = '',
+    [string]$OpenSrDir = '',
     [string]$OptiPatcherFile = '',
     [string]$UpstreamDir = '',
     [switch]$RefreshOptiPatcher
@@ -33,6 +35,8 @@ $name = "OptiScaler-NR-Windows-$Version-local-$stamp"
     -MochiDir $MochiDir `
     -OpenRrArchive $OpenRrArchive `
     -OpenRrDir $OpenRrDir `
+    -OpenSrArchive $OpenSrArchive `
+    -OpenSrDir $OpenSrDir `
     -OptiPatcherFile $OptiPatcherFile `
     -UpstreamDir $UpstreamDir `
     -RefreshOptiPatcher:$RefreshOptiPatcher

@@ -16,9 +16,11 @@ namespace OptScalerNR.Launcher
         readonly Dictionary<string,bool> _optiPatcherByGame=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string,bool> _openRrByGame=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string,string> _openRrSpoofByGame=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string,bool> _openSrByGame=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
         bool _selectingOptiPatcher;
         bool _selectingOpenRr;
         bool _selectingOpenRrSpoof;
+        bool _selectingOpenSr;
         bool _selectingProxy;
         Button _refreshProfilesButton,_useRecommendationButton;
         TextBlock _profileStatus;
@@ -127,6 +129,14 @@ namespace OptScalerNR.Launcher
             _openRrByGame[_selectedGame.Id]=_openRrToggle.IsChecked==true;
             SaveSettings();
         }
+        void RememberOpenSrChoice()
+        {
+            if(!IsOptiScalerSelectedMode()||IsRtxRemixMinecraftSelected()){_decisions.OpenSr="skip";return;}
+            _decisions.OpenSr=_openSrToggle!=null&&_openSrToggle.IsChecked==true?"install":"skip";
+            if(_selectingOpenSr||_loadingSettings||_applyingLanguage||_selectedGame==null||string.IsNullOrEmpty(_selectedGame.Id))return;
+            _openSrByGame[_selectedGame.Id]=_openSrToggle.IsChecked==true;
+            SaveSettings();
+        }
         void RememberOpenRrSpoofChoice()
         {
             if(_selectingOpenRrSpoof||_loadingSettings||_applyingLanguage||_selectedGame==null||string.IsNullOrEmpty(_selectedGame.Id))return;
@@ -174,14 +184,16 @@ namespace OptScalerNR.Launcher
             wikiLink.Inlines.Clear();
             wikiLink.Inlines.Add(L("查看详情", "View details"));
             if(!IsOptiScalerSelectedMode()){
-                _selectingOptiPatcher=true;_selectingOpenRr=true;_selectingOpenRrSpoof=true;
+                _selectingOptiPatcher=true;_selectingOpenRr=true;_selectingOpenRrSpoof=true;_selectingOpenSr=true;
                 try{
                     if(_optiPatcherToggle!=null)_optiPatcherToggle.IsChecked=false;
                     if(_openRrToggle!=null)_openRrToggle.IsChecked=false;
                     if(_openRrAutoSpoofToggle!=null)_openRrAutoSpoofToggle.IsChecked=false;
-                }finally{_selectingOptiPatcher=false;_selectingOpenRr=false;_selectingOpenRrSpoof=false;}
-                _decisions.OptiPatcher="skip";_decisions.OpenRr="skip";_decisions.OpenRrSpoof="auto";
+                    if(_openSrToggle!=null)_openSrToggle.IsChecked=false;
+                }finally{_selectingOptiPatcher=false;_selectingOpenRr=false;_selectingOpenRrSpoof=false;_selectingOpenSr=false;}
+                _decisions.OptiPatcher="skip";_decisions.OpenRr="skip";_decisions.OpenRrSpoof="auto";_decisions.OpenSr="skip";
                 RefreshOpenRrCard();
+                RefreshOpenSrCard();
                 return;
             }
             bool optiSupported=IsOptiPatcherSupported(_selectedGame,profile);
@@ -215,8 +227,28 @@ namespace OptScalerNR.Launcher
             try{if(_openRrAutoSpoofToggle!=null)_openRrAutoSpoofToggle.IsChecked=openRrForceSpoof;}
             finally{_selectingOpenRrSpoof=false;}
             _decisions.OpenRrSpoof=openRrForceSpoof?"full":"auto";
+            bool openSr=false,savedOpenSr;
+            bool isRtxMc=IsRtxRemixMinecraftSelected();
+            if(!isRtxMc&&_selectedGame!=null){
+                if(_openSrByGame.TryGetValue(_selectedGame.Id,out savedOpenSr))openSr=savedOpenSr;
+                else if(_selectedGame.HasExecutable){
+                    try{
+                        var gDir=Path.GetDirectoryName(_selectedGame.Exe);
+                        if(!string.IsNullOrEmpty(gDir)&&File.Exists(Path.Combine(gDir,"OptiScaler","plugins","opensr-amd.asi")))openSr=true;
+                    }catch{}
+                }
+            }
+            _selectingOpenSr=true;
+            try{
+                if(_openSrToggle!=null){
+                    _openSrToggle.IsEnabled=!isRtxMc;
+                    _openSrToggle.IsChecked=openSr;
+                }
+            }finally{_selectingOpenSr=false;}
+            _decisions.OpenSr=openSr?"install":"skip";
             RefreshOpenRrCard();
-            if(IsRtxRemixMinecraftSelected())return;
+            RefreshOpenSrCard();
+            if(isRtxMc)return;
             if(_selectedGame==null){AppendMochizukiNote();return;}
             string manual;
             var hasManual=_proxyChoices.TryGetValue(_selectedGame.Id,out manual)&&ProxyRecommendations.Supports(manual);

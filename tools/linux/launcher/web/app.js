@@ -35,6 +35,8 @@ const STR = {
     p_nr: 'Mochizuki NR {ver} (Neural Rendering)', p_nr_d: 'DLSS 5 Neural Rendering plugin (dlssnr-amd.asi). Requires nvngx_dlssnr.dll on first install.',
     p_openrr: 'OpenRR {ver} (Ray Reconstruction)',
     p_openrr_d: 'DLSS Ray Reconstruction on AMD RX 9000 (RDNA4) & experimental RX 7000 (RDNA3), Mesa RADV ≥ 26.3.',
+    p_opensr: 'OpenSR {ver} (DLSS Super Resolution)',
+    p_opensr_d: 'Open-source DLSS Super Resolution plugin (opensr-amd.asi, D3D12 only, RX 9000 / RX 7000). Sets Dx12Upscaler=OpenSR.',
     p_dlssd_yes: 'Native DLSSD detected', p_dlssd_no: 'No native DLSSD detected',
     p_spoof: 'Force global DXGI GPU spoofing (Dxgi=true)',
     p_spoof_d: 'Off by default (recommended): sets Dxgi=auto (respects CheckQuirks & OptiPatcher; Vulkan spoofing stays on).',
@@ -85,7 +87,7 @@ const STR = {
     out_idle: 'Nothing yet. The installer’s output appears here.', clear: 'Clear',
     j_install: 'Installing', j_remove: 'Uninstalling', j_logs: 'Packing logs', j_done: 'Finished', j_failed: 'Failed',
     sum_install: 'Will install <b>{route}</b> into this folder', sum_re: 'Installed: <b>{route}</b> — reinstall replaces it',
-    sum_need_model: 'Choose the model file first', sum_need_plugin: 'Enable Mochizuki NR or OpenRR first', sum_busy: 'Working…',
+    sum_need_model: 'Choose the model file first', sum_need_plugin: 'Enable Mochizuki NR, OpenRR, or OpenSR first', sum_busy: 'Working…',
     w_bits: '{exe} is {b}-bit, but this is the {pb}-bit package. Its DLLs will not load — use the OptiScaler NR Linux {other} package.',
     w_bits_t: 'Bitness mismatch', w_foreign_t: 'Another mod', w_foreign: '{file} is in the game folder but was not installed by OptiScaler NR. Installing replaces it.',
     w_noexe_t: 'No game exe', w_noexe: 'No Windows .exe was found here. Use “Change…” to pick the folder that holds the game’s exe (for Unreal games: <project>/Binaries/Win64).',
@@ -97,7 +99,7 @@ const STR = {
     cancel: 'Cancel', close: 'Close',
     set_appearance: 'Appearance', set_lang: 'Language', set_theme: 'Theme', light: 'Light', dark: 'Dark', system: 'System',
     set_author: 'Author: TheAutomatic', set_license: 'Free · Noncommercial (PolyForm 1.0.0)',
-    set_pkg: 'Package', set_ver: 'Version', set_arch: 'Architecture', set_up: 'DLSSNR-AMD', set_openrr: 'OpenRR', set_rtx_mc: 'RTX Remix MC', set_path: 'Folder', set_model: 'Model cache',
+    set_pkg: 'Package', set_ver: 'Version', set_arch: 'Architecture', set_up: 'DLSSNR-AMD', set_openrr: 'OpenRR', set_opensr: 'OpenSR', set_rtx_mc: 'RTX Remix MC', set_path: 'Folder', set_model: 'Model cache',
     set_int: 'Integration', set_desktop: 'App menu entry', set_desktop_d: 'Adds “OptiScaler NR” to your application menu (~/.local/share/applications).',
     add: 'Add', remove: 'Remove', set_quit: 'Quit launcher', set_quit_d: 'Stops the local server. Closing this window does the same after a moment.',
     quit: 'Quit', open: 'Open',
@@ -111,8 +113,9 @@ const STR = {
     notice: 'This tool is free. If you paid for it, request a refund and report the seller.',
     stopped: 'The launcher has stopped', stopped_d: 'You can close this window.', lost: 'Connection to the launcher lost — retrying…',
     e_model_required: 'Choose nvngx_dlssnr.dll (or its zip) first — the package has no model yet.',
-    e_plugin_required: 'Enable at least one plugin (Mochizuki NR or OpenRR).',
+    e_plugin_required: 'Enable at least one plugin (Mochizuki NR, OpenRR, or OpenSR).',
     e_openrr_unavailable: 'OpenRR is only available on the x86_64 OptiScaler route.',
+    e_opensr_unavailable: 'OpenSR is only available on the x86_64 OptiScaler route.',
     e_optipatcher_unavailable: 'OptiPatcher is only available on the x86_64 OptiScaler route.',
     e_rtx_mc_unavailable: 'RTX Remix Minecraft patch is only available on the x86_64 package.',
     e_dlssd_invalid: 'That is not an nvngx_dlssd.dll or .zip file.',
@@ -133,6 +136,7 @@ const STR = {
     upd_hot_head: 'Components & online data', upd_all: 'Update all',
     upd_dnr_title: 'mochizuki',
     upd_orr_title: 'OpenRR',
+    upd_osr_title: 'OpenSR',
     upd_rtx_mc_title: 'RTX Remix Minecraft',
     upd_comp_bundled: 'Bundled {ver}', upd_comp_override: 'Hot-updated {ver}',
     upd_comp_avail: '{cur} → {remote}',
@@ -145,8 +149,8 @@ const STR = {
     upd_pr_avail: 'Update · rev {rev}',
     upd_btn: 'Update', upd_btn_idle: 'Check', upd_updating: 'Updating…', upd_reset: 'Reset',
     upd_inline_upd: 'Update', upd_inline_preset: 'New', upd_inline_tip: 'Update available · Open Settings',
-    upd_alerts_lbl: 'Update alerts', upd_alerts_all: 'All on', upd_alerts_part: '{n}/4 on', upd_alerts_off: 'Off',
-    upd_al_launcher: 'Launcher', upd_al_data: 'Presets & online data', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OpenRR',
+    upd_alerts_lbl: 'Update alerts', upd_alerts_all: 'All on', upd_alerts_part: '{n}/5 on', upd_alerts_off: 'Off',
+    upd_al_launcher: 'Launcher', upd_al_data: 'Presets & online data', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OpenRR', upd_al_opensr: 'OpenSR',
     upd_alerts_hint: 'Launcher alerts appear in the top bar; component hints appear inline beside each item.',
     upd_net_lbl: 'Proxy & mirror (optional)',
     upd_net_system: 'System', upd_net_direct: 'Direct', upd_net_mirror: 'Mirror',
@@ -179,10 +183,12 @@ const STR = {
     rd_dx9: '与 Vulkan / D3D9 相同，并加入老 D3D9 游戏所需的深度方向设置。',
     only64: '仅 x86_64 包提供 —— OptiScaler 只有 64 位。此路线请使用 64 位包。',
     current: '已安装',
-    sec_route: '安装路线', sec_plugins: 'ASI 插件选择（神经渲染 & 光线重建）', sec_options: '选项', sec_model: '模型', sec_launch: 'Steam 启动选项', sec_output: '安装程序输出',
+    sec_route: '安装路线', sec_plugins: 'ASI 插件选择（画质 & 超分 & 光线重建）', sec_options: '选项', sec_model: '模型', sec_launch: 'Steam 启动选项', sec_output: '安装程序输出',
     p_nr: 'Mochizuki NR {ver}（神经渲染）', p_nr_d: 'DLSS 5 神经渲染插件（dlssnr-amd.asi），首次安装需要 nvngx_dlssnr.dll。',
     p_openrr: 'OpenRR {ver}（光线重建）',
     p_openrr_d: '适用于 RX 9000（RDNA4）及实验性 RX 7000（RDNA3），需 Mesa RADV ≥ 26.3（仅限光线重建游戏）。',
+    p_opensr: 'OpenSR {ver}（DLSS 超分辨率）',
+    p_opensr_d: 'DLSS 超分辨率（Preset K / L / M · 仅限 D3D12），适合 RX 9000 及实验性 RX 7000；运行时自动加载游戏内或 opensr-amd/ 的 nvngx_dlss.dll。',
     p_dlssd_yes: '已检测到原生 DLSSD', p_dlssd_no: '未检测到原生 DLSSD',
     p_spoof: '强制全局 DXGI 显卡伪装（Dxgi=true）',
     p_spoof_d: '默认关闭（推荐）：Dxgi 保持 auto，遵循兼容保护与 OptiPatcher，同时保持 Vulkan 伪装开启。',
@@ -230,7 +236,7 @@ const STR = {
     out_idle: '暂无输出。安装程序的输出会显示在这里。', clear: '清空',
     j_install: '正在安装', j_remove: '正在卸载', j_logs: '正在打包日志', j_done: '已完成', j_failed: '失败',
     sum_install: '将把 <b>{route}</b> 安装到此文件夹', sum_re: '已安装：<b>{route}</b> —— 重新安装将替换它',
-    sum_need_model: '请先选择模型文件', sum_need_plugin: '请至少启用 Mochizuki NR 或 OpenRR', sum_busy: '处理中…',
+    sum_need_model: '请先选择模型文件', sum_need_plugin: '请至少启用 Mochizuki NR、OpenRR 或 OpenSR', sum_busy: '处理中…',
     w_bits: '{exe} 是 {b} 位程序，而这是 {pb} 位包，其 DLL 无法加载 —— 请使用 OptiScaler NR Linux {other} 包。',
     w_bits_t: '位数不匹配', w_foreign_t: '其他模组', w_foreign: '游戏文件夹中有 {file}，但并非 OptiScaler NR 安装。安装会替换它。',
     w_noexe_t: '未找到游戏 exe', w_noexe: '此处没有找到 Windows .exe。请用“更改…”选择游戏 exe 所在的文件夹（虚幻引擎游戏：<项目>/Binaries/Win64）。',
@@ -242,7 +248,7 @@ const STR = {
     cancel: '取消', close: '关闭',
     set_appearance: '外观', set_lang: '语言', set_theme: '主题', light: '浅色', dark: '深色', system: '跟随系统',
     set_author: '作者：TheAutomatic', set_license: '免费开源 · 仅限非商业使用 (PolyForm 1.0.0)',
-    set_pkg: '安装包', set_ver: '版本', set_arch: '架构', set_up: 'DLSSNR-AMD', set_openrr: 'OpenRR', set_rtx_mc: 'RTX Remix MC', set_path: '位置', set_model: '模型缓存',
+    set_pkg: '安装包', set_ver: '版本', set_arch: '架构', set_up: 'DLSSNR-AMD', set_openrr: 'OpenRR', set_opensr: 'OpenSR', set_rtx_mc: 'RTX Remix MC', set_path: '位置', set_model: '模型缓存',
     set_int: '系统集成', set_desktop: '应用菜单项', set_desktop_d: '将“OptiScaler NR”添加到应用菜单（~/.local/share/applications）。',
     add: '添加', remove: '移除', set_quit: '退出启动器', set_quit_d: '停止本地服务。关闭此窗口片刻后也会自动退出。',
     quit: '退出', open: '打开',
@@ -256,8 +262,9 @@ const STR = {
     notice: '本工具完全免费，如果你是付费购买的，请立即退款并举报',
     stopped: '启动器已停止', stopped_d: '现在可以关闭此窗口。', lost: '与启动器的连接已断开，正在重试…',
     e_model_required: '请先选择 nvngx_dlssnr.dll（或其 zip）—— 安装包中还没有模型。',
-    e_plugin_required: '请至少启用 Mochizuki NR 或 OpenRR 其中一个插件。',
+    e_plugin_required: '请至少启用 Mochizuki NR、OpenRR 或 OpenSR 其中一个插件。',
     e_openrr_unavailable: 'OpenRR 仅在 x86_64 包的 OptiScaler 路线中提供。',
+    e_opensr_unavailable: 'OpenSR 仅在 x86_64 包的 OptiScaler 路线（D3D12 游戏）中提供。',
     e_optipatcher_unavailable: 'OptiPatcher 仅在 x86_64 包的 OptiScaler 路线中提供。',
     e_rtx_mc_unavailable: 'RTX Remix Minecraft 补丁仅在 x86_64 包中提供。',
     e_dlssd_invalid: '这不是 nvngx_dlssd.dll 或 .zip 文件。',
@@ -278,6 +285,7 @@ const STR = {
     upd_hot_head: '组件与在线资料', upd_all: '全部更新',
     upd_dnr_title: 'mochizuki',
     upd_orr_title: 'OpenRR',
+    upd_osr_title: 'OpenSR',
     upd_rtx_mc_title: 'RTX Remix Minecraft',
     upd_comp_bundled: '内置 {ver}', upd_comp_override: '已热更新 {ver}',
     upd_comp_avail: '{cur} → {remote}',
@@ -290,8 +298,8 @@ const STR = {
     upd_pr_avail: '新预设 · rev {rev}',
     upd_btn: '更新', upd_btn_idle: '检查', upd_updating: '更新中…', upd_reset: '还原',
     upd_inline_upd: '可更新', upd_inline_preset: '新预设', upd_inline_tip: '有可用更新 · 点击打开设置',
-    upd_alerts_lbl: '更新提醒项目', upd_alerts_all: '全部开启', upd_alerts_part: '已选 {n}/4', upd_alerts_off: '已关闭',
-    upd_al_launcher: '启动器本体', upd_al_data: '预设库与热更资料', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OpenRR',
+    upd_alerts_lbl: '更新提醒项目', upd_alerts_all: '全部开启', upd_alerts_part: '已选 {n}/5', upd_alerts_off: '已关闭',
+    upd_al_launcher: '启动器本体', upd_al_data: '预设库与热更资料', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OpenRR', upd_al_opensr: 'OpenSR',
     upd_alerts_hint: '启动器更新提示在顶部栏，组件与预设仅在主界面对应项旁轻提示。',
     upd_net_lbl: '网络代理与加速（可选）',
     upd_net_system: '跟随系统', upd_net_direct: '直连', upd_net_mirror: '镜像',
@@ -439,6 +447,7 @@ function formFor(g) {
     const c = g.choices || {};
     const st = g.status || {};
     const hasOpenRr = !!(p.openrr && p.openrr.available);
+    const hasOpenSr = !!(p.opensr && p.opensr.available);
     const isRtxMc = !!g.isRtxRemixMc;
     let route = isRtxMc
       ? 'rtx-remix-mc'
@@ -447,6 +456,10 @@ function formFor(g) {
     const defOpenRr = hasOpenRr && (
       c.openrr !== undefined ? !!c.openrr :
       st.installed ? !!st.openrr : (isRtxMc || !!g.hasNativeDlssd)
+    );
+    const defOpenSr = hasOpenSr && !isRtxMc && (
+      c.opensr !== undefined ? !!c.opensr :
+      st.installed ? !!st.opensr : false
     );
     const defNr = c.nr !== undefined
       ? !!c.nr
@@ -459,6 +472,7 @@ function formFor(g) {
       lumenite: !!c.lumenite,
       nr: defNr,
       openrr: defOpenRr,
+      opensr: defOpenSr,
       openrrSpoof: c.openrrSpoof || st.openrrSpoof || 'auto',
       optipatcher: !!(p.optipatcher && (c.optipatcher !== undefined ? c.optipatcher : st.optipatcher)),
       presetId: (presets[0] && presets[0].id) || 'al-feibi-wuwa-hyperreal',
@@ -492,6 +506,7 @@ function notifyPrefs() {
     data: n.data !== false,
     dlssnr: n.dlssnr !== false,
     openrr: n.openrr !== false,
+    opensr: n.opensr !== false,
   };
 }
 function updInlineBtn(itemKey, label) {
@@ -499,7 +514,7 @@ function updInlineBtn(itemKey, label) {
   const it = items[itemKey];
   if (!it || !it.updateAvailable) return '';
   const n = notifyPrefs();
-  const prefKey = itemKey === 'dlssnr' ? 'dlssnr' : itemKey === 'openrr' ? 'openrr' : 'data';
+  const prefKey = itemKey === 'dlssnr' ? 'dlssnr' : itemKey === 'openrr' ? 'openrr' : itemKey === 'opensr' ? 'opensr' : 'data';
   if (!n[prefKey]) return '';
   return `<button class="upd-inline" data-act="open-updates" title="${esc(t('upd_inline_tip'))}"><span class="upd-dot" aria-hidden="true"></span><span>${esc(label)}</span></button>`;
 }
@@ -605,6 +620,7 @@ function renderDetail() {
   const model = (S.info && S.info.model) || { ready: false };
   const dlssdInfo = (S.info && S.info.dlssd) || { cached: false };
   const hasOpenRr = !!(p.openrr && p.openrr.available);
+  const hasOpenSr = !!(p.opensr && p.opensr.available);
   const hasOptiPatcher = !!p.optipatcher;
   const installed = g.status.installed;
   const jobHere = S.job && S.job.meta && S.job.meta.gameId === g.id;
@@ -620,6 +636,7 @@ function renderDetail() {
   if (installed && (g.status.route === 'optiscaler' || g.status.route === 'rtx-remix-mc')) {
     if (g.status.nr) installedPlugins.push('NR');
     if (g.status.openrr) installedPlugins.push('OpenRR');
+    if (g.status.opensr) installedPlugins.push('OpenSR');
     if (g.status.optipatcher) installedPlugins.push('OptiPatcher');
   }
   const stateLine = st.route
@@ -669,13 +686,15 @@ function renderDetail() {
   }
 
   const opti = f.route === 'optiscaler' || f.route === 'rtx-remix-mc';
-  const wantNr = f.route === 'rtx-remix-mc' ? !!f.nr : (!opti || !hasOpenRr || f.nr);
+  const hasAnyOptiAddon = hasOpenRr || (f.route === 'optiscaler' && hasOpenSr);
+  const wantNr = f.route === 'rtx-remix-mc' ? !!f.nr : (!opti || !hasAnyOptiAddon || f.nr);
   const wantOpenRr = opti && hasOpenRr && f.openrr;
+  const wantOpenSr = f.route === 'optiscaler' && hasOpenSr && f.opensr;
   const wantOptiPatcher = opti && hasOptiPatcher && f.optipatcher;
 
-  // ASI plugins section (OptiScaler / RTX Remix MC route on x86_64 when OpenRR is bundled)
+  // ASI plugins section (OptiScaler / RTX Remix MC route on x86_64 when OpenRR or OpenSR is bundled)
   let pluginsSec = '';
-  if (opti && hasOpenRr) {
+  if (opti && hasAnyOptiAddon) {
     const dlssdBadge = g.hasNativeDlssd
       ? `<span class="mstat ok">${icon('checkCircle')}${esc(t('p_dlssd_yes'))}</span>`
       : `<span class="mstat missing">${icon('info')}${esc(t('p_dlssd_no'))}</span>`;
@@ -700,9 +719,18 @@ function renderDetail() {
     }
     const dnrPill = updInlineBtn('dlssnr', (updItems.dlssnr && updItems.dlssnr.remoteVersion) || '');
     const orrPill = updInlineBtn('openrr', (updItems.openrr && updItems.openrr.remoteVersion) || '');
+    const osrPill = updInlineBtn('opensr', (updItems.opensr && updItems.opensr.remoteVersion) || '');
     const opPill = updInlineBtn('optipatcher', t('upd_inline_upd'));
-    const dnrVer = (updItems.dlssnr && updItems.dlssnr.activeVersion) || p.upstreamVersion || '0.1.0m7';
-    const orrVer = (updItems.openrr && updItems.openrr.activeVersion) || p.openrr.version || '0.1.7.1plus5';
+    const dnrVer = (updItems.dlssnr && updItems.dlssnr.activeVersion) || p.upstreamVersion || '0.1.0m8';
+    const orrVer = (updItems.openrr && updItems.openrr.activeVersion) || (p.openrr && p.openrr.version) || '0.1.7.1plus6';
+    const osrVer = (updItems.opensr && updItems.opensr.activeVersion) || (p.opensr && p.opensr.version) || '0.1.0plus1';
+    const openRrRows = hasOpenRr ? `
+        <div class="row">${icon('layers')}<div><div class="t t-flex"><span>${esc(t('p_openrr', { ver: orrVer }))}</span>${orrPill}${dlssdBadge}</div><div class="d">${esc(t('p_openrr_d'))}</div></div>
+          <div class="ctl"><button class="switch" role="switch" aria-checked="${f.openrr}" data-act="toggle-openrr"><span class="lbl">${esc(f.openrr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
+        ${dlssdRow}` : '';
+    const openSrRow = (f.route === 'optiscaler' && hasOpenSr) ? `
+        <div class="row">${icon('layers')}<div><div class="t t-flex"><span>${esc(t('p_opensr', { ver: osrVer }))}</span>${osrPill}</div><div class="d">${esc(t('p_opensr_d'))}</div></div>
+          <div class="ctl"><button class="switch" role="switch" aria-checked="${f.opensr}" data-act="toggle-opensr"><span class="lbl">${esc(f.opensr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>` : '';
     const patcherRow = hasOptiPatcher ? `
       <div class="row">${icon('wand')}<div><div class="t t-flex"><span>${esc(t('p_optipatcher'))}</span>${opPill}</div><div class="d">${esc(t('p_optipatcher_d'))}</div></div>
         <div class="ctl"><button class="switch" role="switch" aria-checked="${wantOptiPatcher}" data-act="optipatcher"><span class="lbl">${esc(wantOptiPatcher ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>` : '';
@@ -710,9 +738,8 @@ function renderDetail() {
       <div class="card">
         <div class="row">${icon('chip')}<div><div class="t t-flex"><span>${esc(t('p_nr', { ver: dnrVer }))}</span>${dnrPill}</div><div class="d">${esc(t('p_nr_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.nr}" data-act="toggle-nr"><span class="lbl">${esc(f.nr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
-        <div class="row">${icon('layers')}<div><div class="t t-flex"><span>${esc(t('p_openrr', { ver: orrVer }))}</span>${orrPill}${dlssdBadge}</div><div class="d">${esc(t('p_openrr_d'))}</div></div>
-          <div class="ctl"><button class="switch" role="switch" aria-checked="${f.openrr}" data-act="toggle-openrr"><span class="lbl">${esc(f.openrr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
-        ${dlssdRow}
+        ${openRrRows}
+        ${openSrRow}
         ${patcherRow}
       </div></section>`;
   }
@@ -790,7 +817,7 @@ function renderDetail() {
       <pre class="console" id="console">${lines.length ? lines.map(lineHtml).join('') : `<span class="empty">${esc(t('out_idle'))}</span>`}</pre></div></section>`;
 
   // action bar
-  const noPlugin = f.route === 'optiscaler' && !wantNr && !wantOpenRr;
+  const noPlugin = f.route === 'optiscaler' && !wantNr && !wantOpenRr && !wantOpenSr;
   const missingNrDll = wantNr && needDll && !f.dll.trim();
   const canInstall = p.ok && !g.missing && !running && (routes[f.route] && routes[f.route].available) && !noPlugin && !missingNrDll;
   let summary;
@@ -833,7 +860,7 @@ function renderDetail() {
 }
 
 function lineHtml(l) {
-  const cls = l.s === 'err' ? 'err' : l.s === 'sys' ? 'sys' : /^(Installed the|Steam launch options|Uninstalled from|Logs packed|OpenRR |OptiPatcher)/.test(l.t) ? 'hl' : '';
+  const cls = l.s === 'err' ? 'err' : l.s === 'sys' ? 'sys' : /^(Installed the|Steam launch options|Uninstalled from|Logs packed|OpenRR |OpenSR |OptiPatcher)/.test(l.t) ? 'hl' : '';
   return `<span class="${cls}">${esc(l.t)}</span>\n`;
 }
 function scrollConsole() { const c = $('#console'); if (c) c.scrollTop = c.scrollHeight; }
@@ -850,8 +877,9 @@ function renderStatus() {
     el.innerHTML = `<span class="spinner"></span><span>${esc(t('scanning'))}</span>`;
   } else {
     const inst = S.games.filter((g) => g.status.installed).length;
-    const orr = p.openrr && p.openrr.available ? ` · OpenRR ${p.openrr.version || '0.1.7.1plus5'}` : '';
-    el.innerHTML = `<span class="dot ok" style="opacity:${p.ok ? 1 : 0}"></span><span>${esc(t('ready'))} · ${esc(t('games_n', { n: S.games.length }))}${inst ? ` · ${esc(t('inst_n', { n: inst }))}` : ''}${p.upstreamVersion ? ` · DLSSNR-AMD ${esc(p.upstreamVersion)}` : ''}${esc(orr)}</span>`;
+    const orr = p.openrr && p.openrr.available ? ` · OpenRR ${p.openrr.version || '0.1.7.1plus6'}` : '';
+    const osr = p.opensr && p.opensr.available ? ` · OpenSR ${p.opensr.version || '0.1.0plus1'}` : '';
+    el.innerHTML = `<span class="dot ok" style="opacity:${p.ok ? 1 : 0}"></span><span>${esc(t('ready'))} · ${esc(t('games_n', { n: S.games.length }))}${inst ? ` · ${esc(t('inst_n', { n: inst }))}` : ''}${p.upstreamVersion ? ` · DLSSNR-AMD ${esc(p.upstreamVersion)}` : ''}${esc(orr)}${esc(osr)}</span>`;
   }
 }
 
@@ -954,6 +982,7 @@ function updatesCardHtml() {
   const items = u.items || {};
   const dnr = items.dlssnr || {};
   const orr = items.openrr || {};
+  const osr = items.opensr || {};
   const rtx = items.rtxRemixMc || {};
   const op = items.optipatcher || {};
   const pr = items.presetsOverlay || {};
@@ -987,9 +1016,9 @@ function updatesCardHtml() {
   const preOn = typeof set.includePrerelease === 'boolean' ? set.includePrerelease : !!info.effectiveIncludePrerelease;
   const updDisabled = S.updChecking || !!S.updBusy || busy();
 
-  const availCount = [dnr, orr, rtx, pr, op].filter((x) => x && x.updateAvailable).length;
+  const availCount = [dnr, orr, osr, rtx, pr, op].filter((x) => x && x.updateAvailable).length;
 
-  // Zone 3 helper for versioned component rows (mochizuki / OpenRR / RTX Remix Minecraft)
+  // Zone 3 helper for versioned component rows (mochizuki / OpenRR / OpenSR / RTX Remix Minecraft)
   const compRow = (key, titleKey, comp, only64) => {
     let metaHtml = '', metaTipStr = '';
     if (!comp.supported) {
@@ -1081,10 +1110,10 @@ function updatesCardHtml() {
     : (availCount > 0 ? `${t('upd_all')} (${availCount})` : t('upd_all'));
   const allBtnCls = (!lu.available && availCount > 0) ? 'btn sm upd-cta' : 'btn sm upd-all-pill';
 
-  // Disclosure 1: Update alerts (2x2 neutral checkboxes)
+  // Disclosure 1: Update alerts (neutral checkboxes)
   const np = notifyPrefs();
-  const nOn = ['launcher', 'data', 'dlssnr', 'openrr'].filter((k) => np[k]).length;
-  const alertsBadge = nOn === 4 ? t('upd_alerts_all') : nOn === 0 ? t('upd_alerts_off') : t('upd_alerts_part', { n: nOn });
+  const nOn = ['launcher', 'data', 'dlssnr', 'openrr', 'opensr'].filter((k) => np[k]).length;
+  const alertsBadge = nOn === 5 ? t('upd_alerts_all') : nOn === 0 ? t('upd_alerts_off') : t('upd_alerts_part', { n: nOn });
 
   // Disclosure 2: Proxy & mirror (optional)
   const savedMode = (set.proxyMode || 'system').toLowerCase();
@@ -1133,6 +1162,7 @@ function updatesCardHtml() {
       <button class="${allBtnCls}" data-act="upd-apply-all" ${updDisabled ? 'disabled' : ''}>${icon('refresh', 'sm')}${esc(allLabel)}</button></div>
     ${compRow('dlssnr', 'upd_dnr_title', dnr, false)}
     ${compRow('openrr', 'upd_orr_title', orr, true)}
+    ${compRow('opensr', 'upd_osr_title', osr, true)}
     ${compRow('rtxRemixMc', 'upd_rtx_mc_title', rtx, true)}
     <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d" title="${esc(prMetaTip)}">${prMetaHtml}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" data-act="upd-apply" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(prBtnLbl)}</button></div></div>
     <div class="upd-item"><div><div class="t">${esc(t('upd_op_title'))}</div><div class="d" title="${esc(opMetaTip)}">${opMetaHtml}</div></div><div class="upd-item-ctl">${opCtl}</div></div>
@@ -1146,6 +1176,7 @@ function updatesCardHtml() {
         <label class="upd-alert-chk"><input type="checkbox" data-notify="data" ${np.data ? 'checked' : ''}><span>${esc(t('upd_al_data'))}</span></label>
         <label class="upd-alert-chk"><input type="checkbox" data-notify="dlssnr" ${np.dlssnr ? 'checked' : ''}><span>${esc(t('upd_al_dlssnr'))}</span></label>
         <label class="upd-alert-chk"><input type="checkbox" data-notify="openrr" ${np.openrr ? 'checked' : ''}><span>${esc(t('upd_al_openrr'))}</span></label>
+        <label class="upd-alert-chk"><input type="checkbox" data-notify="opensr" ${np.opensr ? 'checked' : ''}><span>${esc(t('upd_al_opensr'))}</span></label>
       </div>
       <div class="upd-disc-hint">${esc(t('upd_alerts_hint'))}</div>
     </div>` : ''}
@@ -1184,6 +1215,7 @@ function settingsHtml() {
   const m = info.model || {};
   const dl = info.dlssd || {};
   const hasOpenRr = !!(p.openrr && p.openrr.available);
+  const hasOpenSr = !!(p.opensr && p.opensr.available);
   const hasRtxMc = !!(p.rtxRemixMc && p.rtxRemixMc.available);
   const mc = (k) => `<span class="mstat ${m[k] || 'missing'}">${icon(m[k] === 'ok' ? 'checkCircle' : m[k] === 'bad' ? 'error' : 'info')}${k === 'aardwold' ? 'CC_SILVER_AARDWOLD' : 'CC_SMALL_FP8'} · ${esc(t('mc_' + (m[k] || 'missing')))}</span>`;
   const dc = hasOpenRr ? `<span class="mstat ${dl.cached ? 'ok' : 'missing'}">${icon(dl.cached ? 'checkCircle' : 'info')}nvngx_dlssd.dll · ${esc(t(dl.cached ? 'mc_ok' : 'mc_missing'))}</span>` : '';
@@ -1207,7 +1239,8 @@ function settingsHtml() {
         <dt>${esc(t('set_ver'))}</dt><dd>${esc(p.version || '—')}</dd>
         <dt>${esc(t('set_arch'))}</dt><dd>Linux ${esc(p.arch)} · ${esc(t('bits', { b: p.bits }))}</dd>
         <dt>${esc(t('set_up'))}</dt><dd>${esc(p.upstreamVersion || '—')}</dd>
-        ${hasOpenRr ? `<dt>${esc(t('set_openrr'))}</dt><dd>${esc(p.openrr.version || '0.1.7.1plus5')}${p.optipatcher ? ' · OptiPatcher' : ''}</dd>` : ''}
+        ${hasOpenRr ? `<dt>${esc(t('set_openrr'))}</dt><dd>${esc(p.openrr.version || '0.1.7.1plus6')}${p.optipatcher ? ' · OptiPatcher' : ''}</dd>` : ''}
+        ${hasOpenSr ? `<dt>${esc(t('set_opensr'))}</dt><dd>${esc(p.opensr.version || '0.1.0plus1')}</dd>` : ''}
         ${hasRtxMc ? `<dt>${esc(t('set_rtx_mc'))}</dt><dd>${esc(p.rtxRemixMc.version || '0.1.1-amd.3')}</dd>` : ''}
         <dt>${esc(t('set_path'))}</dt><dd title="${esc(p.root || '')}">${esc(p.root || '—')}</dd>
         <dt>${esc(t('set_model'))}</dt><dd class="wrap">${mc('small')}${mc('aardwold')}${dc}</dd>
@@ -1589,6 +1622,7 @@ const ACT = {
   async lumenite() { const g = selected(); const f = formFor(g); f.lumenite = !f.lumenite; renderDetail(); },
   async 'toggle-nr'() { const g = selected(); const f = formFor(g); f.nr = !f.nr; renderDetail(); },
   async 'toggle-openrr'() { const g = selected(); const f = formFor(g); f.openrr = !f.openrr; renderDetail(); },
+  async 'toggle-opensr'() { const g = selected(); const f = formFor(g); f.opensr = !f.opensr; renderDetail(); },
   async 'openrr-spoof'() { const g = selected(); const f = formFor(g); f.openrrSpoof = f.openrrSpoof === 'full' ? 'auto' : 'full'; renderDetail(); },
   async optipatcher() { const g = selected(); const f = formFor(g); f.optipatcher = !f.optipatcher; renderDetail(); },
   async 'toggle-dll'() { const g = selected(); const f = formFor(g); f.showDll = !f.showDll; renderDetail(); if (f.showDll) { const i = $('#dll'); if (i) i.focus(); } },
@@ -1606,13 +1640,16 @@ const ACT = {
     const p = pkg();
     const opti = f.route === 'optiscaler' || f.route === 'rtx-remix-mc';
     const hasOpenRr = !!(p.openrr && p.openrr.available);
-    const wantNr = f.route === 'rtx-remix-mc' ? !!f.nr : (!opti || !hasOpenRr || f.nr);
+    const hasOpenSr = !!(p.opensr && p.opensr.available);
+    const hasAnyOptiAddon = hasOpenRr || (f.route === 'optiscaler' && hasOpenSr);
+    const wantNr = f.route === 'rtx-remix-mc' ? !!f.nr : (!opti || !hasAnyOptiAddon || f.nr);
     const wantOpenRr = opti && hasOpenRr && f.openrr;
+    const wantOpenSr = f.route === 'optiscaler' && hasOpenSr && f.opensr;
     const wantOptiPatcher = opti && !!p.optipatcher && f.optipatcher;
     startJob('/api/install', {
       id: g.id, route: f.route, model: f.model, style: f.style,
       lumenite: !opti && f.lumenite,
-      nr: wantNr, openrr: wantOpenRr, openrrSpoof: f.openrrSpoof, optipatcher: wantOptiPatcher,
+      nr: wantNr, openrr: wantOpenRr, opensr: wantOpenSr, openrrSpoof: f.openrrSpoof, optipatcher: wantOptiPatcher,
       dll: wantNr ? (f.dll.trim() || null) : null,
       dlssd: wantOpenRr ? (f.dlssd.trim() || null) : null,
     });

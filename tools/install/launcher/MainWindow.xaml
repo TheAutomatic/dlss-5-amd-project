@@ -768,7 +768,7 @@
                           <Button x:Name="MochiShareCodeButton" Style="{DynamicResource CardAction}"/>
                         </StackPanel>
                         <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                          <CheckBox x:Name="MochiCheck" Style="{DynamicResource ToggleSwitch}" Content="mochizuki 0.1.0m7" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" IsChecked="True" IsEnabled="True"/>
+                          <CheckBox x:Name="MochiCheck" Style="{DynamicResource ToggleSwitch}" Content="mochizuki 0.1.0m8" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" IsChecked="True" IsEnabled="True"/>
                           <Button x:Name="MochiUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
                         </WrapPanel>
                       </DockPanel>
@@ -807,7 +807,7 @@
                                 local:DialogTheme.Icon="M 3.75 7.25 H 12.25 V 13.75 H 3.75 Z M 5.5 7.25 V 5 A 2.5 2.5 0 0 1 10.5 5 V 7.25"/>
                       </StackPanel>
                       <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <CheckBox x:Name="OpenRrToggle" Style="{DynamicResource ToggleSwitch}" Content="OpenRR 0.1.7.1plus5" IsChecked="False" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"/>
+                        <CheckBox x:Name="OpenRrToggle" Style="{DynamicResource ToggleSwitch}" Content="OpenRR 0.1.7.1plus6" IsChecked="False" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"/>
                         <Button x:Name="OpenRrUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
                       </WrapPanel>
                     </DockPanel>
@@ -832,7 +832,7 @@
                     <Button x:Name="SwitchToOptiScalerBtn" DockPanel.Dock="Right" Style="{DynamicResource CardAction}" Margin="12,0,0,0" VerticalAlignment="Center" Content="切回 OptiScaler"/>
                     <Path DockPanel.Dock="Left" Width="16" Height="16" Stretch="None" Stroke="{DynamicResource ThemeMuted}" StrokeThickness="1.2" Margin="0,0,10,0" VerticalAlignment="Center"
                           Data="M 3.75 7.25 H 12.25 V 13.75 H 3.75 Z M 5.5 7.25 V 5 A 2.5 2.5 0 0 1 10.5 5 V 7.25"/>
-                    <TextBlock x:Name="OpenRrCollapsedText" Text="当前模式仅适用 DLSSNR-AMD；OpenRR / OptiPatcher 已自动屏蔽" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="OpenRrCollapsedText" Text="当前模式仅适用 DLSSNR-AMD；OpenRR / OpenSR / OptiPatcher 已自动屏蔽" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                   </DockPanel>
                 </Border>
                 <Border x:Name="OpenRrUnsupportedBar" Style="{StaticResource InfoBar}" Margin="0,8,0,0" Visibility="Collapsed">
@@ -842,6 +842,22 @@
                           Data="M 3.75 7.25 H 12.25 V 13.75 H 3.75 Z M 5.5 7.25 V 5 A 2.5 2.5 0 0 1 10.5 5 V 7.25"/>
                     <TextBlock x:Name="OpenRrUnsupportedText" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                   </DockPanel>
+                </Border>
+                <Border x:Name="OpenSrCard" Style="{StaticResource Card}" Margin="0,8,0,0">
+                  <StackPanel>
+                    <DockPanel>
+                      <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="OpenSrToggle" Style="{DynamicResource ToggleSwitch}" Content="OpenSR 0.1.0plus1" IsChecked="False" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"/>
+                        <Button x:Name="OpenSrUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
+                      </WrapPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="OpenSrDescription" Style="{StaticResource Caption}" Margin="52,6,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="52,10,0,0">
+                      <Border x:Name="OpenSrBadge" Style="{StaticResource Badge}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Margin="0,0,5,0" Fill="{Binding Foreground, ElementName=OpenSrStatusText}"/><TextBlock x:Name="OpenSrStatusText" FontSize="11" Foreground="{DynamicResource ThemeMuted}"/></StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </StackPanel>
                 </Border>
                 <Border x:Name="BeforeInstallChecklist" Margin="0,24,0,0" Visibility="Collapsed">
                   <StackPanel>
@@ -1310,7 +1326,23 @@
                   </Border>
                   <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
 
-                  <!-- Row 3: RTX Remix Minecraft -->
+                  <!-- Row 3: OpenSR -->
+                  <Border Padding="16,6">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="UpdatesOpenSrTitle" Text="OpenSR" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesOpenSrMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UpdatesOpenSrReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                        <Button x:Name="UpdatesOpenSrButton" Style="{DynamicResource GhostButton}" Height="26" MinHeight="26" Padding="10,0" FontSize="11.5"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
+
+                  <!-- Row 4: RTX Remix Minecraft -->
                   <Border Padding="16,6">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -1326,7 +1358,7 @@
                   </Border>
                   <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
 
-                  <!-- Row 4: Built-in Preset Library -->
+                  <!-- Row 5: Built-in Preset Library -->
                   <Border Padding="16,6">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -1342,7 +1374,7 @@
                   </Border>
                   <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
 
-                  <!-- Row 4: Game Proxy & Compatibility Rules -->
+                  <!-- Row 6: Game Proxy & Compatibility Rules -->
                   <Border Padding="16,6">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -1358,7 +1390,7 @@
                   </Border>
                   <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
 
-                  <!-- Row 5: OptiPatcher (last) -->
+                  <!-- Row 7: OptiPatcher (last) -->
                   <Border Padding="16,6,16,8">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -1373,7 +1405,7 @@
                     </Grid>
                   </Border>
 
-                  <!-- Zone 4a: Collapsible Update Alerts (2x2 neutral checkboxes) -->
+                  <!-- Zone 4a: Collapsible Update Alerts (neutral checkboxes) -->
                   <Border Background="{DynamicResource ThemeBorder}" Height="1" Margin="16,0"/>
                   <Button x:Name="UpdatesAlertsToggle" Style="{DynamicResource CardAction}" Height="36" MinHeight="36" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <Grid Width="{Binding ActualWidth, ElementName=UpdatesAlertsToggle}">
@@ -1389,8 +1421,9 @@
                     <UniformGrid Columns="2">
                       <CheckBox x:Name="NotifyLauncherCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,12,8"/>
                       <CheckBox x:Name="NotifyDataCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,0,8"/>
-                      <CheckBox x:Name="NotifyDlssnrCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,12,0"/>
-                      <CheckBox x:Name="NotifyOpenRrCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True"/>
+                      <CheckBox x:Name="NotifyDlssnrCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,12,8"/>
+                      <CheckBox x:Name="NotifyOpenRrCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,0,8"/>
+                      <CheckBox x:Name="NotifyOpenSrCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,12,0"/>
                     </UniformGrid>
                     <TextBlock x:Name="UpdatesAlertsHint" FontSize="11" Foreground="{DynamicResource ThemeFaint}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
@@ -1467,9 +1500,11 @@
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                   <Button x:Name="OpenRrAsiButton" Content="OpenRR-ASI" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OpenRR-ASI"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
+                  <Button x:Name="OpenSrButton" Content="OpenSR" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OpenSR"
+                          local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                   <Button x:Name="RtxRemixMcPatchButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
-                  <Button x:Name="BilibiliButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://space.bilibili.com/291088"
+                  <Button x:Name="BilibiliButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://space.bilibili.com/291088"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                 </UniformGrid>
               </Border>

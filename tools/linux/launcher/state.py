@@ -46,6 +46,7 @@ DEFAULTS = {
             "data": True,
             "dlssnr": True,
             "openrr": True,
+            "opensr": True,
         },
     },
     # manually added game folders (absolute paths)

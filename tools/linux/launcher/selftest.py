@@ -260,7 +260,7 @@ class TestDetection(unittest.TestCase):
         d = self.mk("clean", None, ["Game.exe"])
         self.assertEqual(library.detect_install(d), {
             "installed": False, "route": None, "entries": 0, "foreign": None,
-            "model": None, "style": None, "nr": False, "openrr": False,
+            "model": None, "style": None, "nr": False, "openrr": False, "opensr": False,
             "optipatcher": False, "openrrSpoof": "auto",
         })
 
@@ -716,13 +716,17 @@ class TestUpdates(unittest.TestCase):
                     code, r = c.call("/api/updates")
                     self.assertEqual(code, 200)
                     self.assertFalse(r["updates"]["items"]["optipatcher"]["supported"])
+                    self.assertFalse(r["updates"]["items"]["opensr"]["supported"])
                     code, r = c.call("/api/updates/check", {"force": True})
                     self.assertEqual(code, 200)
                     self.assertEqual(r["updates"]["state"], "offline")
-                    # i686 refuses optipatcher update
+                    # i686 refuses optipatcher and opensr updates
                     code, r = c.call("/api/updates/apply", {"target": "optipatcher"})
                     self.assertEqual(code, 400)
                     self.assertEqual(r["error"], "optipatcher_unavailable")
+                    code, r = c.call("/api/updates/apply", {"target": "opensr"})
+                    self.assertEqual(code, 400)
+                    self.assertEqual(r["error"], "opensr_unavailable")
                     # Invalid mirror rejected with 400 bad_mirror
                     code, r = c.call("/api/settings", {"githubMirror": "http://127.0.0.1/"})
                     self.assertEqual(code, 400)
@@ -734,13 +738,14 @@ class TestUpdates(unittest.TestCase):
                     self.assertTrue(r["settings"]["includePrerelease"])
                     # Proxy & notifyUpdates persisted and validated
                     code, r = c.call("/api/settings", {"proxyMode": "socks5", "proxyHost": "127.0.0.1", "proxyPort": 7890,
-                                                       "notifyUpdates": {"launcher": True, "data": False, "dlssnr": True, "openrr": False}})
+                                                       "notifyUpdates": {"launcher": True, "data": False, "dlssnr": True, "openrr": False, "opensr": False}})
                     self.assertEqual(code, 200)
                     self.assertEqual(r["settings"]["proxyMode"], "socks5")
                     self.assertEqual(r["settings"]["proxyHost"], "127.0.0.1")
                     self.assertEqual(r["settings"]["proxyPort"], 7890)
                     self.assertFalse(r["settings"]["notifyUpdates"]["data"])
                     self.assertFalse(r["settings"]["notifyUpdates"]["openrr"])
+                    self.assertFalse(r["settings"]["notifyUpdates"]["opensr"])
                     code, r = c.call("/api/settings", {"proxyMode": "socks5", "proxyHost": "127.0.0.1", "proxyPort": 99999})
                     self.assertEqual(code, 400)
                     # Open release synthesizes canonical GitHub URL
@@ -760,6 +765,8 @@ class TestUpdates(unittest.TestCase):
         self.assertEqual(updates.compare_component_versions("0.1.0m8", "0.1.0m10"), -1)
         self.assertEqual(updates.compare_component_versions("0.1.7.1plus5", "0.1.7.1plus6"), -1)
         self.assertEqual(updates.compare_component_versions("0.1.7.1plus5", "0.1.7.1plus10"), -1)
+        self.assertEqual(updates.compare_component_versions("0.1.0plus1", "0.1.0plus2"), -1)
+        self.assertEqual(updates.compare_component_versions("0.1.0plus2", "0.1.0plus10"), -1)
         self.assertEqual(updates.compare_component_versions("0.1.0m7", "0.1.0m7"), 0)
         # Proxy sanitization allows localhost/LAN proxy endpoints while blocking credentials/injection
         self.assertEqual(updates.sanitize_proxy("system"), {"mode": "system", "host": "", "port": 0})
@@ -786,14 +793,15 @@ class TestUpdates(unittest.TestCase):
             (pkg_root / "optiscaler" / "release").mkdir(parents=True)
             (pkg_root / "optiscaler" / "asi").mkdir(parents=True)
             (pkg_root / "openrr-amd" / "shaders").mkdir(parents=True)
+            (pkg_root / "opensr-amd" / "shaders").mkdir(parents=True)
             (pkg_root / "reshade").mkdir(parents=True)
             (pkg_root / "install.sh").write_text("#!/bin/sh\necho bundled\n", encoding="utf-8")
             (pkg_root / "OptiScalerNR-Launcher.sh").write_text("#!/bin/sh\n", encoding="utf-8")
             (pkg_root / "uninstall.sh").write_text("#!/bin/sh\n", encoding="utf-8")
-            (pkg_root / "VERSION").write_text("2.1.1-alpha5\n", encoding="utf-8")
+            (pkg_root / "VERSION").write_text("2.1.1-alpha6\n", encoding="utf-8")
             (pkg_root / "OptiScaler-NR-package.json").write_text(json.dumps({
-                "version": "2.1.1-alpha5", "arch": "x86_64", "bits": 64,
-                "upstreamVersion": "0.1.0m7", "openrrVersion": "0.1.7.1plus5",
+                "version": "2.1.1-alpha6", "arch": "x86_64", "bits": 64,
+                "upstreamVersion": "0.1.0m8", "openrrVersion": "0.1.7.1plus6", "opensrVersion": "0.1.0plus1",
             }), encoding="utf-8")
             (pkg_root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI")
             (pkg_root / "dlssnr-amd" / "lang" / "zh-CN.txt").write_text("zh", encoding="utf-8")
@@ -806,6 +814,7 @@ class TestUpdates(unittest.TestCase):
             struct.pack_into("<H", pe_buf, 0x98, 0x020B)
             pe64 = bytes(pe_buf)
             (pkg_root / "optiscaler" / "asi" / "openrr-amd.asi").write_bytes(pe64)
+            (pkg_root / "optiscaler" / "asi" / "opensr-amd.asi").write_bytes(pe64)
             (pkg_root / "optiscaler" / "asi" / "OptiPatcher.asi").write_bytes(pe64)
             (pkg_root / "optiscaler" / "asi" / "dlssnr-amd.asi").write_bytes(pe64)
             (pkg_root / "reshade" / "dlssnr_amd.addon64").write_bytes(pe64)
@@ -814,6 +823,7 @@ class TestUpdates(unittest.TestCase):
             (pkg_root / "launcher" / "web" / "app.js").write_text("// old\n", encoding="utf-8")
 
             pkg = Package(pkg_root)
+            self.assertTrue(pkg.has_opensr)
             mgr = updates.UpdateManager(d / "cache", pkg)
 
             # 1) OpenRR zip hot-update skips aco/, activates, and resets cleanly
@@ -825,20 +835,46 @@ class TestUpdates(unittest.TestCase):
                 zf.writestr("openrr-amd.ini", b"[OpenRR]\n")
             zbytes = zbuf.getvalue()
             zsha = hashlib.sha256(zbytes).hexdigest()
-            self.assertTrue(mgr._stage_openrr_archive(zbytes, "0.1.7.1plus6", zsha, "2026-12-02"))
+            self.assertTrue(mgr._stage_openrr_archive(zbytes, "0.1.7.1plus7", zsha, "2026-12-02"))
             ov = mgr.active_openrr_override()
             self.assertIsNotNone(ov)
-            self.assertEqual(ov["version"], "0.1.7.1plus6")
+            self.assertEqual(ov["version"], "0.1.7.1plus7")
             self.assertFalse((ov["assetsDir"] / "aco").exists())
             mgr.reset("openrr")
             self.assertIsNone(mgr.active_openrr_override())
+
+            # 1b) OpenSR zip hot-update activates, verifies PE64 & shaders, rejects bad compat.json, and resets
+            osr_buf = _io.BytesIO()
+            with zipfile.ZipFile(osr_buf, "w") as zf:
+                zf.writestr("OptiScaler/plugins/opensr-amd.asi", pe64 + b"OSR2")
+                zf.writestr("opensr-amd/shaders/sr.spv", b"SRSPV")
+                zf.writestr("opensr-amd/shaders-gfx11/sr11.spv", b"SR11")
+                zf.writestr("opensr-amd/lang/zh-CN.txt", b"zh")
+            osr_bytes = osr_buf.getvalue()
+            osr_sha = hashlib.sha256(osr_bytes).hexdigest()
+            self.assertTrue(mgr._stage_opensr_archive(osr_bytes, "0.1.0plus2", osr_sha, "2026-12-02"))
+            osr_ov = mgr.active_opensr_override()
+            self.assertIsNotNone(osr_ov)
+            self.assertEqual(osr_ov["version"], "0.1.0plus2")
+            self.assertTrue((osr_ov["assetsDir"] / "shaders" / "sr.spv").is_file())
+            self.assertTrue(osr_ov["asiPath"].read_bytes().endswith(b"OSR2"))
+            mgr.reset("opensr")
+            self.assertIsNone(mgr.active_opensr_override())
+
+            bad_osr_zip = _io.BytesIO()
+            with zipfile.ZipFile(bad_osr_zip, "w") as zf:
+                zf.writestr("OptiScaler/plugins/opensr-amd.asi", pe64)
+                zf.writestr("opensr-amd/shaders/sr.spv", b"SRSPV")
+                zf.writestr("compat.json", json.dumps({"component": "opensr", "layoutSchema": 2}))
+            with self.assertRaises(ValueError):
+                mgr._stage_opensr_archive(bad_osr_zip.getvalue(), "0.2.0", hashlib.sha256(bad_osr_zip.getvalue()).hexdigest(), "2026-12-02")
 
             # 2) DLSSNR tar.gz hot-update overlays bundled optiscaler/release & CJK lang, activates & resets
             tbuf = _io.BytesIO()
             with _tf.open(fileobj=tbuf, mode="w:gz") as tf:
                 for rel, content in [
-                    ("DLSSNR-AMD/install.sh", b"#!/bin/sh\necho m8\n"),
-                    ("DLSSNR-AMD/dlssnr-amd/readme.txt", b"m8"),
+                    ("DLSSNR-AMD/install.sh", b"#!/bin/sh\necho m9\n"),
+                    ("DLSSNR-AMD/dlssnr-amd/readme.txt", b"m9"),
                     ("DLSSNR-AMD/optiscaler/asi/dlssnr-amd.asi", pe64),
                     ("DLSSNR-AMD/reshade/dlssnr_amd.addon64", pe64),
                 ]:
@@ -847,10 +883,10 @@ class TestUpdates(unittest.TestCase):
                     tf.addfile(ti, _io.BytesIO(content))
             tbytes = tbuf.getvalue()
             tsha = hashlib.sha256(tbytes).hexdigest()
-            self.assertTrue(mgr._stage_dlssnr_archive(tbytes, "0.1.0m8", tsha, "2026-12-02"))
+            self.assertTrue(mgr._stage_dlssnr_archive(tbytes, "0.1.0m9", tsha, "2026-12-02"))
             dov = mgr.active_dlssnr_override()
             self.assertIsNotNone(dov)
-            self.assertEqual(dov["version"], "0.1.0m8")
+            self.assertEqual(dov["version"], "0.1.0m9")
             self.assertTrue((dov["path"] / "optiscaler" / "release" / "OptiScaler.dll").is_file())
             self.assertTrue((dov["path"] / "dlssnr-amd" / "lang" / "zh-CN.txt").is_file())
             mgr.reset("dlssnr")
@@ -884,8 +920,10 @@ class TestUpdates(unittest.TestCase):
             # 2b) Bidirectional layoutSchema + archive compat.json protocol
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("dlssnr", 1))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", None))
+            self.assertTrue(updates.UpdateManager.is_layout_schema_supported("opensr", 1))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 1))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("openrr", 2))
+            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("opensr", 2))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("dlssnr", 2))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 2))
 
@@ -932,7 +970,7 @@ class TestUpdates(unittest.TestCase):
             self.assertEqual((pkg_root / "VERSION").read_text(encoding="utf-8").strip(), "2.2.0")
             meta = json.loads((pkg_root / "OptiScaler-NR-package.json").read_text(encoding="utf-8"))
             self.assertEqual(meta["version"], "2.2.0")
-            self.assertEqual(meta["upstreamVersion"], "0.1.0m7")
+            self.assertEqual(meta["upstreamVersion"], "0.1.0m8")
             self.assertIn("bundled", (pkg_root / "install.sh").read_text(encoding="utf-8"))
 
 
@@ -1333,6 +1371,62 @@ class TestAddons(unittest.TestCase):
             self.assertFalse((sdk / "OptiScaler").exists())
             self.assertFalse((sdk / "openrr-amd").exists())
 
+    def test_opensr_install_ini_lang_and_preserve_user_dlss(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = d / "pkg"
+            game = d / "game"
+            (root / "optiscaler" / "release" / "OptiScaler").mkdir(parents=True)
+            (root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI_DLL")
+            (root / "optiscaler" / "release" / "OptiScaler.ini").write_bytes(
+                b"[Plugins]\r\nLoadAsiPlugins=auto\r\n"
+                b"[Upscalers]\r\nDx12Upscaler=auto\r\n"
+                b"[Menu]\r\nUseHQFont=auto\r\nFontSize=auto\r\nTTFFontPath=auto\r\n"
+            )
+            (root / "optiscaler" / "asi").mkdir(parents=True)
+            (root / "optiscaler" / "asi" / "opensr-amd.asi").write_bytes(b"BUNDLED_OPENSR")
+            (root / "opensr-amd" / "shaders").mkdir(parents=True)
+            (root / "opensr-amd" / "shaders" / "sr.spv").write_bytes(b"SR_SPV")
+            (root / "opensr-amd" / "lang").mkdir(parents=True)
+            (root / "opensr-amd" / "lang" / "zh-CN.txt").write_text("zh", encoding="utf-8")
+            (root / "dlssnr-amd" / "lang" / "fonts").mkdir(parents=True)
+            (root / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf").write_bytes(b"FONT")
+
+            # Pre-existing user nvngx_dlss.dll inside opensr-amd/ must be preserved across install
+            (game / "opensr-amd").mkdir(parents=True)
+            (game / "opensr-amd" / "nvngx_dlss.dll").write_bytes(b"USER_DLSS_DLL")
+
+            pkg = Package(root)
+            self.assertTrue(pkg.has_opensr)
+            logs = []
+            rc1 = addons.install_optiscaler_only(pkg, game, lambda s, t: logs.append((s, t)))
+            self.assertEqual(rc1, 0, logs)
+            rc2 = addons.apply_optiscaler_addons(
+                pkg, game, want_nr=False, want_openrr=False, openrr_spoof="auto",
+                want_optipatcher=False, dlssd_path=None, log=lambda s, t: logs.append((s, t)),
+                lang="zh", want_opensr=True,
+            )
+            self.assertEqual(rc2, 0, logs)
+            self.assertEqual((game / "OptiScaler" / "plugins" / "opensr-amd.asi").read_bytes(), b"BUNDLED_OPENSR")
+            self.assertTrue((game / "opensr-amd" / "shaders" / "sr.spv").is_file())
+            self.assertEqual((game / "opensr-amd" / "nvngx_dlss.dll").read_bytes(), b"USER_DLSS_DLL")
+            ini_raw = (game / "OptiScaler.ini").read_text(encoding="utf-8")
+            self.assertEqual(library.ini_value(ini_raw, "Plugins", "LoadAsiPlugins"), "true")
+            self.assertEqual(library.ini_value(ini_raw, "Upscalers", "Dx12Upscaler"), "OpenSR")
+            self.assertEqual(library.ini_value(ini_raw, "Plugin.opensr-amd", "Language"), "zh-CN")
+            st = library.detect_install(game)
+            self.assertTrue(st["installed"])
+            self.assertTrue(st["opensr"])
+            self.assertFalse(st["openrr"])
+            self.assertFalse(st["nr"])
+
+            # Switching OpenSR off resets Dx12Upscaler back to auto
+            addons.patch_optiscaler_ini(
+                game / "OptiScaler.ini", want_nr=True, want_openrr=False, want_opensr=False, prior_opensr=True,
+            )
+            ini_after = (game / "OptiScaler.ini").read_text(encoding="utf-8")
+            self.assertEqual(library.ini_value(ini_after, "Upscalers", "Dx12Upscaler"), "auto")
+
 
 def _lspci_without_gpu():
     """True when lspci exists but lists no VGA / Display / 3D controller (GPU-less CI virtual machines)."""
@@ -1372,6 +1466,7 @@ class E2E(unittest.TestCase):
             self.assertEqual("optiscaler" in routes, bits == 64)
             self.assertEqual("rtx-remix-mc" in routes, bits == 64)
             self.assertEqual(meta.has_openrr, bits == 64)
+            self.assertEqual(meta.has_opensr, bits == 64)
             self.assertEqual(meta.has_optipatcher, bits == 64)
             self.assertEqual(meta.has_rtx_remix_mc, bits == 64)
 
@@ -1447,6 +1542,30 @@ class E2E(unittest.TestCase):
                 self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
                 self.assertEqual(snapshot(own), orig[own], "OpenRR-only uninstall did not restore game folder")
                 print("[e2e]   optiscaler (OpenRR-only + OptiPatcher) install -> remove OK", flush=True)
+
+                # --- 1b2. x86_64: OpenSR-only install works WITHOUT nvngx_dlssnr.dll, and uninstall restores cleanly
+                status, r = c.call("/api/install", {
+                    "id": gid, "route": "optiscaler", "nr": False, "openrr": False, "opensr": True,
+                })
+                self.assertEqual(status, 200, r)
+                job = c.wait_job(r["job"]["id"])
+                self.assertEqual(job["state"], "done", job["result"])
+                g = c.call("/api/game?refresh=1&id=" + urllib.request.quote(gid))[1]["game"]
+                self.assertTrue(g["status"]["installed"])
+                self.assertEqual(g["status"]["route"], "optiscaler")
+                self.assertFalse(g["status"]["nr"])
+                self.assertFalse(g["status"]["openrr"])
+                self.assertTrue(g["status"]["opensr"])
+                self.assertTrue((own / "OptiScaler" / "plugins" / "opensr-amd.asi").is_file())
+                self.assertTrue((own / "opensr-amd" / "shaders").is_dir())
+                opti_ini_raw = (own / "OptiScaler.ini").read_text(encoding="utf-8", errors="replace")
+                self.assertEqual(library.ini_value(opti_ini_raw, "Upscalers", "Dx12Upscaler"), "OpenSR")
+                self.check_manifest(own)
+                p = subprocess.run(["bash", str(pkg / "uninstall.sh"), str(own)], stdin=subprocess.DEVNULL,
+                                   capture_output=True, text=True)
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                self.assertEqual(snapshot(own), orig[own], "OpenSR-only uninstall did not restore game folder")
+                print("[e2e]   optiscaler (OpenSR-only) install -> remove OK", flush=True)
 
                 # --- 1c. x86_64: RTX Remix Minecraft (experimental) install & lossless uninstall
                 mc_sdk = home / "Games" / "Minecraft" / ".minecraft" / "remix-sdk"

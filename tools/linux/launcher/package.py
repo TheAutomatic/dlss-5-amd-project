@@ -118,7 +118,22 @@ class Package:
     def openrr_version(self) -> str:
         if self.meta.get("openrrVersion"):
             return str(self.meta["openrrVersion"])
-        return "0.1.7.1plus5" if self.has_openrr else ""
+        return "0.1.7.1plus6" if self.has_openrr else ""
+
+    @property
+    def has_opensr(self) -> bool:
+        return bool(
+            self.root
+            and self.bits == 64
+            and (self.root / "optiscaler" / "asi" / "opensr-amd.asi").is_file()
+            and (self.root / "opensr-amd").is_dir()
+        )
+
+    @property
+    def opensr_version(self) -> str:
+        if self.meta.get("opensrVersion"):
+            return str(self.meta["opensrVersion"])
+        return "0.1.0plus1" if self.has_opensr else ""
 
     @property
     def has_rtx_remix_mc(self) -> bool:
@@ -234,6 +249,7 @@ class Package:
             "version": self.version,
             "upstreamVersion": self.upstream_version,
             "openrr": {"available": self.has_openrr, "version": self.openrr_version},
+            "opensr": {"available": self.has_opensr, "version": self.opensr_version},
             "rtxRemixMc": {"available": self.has_rtx_remix_mc, "version": self.rtx_remix_mc_version},
             "optipatcher": self.has_optipatcher,
             "routes": self.routes(),

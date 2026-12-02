@@ -15,8 +15,8 @@ namespace OptScalerNR.Launcher
         Border _modelImportBar;
         TextBlock _modelImportText;
         Button _modelImportButton;
-        Border _openRrBadge;
-        TextBlock _openRrStatusText;
+        Border _openRrBadge, _openSrBadge;
+        TextBlock _openRrStatusText, _openSrStatusText;
         Button _openRrImportButton;
 
         void InitModelImport()
@@ -26,6 +26,8 @@ namespace OptScalerNR.Launcher
             _modelImportButton = _window.FindName("ModelImportButton") as Button;
             _openRrBadge = _window.FindName("OpenRrBadge") as Border;
             _openRrStatusText = _window.FindName("OpenRrStatusText") as TextBlock;
+            _openSrBadge = _window.FindName("OpenSrBadge") as Border;
+            _openSrStatusText = _window.FindName("OpenSrStatusText") as TextBlock;
             _openRrImportButton = _window.FindName("OpenRrImportButton") as Button;
             if (_modelImportButton != null) _modelImportButton.Click += delegate { PickModelSourceFile(); };
             if (_openRrImportButton != null) _openRrImportButton.Click += delegate { PickOpenRrDlssdFile(); };
@@ -398,9 +400,52 @@ namespace OptScalerNR.Launcher
             RefreshGpuHints();
             RefreshOpenRrHotkeyHint(enabled && hasDlssd && !isPlaceholderAsi);
         }
+        void RefreshOpenSrCard()
+        {
+            if (_openSrStatusText == null || _openSrBadge == null) return;
+            var enabled = IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected() && _openSrToggle != null && _openSrToggle.IsChecked == true;
+            if (!enabled)
+            {
+                _openSrStatusText.Text = L("已关闭", "Off");
+                _openSrStatusText.ToolTip = null;
+                _openSrStatusText.Foreground = MissingBrush;
+            }
+            else
+            {
+                bool hasAsi = false;
+                try
+                {
+                    var hotPtr = _updates != null ? _updates.ResolveActiveOpenSr() : null;
+                    var hotRoot = hotPtr != null ? hotPtr.Dir : null;
+                    if (!string.IsNullOrEmpty(hotRoot) && File.Exists(Path.Combine(hotRoot, "OptiScaler", "plugins", "opensr-amd.asi")))
+                        hasAsi = true;
+                    if (!hasAsi)
+                    {
+                        var root = ResolveImportRoot();
+                        if (!string.IsNullOrEmpty(root) && File.Exists(Path.Combine(root, "OptiScaler", "plugins", "opensr-amd.asi")))
+                            hasAsi = true;
+                    }
+                }
+                catch { }
+                if (hasAsi)
+                {
+                    _openSrStatusText.Text = L("就绪 · 自动读取游戏内的 nvngx_dlss.dll", "Ready · Auto-loads game nvngx_dlss.dll");
+                    _openSrStatusText.ToolTip = L("安装后自动启用 Dx12Upscaler=OpenSR，运行时自动从 opensr-amd/ 或游戏目录加载 nvngx_dlss.dll（Preset K/L/M 需 310.5.3+）。", "Sets Dx12Upscaler=OpenSR and auto-loads nvngx_dlss.dll from opensr-amd/ or the game folder at runtime (310.5.3+ for Preset K/L/M).");
+                    _openSrStatusText.Foreground = ReadyBrush;
+                }
+                else
+                {
+                    _openSrStatusText.Text = L("缺少 OpenSR 组件", "OpenSR payload missing");
+                    _openSrStatusText.ToolTip = L("未在安装包或热更缓存中找到 OptiScaler\\plugins\\opensr-amd.asi。", "OptiScaler\\plugins\\opensr-amd.asi was not found in the package or hot-update cache.");
+                    _openSrStatusText.Foreground = WarningBrush;
+                }
+            }
+            RefreshGpuHints();
+        }
         void RefreshModelImportBar()
         {
             RefreshOpenRrCard();
+            RefreshOpenSrCard();
             if (_modelImportBar == null) return;
             string message = null;
             var backend = FindBackend("mochizuki");

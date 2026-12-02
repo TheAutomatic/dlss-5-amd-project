@@ -57,7 +57,7 @@ MIN_ASI_BYTES = 4096
 MAX_REDIRECTS = 5
 
 PROXY_MODES = ("system", "direct", "http", "https", "socks4", "socks5")
-NOTIFY_KEYS = ("launcher", "data", "dlssnr", "openrr")
+NOTIFY_KEYS = ("launcher", "data", "dlssnr", "openrr", "opensr")
 
 _GITHUB_ORIGIN_HOSTS = frozenset({
     "github.com",
@@ -319,6 +319,11 @@ def _is_allowed_manifest_target_url(target: str, url: str) -> bool:
     if target == "openrr":
         return (
             url.startswith(f"https://github.com/{REPO_OWNER}/OpenRR-ASI/releases/download/")
+            or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
+        )
+    if target == "opensr":
+        return (
+            url.startswith(f"https://github.com/{REPO_OWNER}/OpenSR/releases/download/")
             or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
         )
     if target == "dlssnr":
@@ -1070,6 +1075,7 @@ class UpdateManager:
         self._optipatcher_meta = self.cache_dir / "OptiPatcher.meta.json"
         self._presets_overlay_path = self.cache_dir / "presets-overlay.json"
         self._openrr_root = self.cache_dir / "updates" / "openrr"
+        self._opensr_root = self.cache_dir / "updates" / "opensr"
         self._dlssnr_root = self.cache_dir / "updates" / "dlssnr"
         self._rtx_mc_root = self.cache_dir / "updates" / "rtx-remix-mc"
         self._state = self._load_state()
@@ -1139,6 +1145,28 @@ class UpdateManager:
         if not ini.is_file():
             ini = root / "OptiScaler" / "openrr-amd.ini"
         ptr["iniPath"] = ini if ini.is_file() else None
+        return ptr
+
+    def active_opensr_override(self) -> Optional[dict]:
+        """Return active hot-updated OpenSR pointer ``{path, version, sha256, ...}`` if valid & newer than bundled."""
+        if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_opensr):
+            return None
+        ptr = self._read_active_pointer(self._opensr_root)
+        if not ptr:
+            return None
+        bundled_ver = self.pkg.opensr_version or ""
+        if bundled_ver:
+            cmp_val = compare_component_versions(ptr["version"], bundled_ver)
+            if cmp_val is not None and cmp_val <= 0:
+                return None
+        root = ptr["path"]
+        asi = root / "OptiScaler" / "plugins" / "opensr-amd.asi"
+        if not asi.is_file():
+            asi = root / "opensr-amd.asi"
+        if not _is_valid_pe_file(asi, bits=64) or not (root / "opensr-amd" / "shaders").is_dir():
+            return None
+        ptr["asiPath"] = asi
+        ptr["assetsDir"] = root / "opensr-amd"
         return ptr
 
     def active_rtx_mc_override(self) -> Optional[dict]:
@@ -1303,6 +1331,26 @@ class UpdateManager:
                     "minLauncherVersion": str(orr.get("minLauncherVersion") or ""),
                 }
 
+        # OpenSR component
+        osr = doc.get("opensr")
+        if isinstance(osr, dict):
+            ver = str(osr.get("version") or "").strip()
+            url = str(osr.get("url") or "")
+            sha = str(osr.get("sha256") or "").lower()
+            try:
+                ls = int(osr.get("layoutSchema") or 1)
+            except (TypeError, ValueError):
+                ls = 0
+            if ver and _is_allowed_manifest_target_url("opensr", url) and _SHA256_RE.match(sha):
+                out["opensr"] = {
+                    "version": ver,
+                    "layoutSchema": ls,
+                    "updated": str(osr.get("updated") or ""),
+                    "url": url,
+                    "sha256": sha,
+                    "minLauncherVersion": str(osr.get("minLauncherVersion") or ""),
+                }
+
         # RTX Remix Minecraft AMD Patch component
         rtx = doc.get("rtxRemixMc")
         if isinstance(rtx, dict):
@@ -1430,7 +1478,7 @@ class UpdateManager:
 
             # DLSSNR-AMD (mochizuki)
             dnr_supported = bool(self.pkg and self.pkg.ok)
-            dnr_bundled = (self.pkg.upstream_version if self.pkg else "") or "0.1.0m7"
+            dnr_bundled = (self.pkg.upstream_version if self.pkg else "") or "0.1.0m8"
             dnr_ov = self.active_dlssnr_override()
             dnr_active_ver = dnr_ov["version"] if dnr_ov else dnr_bundled
             remote_dnr = manifest.get("dlssnr") if isinstance(manifest, dict) else None
@@ -1458,6 +1506,18 @@ class UpdateManager:
                 (remote_orr or {}).get("version") or "", orr_active_ver
             ) if (remote_orr and orr_active_ver) else None
             orr_avail = bool(orr_supported and remote_orr and orr_compat and orr_cmp is not None and orr_cmp > 0)
+
+            # OpenSR (64-bit only)
+            osr_supported = bool(self.pkg and self.pkg.bits == 64 and self.pkg.has_opensr)
+            osr_bundled = (self.pkg.opensr_version if self.pkg else "") or ""
+            osr_ov = self.active_opensr_override()
+            osr_active_ver = osr_ov["version"] if osr_ov else osr_bundled
+            remote_osr = manifest.get("opensr") if isinstance(manifest, dict) else None
+            osr_compat = self._min_version_ok((remote_osr or {}).get("minLauncherVersion") or "") and self.is_layout_schema_supported("opensr", (remote_osr or {}).get("layoutSchema", 1))
+            osr_cmp = compare_component_versions(
+                (remote_osr or {}).get("version") or "", osr_active_ver
+            ) if (remote_osr and osr_active_ver) else None
+            osr_avail = bool(osr_supported and remote_osr and osr_compat and osr_cmp is not None and osr_cmp > 0)
 
             # RTX Remix Minecraft AMD Patch (64-bit only; experimental Wine/Proton)
             rtx_supported = bool(self.pkg and self.pkg.bits == 64 and self.pkg.has_rtx_remix_mc)
@@ -1539,6 +1599,16 @@ class UpdateManager:
                         "remoteUpdated": (remote_orr.get("updated") or "") if remote_orr else "",
                         "compatible": orr_compat,
                         "updateAvailable": orr_avail,
+                    },
+                    "opensr": {
+                        "supported": osr_supported,
+                        "hasOverride": bool(osr_ov),
+                        "bundledVersion": osr_bundled,
+                        "activeVersion": osr_active_ver,
+                        "remoteVersion": (remote_osr.get("version") or "") if remote_osr else "",
+                        "remoteUpdated": (remote_osr.get("updated") or "") if remote_osr else "",
+                        "compatible": osr_compat,
+                        "updateAvailable": osr_avail,
                     },
                     "rtxRemixMc": {
                         "supported": rtx_supported,
@@ -1687,7 +1757,7 @@ class UpdateManager:
         proxy: Optional[dict] = None,
     ) -> dict:
         """Download, SHA-256 verify, validate, and atomically apply a hot-update target."""
-        if target not in ("dlssnr", "openrr", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
+        if target not in ("dlssnr", "openrr", "opensr", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
             raise ValueError(f"Unsupported update target: {target}")
         clean_mirror = sanitize_mirror(mirror)
         clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
@@ -1698,7 +1768,7 @@ class UpdateManager:
             self.check(force=True, include_prerelease=include_prerelease, mirror=clean_mirror, proxy=clean_proxy)
 
         if target == "all":
-            targets = ["dlssnr", "openrr", "rtxRemixMc", "presetsOverlay", "optipatcher"]
+            targets = ["dlssnr", "openrr", "opensr", "rtxRemixMc", "presetsOverlay", "optipatcher"]
         else:
             targets = [target]
         updated = []
@@ -1733,7 +1803,7 @@ class UpdateManager:
         if not self._min_version_ok(spec.get("minLauncherVersion") or ""):
             raise ValueError(f"{item_key} requires launcher >= {spec['minLauncherVersion']}.")
 
-        if item_key in ("openrr", "dlssnr", "rtxRemixMc") and not self.is_layout_schema_supported(item_key, spec.get("layoutSchema", 1)):
+        if item_key in ("openrr", "opensr", "dlssnr", "rtxRemixMc") and not self.is_layout_schema_supported(item_key, spec.get("layoutSchema", 1)):
             raise ValueError(f"{item_key} layoutSchema {spec.get('layoutSchema')} is not supported by this launcher; please update the launcher first.")
 
         if item_key == "optipatcher":
@@ -1807,6 +1877,24 @@ class UpdateManager:
             if actual_sha != expected_sha:
                 raise ValueError("OpenRR archive SHA-256 mismatch.")
             return self._stage_openrr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""))
+
+        if item_key == "opensr":
+            if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_opensr):
+                return False
+            remote_ver = str(spec.get("version") or "").strip()
+            cur_ov = self.active_opensr_override()
+            cur_ver = cur_ov["version"] if cur_ov else (self.pkg.opensr_version or "")
+            if cur_ver and (compare_component_versions(remote_ver, cur_ver) or 0) <= 0:
+                return False
+            url = str(spec.get("url") or "")
+            expected_sha = str(spec.get("sha256") or "").lower()
+            if not _is_allowed_manifest_target_url("opensr", url) or not _SHA256_RE.match(expected_sha):
+                raise ValueError("Invalid OpenSR manifest entry.")
+            data = self._download_with_fallback(url, MAX_COMPONENT_ARCHIVE_BYTES, 90.0, clean_mirror, clean_proxy)
+            actual_sha = hashlib.sha256(data).hexdigest().lower()
+            if actual_sha != expected_sha:
+                raise ValueError("OpenSR archive SHA-256 mismatch.")
+            return self._stage_opensr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""))
 
         if item_key == "rtxRemixMc":
             if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_rtx_remix_mc):
@@ -1956,6 +2044,42 @@ class UpdateManager:
                     (json.dumps(ptr, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
                 )
                 self._prune_old_dirs(self._openrr_root, sha12)
+            return True
+        except BaseException:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
+
+    def _stage_opensr_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str) -> bool:
+        sha12 = sha256_hex[:12]
+        self._opensr_root.mkdir(parents=True, exist_ok=True)
+        stage = self._opensr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
+        final_dir = self._opensr_root / sha12
+        try:
+            safe_extract_zip(zip_bytes, stage, strip_single_root=False)
+            self._verify_archive_compat(stage, "opensr")
+            asi = stage / "OptiScaler" / "plugins" / "opensr-amd.asi"
+            if not asi.is_file():
+                asi = stage / "opensr-amd.asi"
+            if not _is_valid_pe_file(asi, bits=64):
+                raise ValueError("OpenSR archive missing valid 64-bit opensr-amd.asi.")
+            if not (stage / "opensr-amd" / "shaders").is_dir():
+                raise ValueError("OpenSR archive missing opensr-amd/shaders/ directory.")
+            with self._lock:
+                if final_dir.exists():
+                    shutil.rmtree(final_dir)
+                os.replace(stage, final_dir)
+                ptr = {
+                    "dir": sha12,
+                    "version": version,
+                    "sha256": sha256_hex,
+                    "updated": updated,
+                    "installedAt": int(time.time()),
+                }
+                _atomic_write_bytes(
+                    self._opensr_root / "active.json",
+                    (json.dumps(ptr, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+                )
+                self._prune_old_dirs(self._opensr_root, sha12)
             return True
         except BaseException:
             shutil.rmtree(stage, ignore_errors=True)
@@ -2186,7 +2310,7 @@ class UpdateManager:
 
     def reset(self, target: str, include_prerelease: bool = False) -> dict:
         """Remove a cached hot-update override and fall back to the bundled copy."""
-        if target not in ("dlssnr", "openrr", "rtxRemixMc", "optipatcher", "presetsOverlay"):
+        if target not in ("dlssnr", "openrr", "opensr", "rtxRemixMc", "optipatcher", "presetsOverlay"):
             raise ValueError(f"Unsupported reset target: {target}")
         with self._lock:
             if target == "optipatcher":
@@ -2204,6 +2328,8 @@ class UpdateManager:
                     pass
             elif target == "openrr":
                 shutil.rmtree(self._openrr_root, ignore_errors=True)
+            elif target == "opensr":
+                shutil.rmtree(self._opensr_root, ignore_errors=True)
             elif target == "rtxRemixMc":
                 shutil.rmtree(self._rtx_mc_root, ignore_errors=True)
             elif target == "dlssnr":

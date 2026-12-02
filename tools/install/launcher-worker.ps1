@@ -1,4 +1,4 @@
-﻿# Schema 1 worker. Inspect is read-only. Install/uninstall call the existing scripts.
+# Schema 1 worker. Inspect is read-only. Install/uninstall call the existing scripts.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$RequestJson,
@@ -574,7 +574,7 @@ $payload = @{
     language = if ($req.language -eq 'zh') { 'zh' } else { 'en' }
 }
 if ($dec) {
-    foreach ($name in @('existingInstall','existingIni','mochizukiModels','mochizukiNetworks','mochizukiActiveModel','shortFileContinue','optiPatcher','openRr','openRrSpoof','foreignProxy','modelSourceDll','installMode','renoDX','lumenite','lumeniteZip')) {
+    foreach ($name in @('existingInstall','existingIni','mochizukiModels','mochizukiNetworks','mochizukiActiveModel','shortFileContinue','optiPatcher','openRr','openRrSpoof','openSr','foreignProxy','modelSourceDll','installMode','renoDX','lumenite','lumeniteZip')) {
         if ($dec.PSObject.Properties[$name] -and $null -ne $dec.$name) {
             if ($name -eq 'foreignProxy') { $payload[$name] = ConvertTo-ForeignProxyMap $dec.$name }
             else { $payload[$name] = $dec.$name }
@@ -583,12 +583,14 @@ if ($dec) {
 }
 if (-not $isOptiMode) {
     $payload['openRr'] = 'skip'
+    $payload['openSr'] = 'skip'
     $payload['optiPatcher'] = 'skip'
     $payload['backends'] = @('mochizuki')
     $payload['installMode'] = $installMode
 } else {
     if ($isRtxRemixMc) {
         $payload['optiPatcher'] = 'skip'
+        $payload['openSr'] = 'skip'
     }
     if ($hasRequestedBackends) {
         $payload['backends'] = @($req.backends)

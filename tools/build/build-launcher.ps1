@@ -60,11 +60,13 @@ if ($productVersion -match '^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?') {
 $escapedInfoVersion = $productVersion.Replace('\', '\\').Replace('"', '\"')
 $pinsFile = Join-Path $root 'tools/build/upstream-pins.json'
 $pins = if (Test-Path -LiteralPath $pinsFile -PathType Leaf) { Get-Content -LiteralPath $pinsFile -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
-$dlssnrVersion = if ($pins -and $pins.dlssnr -and $pins.dlssnr.version) { ([string]$pins.dlssnr.version).Trim() } else { '0.1.0m7' }
-$openRrVersion = if ($pins -and $pins.openrr -and $pins.openrr.version) { ([string]$pins.openrr.version).Trim() } else { '0.1.7.1plus5' }
+$dlssnrVersion = if ($pins -and $pins.dlssnr -and $pins.dlssnr.version) { ([string]$pins.dlssnr.version).Trim() } else { '0.1.0m8' }
+$openRrVersion = if ($pins -and $pins.openrr -and $pins.openrr.version) { ([string]$pins.openrr.version).Trim() } else { '0.1.7.1plus6' }
+$openSrVersion = if ($pins -and $pins.opensr -and $pins.opensr.version) { ([string]$pins.opensr.version).Trim() } else { '0.1.0plus1' }
 $rtxMcVersion = if ($pins -and $pins.rtxRemixMc -and $pins.rtxRemixMc.version) { ([string]$pins.rtxRemixMc.version).Trim() } else { '0.1.1-amd.3' }
 $escapedDlssnrVersion = $dlssnrVersion.Replace('\', '\\').Replace('"', '\"')
 $escapedOpenRrVersion = $openRrVersion.Replace('\', '\\').Replace('"', '\"')
+$escapedOpenSrVersion = $openSrVersion.Replace('\', '\\').Replace('"', '\"')
 $escapedRtxMcVersion = $rtxMcVersion.Replace('\', '\\').Replace('"', '\"')
 $verInfoCs = Join-Path $obj 'AssemblyVersionInfo.cs'
 @(
@@ -79,6 +81,7 @@ $verInfoCs = Join-Path $obj 'AssemblyVersionInfo.cs'
     '    {'
     "        public const string Dlssnr = `"$escapedDlssnrVersion`";"
     "        public const string OpenRr = `"$escapedOpenRrVersion`";"
+    "        public const string OpenSr = `"$escapedOpenSrVersion`";"
     "        public const string RtxRemixMc = `"$escapedRtxMcVersion`";"
     '    }'
     '}'

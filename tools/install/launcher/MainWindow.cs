@@ -95,7 +95,7 @@ namespace OptScalerNR.Launcher
         Button _compatButton, _restoreCompatButton, _compatHelpButton;
         MenuItem _removeGameMenuItem;
         TextBlock _compatSummary;
-        CheckBox _mochiCheck, _replaceIni, _optiPatcherToggle, _openRrToggle, _openRrAutoSpoofToggle, _scanOnStartup;
+        CheckBox _mochiCheck, _replaceIni, _optiPatcherToggle, _openRrToggle, _openRrAutoSpoofToggle, _openSrToggle, _scanOnStartup;
         ProgressBar _progress;
         Image _heroPosterImage, _heroBgImage;
         Ellipse _statusLed;
@@ -246,6 +246,7 @@ namespace OptScalerNR.Launcher
             _optiPatcherToggle = (CheckBox)window.FindName("OptiPatcherToggle");
             _openRrToggle = (CheckBox)window.FindName("OpenRrToggle");
             _openRrAutoSpoofToggle = (CheckBox)window.FindName("OpenRrAutoSpoofToggle");
+            _openSrToggle = (CheckBox)window.FindName("OpenSrToggle");
             if (_openRrToggle != null)
             {
                 _openRrToggle.Checked += (s, e) => { RememberOpenRrChoice(); RefreshModelImportBar(); };
@@ -255,6 +256,11 @@ namespace OptScalerNR.Launcher
             {
                 _openRrAutoSpoofToggle.Checked += (s, e) => { RememberOpenRrSpoofChoice(); };
                 _openRrAutoSpoofToggle.Unchecked += (s, e) => { RememberOpenRrSpoofChoice(); };
+            }
+            if (_openSrToggle != null)
+            {
+                _openSrToggle.Checked += (s, e) => { RememberOpenSrChoice(); RefreshOpenSrCard(); };
+                _openSrToggle.Unchecked += (s, e) => { RememberOpenSrChoice(); RefreshOpenSrCard(); };
             }
             if (_optiPatcherToggle != null)
             {
@@ -277,7 +283,7 @@ namespace OptScalerNR.Launcher
             if (githubBtn != null) githubBtn.Click += (s, e) => OpenUrl("https://github.com/TheAutomatic/dlss-5-amd-project");
             var bilibiliBtn = window.FindName("BilibiliButton") as Button;
             if (bilibiliBtn != null) bilibiliBtn.Click += (s, e) => OpenUrl("https://space.bilibili.com/291088");
-            foreach (var name in new[] { "OpenRrAsiButton", "RtxRemixMcPatchButton", "MochizukiAuthorButton" }) {
+            foreach (var name in new[] { "OpenRrAsiButton", "OpenSrButton", "RtxRemixMcPatchButton", "MochizukiAuthorButton" }) {
                 var author = window.FindName(name) as Button;
                 if (author != null) author.Click += (s, e) => OpenUrl((string)((Button)s).ToolTip);
             }
@@ -730,6 +736,9 @@ namespace OptScalerNR.Launcher
                     "Force global DXGI GPU spoofing (override quirks)");
                 RefreshOpenRrCard();
                 if (_openRrToggle != null) _openRrToggle.ToolTip = L("勾选时部署 openrr-amd.asi 与 openrr-amd/（shaders / aco / lang），并在检测到您自备或导入的 nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) 时放入 openrr-amd/。取消勾选时移除 openrr-amd.asi。", "Installs openrr-amd.asi and openrr-amd/ (shaders / aco / lang), and places your supplied/imported nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) into openrr-amd/. When unchecked, removes openrr-amd.asi.");
+                SetLabel("OpenSrToggle", "OpenSR " + BundledVersions.OpenSr, "OpenSR " + BundledVersions.OpenSr);
+                RefreshOpenSrCard();
+                if (_openSrToggle != null) _openSrToggle.ToolTip = L("勾选时部署 opensr-amd.asi 与 opensr-amd/（RDNA 4 / RDNA 3 着色器与语言包），自动设置 Dx12Upscaler=OpenSR。运行时自动加载游戏自带或 opensr-amd/ 内的 nvngx_dlss.dll（Preset K/L/M 需 310.5.3+）。取消勾选时移除 opensr-amd.asi。", "Installs opensr-amd.asi and opensr-amd/ (RDNA 4 / RDNA 3 shaders and languages) and sets Dx12Upscaler=OpenSR. Automatically loads nvngx_dlss.dll from opensr-amd/ or the game directory at runtime (310.5.3+ for Preset K/L/M). Uncheck to remove opensr-amd.asi.");
                 if (_scanOnStartup != null) _scanOnStartup.Content = isZh ? "启动时自动扫描游戏库" : "Scan game library on startup";
 
                 SetLabel("LocalGamesHeading", "游戏库", "Library");
@@ -1015,6 +1024,8 @@ namespace OptScalerNR.Launcher
                         var mode=pair.Value==null?null:pair.Value.ToLowerInvariant();
                         if(mode=="full"||mode=="auto")_openRrSpoofByGame[pair.Key]=mode;
                     }
+                if (rec.OpenSrByGame != null)
+                    foreach (var pair in rec.OpenSrByGame) _openSrByGame[pair.Key] = pair.Value;
                 if (rec.HiddenGames != null)
                     foreach (var pair in rec.HiddenGames) _hiddenGames[pair.Key] = pair.Value;
                 if (rec.BackendChoices != null)
@@ -1061,6 +1072,7 @@ namespace OptScalerNR.Launcher
                 _notifyData = !rec.NotifyData.HasValue || rec.NotifyData.Value;
                 _notifyDlssnr = !rec.NotifyDlssnr.HasValue || rec.NotifyDlssnr.Value;
                 _notifyOpenRr = !rec.NotifyOpenRr.HasValue || rec.NotifyOpenRr.Value;
+                _notifyOpenSr = !rec.NotifyOpenSr.HasValue || rec.NotifyOpenSr.Value;
             }
             SyncUpdatesControlsFromSettings();
         }
@@ -1085,6 +1097,7 @@ namespace OptScalerNR.Launcher
                     OptiPatcherByGame = _optiPatcherByGame,
                     OpenRrByGame = _openRrByGame,
                     OpenRrSpoofByGame = _openRrSpoofByGame,
+                    OpenSrByGame = _openSrByGame,
                     GameModes = _gameModes,
                     GameReshadeApis = _gameReshadeApis,
                     GameBitnessOverrides = _gameBitnessOverrides,
@@ -1102,7 +1115,8 @@ namespace OptScalerNR.Launcher
                     NotifyLauncher = _notifyLauncher,
                     NotifyData = _notifyData,
                     NotifyDlssnr = _notifyDlssnr,
-                    NotifyOpenRr = _notifyOpenRr
+                    NotifyOpenRr = _notifyOpenRr,
+                    NotifyOpenSr = _notifyOpenSr
                 };
                 JsonUtil.WriteFile(_settingsPath, set);
             }
@@ -1196,6 +1210,7 @@ namespace OptScalerNR.Launcher
             [System.Runtime.Serialization.DataMember(Name = "optiPatcherByGame")] public Dictionary<string, bool> OptiPatcherByGame;
             [System.Runtime.Serialization.DataMember(Name = "openRrByGame")] public Dictionary<string, bool> OpenRrByGame;
             [System.Runtime.Serialization.DataMember(Name = "openRrSpoofByGame")] public Dictionary<string, string> OpenRrSpoofByGame;
+            [System.Runtime.Serialization.DataMember(Name = "openSrByGame", EmitDefaultValue = false)] public Dictionary<string, bool> OpenSrByGame;
             [System.Runtime.Serialization.DataMember] public Dictionary<string, string> HiddenGames;
             [System.Runtime.Serialization.DataMember] public string Language;
             [System.Runtime.Serialization.DataMember] public string Theme;
@@ -1222,6 +1237,7 @@ namespace OptScalerNR.Launcher
             [System.Runtime.Serialization.DataMember(Name = "notifyData", EmitDefaultValue = false)] public bool? NotifyData;
             [System.Runtime.Serialization.DataMember(Name = "notifyDlssnr", EmitDefaultValue = false)] public bool? NotifyDlssnr;
             [System.Runtime.Serialization.DataMember(Name = "notifyOpenRr", EmitDefaultValue = false)] public bool? NotifyOpenRr;
+            [System.Runtime.Serialization.DataMember(Name = "notifyOpenSr", EmitDefaultValue = false)] public bool? NotifyOpenSr;
         }
 
         [System.Runtime.Serialization.DataContract]
@@ -1996,6 +2012,7 @@ namespace OptScalerNR.Launcher
             UpdateProxyRecommendation(fastProxy);
             _decisions.OptiPatcher = (_optiPatcherToggle != null && _optiPatcherToggle.IsEnabled && _optiPatcherToggle.IsChecked == true) ? "install" : "skip";
             _decisions.OpenRr = (!IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true) ? "install" : "skip";
+            _decisions.OpenSr = (IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected() && _openSrToggle != null && _openSrToggle.IsChecked == true) ? "install" : "skip";
             if (TryFastInspect(game, fastProxy, preserveCompletionStatus)) return;
 
             if (_session != null)
@@ -2055,8 +2072,8 @@ namespace OptScalerNR.Launcher
             var modeTag = string.IsNullOrEmpty(installedMode) ? "" : (" [" + FormatModeShortTag(installedMode) + "]");
             var isZh = _language == "zh";
             var msg = isZh
-                ? ("确定要从以下目录完整卸载 OptiScaler NR" + modeTag + " 吗？\n" + dir + "\n\n将还原备份的游戏原文件，并清理本目录的 OptiScaler / dlssnr-amd / openrr-amd 等组件及模型、缓存；公共 %LOCALAPPDATA%\\DLSSNR-AMD 数据不会受到影响。")
-                : ("Uninstall OptiScaler NR" + modeTag + " from:\n" + dir + "\n\nThis restores backed-up game files and removes the project's OptiScaler / dlssnr-amd / openrr-amd folders, models, and caches from this directory. Shared data under %LOCALAPPDATA%\\DLSSNR-AMD is untouched.");
+                ? ("确定要从以下目录完整卸载 OptiScaler NR" + modeTag + " 吗？\n" + dir + "\n\n将还原备份的游戏原文件，并清理本目录的 OptiScaler / dlssnr-amd / openrr-amd / opensr-amd 等组件及模型、缓存；公共 %LOCALAPPDATA%\\DLSSNR-AMD 数据不会受到影响。")
+                : ("Uninstall OptiScaler NR" + modeTag + " from:\n" + dir + "\n\nThis restores backed-up game files and removes the project's OptiScaler / dlssnr-amd / openrr-amd / opensr-amd folders, models, and caches from this directory. Shared data under %LOCALAPPDATA%\\DLSSNR-AMD is untouched.");
 
             var confirm = DialogTheme.Show(_window, msg, _window.Title, MessageBoxButton.OKCancel, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.OK) return;
@@ -2542,6 +2559,7 @@ namespace OptScalerNR.Launcher
             if (name.IndexOf("backup", StringComparison.OrdinalIgnoreCase) >= 0) return true;
             return string.Equals(name, "openrr-amd", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "opennr-rr", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "opensr-amd", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "dlssnr-amd", StringComparison.OrdinalIgnoreCase);
         }
 
@@ -2854,6 +2872,7 @@ namespace OptScalerNR.Launcher
             {
                 bool nrOn = checkedBackends.Contains("mochizuki");
                 bool rrOn = !IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true;
+                bool srOn = !isRtxMc && _openSrToggle != null && _openSrToggle.IsChecked == true;
                 if (!nrOn)
                 {
                     if (!keepModelChoice)
@@ -2864,17 +2883,27 @@ namespace OptScalerNR.Launcher
                         }
                         else
                         {
-                            string warnMsg = isRtxMc
-                                ? L(
+                            string warnMsg;
+                            if (isRtxMc)
+                            {
+                                warnMsg = L(
                                     "当前未启用 OpenRR 光线重建与神经渲染（Mochizuki），本次将仅安装基础版 OptiScaler 与 AMD 兼容版 remixbridge.dll。\n\n是否继续？",
-                                    "Neither OpenRR (Ray Reconstruction) nor Mochizuki Neural Rendering is enabled. Only base OptiScaler and AMD-patched remixbridge.dll will be installed.\n\nContinue anyway?")
-                                : (!rrOn
-                                    ? L(
-                                        "当前未启用神经渲染（Mochizuki）与 DLSS 光线重建（OpenRR），本次将仅安装官方基础版 OptiScaler（支持超分与帧生成），不安装神经渲染与光线重建插件。\n\n是否继续？",
-                                        "Neither Mochizuki Neural Rendering nor OpenRR (DLSS Ray Reconstruction) is enabled. Only official base OptiScaler will be installed.\n\nContinue anyway?")
-                                    : L(
-                                        "当前未启用神经渲染（Mochizuki），本次将仅安装官方 OptiScaler 与 OpenRR 光线重建插件。\n\n是否继续？",
-                                        "Mochizuki Neural Rendering is not enabled; only official OptiScaler and OpenRR will be installed.\n\nContinue anyway?"));
+                                    "Neither OpenRR (Ray Reconstruction) nor Mochizuki Neural Rendering is enabled. Only base OptiScaler and AMD-patched remixbridge.dll will be installed.\n\nContinue anyway?");
+                            }
+                            else if (!rrOn && !srOn)
+                            {
+                                warnMsg = L(
+                                    "当前未启用神经渲染（Mochizuki）、OpenRR 光线重建与 OpenSR 超分辨率，本次将仅安装官方基础版 OptiScaler（支持超分与帧生成）。\n\n是否继续？",
+                                    "None of Mochizuki Neural Rendering, OpenRR, or OpenSR are enabled. Only official base OptiScaler will be installed.\n\nContinue anyway?");
+                            }
+                            else
+                            {
+                                var addonsZh = (rrOn && srOn) ? "OpenRR 光线重建与 OpenSR 超分辨率插件" : (rrOn ? "OpenRR 光线重建插件" : "OpenSR 超分辨率插件");
+                                var addonsEn = (rrOn && srOn) ? "OpenRR and OpenSR" : (rrOn ? "OpenRR" : "OpenSR");
+                                warnMsg = L(
+                                    "当前未启用神经渲染（Mochizuki），本次将仅安装官方 OptiScaler 与 " + addonsZh + "。\n\n是否继续？",
+                                    "Mochizuki Neural Rendering is not enabled; only official OptiScaler and " + addonsEn + " will be installed.\n\nContinue anyway?");
+                            }
                             if (DialogTheme.Show(_window, warnMsg, _window.Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                             {
                                 ReleaseLock();
@@ -2918,6 +2947,7 @@ namespace OptScalerNR.Launcher
             _decisions.OptiPatcher = (isOptiMode && !isRtxMc && _optiPatcherToggle != null && _optiPatcherToggle.IsEnabled && _optiPatcherToggle.IsChecked == true) ? "install" : "skip";
             _decisions.OpenRr = (isOptiMode && !IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true) ? "install" : "skip";
             _decisions.OpenRrSpoof = (isOptiMode && !isRtxMc && GetOpenRrSpoof(_selectedGame) == "full") ? "full" : "auto";
+            _decisions.OpenSr = (isOptiMode && !isRtxMc && _openSrToggle != null && _openSrToggle.IsChecked == true) ? "install" : "skip";
             _decisions.InstallMode = installMode;
             _decisions.RenoDX = GetSelectedRenoDx();
             _decisions.Lumenite = GetSelectedLumenite();

@@ -15,6 +15,8 @@ param(
     [string]$MochiDir = $env:NR_MOCHI_DIR,
     [string]$OpenRrArchive = $env:NR_OPENRR_ARCHIVE,
     [string]$OpenRrDir = $env:NR_OPENRR_DIR,
+    [string]$OpenSrArchive = $env:NR_OPENSR_ARCHIVE,
+    [string]$OpenSrDir = $env:NR_OPENSR_DIR,
     [string]$OptiPatcherFile = $env:NR_OPTIPATCHER_FILE,
     [string]$RtxRemixMcArchive = $env:NR_RTX_REMIX_MC_ARCHIVE,
     [switch]$RefreshOptiPatcher
@@ -332,6 +334,19 @@ function Get-OpenRrDestRel([string]$Rel, [switch]$AllowNormalizedFallback, [stri
     return $null
 }
 
+function Get-OpenSrDestRel([string]$Rel, [switch]$AllowNormalizedFallback, [string]$SourceRoot = '') {
+    $norm = $Rel.Replace('\', '/')
+    if ($norm -eq 'OptiScaler/plugins/opensr-amd.asi') { return 'OptiScaler/plugins/opensr-amd.asi' }
+    if ($AllowNormalizedFallback) {
+        if ($norm -in @('opensr-amd.asi', 'plugins/opensr-amd.asi', 'OptiScaler/plugins/OpenSR.asi', 'plugins/OpenSR.asi')) {
+            return 'OptiScaler/plugins/opensr-amd.asi'
+        }
+        if ($norm.StartsWith('Licenses/')) { return $norm }
+    }
+    if ($norm.StartsWith('opensr-amd/')) { return $norm }
+    return $null
+}
+
 # --- 1. Prepare DLSSNR-AMD payload (dlssnr-amd x86_64 + i686 32-bit runtime overlay + CJK lang pack + static license notices) ---
 $isCustomDlssnr = [bool]($MochiDir -or $MochiArchive -or $MochiArchive32 -or $MochiLangArchive)
 $dlssnrDir = Join-Path $upstreamCache $(if ($isCustomDlssnr) { 'dlssnr-amd-custom' } else { 'dlssnr-amd' })
@@ -543,6 +558,9 @@ if (-not $isCustomDlssnr) {
 }
 if (-not ($OpenRrDir -or $OpenRrArchive)) {
     [void]$prefetchSpecs.Add(@{ Name = $pins.openrr.archiveName; Url = $pins.openrr.archiveUrl; ExpectedSha = $pins.openrr.archiveSha256 })
+}
+if (-not ($OpenSrDir -or $OpenSrArchive) -and $pins.PSObject.Properties['opensr'] -and $pins.opensr) {
+    [void]$prefetchSpecs.Add(@{ Name = $pins.opensr.archiveName; Url = $pins.opensr.archiveUrl; ExpectedSha = $pins.opensr.archiveSha256 })
 }
 if (-not $RtxRemixMcArchive) {
     [void]$prefetchSpecs.Add(@{ Name = $pins.rtxRemixMc.archiveName; Url = $pins.rtxRemixMc.archiveUrl; ExpectedSha = $pins.rtxRemixMc.archiveSha256 })
@@ -877,9 +895,119 @@ if ($isCustomRtxRemixMc) {
     }
 }
 
+# --- 5. Prepare OpenSR-ASI payload ---
+$isCustomOpenSr = [bool]($OpenSrDir -or $OpenSrArchive)
+$openSrDir = Join-Path $upstreamCache $(if ($isCustomOpenSr) { 'opensr-custom' } else { 'opensr' })
+$openSrStampPath = Join-Path $openSrDir '.stamp.json'
+
+function Stage-OpenSrPayload([string]$DestDir, [bool]$CustomMode) {
+    $stageTmp = "$DestDir.tmp-$([guid]::NewGuid().ToString('N'))"
+    try {
+        New-Item -ItemType Directory -Force -Path $stageTmp | Out-Null
+        if ($CustomMode -and $OpenSrDir) {
+            if (-not (Test-Path -LiteralPath $OpenSrDir -PathType Container)) {
+                throw "Provided -OpenSrDir not found: $OpenSrDir"
+            }
+            Write-Host "Staging custom OpenSR-ASI directory: $OpenSrDir" -ForegroundColor Cyan
+            $srcPrefixLen = [IO.Path]::GetFullPath($OpenSrDir).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar).Length + 1
+            foreach ($file in Get-ChildItem -LiteralPath $OpenSrDir -Recurse -File) {
+                $rel = Normalize-ZipEntryRel ($file.FullName.Substring($srcPrefixLen))
+                $destRel = Get-OpenSrDestRel -Rel $rel -AllowNormalizedFallback -SourceRoot $OpenSrDir
+                if (-not $destRel) { continue }
+                if ((Test-ForbiddenPayloadRel $rel) -or (Test-ForbiddenPayloadRel $destRel)) {
+                    throw "Refusing forbidden file in custom OpenSR directory: $rel"
+                }
+                Copy-FileToRel -SrcPath $file.FullName -BaseDir $stageTmp -DestRel $destRel
+            }
+        } else {
+            if ($CustomMode -and $OpenSrArchive) {
+                if (-not (Test-Path -LiteralPath $OpenSrArchive -PathType Leaf)) {
+                    throw "Provided -OpenSrArchive not found: $OpenSrArchive"
+                }
+                Write-Host "Staging custom OpenSR-ASI archive: $OpenSrArchive" -ForegroundColor Cyan
+                $srZip = $OpenSrArchive
+            } else {
+                $srZip = Resolve-PinnedArchive -Name $pins.opensr.archiveName -Url $pins.opensr.archiveUrl -ExpectedSha $pins.opensr.archiveSha256
+            }
+            $archive = [IO.Compression.ZipFile]::OpenRead($srZip)
+            try {
+                foreach ($entry in $archive.Entries) {
+                    if ([string]::IsNullOrEmpty($entry.Name)) { continue }
+                    $rel = Normalize-ZipEntryRel $entry.FullName
+                    $destRel = Get-OpenSrDestRel -Rel $rel -AllowNormalizedFallback:$CustomMode
+                    if (-not $destRel) { continue }
+                    if ((Test-ForbiddenPayloadRel $rel) -or (Test-ForbiddenPayloadRel $destRel)) {
+                        throw "Refusing forbidden entry in OpenSR archive: $rel"
+                    }
+                    Write-ZipEntryToFile -Entry $entry -DestPath (Join-RelPath $stageTmp $destRel)
+                }
+            } finally {
+                $archive.Dispose()
+            }
+        }
+
+        $srLicDir = Join-Path $stageTmp 'Licenses'
+        New-Item -ItemType Directory -Force -Path $srLicDir | Out-Null
+        foreach ($licName in @('OpenSR_LICENSE.txt', 'OpenSR_NOTICE.txt', 'OpenSR_MIT-PERMISSION.md', 'OpenSR_THIRD_PARTY.md')) {
+            $srcLic = Join-RelPath $stageTmp ("opensr-amd/$licName")
+            $dstLic = Join-Path $srLicDir $licName
+            if ((Test-Path -LiteralPath $srcLic -PathType Leaf) -and -not (Test-Path -LiteralPath $dstLic -PathType Leaf)) {
+                Copy-Item -LiteralPath $srcLic -Destination $dstLic -Force
+            }
+        }
+        if (-not (Test-Path -LiteralPath (Join-Path $srLicDir 'OpenSR_LICENSE.txt') -PathType Leaf)) { throw 'Missing OpenSR_LICENSE.txt in OpenSR payload' }
+        if (-not (Test-Path -LiteralPath (Join-Path $srLicDir 'OpenSR_THIRD_PARTY.md') -PathType Leaf)) { throw 'Missing OpenSR_THIRD_PARTY.md in OpenSR payload' }
+
+        Assert-PeBinary -Path (Join-RelPath $stageTmp 'OptiScaler/plugins/opensr-amd.asi')
+        if (-not (Test-Path -LiteralPath (Join-RelPath $stageTmp 'opensr-amd/shaders') -PathType Container)) { throw 'Missing opensr-amd/shaders in OpenSR payload' }
+        if (-not (Test-Path -LiteralPath (Join-RelPath $stageTmp 'opensr-amd/shaders-gfx11') -PathType Container)) { throw 'Missing opensr-amd/shaders-gfx11 in OpenSR payload' }
+
+        if (-not $CustomMode) {
+            $wantOpenSrStamp = @{
+                schema        = 1
+                archiveSha256 = $pins.opensr.archiveSha256.ToLowerInvariant()
+            }
+            [IO.File]::WriteAllText((Join-Path $stageTmp '.stamp.json'), (($wantOpenSrStamp | ConvertTo-Json -Depth 4) + "`n"), [Text.UTF8Encoding]::new($false))
+        }
+        if (Test-Path -LiteralPath $DestDir) { Remove-Item -LiteralPath $DestDir -Recurse -Force }
+        Move-Item -LiteralPath $stageTmp -Destination $DestDir -Force
+    } catch {
+        if (Test-Path -LiteralPath $stageTmp) { Remove-Item -LiteralPath $stageTmp -Recurse -Force -ErrorAction SilentlyContinue }
+        throw
+    }
+}
+
+if ($isCustomOpenSr) {
+    Stage-OpenSrPayload -DestDir $openSrDir -CustomMode $true
+    Write-Host "Staged custom OpenSR-ASI payload -> $openSrDir" -ForegroundColor Green
+} else {
+    $wantOpenSrStamp = @{
+        schema        = 1
+        archiveSha256 = $pins.opensr.archiveSha256.ToLowerInvariant()
+    }
+    $openSrCachedOk = $false
+    if ((Test-Path -LiteralPath $openSrStampPath -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-RelPath $openSrDir 'OptiScaler/plugins/opensr-amd.asi') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-RelPath $openSrDir 'opensr-amd/shaders') -PathType Container) -and
+        (Test-Path -LiteralPath (Join-RelPath $openSrDir 'opensr-amd/shaders-gfx11') -PathType Container) -and
+        (Test-Path -LiteralPath (Join-RelPath $openSrDir 'Licenses/OpenSR_LICENSE.txt') -PathType Leaf)) {
+        try {
+            $cur = Get-Content -LiteralPath $openSrStampPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($cur.schema -eq $wantOpenSrStamp.schema -and $cur.archiveSha256 -eq $wantOpenSrStamp.archiveSha256) {
+                $openSrCachedOk = $true
+            }
+        } catch { $openSrCachedOk = $false }
+    }
+    if (-not $openSrCachedOk) {
+        Stage-OpenSrPayload -DestDir $openSrDir -CustomMode $false
+        Write-Host "Extracted OpenSR-ASI $($pins.opensr.version) -> $openSrDir" -ForegroundColor Green
+    }
+}
+
 return @{
     DlssnrDir      = $dlssnrDir
     OpenRrDir      = $openRrDir
+    OpenSrDir      = $openSrDir
     OptiPatcherAsi = $optiPatcherOut
     RtxRemixMcDir  = $rtxRemixMcDir
 }

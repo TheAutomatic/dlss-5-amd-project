@@ -21,6 +21,8 @@ param(
     [string]$MochiDir = '',
     [string]$OpenRrArchive = '',
     [string]$OpenRrDir = '',
+    [string]$OpenSrArchive = '',
+    [string]$OpenSrDir = '',
     [string]$OptiPatcherFile = '',
     [string]$UpstreamDir = '',
     [switch]$RefreshOptiPatcher,
@@ -200,6 +202,8 @@ $upstreamInfo = & $fetchUpstreamScript `
     -MochiDir $MochiDir `
     -OpenRrArchive $OpenRrArchive `
     -OpenRrDir $OpenRrDir `
+    -OpenSrArchive $OpenSrArchive `
+    -OpenSrDir $OpenSrDir `
     -OptiPatcherFile $OptiPatcherFile `
     -RefreshOptiPatcher:$RefreshOptiPatcher
 
@@ -296,6 +300,23 @@ if (-not $optiPatcherAsiSrc -or -not (Test-Path -LiteralPath $optiPatcherAsiSrc 
 $rtxRemixMcPayload = $upstreamInfo.RtxRemixMcDir
 if (-not $rtxRemixMcPayload -or -not (Test-Path -LiteralPath (Join-Path $rtxRemixMcPayload 'rtx-remix-mc/remixbridge.dll') -PathType Leaf)) {
     throw 'rtx-remix-mc payload missing rtx-remix-mc/remixbridge.dll.'
+}
+$openSrPayload = $upstreamInfo.OpenSrDir
+$openSrAsiSrc = $null
+foreach ($cand in @('OptiScaler/plugins/opensr-amd.asi', 'opensr-amd.asi', 'plugins/opensr-amd.asi')) {
+    $p = Join-Path $openSrPayload $cand
+    if (Test-Path -LiteralPath $p -PathType Leaf) { $openSrAsiSrc = $p; break }
+}
+if (-not $openSrAsiSrc) {
+    throw 'opensr payload missing OptiScaler/plugins/opensr-amd.asi.'
+}
+foreach ($reqOpenSrDir in @('opensr-amd/shaders', 'opensr-amd/shaders-gfx11', 'opensr-amd/lang')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $openSrPayload $reqOpenSrDir) -PathType Container)) {
+        throw "opensr payload missing $reqOpenSrDir."
+    }
+}
+if (-not (Test-Path -LiteralPath (Join-Path $openSrPayload 'opensr-amd/lang/zh-CN.txt') -PathType Leaf)) {
+    throw 'opensr payload missing opensr-amd/lang/zh-CN.txt.'
 }
 
 # 3. Prepare clean staging directory
@@ -430,6 +451,7 @@ $ownedSorted = [string[]]@($ownedSet)
 $bundledVersionsJson = (@{
     dlssnr = [string]$pinsManifest.dlssnr.version
     openrr = [string]$pinsManifest.openrr.version
+    opensr = [string]$pinsManifest.opensr.version
     rtxRemixMc = [string]$pinsManifest.rtxRemixMc.version
 } | ConvertTo-Json -Compress) + "`n"
 [IO.File]::WriteAllText((Join-Path $stage 'bundled-versions.json'), $bundledVersionsJson, [Text.UTF8Encoding]::new($false))
@@ -478,6 +500,17 @@ $rtxMcStageDir = Join-Path $stage 'rtx-remix-mc'
 New-Item -ItemType Directory -Force $rtxMcStageDir | Out-Null
 Copy-Item -LiteralPath (Join-Path $rtxRemixMcPayload 'rtx-remix-mc/remixbridge.dll') -Destination (Join-Path $rtxMcStageDir 'remixbridge.dll') -Force
 Get-ChildItem -LiteralPath (Join-Path $rtxRemixMcPayload 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
+
+# 7c. Stage ASI 3: opensr-amd.asi + opensr-amd/{shaders,shaders-gfx11,lang} + licenses
+Copy-Item -LiteralPath $openSrAsiSrc -Destination (Join-Path $optiPluginDst 'opensr-amd.asi') -Force
+$openSrAssetsDst = Join-Path $stage 'opensr-amd'
+$openSrAssetsSrc = Join-Path $openSrPayload 'opensr-amd'
+[OptiScaler.ParallelPackageTool]::CopyDirectoryTree($openSrAssetsSrc, $openSrAssetsDst)
+$dupOpenSrFont = Join-Path $openSrAssetsDst 'lang/fonts/NotoSansCJKsc-Regular.ttf'
+if ((Test-Path -LiteralPath $sharedCjkFont -PathType Leaf) -and (Test-Path -LiteralPath $dupOpenSrFont -PathType Leaf)) {
+    Remove-Item -LiteralPath $dupOpenSrFont -Force
+}
+Get-ChildItem -LiteralPath (Join-Path $openSrPayload 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
 
 # 8. Build & stage Launcher + Installer scripts
 & (Join-Path $root 'tools/build/build-launcher.ps1') -OutDir (Join-Path $root 'exports/launcher')
@@ -566,7 +599,7 @@ $expectedEntries['SHA256SUMS.txt'] = Get-Sha256 (Join-Path $stage 'SHA256SUMS.tx
 
 New-Item -ItemType Directory -Force -Path (Join-Path $root $OutDir) | Out-Null
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-$requiredZipEntries = [string[]]@('OptiScaler.dll', 'OptiScaler.ini', 'Setup.ps1', 'install.sh', 'OptiScalerNRLauncher.exe', 'launcher-worker.ps1', 'proxy-probe.ps1', 'library-scan.ps1', 'install-capabilities.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'launcher-overrides.json', 'OptiScaler/plugins/dlssnr-amd.asi', 'OptiScaler/plugins/openrr-amd.asi', 'rtx-remix-mc/remixbridge.dll', 'Licenses/OptiScaler_LICENSE.txt', 'Licenses/OptiScaler_SOURCE.txt', 'Licenses/OptiPatcher_SOURCE.txt', 'Licenses/OpenRR_LICENSE.txt', 'Licenses/OpenRR_THIRD_PARTY.md', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', 'openrr-amd/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack', 'openrr-amd/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack', 'openrr-amd/lang/zh-CN.txt', 'dlssnr-amd/nr_present_probe.exe', 'dlssnr-amd/aco/d3d12_outer.nra', 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'dlssnr-amd/lang/zh-CN.txt', 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'model-tools/dlssnr_extract_model.exe', 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta', 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'standalone/dxgi.dll', 'standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'reshade/ReShade64.dll', 'reshade/dlssnr_amd.addon64', 'reshade/ReShade32.dll', 'reshade/dlssnr_amd.addon32', 'reshade/ReShade.ini', 'reshade/ReShadePreset.ini', 'reshade/ReShadePreset-d3d9.ini', 'reshade/vk-override/implicit_layer/ReShade64.json', 'reshade/vk-override/implicit_layer/ReShade32.json', 'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'dxvk/d3d9.dll', 'dxvk/dxgi.dll', 'dxvk/x86/d3d9.dll', 'dxvk/x86/dxgi.dll', 'vulkan/vulkan-1.dll', 'vulkan/x86/vulkan-1.dll', 'mochizuki-owned.txt')
+$requiredZipEntries = [string[]]@('OptiScaler.dll', 'OptiScaler.ini', 'Setup.ps1', 'install.sh', 'OptiScalerNRLauncher.exe', 'launcher-worker.ps1', 'proxy-probe.ps1', 'library-scan.ps1', 'install-capabilities.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'launcher-overrides.json', 'OptiScaler/plugins/dlssnr-amd.asi', 'OptiScaler/plugins/openrr-amd.asi', 'OptiScaler/plugins/opensr-amd.asi', 'rtx-remix-mc/remixbridge.dll', 'Licenses/OptiScaler_LICENSE.txt', 'Licenses/OptiScaler_SOURCE.txt', 'Licenses/OptiPatcher_SOURCE.txt', 'Licenses/OpenRR_LICENSE.txt', 'Licenses/OpenRR_THIRD_PARTY.md', 'Licenses/OpenSR_LICENSE.txt', 'Licenses/OpenSR_THIRD_PARTY.md', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', 'openrr-amd/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack', 'openrr-amd/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack', 'openrr-amd/lang/zh-CN.txt', 'opensr-amd/lang/zh-CN.txt', 'dlssnr-amd/nr_present_probe.exe', 'dlssnr-amd/aco/d3d12_outer.nra', 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'dlssnr-amd/lang/zh-CN.txt', 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'model-tools/dlssnr_extract_model.exe', 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta', 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'standalone/dxgi.dll', 'standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'reshade/ReShade64.dll', 'reshade/dlssnr_amd.addon64', 'reshade/ReShade32.dll', 'reshade/dlssnr_amd.addon32', 'reshade/ReShade.ini', 'reshade/ReShadePreset.ini', 'reshade/ReShadePreset-d3d9.ini', 'reshade/vk-override/implicit_layer/ReShade64.json', 'reshade/vk-override/implicit_layer/ReShade32.json', 'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'dxvk/d3d9.dll', 'dxvk/dxgi.dll', 'dxvk/x86/d3d9.dll', 'dxvk/x86/dxgi.dll', 'vulkan/vulkan-1.dll', 'vulkan/x86/vulkan-1.dll', 'mochizuki-owned.txt')
 try {
     $sevenZip = Find-SevenZip
     if ($sevenZip) {

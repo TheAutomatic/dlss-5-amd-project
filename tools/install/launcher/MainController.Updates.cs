@@ -24,6 +24,7 @@ namespace OptScalerNR.Launcher
         bool _notifyData = true;
         bool _notifyDlssnr = true;
         bool _notifyOpenRr = true;
+        bool _notifyOpenSr = true;
 
         bool _updatesChecking;
         string _updatesBusyTarget = "";
@@ -35,10 +36,11 @@ namespace OptScalerNR.Launcher
         static readonly string[] ProxyModeKeys = new[] { "system", "direct", "http", "https", "socks4", "socks5" };
 
         Button _updateAvailablePill;
-        Button _mochiUpdatePill, _openRrUpdatePill, _rtxMcUpdatePill, _optiPatcherUpdatePill, _presetUpdatePill;
+        Button _mochiUpdatePill, _openRrUpdatePill, _openSrUpdatePill, _rtxMcUpdatePill, _optiPatcherUpdatePill, _presetUpdatePill;
         Button _updatesCheckButton, _updatesRecheckButton, _updatesDownloadButton, _updatesAllButton;
         Button _updatesDlssnrButton, _updatesDlssnrReset;
         Button _updatesOpenRrButton, _updatesOpenRrReset;
+        Button _updatesOpenSrButton, _updatesOpenSrReset;
         Button _updatesRtxMcButton, _updatesRtxMcReset;
         Button _updatesOptiPatcherButton, _updatesOptiPatcherReset;
         Button _updatesPresetsButton, _updatesPresetsReset;
@@ -46,12 +48,12 @@ namespace OptScalerNR.Launcher
         Button _updatesAlertsToggle, _updatesMirrorToggle;
         Button _updatesProxySave, _updatesMirrorSave, _updatesMirrorClear;
         CheckBox _autoCheckUpdatesToggle, _includePrereleaseToggle;
-        CheckBox _notifyLauncherCheck, _notifyDataCheck, _notifyDlssnrCheck, _notifyOpenRrCheck;
+        CheckBox _notifyLauncherCheck, _notifyDataCheck, _notifyDlssnrCheck, _notifyOpenRrCheck, _notifyOpenSrCheck;
         ComboBox _updatesProxyModeCombo;
         Border _updatesStatusBadge, _updatesMirrorBadgePill;
         Ellipse _updatesStatusDot, _updatesMirrorConnDot;
         TextBlock _updatesStatusText, _updatesCurrentVer, _updatesMetaText;
-        TextBlock _updatesDlssnrMeta, _updatesOpenRrMeta, _updatesRtxMcMeta, _updatesOptiPatcherMeta, _updatesPresetsMeta, _updatesOverridesMeta;
+        TextBlock _updatesDlssnrMeta, _updatesOpenRrMeta, _updatesOpenSrMeta, _updatesRtxMcMeta, _updatesOptiPatcherMeta, _updatesPresetsMeta, _updatesOverridesMeta;
         TextBlock _updatesAlertsBadge, _updatesAlertsHint;
         TextBlock _updatesMirrorBadge, _updatesMirrorHint;
         TextBox _updatesProxyHostBox, _updatesProxyPortBox, _updatesMirrorBox;
@@ -99,6 +101,7 @@ namespace OptScalerNR.Launcher
             _updateAvailablePill = _window.FindName("UpdateAvailablePill") as Button;
             _mochiUpdatePill = _window.FindName("MochiUpdatePill") as Button;
             _openRrUpdatePill = _window.FindName("OpenRrUpdatePill") as Button;
+            _openSrUpdatePill = _window.FindName("OpenSrUpdatePill") as Button;
             _rtxMcUpdatePill = _window.FindName("RtxMcUpdatePill") as Button;
             _optiPatcherUpdatePill = _window.FindName("OptiPatcherUpdatePill") as Button;
             _presetUpdatePill = _window.FindName("PresetUpdatePill") as Button;
@@ -111,6 +114,8 @@ namespace OptScalerNR.Launcher
             _updatesDlssnrReset = _window.FindName("UpdatesDlssnrReset") as Button;
             _updatesOpenRrButton = _window.FindName("UpdatesOpenRrButton") as Button;
             _updatesOpenRrReset = _window.FindName("UpdatesOpenRrReset") as Button;
+            _updatesOpenSrButton = _window.FindName("UpdatesOpenSrButton") as Button;
+            _updatesOpenSrReset = _window.FindName("UpdatesOpenSrReset") as Button;
             _updatesRtxMcButton = _window.FindName("UpdatesRtxMcButton") as Button;
             _updatesRtxMcReset = _window.FindName("UpdatesRtxMcReset") as Button;
             _updatesOptiPatcherButton = _window.FindName("UpdatesOptiPatcherButton") as Button;
@@ -129,6 +134,7 @@ namespace OptScalerNR.Launcher
             _notifyDataCheck = _window.FindName("NotifyDataCheck") as CheckBox;
             _notifyDlssnrCheck = _window.FindName("NotifyDlssnrCheck") as CheckBox;
             _notifyOpenRrCheck = _window.FindName("NotifyOpenRrCheck") as CheckBox;
+            _notifyOpenSrCheck = _window.FindName("NotifyOpenSrCheck") as CheckBox;
 
             _updatesMirrorToggle = _window.FindName("UpdatesMirrorToggle") as Button;
             _updatesMirrorPanel = _window.FindName("UpdatesMirrorPanel") as FrameworkElement;
@@ -155,6 +161,7 @@ namespace OptScalerNR.Launcher
             _updatesMetaText = _window.FindName("UpdatesMetaText") as TextBlock;
             _updatesDlssnrMeta = _window.FindName("UpdatesDlssnrMeta") as TextBlock;
             _updatesOpenRrMeta = _window.FindName("UpdatesOpenRrMeta") as TextBlock;
+            _updatesOpenSrMeta = _window.FindName("UpdatesOpenSrMeta") as TextBlock;
             _updatesRtxMcMeta = _window.FindName("UpdatesRtxMcMeta") as TextBlock;
             _updatesOptiPatcherMeta = _window.FindName("UpdatesOptiPatcherMeta") as TextBlock;
             _updatesPresetsMeta = _window.FindName("UpdatesPresetsMeta") as TextBlock;
@@ -164,6 +171,7 @@ namespace OptScalerNR.Launcher
             if (_updateAvailablePill != null) _updateAvailablePill.Click += delegate { OpenUpdatesInSettings(); };
             if (_mochiUpdatePill != null) _mochiUpdatePill.Click += delegate { OpenUpdatesInSettings(); };
             if (_openRrUpdatePill != null) _openRrUpdatePill.Click += delegate { OpenUpdatesInSettings(); };
+            if (_openSrUpdatePill != null) _openSrUpdatePill.Click += delegate { OpenUpdatesInSettings(); };
             if (_rtxMcUpdatePill != null) _rtxMcUpdatePill.Click += delegate { OpenUpdatesInSettings(); };
             if (_optiPatcherUpdatePill != null) _optiPatcherUpdatePill.Click += delegate { OpenUpdatesInSettings(); };
             if (_presetUpdatePill != null) _presetUpdatePill.Click += delegate { OpenUpdatesInSettings(); };
@@ -176,6 +184,8 @@ namespace OptScalerNR.Launcher
             if (_updatesDlssnrReset != null) _updatesDlssnrReset.Click += delegate { RunResetUpdateTarget("dlssnr"); };
             if (_updatesOpenRrButton != null) _updatesOpenRrButton.Click += delegate { RunApplyUpdateAsync("openrr"); };
             if (_updatesOpenRrReset != null) _updatesOpenRrReset.Click += delegate { RunResetUpdateTarget("openrr"); };
+            if (_updatesOpenSrButton != null) _updatesOpenSrButton.Click += delegate { RunApplyUpdateAsync("opensr"); };
+            if (_updatesOpenSrReset != null) _updatesOpenSrReset.Click += delegate { RunResetUpdateTarget("opensr"); };
             if (_updatesRtxMcButton != null) _updatesRtxMcButton.Click += delegate { RunApplyUpdateAsync("rtxRemixMc"); };
             if (_updatesRtxMcReset != null) _updatesRtxMcReset.Click += delegate { RunResetUpdateTarget("rtxRemixMc"); };
             if (_updatesOptiPatcherButton != null) _updatesOptiPatcherButton.Click += delegate { RunApplyUpdateAsync("optipatcher"); };
@@ -198,6 +208,7 @@ namespace OptScalerNR.Launcher
             BindNotifyCheck(_notifyDataCheck);
             BindNotifyCheck(_notifyDlssnrCheck);
             BindNotifyCheck(_notifyOpenRrCheck);
+            BindNotifyCheck(_notifyOpenSrCheck);
 
             if (_autoCheckUpdatesToggle != null)
             {
@@ -287,6 +298,7 @@ namespace OptScalerNR.Launcher
                 if (_notifyDataCheck != null) _notifyDataCheck.IsChecked = _notifyData;
                 if (_notifyDlssnrCheck != null) _notifyDlssnrCheck.IsChecked = _notifyDlssnr;
                 if (_notifyOpenRrCheck != null) _notifyOpenRrCheck.IsChecked = _notifyOpenRr;
+                if (_notifyOpenSrCheck != null) _notifyOpenSrCheck.IsChecked = _notifyOpenSr;
                 PopulateProxyModeCombo(_proxyMode);
                 if (_updatesProxyHostBox != null) _updatesProxyHostBox.Text = _proxyHost ?? "";
                 if (_updatesProxyPortBox != null) _updatesProxyPortBox.Text = _proxyPort > 0 ? _proxyPort.ToString(CultureInfo.InvariantCulture) : "";
@@ -323,6 +335,7 @@ namespace OptScalerNR.Launcher
             _notifyData = _notifyDataCheck == null || _notifyDataCheck.IsChecked == true;
             _notifyDlssnr = _notifyDlssnrCheck == null || _notifyDlssnrCheck.IsChecked == true;
             _notifyOpenRr = _notifyOpenRrCheck == null || _notifyOpenRrCheck.IsChecked == true;
+            _notifyOpenSr = _notifyOpenSrCheck == null || _notifyOpenSrCheck.IsChecked == true;
             SaveSettings();
             RefreshUpdatesUi();
         }
@@ -555,7 +568,7 @@ namespace OptScalerNR.Launcher
 
                 if (target == "all")
                 {
-                    var targets = new[] { "dlssnr", "openrr", "rtxRemixMc", "presetsOverlay", "launcherOverrides", "optipatcher" };
+                    var targets = new[] { "dlssnr", "openrr", "opensr", "rtxRemixMc", "presetsOverlay", "launcherOverrides", "optipatcher" };
                     var applied = 0;
                     string lastErr = "";
                     for (var i = 0; i < targets.Length; i++)
@@ -798,6 +811,7 @@ namespace OptScalerNR.Launcher
             SetLabel("UpdatesHotHeading", "组件与在线资料", "Components & online data");
             SetLabel("UpdatesDlssnrTitle", "mochizuki", "mochizuki");
             SetLabel("UpdatesOpenRrTitle", "OpenRR", "OpenRR");
+            SetLabel("UpdatesOpenSrTitle", "OpenSR", "OpenSR");
             SetLabel("UpdatesRtxMcTitle", "RTX Remix Minecraft", "RTX Remix Minecraft");
             SetLabel("UpdatesPresetsTitle", "内置预设库 (Al菲比)", "Preset Library (Al菲比)");
             SetLabel("UpdatesOverridesTitle", "游戏代理与兼容规则", "Game Proxy & Compat Rules");
@@ -813,17 +827,19 @@ namespace OptScalerNR.Launcher
             if (_notifyDataCheck != null) _notifyDataCheck.Content = L("预设库与热更资料", "Presets & online data");
             if (_notifyDlssnrCheck != null) _notifyDlssnrCheck.Content = "mochizuki";
             if (_notifyOpenRrCheck != null) _notifyOpenRrCheck.Content = "OpenRR";
+            if (_notifyOpenSrCheck != null) _notifyOpenSrCheck.Content = "OpenSR";
             if (_updatesAlertsHint != null)
                 _updatesAlertsHint.Text = L("启动器更新提示在顶部栏，组件与预设仅在主界面对应项旁轻提示。", "Launcher alerts appear in the top bar; component hints appear inline beside each item.");
             if (_updatesAlertsBadge != null)
             {
-                var nOn = (_notifyLauncher ? 1 : 0) + (_notifyData ? 1 : 0) + (_notifyDlssnr ? 1 : 0) + (_notifyOpenRr ? 1 : 0);
-                _updatesAlertsBadge.Text = nOn == 4 ? L("全部开启", "All on") : nOn == 0 ? L("已关闭", "Off") : L("已选 " + nOn.ToString(CultureInfo.InvariantCulture) + "/4", nOn.ToString(CultureInfo.InvariantCulture) + "/4 on");
+                var nOn = (_notifyLauncher ? 1 : 0) + (_notifyData ? 1 : 0) + (_notifyDlssnr ? 1 : 0) + (_notifyOpenRr ? 1 : 0) + (_notifyOpenSr ? 1 : 0);
+                _updatesAlertsBadge.Text = nOn == 5 ? L("全部开启", "All on") : nOn == 0 ? L("已关闭", "Off") : L("已选 " + nOn.ToString(CultureInfo.InvariantCulture) + "/5", nOn.ToString(CultureInfo.InvariantCulture) + "/5 on");
             }
 
             var availCount =
                 (snap.DlssnrUpdateAvailable ? 1 : 0) +
                 (snap.OpenRrUpdateAvailable ? 1 : 0) +
+                (snap.OpenSrUpdateAvailable ? 1 : 0) +
                 (snap.RtxMcUpdateAvailable ? 1 : 0) +
                 (snap.PresetsUpdateAvailable ? 1 : 0) +
                 (snap.OverridesUpdateAvailable ? 1 : 0) +
@@ -879,6 +895,7 @@ namespace OptScalerNR.Launcher
             // Main-page neutral inline component pills (5px Cobalt dot is in InlineUpdatePill style)
             RefreshInlinePill(_mochiUpdatePill, _notifyDlssnr && snap.DlssnrUpdateAvailable && !string.IsNullOrEmpty(snap.DlssnrRemoteVersion), snap.DlssnrRemoteVersion);
             RefreshInlinePill(_openRrUpdatePill, _notifyOpenRr && snap.OpenRrUpdateAvailable && !string.IsNullOrEmpty(snap.OpenRrRemoteVersion), snap.OpenRrRemoteVersion);
+            RefreshInlinePill(_openSrUpdatePill, _notifyOpenSr && snap.OpenSrUpdateAvailable && !string.IsNullOrEmpty(snap.OpenSrRemoteVersion), snap.OpenSrRemoteVersion);
             RefreshInlinePill(_rtxMcUpdatePill, _notifyData && snap.RtxMcUpdateAvailable && !string.IsNullOrEmpty(snap.RtxMcRemoteVersion), snap.RtxMcRemoteVersion);
             RefreshInlinePill(_optiPatcherUpdatePill, _notifyData && snap.OptiPatcherUpdateAvailable, L("可更新", "Update"));
             RefreshInlinePill(_presetUpdatePill, _notifyData && snap.PresetsUpdateAvailable, L("新预设", "New"));
@@ -1006,6 +1023,30 @@ namespace OptScalerNR.Launcher
                 _updatesOpenRrReset.Content = L("还原", "Reset");
                 _updatesOpenRrReset.Visibility = snap.OpenRrHasOverride ? Visibility.Visible : Visibility.Collapsed;
                 _updatesOpenRrReset.IsEnabled = !disabled;
+            }
+
+            // Zone 3 Row 3: OpenSR
+            if (_updatesOpenSrMeta != null)
+            {
+                if (snap.OpenSrUpdateAvailable && !string.IsNullOrEmpty(snap.OpenSrRemoteVersion))
+                    SetTwoToneUpdateMeta(_updatesOpenSrMeta, snap.OpenSrActiveVersion + " →", snap.OpenSrRemoteVersion);
+                else if (snap.OpenSrHasOverride)
+                    SetPlainUpdateMeta(_updatesOpenSrMeta, L("已热更新 " + snap.OpenSrActiveVersion, "Hot-updated " + snap.OpenSrActiveVersion));
+                else
+                    SetPlainUpdateMeta(_updatesOpenSrMeta, L("内置 " + snap.OpenSrBundledVersion, "Bundled " + snap.OpenSrBundledVersion));
+            }
+            if (_updatesOpenSrButton != null)
+            {
+                var busySr = _updatesBusyTarget == "opensr" || _updatesBusyTarget == "all";
+                _updatesOpenSrButton.Content = busySr ? L("更新中…", "Updating…") : (snap.OpenSrUpdateAvailable ? L("更新", "Update") : L("检查", "Check"));
+                _updatesOpenSrButton.IsEnabled = !disabled;
+                ApplyRowUpdateButtonStyle(_updatesOpenSrButton, snap.OpenSrUpdateAvailable);
+            }
+            if (_updatesOpenSrReset != null)
+            {
+                _updatesOpenSrReset.Content = L("还原", "Reset");
+                _updatesOpenSrReset.Visibility = snap.OpenSrHasOverride ? Visibility.Visible : Visibility.Collapsed;
+                _updatesOpenSrReset.IsEnabled = !disabled;
             }
 
             // Zone 3 Row 3: RTX Remix Minecraft

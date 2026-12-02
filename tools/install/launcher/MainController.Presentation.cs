@@ -56,6 +56,10 @@ namespace OptScalerNR.Launcher
             SetGpuHint("OpenRrDescription", _gpuFamily == GpuFamily.Rdna4 ? "" : unknown ? L("适合 RX 9000；RDNA 3 / 3.5 为实验性支持", "For RX 9000; experimental on RDNA 3 / 3.5")
                 : _gpuFamily == GpuFamily.Rdna3 ? L("RDNA 3 / 3.5 为实验性支持", "Experimental on RDNA 3 / 3.5")
                 : L("当前显卡不在 OpenRR 支持范围内", "This GPU is not supported by OpenRR"), !unknown && _gpuFamily != GpuFamily.Rdna3 && _gpuFamily != GpuFamily.Rdna4);
+            SetGpuHint("OpenSrDescription", _gpuFamily == GpuFamily.Rdna4 ? L("DLSS 超分辨率（Preset K / L / M · 仅限 D3D12）", "DLSS Super Resolution (Preset K / L / M · D3D12 only)")
+                : unknown ? L("DLSS 超分辨率（仅 D3D12）· 适合 RX 9000；RDNA 3 / 3.5 为实验性支持", "DLSS Super Resolution (D3D12 only) · For RX 9000; experimental on RDNA 3 / 3.5")
+                : _gpuFamily == GpuFamily.Rdna3 ? L("DLSS 超分辨率（仅 D3D12）· RDNA 3 / 3.5 为实验性支持", "DLSS Super Resolution (D3D12 only) · Experimental on RDNA 3 / 3.5")
+                : L("当前显卡不在 OpenSR 支持范围内", "This GPU is not supported by OpenSR"), !unknown && _gpuFamily != GpuFamily.Rdna3 && _gpuFamily != GpuFamily.Rdna4);
         }
         void SetGpuHint(string name, string text, bool warning)
         {
@@ -683,7 +687,7 @@ namespace OptScalerNR.Launcher
                         byte[] packageHash = null;
                         string optiDllPath = Path.Combine(request.PackageRoot, "OptiScaler.dll");
                         if (File.Exists(optiDllPath)) using (var source = File.OpenRead(optiDllPath)) packageHash = hash.ComputeHash(source);
-                        byte[] pkgMochiHash = null, pkgOpenRrHash = null;
+                        byte[] pkgMochiHash = null, pkgOpenRrHash = null, pkgOpenSrHash = null;
                         byte[] pkgStandaloneDxgiHash = null, pkgVulkanHash = null, pkgRemixBridgeHash = null;
                         string pkgMochiPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\dlssnr-amd.asi");
                         if (File.Exists(pkgMochiPath)) using (var s = File.OpenRead(pkgMochiPath)) pkgMochiHash = hash.ComputeHash(s);
@@ -691,6 +695,9 @@ namespace OptScalerNR.Launcher
                         if (!File.Exists(pkgOpenRrPath)) pkgOpenRrPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\openrr.asi");
                         if (File.Exists(pkgOpenRrPath) && new FileInfo(pkgOpenRrPath).Length > 0)
                             using (var s = File.OpenRead(pkgOpenRrPath)) pkgOpenRrHash = hash.ComputeHash(s);
+                        string pkgOpenSrPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\opensr-amd.asi");
+                        if (File.Exists(pkgOpenSrPath) && new FileInfo(pkgOpenSrPath).Length > 0)
+                            using (var s = File.OpenRead(pkgOpenSrPath)) pkgOpenSrHash = hash.ComputeHash(s);
                         string pStandaloneDxgi = Path.Combine(request.PackageRoot, @"standalone\dxgi.dll");
                         if (File.Exists(pStandaloneDxgi)) using (var s = File.OpenRead(pStandaloneDxgi)) pkgStandaloneDxgiHash = hash.ComputeHash(s);
                         string pVulkan = Path.Combine(request.PackageRoot, @"vulkan\vulkan-1.dll");
@@ -808,6 +815,14 @@ namespace OptScalerNR.Launcher
                                         different = !pkgOpenRrHash.SequenceEqual(grHash);
                                     } else if (expectsOpenRr || Directory.Exists(Path.Combine(directory, @"openrr-amd\shaders")) || Directory.Exists(Path.Combine(directory, @"opennr-rr\shaders"))) {
                                         different = true;
+                                    }
+                                }
+                                if (!different && pkgOpenSrHash != null) {
+                                    string gameOpenSr = Path.Combine(pluginDir, "opensr-amd.asi");
+                                    if (File.Exists(gameOpenSr)) {
+                                        byte[] gsHash;
+                                        using (var gs = File.OpenRead(gameOpenSr)) gsHash = hash.ComputeHash(gs);
+                                        different = !pkgOpenSrHash.SequenceEqual(gsHash);
                                     }
                                 }
                                 compared.Differences[exe] = different;

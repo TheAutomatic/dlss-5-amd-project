@@ -526,8 +526,9 @@ static class LauncherSmoke
         Check(blockedHttp, "mirror sanitizer rejects http loopback");
 
         var compCmp = updType.GetMethod("CompareComponentVersions", BindingFlags.Static | BindingFlags.Public);
-        Check(((int?)compCmp.Invoke(null, new object[] { "0.1.0m10", "0.1.0m7" })) > 0, "component natural order 0.1.0m10 > 0.1.0m7");
-        Check(((int?)compCmp.Invoke(null, new object[] { "0.1.7.1plus10", "0.1.7.1plus5" })) > 0, "component natural order 0.1.7.1plus10 > 0.1.7.1plus5");
+        Check(((int?)compCmp.Invoke(null, new object[] { "0.1.0m10", "0.1.0m8" })) > 0, "component natural order 0.1.0m10 > 0.1.0m8");
+        Check(((int?)compCmp.Invoke(null, new object[] { "0.1.7.1plus10", "0.1.7.1plus6" })) > 0, "component natural order 0.1.7.1plus10 > 0.1.7.1plus6");
+        Check(((int?)compCmp.Invoke(null, new object[] { "0.1.0plus10", "0.1.0plus1" })) > 0, "component natural order 0.1.0plus10 > 0.1.0plus1");
 
         var proxyMethod = updType.GetMethod("SanitizeProxy", BindingFlags.Static | BindingFlags.Public);
         Check(proxyMethod.Invoke(null, new object[] { "socks5", "127.0.0.1", 7890 }) != null, "valid socks5 loopback proxy accepted");
@@ -539,8 +540,10 @@ static class LauncherSmoke
         var schemaMethod = updType.GetMethod("IsLayoutSchemaSupported", BindingFlags.Static | BindingFlags.Public);
         Check((bool)schemaMethod.Invoke(null, new object[] { "dlssnr", 1 }), "layoutSchema 1 supported for dlssnr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "openrr", 0 }), "missing layoutSchema defaults to 1");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "opensr", 1 }), "layoutSchema 1 supported for opensr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 1 }), "layoutSchema 1 supported for rtxRemixMc");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "openrr", 2 }), "unsupported layoutSchema 2 rejected");
+        Check(!(bool)schemaMethod.Invoke(null, new object[] { "opensr", 2 }), "unsupported layoutSchema 2 rejected for opensr");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 2 }), "unsupported layoutSchema 2 rejected for rtxRemixMc");
 
         var canonMethod = updType.GetMethod("CanonicalReleaseUrl", BindingFlags.Static | BindingFlags.Public);
@@ -569,8 +572,10 @@ static class LauncherSmoke
         Check(pill.IsVisible && Convert.ToString(pill.Content) == "v2.2.1-alpha1", "topbar UpdateAvailablePill visible with target version");
         var mochiPill = (Button)Find("MochiUpdatePill");
         var openRrPill = (Button)Find("OpenRrUpdatePill");
-        Check(mochiPill.IsVisible && Convert.ToString(mochiPill.Content) == "0.1.0m8", "inline MochiUpdatePill visible");
-        Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "0.1.7.1plus6", "inline OpenRrUpdatePill visible");
+        var openSrPill = (Button)Find("OpenSrUpdatePill");
+        Check(mochiPill.IsVisible && Convert.ToString(mochiPill.Content) == "0.1.0m9", "inline MochiUpdatePill visible");
+        Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "0.1.7.1plus7", "inline OpenRrUpdatePill visible");
+        Check(openSrPill.IsVisible && Convert.ToString(openSrPill.Content) == "0.1.0plus2", "inline OpenSrUpdatePill visible");
         AssertLayout("updates-topbar-dark-zh");
         Shot("win-topbar-update-dark-zh", false);
         if (unlockedForUpdates && unlockMap != null)
@@ -702,8 +707,8 @@ static class LauncherSmoke
 
     static void CheckCommunityLinks()
     {
-        var names = new[] { "GithubButton", "MochizukiAuthorButton", "OpenRrAsiButton", "RtxRemixMcPatchButton", "BilibiliButton" };
-        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OpenRR-ASI", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088" };
+        var names = new[] { "GithubButton", "MochizukiAuthorButton", "OpenRrAsiButton", "OpenSrButton", "RtxRemixMcPatchButton", "BilibiliButton" };
+        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OpenRR-ASI", "https://github.com/TheAutomatic/OpenSR", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088" };
         var panel = (Panel)VisualTreeHelper.GetParent((Button)Find(names[0]));
         Check(panel.Children.Count == names.Length && _window.FindName("OpenRrAuthorButton") == null, "community links replace the old OpenRR button");
         for (int i = 0; i < names.Length; i++) {
@@ -716,6 +721,7 @@ static class LauncherSmoke
         foreach (var language in new[] { "en", "zh" }) {
             Invoke("SetLanguage", language);
             Check((string)((Button)Find("OpenRrAsiButton")).Content == "OpenRR-ASI", "OpenRR community label: " + language);
+            Check((string)((Button)Find("OpenSrButton")).Content == "OpenSR", "OpenSR community label: " + language);
             Check((string)((Button)Find("RtxRemixMcPatchButton")).Content == (language == "zh" ? "RTX Remix MC 补丁" : "RTX Remix MC patch"), "RTX Remix community label: " + language);
         }
         Invoke("SetTheme", "light");
