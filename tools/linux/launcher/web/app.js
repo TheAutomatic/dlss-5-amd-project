@@ -17,12 +17,14 @@ const STR = {
   en: {
     search: 'Search games', library: 'Library', addGame: 'Add a game folder', rescan: 'Rescan library',
     language: 'Language', theme: 'Theme', settings: 'Settings',
-    src_steam: 'Steam', src_heroic: 'Heroic', src_lutris: 'Lutris', src_manual: 'Manual',
+    src_steam: 'Steam', src_heroic: 'Heroic', src_lutris: 'Lutris', src_wine: 'Wine / Bottles', src_manual: 'Manual',
     st_installed: 'Installed', st_not: 'Not installed', st_foreign: 'Other mod found', st_noexe: 'No Windows exe',
     st_missing: 'Folder missing',
-    r_optiscaler: 'OptiScaler', r_reshade: 'ReShade Feeder', r_vulkan: 'ReShade Feeder · Vulkan', r_dx9: 'ReShade Feeder · D3D9 depth',
-    rs_optiscaler: 'OptiScaler', rs_reshade: 'ReShade D3D10–12', rs_vulkan: 'ReShade Vulkan/D3D9', rs_dx9: 'ReShade D3D9 depth',
+    r_optiscaler: 'OptiScaler', r_rtxmc: 'RTX Remix for Minecraft (Java)', r_reshade: 'ReShade Feeder', r_vulkan: 'ReShade Feeder · Vulkan', r_dx9: 'ReShade Feeder · D3D9 depth',
+    rs_optiscaler: 'OptiScaler', rs_rtxmc: 'RTX Remix MC', rs_reshade: 'ReShade D3D10–12', rs_vulkan: 'ReShade Vulkan/D3D9', rs_dx9: 'ReShade D3D9 depth',
     rd_optiscaler: 'Games with a DLSS, FSR or XeSS option. OptiScaler upscales, NR runs as its plugin. Best quality.',
+    rd_rtxmc: 'Experimental on Linux (Wine / Proton / Bottles + Windows PrismLauncher & Windows Java): deploys OptiScaler.dll + AMD-patched remixbridge.dll (backs up original for clean uninstall) and enables VulkanExtensionSpoofing = true. OpenRR recommended; Mochizuki NR off by default.',
+    rtxmc_tag: 'Experimental · Wine / Proton',
     rd_reshade: 'D3D10 / 11 / 12 games without a usable upscaler. ReShade with VORT motion vectors.',
     rd_vulkan: 'Vulkan games, or D3D9 games (DXVK turns D3D9 into Vulkan under Proton).',
     rd_dx9: 'Same as Vulkan / D3D9, plus the depth direction that old D3D9 games need.',
@@ -91,11 +93,11 @@ const STR = {
     ok_install: 'Installed {route}', ok_remove: 'Uninstalled', ok_logs: 'Logs packed', failed_t: 'Failed',
     ok_install_d: 'Add the Steam launch options below, then start the game.', ok_remove_d: 'Every file recorded in dlssnr-amd-install.txt was removed.',
     open_logs: 'Show file',
-    cf_title: 'Uninstall from {name}?', cf_text: 'Every file listed in dlssnr-amd-install.txt is deleted, including INI files and logs. Game files that the installation overwrote are not restored.',
+    cf_title: 'Uninstall from {name}?', cf_text: 'Every file listed in dlssnr-amd-install.txt is deleted, including INI files and logs. Backed-up original files (such as remixbridge.dll) are restored automatically.',
     cancel: 'Cancel', close: 'Close',
     set_appearance: 'Appearance', set_lang: 'Language', set_theme: 'Theme', light: 'Light', dark: 'Dark', system: 'System',
     set_author: 'Author: TheAutomatic', set_license: 'Free · Noncommercial (PolyForm 1.0.0)',
-    set_pkg: 'Package', set_ver: 'Version', set_arch: 'Architecture', set_up: 'DLSSNR-AMD', set_openrr: 'OpenRR', set_path: 'Folder', set_model: 'Model cache',
+    set_pkg: 'Package', set_ver: 'Version', set_arch: 'Architecture', set_up: 'DLSSNR-AMD', set_openrr: 'OpenRR', set_rtx_mc: 'RTX Remix MC', set_path: 'Folder', set_model: 'Model cache',
     set_int: 'Integration', set_desktop: 'App menu entry', set_desktop_d: 'Adds “OptiScaler NR” to your application menu (~/.local/share/applications).',
     add: 'Add', remove: 'Remove', set_quit: 'Quit launcher', set_quit_d: 'Stops the local server. Closing this window does the same after a moment.',
     quit: 'Quit', open: 'Open',
@@ -112,8 +114,9 @@ const STR = {
     e_plugin_required: 'Enable at least one plugin (Mochizuki NR or OpenRR).',
     e_openrr_unavailable: 'OpenRR is only available on the x86_64 OptiScaler route.',
     e_optipatcher_unavailable: 'OptiPatcher is only available on the x86_64 OptiScaler route.',
+    e_rtx_mc_unavailable: 'RTX Remix Minecraft patch is only available on the x86_64 package.',
     e_dlssd_invalid: 'That is not an nvngx_dlssd.dll or .zip file.',
-    e_route_unavailable: 'The OptiScaler route is only in the x86_64 package.', e_busy: 'Another operation is still running.',
+    e_route_unavailable: 'This route is only in the x86_64 package.', e_busy: 'Another operation is still running.',
     e_dll_invalid: 'That is not an nvngx_dlssnr.dll or .zip file.', e_folder_missing: 'The game folder does not exist.',
     bits: '{b}-bit', exe: 'exe', manualAdded: 'Game added', desktopAdded: 'Menu entry added', desktopRemoved: 'Menu entry removed',
     override_on: 'custom folder',
@@ -130,6 +133,7 @@ const STR = {
     upd_hot_head: 'Components & online data', upd_all: 'Update all',
     upd_dnr_title: 'mochizuki',
     upd_orr_title: 'OpenRR',
+    upd_rtx_mc_title: 'RTX Remix Minecraft',
     upd_comp_bundled: 'Bundled {ver}', upd_comp_override: 'Hot-updated {ver}',
     upd_comp_avail: '{cur} → {remote}',
     upd_op_title: 'OptiPatcher',
@@ -163,11 +167,13 @@ const STR = {
   zh: {
     search: '搜索游戏', library: '游戏库', addGame: '添加游戏文件夹', rescan: '重新扫描游戏库',
     language: '语言', theme: '主题', settings: '设置',
-    src_steam: 'Steam', src_heroic: 'Heroic', src_lutris: 'Lutris', src_manual: '手动',
+    src_steam: 'Steam', src_heroic: 'Heroic', src_lutris: 'Lutris', src_wine: 'Wine / Bottles', src_manual: '手动',
     st_installed: '已安装', st_not: '未安装', st_foreign: '检测到其他模组', st_noexe: '未找到 Windows exe', st_missing: '文件夹不存在',
-    r_optiscaler: 'OptiScaler', r_reshade: 'ReShade Feeder', r_vulkan: 'ReShade Feeder · Vulkan', r_dx9: 'ReShade Feeder · D3D9 深度',
-    rs_optiscaler: 'OptiScaler', rs_reshade: 'ReShade D3D10–12', rs_vulkan: 'ReShade Vulkan/D3D9', rs_dx9: 'ReShade D3D9 深度',
+    r_optiscaler: 'OptiScaler', r_rtxmc: 'RTX Remix for Minecraft（Java 版）', r_reshade: 'ReShade Feeder', r_vulkan: 'ReShade Feeder · Vulkan', r_dx9: 'ReShade Feeder · D3D9 深度',
+    rs_optiscaler: 'OptiScaler', rs_rtxmc: 'RTX Remix MC', rs_reshade: 'ReShade D3D10–12', rs_vulkan: 'ReShade Vulkan/D3D9', rs_dx9: 'ReShade D3D9 深度',
     rd_optiscaler: '适用于有 DLSS、FSR 或 XeSS 选项的游戏。OptiScaler 负责超分，NR / OpenRR 作为其插件运行，画质最佳。',
+    rd_rtxmc: 'Linux 实验性支持（需在 Wine / Proton / Bottles 中运行 Windows 版 PrismLauncher 与 Windows Java）：自动向 remix-sdk/ 原名部署 OptiScaler.dll 与 AMD 兼容版 remixbridge.dll（自动备份原版，卸载无损还原），并启用 VulkanExtensionSpoofing = true。推荐开启 OpenRR；Mochizuki 默认关闭。',
+    rtxmc_tag: '实验性 · Wine / Proton',
     rd_reshade: '适用于没有可用超分选项的 D3D10 / 11 / 12 游戏。ReShade + VORT 运动矢量。',
     rd_vulkan: '适用于 Vulkan 游戏，或 D3D9 游戏（Proton 下 DXVK 会把 D3D9 转为 Vulkan）。',
     rd_dx9: '与 Vulkan / D3D9 相同，并加入老 D3D9 游戏所需的深度方向设置。',
@@ -232,11 +238,11 @@ const STR = {
     ok_install: '已安装 {route}', ok_remove: '已卸载', ok_logs: '日志已打包', failed_t: '失败',
     ok_install_d: '将下方的 Steam 启动选项填入后即可启动游戏。', ok_remove_d: 'dlssnr-amd-install.txt 中记录的所有文件均已删除。',
     open_logs: '显示文件',
-    cf_title: '从 {name} 卸载？', cf_text: '将删除 dlssnr-amd-install.txt 中列出的所有文件（包括配置文件和日志）。安装时被覆盖的游戏文件不会恢复。',
+    cf_title: '从 {name} 卸载？', cf_text: '将删除 dlssnr-amd-install.txt 中列出的所有文件（包括配置文件和日志）；安装时自动备份的原版文件（如 remixbridge.dll）会自动无损还原。',
     cancel: '取消', close: '关闭',
     set_appearance: '外观', set_lang: '语言', set_theme: '主题', light: '浅色', dark: '深色', system: '跟随系统',
     set_author: '作者：TheAutomatic', set_license: '免费开源 · 仅限非商业使用 (PolyForm 1.0.0)',
-    set_pkg: '安装包', set_ver: '版本', set_arch: '架构', set_up: 'DLSSNR-AMD', set_openrr: 'OpenRR', set_path: '位置', set_model: '模型缓存',
+    set_pkg: '安装包', set_ver: '版本', set_arch: '架构', set_up: 'DLSSNR-AMD', set_openrr: 'OpenRR', set_rtx_mc: 'RTX Remix MC', set_path: '位置', set_model: '模型缓存',
     set_int: '系统集成', set_desktop: '应用菜单项', set_desktop_d: '将“OptiScaler NR”添加到应用菜单（~/.local/share/applications）。',
     add: '添加', remove: '移除', set_quit: '退出启动器', set_quit_d: '停止本地服务。关闭此窗口片刻后也会自动退出。',
     quit: '退出', open: '打开',
@@ -253,8 +259,9 @@ const STR = {
     e_plugin_required: '请至少启用 Mochizuki NR 或 OpenRR 其中一个插件。',
     e_openrr_unavailable: 'OpenRR 仅在 x86_64 包的 OptiScaler 路线中提供。',
     e_optipatcher_unavailable: 'OptiPatcher 仅在 x86_64 包的 OptiScaler 路线中提供。',
+    e_rtx_mc_unavailable: 'RTX Remix Minecraft 补丁仅在 x86_64 包中提供。',
     e_dlssd_invalid: '这不是 nvngx_dlssd.dll 或 .zip 文件。',
-    e_route_unavailable: 'OptiScaler 路线仅在 x86_64 包中提供。', e_busy: '另一个操作仍在进行中。',
+    e_route_unavailable: '此路线仅在 x86_64 包中提供。', e_busy: '另一个操作仍在进行中。',
     e_dll_invalid: '这不是 nvngx_dlssnr.dll 或 .zip 文件。', e_folder_missing: '游戏文件夹不存在。',
     bits: '{b} 位', exe: 'exe', manualAdded: '已添加游戏', desktopAdded: '已添加菜单项', desktopRemoved: '已移除菜单项',
     override_on: '自定义文件夹',
@@ -271,6 +278,7 @@ const STR = {
     upd_hot_head: '组件与在线资料', upd_all: '全部更新',
     upd_dnr_title: 'mochizuki',
     upd_orr_title: 'OpenRR',
+    upd_rtx_mc_title: 'RTX Remix Minecraft',
     upd_comp_bundled: '内置 {ver}', upd_comp_override: '已热更新 {ver}',
     upd_comp_avail: '{cur} → {remote}',
     upd_op_title: 'OptiPatcher',
@@ -302,8 +310,8 @@ const STR = {
     e_readonly_dir: '安装包目录只读，请手动前往下载更新。',
   },
 };
-const ROUTE_KEY = { 'optiscaler': 'optiscaler', 'reshade-feeder': 'reshade', 'reshade-feeder-vulkan': 'vulkan', 'reshade-feeder-dx9': 'dx9' };
-const ROUTES = Object.keys(ROUTE_KEY);
+const ROUTE_KEY = { 'optiscaler': 'optiscaler', 'rtx-remix-mc': 'rtxmc', 'reshade-feeder': 'reshade', 'reshade-feeder-vulkan': 'vulkan', 'reshade-feeder-dx9': 'dx9' };
+const ROUTES = ['optiscaler', 'reshade-feeder', 'reshade-feeder-vulkan', 'reshade-feeder-dx9'];
 const MODELS = ['CC_SMALL_FP8', 'CC_SMALL_FP8_OPTIMIZED', 'CC_SILVER_AARDWOLD', 'CC_SILVER_AARDWOLD_OPTIMIZED'];
 
 /* ----------------------------------------------------------------------------------------- icons */
@@ -412,7 +420,7 @@ const busy = () => S.job && S.job.state === 'running';
 function gameState(g) {
   if (g.missing) return { cls: 'bad', key: 'st_missing' };
   if (g.status.installed) return { cls: 'ok', key: 'st_installed', route: g.status.route };
-  if (!g.exe) return { cls: 'warn', key: 'st_noexe' };
+  if (!g.exe && !g.isRtxRemixMc) return { cls: 'warn', key: 'st_noexe' };
   if (g.status.foreign) return { cls: 'warn', key: 'st_foreign' };
   return { cls: '', key: 'st_not' };
 }
@@ -431,13 +439,18 @@ function formFor(g) {
     const c = g.choices || {};
     const st = g.status || {};
     const hasOpenRr = !!(p.openrr && p.openrr.available);
-    let route = c.route || st.route || (routes.optiscaler && routes.optiscaler.available ? 'optiscaler' : 'reshade-feeder');
-    if (routes[route] && !routes[route].available) route = 'reshade-feeder';
+    const isRtxMc = !!g.isRtxRemixMc;
+    let route = isRtxMc
+      ? 'rtx-remix-mc'
+      : (c.route || st.route || (routes.optiscaler && routes.optiscaler.available ? 'optiscaler' : 'reshade-feeder'));
+    if (!isRtxMc && routes[route] && !routes[route].available) route = 'reshade-feeder';
     const defOpenRr = hasOpenRr && (
       c.openrr !== undefined ? !!c.openrr :
-      st.installed ? !!st.openrr : !!g.hasNativeDlssd
+      st.installed ? !!st.openrr : (isRtxMc || !!g.hasNativeDlssd)
     );
-    const defNr = c.nr !== undefined ? !!c.nr : (st.installed && st.route === 'optiscaler' ? !!st.nr : true);
+    const defNr = c.nr !== undefined
+      ? !!c.nr
+      : (st.installed && (st.route === 'optiscaler' || st.route === 'rtx-remix-mc') ? !!st.nr : !isRtxMc);
     const presets = presetsList();
     S.forms[g.id] = {
       route,
@@ -458,7 +471,7 @@ function formFor(g) {
 }
 
 function inferredLaunch(route) {
-  if (!route) return null;
+  if (!route || route === 'rtx-remix-mc') return null;
   return route === 'reshade-feeder-vulkan' || route === 'reshade-feeder-dx9'
     ? 'WINEDLLOVERRIDES="winevulkan=n,b;vulkan-1=n,b" %command%'
     : 'WINEDLLOVERRIDES="dxgi=n,b" %command%';
@@ -604,7 +617,7 @@ function renderDetail() {
     : `<div class="bg" style="${tileStyle(g.name, false)}"></div><div class="wm" style="color:hsl(${hashHue(g.name)} 30% var(--tile-ink));opacity:.16">${esc(initial(g.name))}</div>`;
   const bitsTag = g.exeBits ? `<span class="tag" title="${esc(g.exe || '')}">${esc(t('bits', { b: g.exeBits }))} ${esc(t('exe'))}</span>` : '';
   const installedPlugins = [];
-  if (installed && g.status.route === 'optiscaler') {
+  if (installed && (g.status.route === 'optiscaler' || g.status.route === 'rtx-remix-mc')) {
     if (g.status.nr) installedPlugins.push('NR');
     if (g.status.openrr) installedPlugins.push('OpenRR');
     if (g.status.optipatcher) installedPlugins.push('OptiPatcher');
@@ -625,28 +638,42 @@ function renderDetail() {
     } else alerts.push(infobar('bad', flash.title, esc(flash.text), close));
   }
   if (g.missing) alerts.push(infobar('bad', t('st_missing'), esc(t('w_missing'))));
-  else if (!g.exe) alerts.push(infobar('warn', t('w_noexe_t'), esc(t('w_noexe'))));
+  else if (!g.exe && !g.isRtxRemixMc) alerts.push(infobar('warn', t('w_noexe_t'), esc(t('w_noexe'))));
   if (g.bitsMismatch) alerts.push(infobar('warn', t('w_bits_t'), esc(t('w_bits', { exe: g.exe, b: g.exeBits, pb: p.bits, other: p.bits === 64 ? 'i686' : 'x86_64' }))));
   if (g.status.foreign && !installed) alerts.push(infobar('warn', t('w_foreign_t'), esc(t('w_foreign', { file: g.status.foreign }))));
 
-  // route cards
-  const modes = ROUTES.map((r) => {
-    const av = routes[r] ? routes[r].available : false;
-    const reason = routes[r] && routes[r].reason === 'only64';
-    const isCur = installed && g.status.route === r;
-    return `<button class="mode ${f.route === r ? 'sel' : ''}" data-act="route" data-route="${r}" ${av ? '' : 'disabled'} aria-pressed="${f.route === r}">
-      <div class="ic">${icon(ROUTE_ICON[r], 'lg')}</div>
-      <div style="min-width:0"><div class="t"><span>${esc(routeName(r))}</span>${isCur ? `<span class="badge">${esc(t('current'))}</span>` : ''}</div>
-        <div class="d">${esc(reason ? t('only64') : t('rd_' + ROUTE_KEY[r]))}</div></div></button>`;
-  }).join('');
+  // route cards (RTX Remix MC gets a single dedicated card; regular games see the 4 normal routes)
+  const updItems = (S.updates && S.updates.items) || {};
+  const isRtxMc = !!g.isRtxRemixMc || f.route === 'rtx-remix-mc';
+  let routeSectionHtml = '';
+  if (isRtxMc) {
+    const rtxAv = routes['rtx-remix-mc'] ? routes['rtx-remix-mc'].available : false;
+    const rtxPill = updInlineBtn('rtxRemixMc', (updItems.rtxRemixMc && updItems.rtxRemixMc.remoteVersion) || '');
+    const isCur = installed && g.status.route === 'rtx-remix-mc';
+    routeSectionHtml = `<section class="section"><div class="section-head"><h3>${esc(t('sec_route'))}</h3></div>
+      <div class="modes" style="grid-template-columns:1fr"><div class="mode sel" style="cursor:default">
+        <div class="ic">${icon('layers', 'lg')}</div>
+        <div style="min-width:0"><div class="t t-flex"><span>${esc(t('r_rtxmc'))}</span>${rtxPill}<span class="badge">${esc(t('rtxmc_tag'))}</span>${isCur ? `<span class="badge">${esc(t('current'))}</span>` : ''}</div>
+          <div class="d">${esc(rtxAv ? t('rd_rtxmc') : t('only64'))}</div></div></div></div></section>`;
+  } else {
+    const modes = ROUTES.map((r) => {
+      const av = routes[r] ? routes[r].available : false;
+      const reason = routes[r] && routes[r].reason === 'only64';
+      const isCur = installed && g.status.route === r;
+      return `<button class="mode ${f.route === r ? 'sel' : ''}" data-act="route" data-route="${r}" ${av ? '' : 'disabled'} aria-pressed="${f.route === r}">
+        <div class="ic">${icon(ROUTE_ICON[r], 'lg')}</div>
+        <div style="min-width:0"><div class="t"><span>${esc(routeName(r))}</span>${isCur ? `<span class="badge">${esc(t('current'))}</span>` : ''}</div>
+          <div class="d">${esc(reason ? t('only64') : t('rd_' + ROUTE_KEY[r]))}</div></div></button>`;
+    }).join('');
+    routeSectionHtml = `<section class="section"><div class="section-head"><h3>${esc(t('sec_route'))}</h3></div><div class="modes">${modes}</div></section>`;
+  }
 
-  const opti = f.route === 'optiscaler';
-  const wantNr = !opti || !hasOpenRr || f.nr;
+  const opti = f.route === 'optiscaler' || f.route === 'rtx-remix-mc';
+  const wantNr = f.route === 'rtx-remix-mc' ? !!f.nr : (!opti || !hasOpenRr || f.nr);
   const wantOpenRr = opti && hasOpenRr && f.openrr;
   const wantOptiPatcher = opti && hasOptiPatcher && f.optipatcher;
 
-  // ASI plugins section (OptiScaler route on x86_64 when OpenRR is bundled)
-  const updItems = (S.updates && S.updates.items) || {};
+  // ASI plugins section (OptiScaler / RTX Remix MC route on x86_64 when OpenRR is bundled)
   let pluginsSec = '';
   if (opti && hasOpenRr) {
     const dlssdBadge = g.hasNativeDlssd
@@ -763,7 +790,7 @@ function renderDetail() {
       <pre class="console" id="console">${lines.length ? lines.map(lineHtml).join('') : `<span class="empty">${esc(t('out_idle'))}</span>`}</pre></div></section>`;
 
   // action bar
-  const noPlugin = opti && !wantNr && !wantOpenRr;
+  const noPlugin = f.route === 'optiscaler' && !wantNr && !wantOpenRr;
   const missingNrDll = wantNr && needDll && !f.dll.trim();
   const canInstall = p.ok && !g.missing && !running && (routes[f.route] && routes[f.route].available) && !noPlugin && !missingNrDll;
   let summary;
@@ -788,7 +815,7 @@ function renderDetail() {
       </div>
       ${alerts.join('')}
       ${launchSec}
-      <section class="section"><div class="section-head"><h3>${esc(t('sec_route'))}</h3></div><div class="modes">${modes}</div></section>
+      ${routeSectionHtml}
       ${pluginsSec}
       <section class="section"><div class="section-head"><h3>${esc(t('sec_options'))}</h3></div>${options}</section>
       ${presetsSec}
@@ -927,6 +954,7 @@ function updatesCardHtml() {
   const items = u.items || {};
   const dnr = items.dlssnr || {};
   const orr = items.openrr || {};
+  const rtx = items.rtxRemixMc || {};
   const op = items.optipatcher || {};
   const pr = items.presetsOverlay || {};
   const curVer = u.currentVersion || p.version || '—';
@@ -959,9 +987,9 @@ function updatesCardHtml() {
   const preOn = typeof set.includePrerelease === 'boolean' ? set.includePrerelease : !!info.effectiveIncludePrerelease;
   const updDisabled = S.updChecking || !!S.updBusy || busy();
 
-  const availCount = [dnr, orr, pr, op].filter((x) => x && x.updateAvailable).length;
+  const availCount = [dnr, orr, rtx, pr, op].filter((x) => x && x.updateAvailable).length;
 
-  // Zone 3 helper for versioned component rows (mochizuki / OpenRR)
+  // Zone 3 helper for versioned component rows (mochizuki / OpenRR / RTX Remix Minecraft)
   const compRow = (key, titleKey, comp, only64) => {
     let metaHtml = '', metaTipStr = '';
     if (!comp.supported) {
@@ -1105,6 +1133,7 @@ function updatesCardHtml() {
       <button class="${allBtnCls}" data-act="upd-apply-all" ${updDisabled ? 'disabled' : ''}>${icon('refresh', 'sm')}${esc(allLabel)}</button></div>
     ${compRow('dlssnr', 'upd_dnr_title', dnr, false)}
     ${compRow('openrr', 'upd_orr_title', orr, true)}
+    ${compRow('rtxRemixMc', 'upd_rtx_mc_title', rtx, true)}
     <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d" title="${esc(prMetaTip)}">${prMetaHtml}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" data-act="upd-apply" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(prBtnLbl)}</button></div></div>
     <div class="upd-item"><div><div class="t">${esc(t('upd_op_title'))}</div><div class="d" title="${esc(opMetaTip)}">${opMetaHtml}</div></div><div class="upd-item-ctl">${opCtl}</div></div>
     <button class="upd-disc-toggle" id="btn-upd-alerts" data-act="upd-alerts-toggle" aria-expanded="${S.alertsOpen}">
@@ -1155,6 +1184,7 @@ function settingsHtml() {
   const m = info.model || {};
   const dl = info.dlssd || {};
   const hasOpenRr = !!(p.openrr && p.openrr.available);
+  const hasRtxMc = !!(p.rtxRemixMc && p.rtxRemixMc.available);
   const mc = (k) => `<span class="mstat ${m[k] || 'missing'}">${icon(m[k] === 'ok' ? 'checkCircle' : m[k] === 'bad' ? 'error' : 'info')}${k === 'aardwold' ? 'CC_SILVER_AARDWOLD' : 'CC_SMALL_FP8'} · ${esc(t('mc_' + (m[k] || 'missing')))}</span>`;
   const dc = hasOpenRr ? `<span class="mstat ${dl.cached ? 'ok' : 'missing'}">${icon(dl.cached ? 'checkCircle' : 'info')}nvngx_dlssd.dll · ${esc(t(dl.cached ? 'mc_ok' : 'mc_missing'))}</span>` : '';
   const seg = (act, cur, items) => `<div class="seg">${items.map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
@@ -1178,6 +1208,7 @@ function settingsHtml() {
         <dt>${esc(t('set_arch'))}</dt><dd>Linux ${esc(p.arch)} · ${esc(t('bits', { b: p.bits }))}</dd>
         <dt>${esc(t('set_up'))}</dt><dd>${esc(p.upstreamVersion || '—')}</dd>
         ${hasOpenRr ? `<dt>${esc(t('set_openrr'))}</dt><dd>${esc(p.openrr.version || '0.1.7.1plus5')}${p.optipatcher ? ' · OptiPatcher' : ''}</dd>` : ''}
+        ${hasRtxMc ? `<dt>${esc(t('set_rtx_mc'))}</dt><dd>${esc(p.rtxRemixMc.version || '0.1.1-amd.3')}</dd>` : ''}
         <dt>${esc(t('set_path'))}</dt><dd title="${esc(p.root || '')}">${esc(p.root || '—')}</dd>
         <dt>${esc(t('set_model'))}</dt><dd class="wrap">${mc('small')}${mc('aardwold')}${dc}</dd>
       </dl></div></div>
@@ -1573,9 +1604,9 @@ const ACT = {
   async install() {
     const g = selected(); const f = formFor(g);
     const p = pkg();
-    const opti = f.route === 'optiscaler';
+    const opti = f.route === 'optiscaler' || f.route === 'rtx-remix-mc';
     const hasOpenRr = !!(p.openrr && p.openrr.available);
-    const wantNr = !opti || !hasOpenRr || f.nr;
+    const wantNr = f.route === 'rtx-remix-mc' ? !!f.nr : (!opti || !hasOpenRr || f.nr);
     const wantOpenRr = opti && hasOpenRr && f.openrr;
     const wantOptiPatcher = opti && !!p.optipatcher && f.optipatcher;
     startJob('/api/install', {

@@ -326,6 +326,11 @@ def _is_allowed_manifest_target_url(target: str, url: str) -> bool:
             url.startswith(f"https://github.com/{REPO_OWNER}/DLSSNR-AMD/releases/download/")
             or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
         )
+    if target == "rtxRemixMc":
+        return (
+            url.startswith(f"https://github.com/{REPO_OWNER}/rtx-remix-minecraft-amd-patch/releases/download/")
+            or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
+        )
     if target in ("launcherOverrides", "presetsOverlay"):
         return (
             url.startswith(f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}/")
@@ -1066,6 +1071,7 @@ class UpdateManager:
         self._presets_overlay_path = self.cache_dir / "presets-overlay.json"
         self._openrr_root = self.cache_dir / "updates" / "openrr"
         self._dlssnr_root = self.cache_dir / "updates" / "dlssnr"
+        self._rtx_mc_root = self.cache_dir / "updates" / "rtx-remix-mc"
         self._state = self._load_state()
 
     def _load_state(self) -> dict:
@@ -1133,6 +1139,27 @@ class UpdateManager:
         if not ini.is_file():
             ini = root / "OptiScaler" / "openrr-amd.ini"
         ptr["iniPath"] = ini if ini.is_file() else None
+        return ptr
+
+    def active_rtx_mc_override(self) -> Optional[dict]:
+        """Return active hot-updated RTX Remix Minecraft patch pointer if valid & newer than bundled."""
+        if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_rtx_remix_mc):
+            return None
+        ptr = self._read_active_pointer(self._rtx_mc_root)
+        if not ptr:
+            return None
+        bundled_ver = self.pkg.rtx_remix_mc_version or ""
+        if bundled_ver:
+            cmp_val = compare_component_versions(ptr["version"], bundled_ver)
+            if cmp_val is not None and cmp_val <= 0:
+                return None
+        root = ptr["path"]
+        dll = root / "remixbridge.dll"
+        if not dll.is_file():
+            dll = root / "rtx-remix-mc" / "remixbridge.dll"
+        if not _is_valid_pe_file(dll, bits=64):
+            return None
+        ptr["dllPath"] = dll
         return ptr
 
     def active_dlssnr_override(self) -> Optional[dict]:
@@ -1276,6 +1303,26 @@ class UpdateManager:
                     "minLauncherVersion": str(orr.get("minLauncherVersion") or ""),
                 }
 
+        # RTX Remix Minecraft AMD Patch component
+        rtx = doc.get("rtxRemixMc")
+        if isinstance(rtx, dict):
+            ver = str(rtx.get("version") or "").strip()
+            url = str(rtx.get("url") or "")
+            sha = str(rtx.get("sha256") or "").lower()
+            try:
+                ls = int(rtx.get("layoutSchema") or 1)
+            except (TypeError, ValueError):
+                ls = 0
+            if ver and _is_allowed_manifest_target_url("rtxRemixMc", url) and _SHA256_RE.match(sha):
+                out["rtxRemixMc"] = {
+                    "version": ver,
+                    "layoutSchema": ls,
+                    "updated": str(rtx.get("updated") or ""),
+                    "url": url,
+                    "sha256": sha,
+                    "minLauncherVersion": str(rtx.get("minLauncherVersion") or ""),
+                }
+
         # DLSSNR-AMD (mochizuki) component
         dnr = doc.get("dlssnr")
         if isinstance(dnr, dict):
@@ -1412,6 +1459,18 @@ class UpdateManager:
             ) if (remote_orr and orr_active_ver) else None
             orr_avail = bool(orr_supported and remote_orr and orr_compat and orr_cmp is not None and orr_cmp > 0)
 
+            # RTX Remix Minecraft AMD Patch (64-bit only; experimental Wine/Proton)
+            rtx_supported = bool(self.pkg and self.pkg.bits == 64 and self.pkg.has_rtx_remix_mc)
+            rtx_bundled = (self.pkg.rtx_remix_mc_version if self.pkg else "") or ""
+            rtx_ov = self.active_rtx_mc_override()
+            rtx_active_ver = rtx_ov["version"] if rtx_ov else rtx_bundled
+            remote_rtx = manifest.get("rtxRemixMc") if isinstance(manifest, dict) else None
+            rtx_compat = self._min_version_ok((remote_rtx or {}).get("minLauncherVersion") or "") and self.is_layout_schema_supported("rtxRemixMc", (remote_rtx or {}).get("layoutSchema", 1))
+            rtx_cmp = compare_component_versions(
+                (remote_rtx or {}).get("version") or "", rtx_active_ver
+            ) if (remote_rtx and rtx_active_ver) else None
+            rtx_avail = bool(rtx_supported and remote_rtx and rtx_compat and rtx_cmp is not None and rtx_cmp > 0)
+
             # OptiPatcher (64-bit only)
             op_supported = bool(self.pkg and self.pkg.bits == 64 and self.pkg.has_optiscaler)
             bundled_op = self._bundled_optipatcher_path()
@@ -1480,6 +1539,16 @@ class UpdateManager:
                         "remoteUpdated": (remote_orr.get("updated") or "") if remote_orr else "",
                         "compatible": orr_compat,
                         "updateAvailable": orr_avail,
+                    },
+                    "rtxRemixMc": {
+                        "supported": rtx_supported,
+                        "hasOverride": bool(rtx_ov),
+                        "bundledVersion": rtx_bundled,
+                        "activeVersion": rtx_active_ver,
+                        "remoteVersion": (remote_rtx.get("version") or "") if remote_rtx else "",
+                        "remoteUpdated": (remote_rtx.get("updated") or "") if remote_rtx else "",
+                        "compatible": rtx_compat,
+                        "updateAvailable": rtx_avail,
                     },
                     "optipatcher": {
                         "supported": op_supported,
@@ -1618,7 +1687,7 @@ class UpdateManager:
         proxy: Optional[dict] = None,
     ) -> dict:
         """Download, SHA-256 verify, validate, and atomically apply a hot-update target."""
-        if target not in ("dlssnr", "openrr", "optipatcher", "presetsOverlay", "all"):
+        if target not in ("dlssnr", "openrr", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
             raise ValueError(f"Unsupported update target: {target}")
         clean_mirror = sanitize_mirror(mirror)
         clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
@@ -1629,7 +1698,7 @@ class UpdateManager:
             self.check(force=True, include_prerelease=include_prerelease, mirror=clean_mirror, proxy=clean_proxy)
 
         if target == "all":
-            targets = ["dlssnr", "openrr", "optipatcher", "presetsOverlay"]
+            targets = ["dlssnr", "openrr", "rtxRemixMc", "presetsOverlay", "optipatcher"]
         else:
             targets = [target]
         updated = []
@@ -1664,7 +1733,7 @@ class UpdateManager:
         if not self._min_version_ok(spec.get("minLauncherVersion") or ""):
             raise ValueError(f"{item_key} requires launcher >= {spec['minLauncherVersion']}.")
 
-        if item_key in ("openrr", "dlssnr") and not self.is_layout_schema_supported(item_key, spec.get("layoutSchema", 1)):
+        if item_key in ("openrr", "dlssnr", "rtxRemixMc") and not self.is_layout_schema_supported(item_key, spec.get("layoutSchema", 1)):
             raise ValueError(f"{item_key} layoutSchema {spec.get('layoutSchema')} is not supported by this launcher; please update the launcher first.")
 
         if item_key == "optipatcher":
@@ -1739,6 +1808,24 @@ class UpdateManager:
                 raise ValueError("OpenRR archive SHA-256 mismatch.")
             return self._stage_openrr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""))
 
+        if item_key == "rtxRemixMc":
+            if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_rtx_remix_mc):
+                return False
+            remote_ver = str(spec.get("version") or "").strip()
+            cur_ov = self.active_rtx_mc_override()
+            cur_ver = cur_ov["version"] if cur_ov else (self.pkg.rtx_remix_mc_version or "")
+            if cur_ver and (compare_component_versions(remote_ver, cur_ver) or 0) <= 0:
+                return False
+            url = str(spec.get("url") or "")
+            expected_sha = str(spec.get("sha256") or "").lower()
+            if not _is_allowed_manifest_target_url("rtxRemixMc", url) or not _SHA256_RE.match(expected_sha):
+                raise ValueError("Invalid RTX Remix Minecraft manifest entry.")
+            data = self._download_with_fallback(url, MAX_COMPONENT_ARCHIVE_BYTES, 60.0, clean_mirror, clean_proxy)
+            actual_sha = hashlib.sha256(data).hexdigest().lower()
+            if actual_sha != expected_sha:
+                raise ValueError("RTX Remix Minecraft archive SHA-256 mismatch.")
+            return self._stage_rtx_mc_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""))
+
         if item_key == "dlssnr":
             if not (self.pkg and self.pkg.ok):
                 raise ValueError("Package root not found.")
@@ -1803,6 +1890,40 @@ class UpdateManager:
         min_ver = str(doc.get("minLauncherVersion") or "").strip()
         if min_ver and not self._min_version_ok(min_ver):
             raise ValueError(f"{component} archive requires launcher >= {min_ver}.")
+
+    def _stage_rtx_mc_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str) -> bool:
+        sha12 = sha256_hex[:12]
+        self._rtx_mc_root.mkdir(parents=True, exist_ok=True)
+        stage = self._rtx_mc_root / f".stage-{sha12}-{secrets.token_hex(4)}"
+        final_dir = self._rtx_mc_root / sha12
+        try:
+            safe_extract_zip(zip_bytes, stage, strip_single_root=True)
+            self._verify_archive_compat(stage, "rtxRemixMc")
+            dll = stage / "remixbridge.dll"
+            if not dll.is_file():
+                dll = stage / "rtx-remix-mc" / "remixbridge.dll"
+            if not _is_valid_pe_file(dll, bits=64):
+                raise ValueError("RTX Remix Minecraft archive missing valid 64-bit remixbridge.dll.")
+            with self._lock:
+                if final_dir.exists():
+                    shutil.rmtree(final_dir)
+                os.replace(stage, final_dir)
+                ptr = {
+                    "dir": sha12,
+                    "version": version,
+                    "sha256": sha256_hex,
+                    "updated": updated,
+                    "installedAt": int(time.time()),
+                }
+                _atomic_write_bytes(
+                    self._rtx_mc_root / "active.json",
+                    (json.dumps(ptr, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+                )
+                self._prune_old_dirs(self._rtx_mc_root, sha12)
+            return True
+        except BaseException:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
 
     def _stage_openrr_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str) -> bool:
         sha12 = sha256_hex[:12]
@@ -2065,7 +2186,7 @@ class UpdateManager:
 
     def reset(self, target: str, include_prerelease: bool = False) -> dict:
         """Remove a cached hot-update override and fall back to the bundled copy."""
-        if target not in ("dlssnr", "openrr", "optipatcher", "presetsOverlay"):
+        if target not in ("dlssnr", "openrr", "rtxRemixMc", "optipatcher", "presetsOverlay"):
             raise ValueError(f"Unsupported reset target: {target}")
         with self._lock:
             if target == "optipatcher":
@@ -2083,6 +2204,8 @@ class UpdateManager:
                     pass
             elif target == "openrr":
                 shutil.rmtree(self._openrr_root, ignore_errors=True)
+            elif target == "rtxRemixMc":
+                shutil.rmtree(self._rtx_mc_root, ignore_errors=True)
             elif target == "dlssnr":
                 shutil.rmtree(self._dlssnr_root, ignore_errors=True)
             return {"reset": target, "status": self.status(include_prerelease=include_prerelease)}

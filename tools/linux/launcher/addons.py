@@ -715,3 +715,137 @@ def apply_optiscaler_addons(
                 _append_manifest(game, new_entries)
             except OSError:
                 pass
+
+
+def install_rtx_remix_mc(
+    pkg: Package,
+    game_dir: Path,
+    want_nr: bool,
+    want_openrr: bool,
+    openrr_spoof: str,
+    want_optipatcher: bool,
+    dlssd_path: Optional[str],
+    log: Callable[[str, str], None],
+    lang: str = "en",
+    optipatcher_override: Optional[Path] = None,
+    openrr_override: Optional[dict] = None,
+    rtx_mc_override: Optional[dict] = None,
+    dlssnr_override: Optional[dict] = None,
+) -> int:
+    """Install RTX Remix for Minecraft AMD patch (OptiScaler.dll + patched remixbridge.dll + optional OpenRR/NR)
+    into a Wine/Proton Windows Minecraft ``remix-sdk/`` directory using the standard v2-per-file manifest."""
+    root = pkg.root
+    if not root or not pkg.has_rtx_remix_mc:
+        log("err", "RTX Remix for Minecraft AMD patch payload is missing from this package (x86_64 only).")
+        return 1
+    game = Path(game_dir)
+    manifest = game / MANIFEST
+    if manifest.is_file():
+        log("out", "Found a previous installation, removing it first.")
+        proc = subprocess.run(
+            ["bash", str(pkg.install_sh), str(game), "remove"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        )
+        for ln in (proc.stdout or "").splitlines():
+            log("out", ln)
+        for ln in (proc.stderr or "").splitlines():
+            log("err", ln)
+        if proc.returncode != 0:
+            return proc.returncode
+
+    if not (game / "d3d9.dll").is_file():
+        log("err", "Expected remix-sdk/d3d9.dll in %s." % game)
+        return 1
+
+    rtx_src = (rtx_mc_override or {}).get("dllPath") or (root / "rtx-remix-mc" / "remixbridge.dll")
+    rtx_ver = (rtx_mc_override or {}).get("version") or pkg.rtx_remix_mc_version or "0.1.1-amd.3"
+    if not Path(rtx_src).is_file() or not is_pe64_file(Path(rtx_src)):
+        log("err", "Patched remixbridge.dll is missing or invalid: %s" % rtx_src)
+        return 1
+
+    rel = root / "optiscaler" / "release"
+    entries = ["# format=v2-per-file", "F " + MANIFEST]
+    owned = {MANIFEST}
+    owned_dirs: set[str] = set()
+    manifest_written = False
+
+    try:
+        # Deploy OptiScaler.dll under its original name (remixbridge.dll loads OptiScaler.dll directly).
+        _put_file(game, rel / "OptiScaler.dll", "OptiScaler.dll", entries, owned, owned_dirs)
+        _put_file(game, rel / "OptiScaler.ini", "OptiScaler.ini", entries, owned, owned_dirs)
+        skip_plugins = {
+            "OptiScaler/plugins/dlssnr-amd.asi",
+            "OptiScaler/plugins/openrr-amd.asi",
+            "OptiScaler/plugins/openrr.asi",
+            "OptiScaler/plugins/openrr-ngx-host.dll",
+            "OptiScaler/plugins/OptiPatcher.asi",
+        }
+        _put_files(game, rel / "OptiScaler", "OptiScaler", entries, owned, owned_dirs, skip_rel=skip_plugins)
+        if (rel / "Licenses").is_dir():
+            _put_files(game, rel / "Licenses", "OptiScaler/Licenses", entries, owned, owned_dirs)
+        opti_lic = root / "optiscaler" / "OptiScaler_LICENSE.txt"
+        if opti_lic.is_file():
+            _put_file(game, opti_lic, "OptiScaler/Licenses/OptiScaler_LICENSE.txt", entries, owned, owned_dirs)
+        _put_dir(game, "OptiScaler/plugins", entries, owned, owned_dirs)
+
+        # Backup original NVIDIA remixbridge.dll via _put_file -> dlssnr-amd-backup/remixbridge.dll
+        # so uninstall restores NVIDIA's original DLL losslessly.
+        _put_file(game, Path(rtx_src), "remixbridge.dll", entries, owned, owned_dirs)
+        log("out", "Installed RTX Remix Minecraft AMD patch %s (remixbridge.dll backed up for clean uninstall)." % rtx_ver)
+
+        # Optional Mochizuki NR (off by default for MC; supported if explicitly enabled)
+        if want_nr:
+            dnr_root = Path((dlssnr_override or {}).get("path") or root)
+            dnr_asi = dnr_root / "optiscaler" / "asi" / "dlssnr-amd.asi"
+            if not dnr_asi.is_file():
+                dnr_asi = root / "optiscaler" / "asi" / "dlssnr-amd.asi"
+            if not dnr_asi.is_file():
+                log("err", "dlssnr-amd.asi not found in package.")
+                return 1
+            _put_file(game, dnr_asi, "OptiScaler/plugins/dlssnr-amd.asi", entries, owned, owned_dirs)
+            _save_existing(game, "dlssnr-amd", entries, owned)
+            _copy_tree_filtered(dnr_root / "dlssnr-amd", game / "dlssnr-amd")
+            for bin_name in ("CC_SILVER_AARDWOLD.bin", "CC_SMALL_FP8.bin"):
+                pkg_bin = root / "dlssnr-amd" / bin_name
+                if pkg_bin.is_file() and not (game / "dlssnr-amd" / bin_name).is_file():
+                    shutil.copy2(pkg_bin, game / "dlssnr-amd" / bin_name)
+            entries.append("D dlssnr-amd")
+            owned.add("dlssnr-amd")
+            ini_src = dnr_root / "ini" / "dlssnr-amd-optiscaler-renodx.ini"
+            if not ini_src.is_file():
+                ini_src = root / "ini" / "dlssnr-amd-optiscaler-renodx.ini"
+            if ini_src.is_file():
+                _put_file(game, ini_src, "dlssnr-amd.ini", entries, owned, owned_dirs)
+            _record_logs(game, ("dlssnr-amd.log",), entries, owned)
+
+        _record_logs(game, ("OptiScaler.log",), entries, owned)
+        manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
+        manifest_written = True
+
+        rc = apply_optiscaler_addons(
+            pkg, game, want_nr=want_nr, want_openrr=want_openrr, openrr_spoof=openrr_spoof,
+            want_optipatcher=want_optipatcher, dlssd_path=dlssd_path, log=log,
+            lang=lang, optipatcher_override=optipatcher_override, openrr_override=openrr_override,
+        )
+        if rc != 0:
+            return rc
+
+        # RTX Remix for Minecraft ALWAYS requires Vulkan spoofing + ASI plugin loading enabled
+        # (even if OpenRR is turned off).
+        ini_path = game / "OptiScaler.ini"
+        if ini_path.is_file():
+            _set_ini_key(ini_path, "Plugins", "LoadAsiPlugins", "true")
+            _set_ini_key(ini_path, "Spoofing", "Vulkan", "true")
+            _set_ini_key(ini_path, "Spoofing", "VulkanExtensionSpoofing", "true")
+            if want_openrr and openrr_spoof == "full":
+                _set_ini_key(ini_path, "Spoofing", "Dxgi", "true")
+
+        log("out", "Installed the rtx-remix-mc route into: %s" % game)
+        log("out", "Note (Linux experimental): launch Windows PrismLauncher + Windows Java inside Wine / Proton / Bottles.")
+        return 0
+    finally:
+        if not manifest_written and len(entries) > 2:
+            try:
+                manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
+            except OSError:
+                pass

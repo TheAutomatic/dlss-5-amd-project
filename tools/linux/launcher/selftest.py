@@ -856,12 +856,38 @@ class TestUpdates(unittest.TestCase):
             mgr.reset("dlssnr")
             self.assertIsNone(mgr.active_dlssnr_override())
 
+            # 2a) RTX Remix Minecraft zip hot-update activates, verifies PE64, rejects bad compat.json, and resets
+            (pkg_root / "rtx-remix-mc").mkdir(parents=True, exist_ok=True)
+            (pkg_root / "rtx-remix-mc" / "remixbridge.dll").write_bytes(pe64)
+            mc_buf = _io.BytesIO()
+            with zipfile.ZipFile(mc_buf, "w") as zf:
+                zf.writestr("remixbridge.dll", pe64 + b"MC_AMD_4")
+                zf.writestr("LICENSE", b"MIT")
+            mc_bytes = mc_buf.getvalue()
+            mc_sha = hashlib.sha256(mc_bytes).hexdigest()
+            self.assertTrue(mgr._stage_rtx_mc_archive(mc_bytes, "0.1.1-amd.4", mc_sha, "2026-12-02"))
+            mc_ov = mgr.active_rtx_mc_override()
+            self.assertIsNotNone(mc_ov)
+            self.assertEqual(mc_ov["version"], "0.1.1-amd.4")
+            self.assertTrue(mc_ov["dllPath"].is_file())
+            self.assertTrue(mc_ov["dllPath"].read_bytes().endswith(b"MC_AMD_4"))
+            mgr.reset("rtxRemixMc")
+            self.assertIsNone(mgr.active_rtx_mc_override())
+
+            bad_mc_zip = _io.BytesIO()
+            with zipfile.ZipFile(bad_mc_zip, "w") as zf:
+                zf.writestr("remixbridge.dll", pe64)
+                zf.writestr("compat.json", json.dumps({"component": "rtxRemixMc", "layoutSchema": 2}))
+            with self.assertRaises(ValueError):
+                mgr._stage_rtx_mc_archive(bad_mc_zip.getvalue(), "0.2.0", hashlib.sha256(bad_mc_zip.getvalue()).hexdigest(), "2026-12-02")
+
             # 2b) Bidirectional layoutSchema + archive compat.json protocol
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("dlssnr", 1))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", None))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 1))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("openrr", 2))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("dlssnr", 2))
+            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 2))
 
             bad_schema_zip = _io.BytesIO()
             with zipfile.ZipFile(bad_schema_zip, "w") as zf:
@@ -1193,6 +1219,120 @@ class TestAddons(unittest.TestCase):
             self.assertEqual((game / "OptiScaler.ini").read_text(encoding="utf-8"), "[User]\nOrig=1\n")
             self.assertFalse((game / "OptiScaler").exists())
 
+    def test_rtx_remix_mc_detect_install_and_restore(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = d / "pkg"
+            (root / "optiscaler" / "release" / "OptiScaler" / "Licenses").mkdir(parents=True)
+            (root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI_DLL")
+            (root / "optiscaler" / "release" / "OptiScaler.ini").write_bytes(
+                b"[Plugins]\r\nLoadAsiPlugins=auto\r\n"
+                b"[Menu]\r\nUseHQFont=auto\r\nFontSize=auto\r\nTTFFontPath=auto\r\n"
+                b"[Spoofing]\r\nDxgi=auto\r\nVulkan=auto\r\nVulkanExtensionSpoofing=auto\r\n"
+            )
+            (root / "optiscaler" / "release" / "OptiScaler" / "core.dll").write_bytes(b"OPTI_CORE")
+            (root / "optiscaler" / "asi").mkdir(parents=True)
+            (root / "optiscaler" / "asi" / "openrr-amd.asi").write_bytes(b"OPENRR_ASI")
+            (root / "openrr-amd" / "shaders").mkdir(parents=True)
+            (root / "openrr-amd" / "shaders" / "k.spv").write_bytes(b"SPV")
+            (root / "openrr-amd.ini").write_text("[OpenRR]\nEnabled = true\n", encoding="utf-8")
+            (root / "rtx-remix-mc").mkdir(parents=True)
+            make_pe(root / "rtx-remix-mc" / "remixbridge.dll", 64, 4096)
+            (root / "OptiScaler-NR-package.json").write_text(json.dumps({
+                "version": "2.1.1-alpha5", "arch": "x86_64", "bits": 64,
+                "upstreamVersion": "0.1.0m7", "openrrVersion": "0.1.7.1plus5",
+                "rtxRemixMcVersion": "0.1.1-amd.3",
+            }), encoding="utf-8")
+
+            # Mock Bottles Wine prefix with .minecraft/remix-sdk
+            home = d / "home"
+            mc_dir = home / ".local" / "share" / "bottles" / "bottles" / "Minecraft" / "drive_c" / "users" / "steamuser" / "AppData" / "Roaming" / ".minecraft"
+            sdk = mc_dir / "remix-sdk"
+            sdk.mkdir(parents=True)
+            (sdk / "d3d9.dll").write_bytes(b"NV_REMIX_D3D9")
+            (sdk / "remixbridge.dll").write_bytes(b"ORIG_NV_REMIXBRIDGE")
+
+            # Detection & scanning
+            self.assertTrue(library.is_rtx_remix_mc_sdk(sdk))
+            self.assertEqual(library.find_rtx_remix_mc_sdk(mc_dir), sdk)
+            resolved, exe = library.resolve_game_folder(mc_dir)
+            self.assertEqual(resolved, sdk)
+            self.assertIsNone(exe)
+            scanned = library.scan_rtx_remix_mc(home)
+            self.assertEqual(len(scanned), 1)
+            self.assertEqual(Path(scanned[0]["installDir"]), sdk)
+
+            # Install using hot-updated remixbridge.dll override
+            ov_dll = make_pe(d / "hot_remixbridge.dll", 64, 4096)
+            hot_bytes = ov_dll.read_bytes() + b"AMD_REMIXBRIDGE_HOT"
+            ov_dll.write_bytes(hot_bytes)
+            pkg = Package(root)
+            self.assertTrue(pkg.has_rtx_remix_mc)
+            logs = []
+            rc = addons.install_rtx_remix_mc(
+                pkg, sdk,
+                want_nr=False, want_openrr=True, openrr_spoof="auto",
+                want_optipatcher=False, dlssd_path=None,
+                log=lambda s, t: logs.append((s, t)), lang="zh",
+                rtx_mc_override={"dllPath": ov_dll, "version": "0.1.1-amd.4"},
+            )
+            self.assertEqual(rc, 0, logs)
+            self.assertEqual((sdk / "OptiScaler.dll").read_bytes(), b"OPTI_DLL")
+            self.assertFalse((sdk / "dxgi.dll").exists())
+            self.assertEqual((sdk / "remixbridge.dll").read_bytes(), hot_bytes)
+            self.assertEqual((sdk / addons.BACKUP_DIR / "remixbridge.dll").read_bytes(), b"ORIG_NV_REMIXBRIDGE")
+            self.assertTrue((sdk / "OptiScaler" / "plugins" / "openrr-amd.asi").is_file())
+            ini_raw = (sdk / "OptiScaler.ini").read_text(encoding="utf-8")
+            self.assertEqual(library.ini_value(ini_raw, "Plugins", "LoadAsiPlugins"), "true")
+            self.assertEqual(library.ini_value(ini_raw, "Spoofing", "Vulkan"), "true")
+            self.assertEqual(library.ini_value(ini_raw, "Spoofing", "VulkanExtensionSpoofing"), "true")
+
+            st = library.detect_install(sdk)
+            self.assertTrue(st["installed"])
+            self.assertEqual(st["route"], "rtx-remix-mc")
+            self.assertFalse(st["nr"])
+            self.assertTrue(st["openrr"])
+
+            # Replay manifest uninstall in reverse order -> original NVIDIA remixbridge.dll must be restored
+            manifest_lines = [
+                ln.strip() for ln in (sdk / addons.MANIFEST).read_text(encoding="utf-8").splitlines()
+                if ln.strip() and not ln.strip().startswith("#")
+            ]
+            self.assertIn("B remixbridge.dll", manifest_lines)
+            self.assertIn("F remixbridge.dll", manifest_lines)
+            self.assertLess(manifest_lines.index("B remixbridge.dll"), manifest_lines.index("F remixbridge.dll"))
+            backup = sdk / addons.BACKUP_DIR
+            for entry in reversed(manifest_lines):
+                kind, rel_p = entry.split(" ", 1)
+                target = sdk / rel_p
+                if kind == "D":
+                    shutil.rmtree(target, ignore_errors=True)
+                elif kind == "F":
+                    if target.is_dir() and not target.is_symlink():
+                        shutil.rmtree(target, ignore_errors=True)
+                    elif target.exists() or target.is_symlink():
+                        target.unlink()
+                elif kind == "M":
+                    try:
+                        target.rmdir()
+                    except OSError:
+                        pass
+                elif kind == "B":
+                    bak = backup / rel_p
+                    if bak.exists() or bak.is_symlink():
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(bak), str(target))
+            if (sdk / addons.MANIFEST).exists():
+                (sdk / addons.MANIFEST).unlink()
+            if backup.exists() and not any(backup.rglob("*")):
+                shutil.rmtree(backup)
+
+            self.assertEqual((sdk / "remixbridge.dll").read_bytes(), b"ORIG_NV_REMIXBRIDGE")
+            self.assertEqual((sdk / "d3d9.dll").read_bytes(), b"NV_REMIX_D3D9")
+            self.assertFalse((sdk / "OptiScaler.dll").exists())
+            self.assertFalse((sdk / "OptiScaler").exists())
+            self.assertFalse((sdk / "openrr-amd").exists())
+
 
 def _lspci_without_gpu():
     """True when lspci exists but lists no VGA / Display / 3D controller (GPU-less CI virtual machines)."""
@@ -1230,8 +1370,10 @@ class E2E(unittest.TestCase):
             bits = meta.bits
             routes = [r for r, v in meta.routes().items() if v["available"]]
             self.assertEqual("optiscaler" in routes, bits == 64)
+            self.assertEqual("rtx-remix-mc" in routes, bits == 64)
             self.assertEqual(meta.has_openrr, bits == 64)
             self.assertEqual(meta.has_optipatcher, bits == 64)
+            self.assertEqual(meta.has_rtx_remix_mc, bits == 64)
 
             g64 = home / "Games" / "Game 64"
             make_pe(g64 / "Game64.exe", 64, 200000)
@@ -1306,6 +1448,38 @@ class E2E(unittest.TestCase):
                 self.assertEqual(snapshot(own), orig[own], "OpenRR-only uninstall did not restore game folder")
                 print("[e2e]   optiscaler (OpenRR-only + OptiPatcher) install -> remove OK", flush=True)
 
+                # --- 1c. x86_64: RTX Remix Minecraft (experimental) install & lossless uninstall
+                mc_sdk = home / "Games" / "Minecraft" / ".minecraft" / "remix-sdk"
+                make_pe(mc_sdk / "d3d9.dll", 64, 4096)
+                orig_bridge = make_pe(mc_sdk / "remixbridge.dll", 64, 4096).read_bytes()
+                orig_mc = snapshot(mc_sdk)
+                status, r = c.call("/api/library/add", {"path": str(mc_sdk.parent)})
+                self.assertEqual(status, 200, r)
+                mc_g = r["game"]
+                self.assertTrue(mc_g["isRtxRemixMc"])
+                self.assertEqual(Path(mc_g["folder"]), mc_sdk)
+                status, r = c.call("/api/install", {
+                    "id": mc_g["id"], "route": "rtx-remix-mc", "nr": False, "openrr": True,
+                    "openrrSpoof": "auto", "optipatcher": False,
+                })
+                self.assertEqual(status, 200, r)
+                job = c.wait_job(r["job"]["id"])
+                self.assertEqual(job["state"], "done", job["result"])
+                mc_ref = c.call("/api/game?refresh=1&id=" + urllib.request.quote(mc_g["id"]))[1]["game"]
+                self.assertTrue(mc_ref["status"]["installed"])
+                self.assertEqual(mc_ref["status"]["route"], "rtx-remix-mc")
+                self.assertTrue((mc_sdk / "OptiScaler.dll").is_file())
+                self.assertFalse((mc_sdk / "dxgi.dll").exists())
+                self.assertNotEqual((mc_sdk / "remixbridge.dll").read_bytes(), orig_bridge)
+                self.assertEqual((mc_sdk / addons.BACKUP_DIR / "remixbridge.dll").read_bytes(), orig_bridge)
+                self.check_manifest(mc_sdk)
+                p = subprocess.run(["bash", str(pkg / "uninstall.sh"), str(mc_sdk)], stdin=subprocess.DEVNULL,
+                                   capture_output=True, text=True)
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                self.assertEqual(snapshot(mc_sdk), orig_mc, "RTX Remix MC uninstall did not restore remix-sdk")
+                c.call("/api/library/remove", {"id": mc_g["id"]})
+                print("[e2e]   rtx-remix-mc (experimental) install -> remove OK", flush=True)
+
             fx.close()
 
             # --- 2. dummy model in the temporary copy only
@@ -1330,18 +1504,23 @@ class E2E(unittest.TestCase):
             if bits == 32:
                 status, r = c.call("/api/install", {"id": gid, "route": "optiscaler"})
                 self.assertEqual((status, r["error"]), (400, "route_unavailable"))
+                status, r = c.call("/api/install", {"id": gid, "route": "rtx-remix-mc"})
+                self.assertEqual((status, r["error"]), (400, "route_unavailable"))
                 status, r = c.call("/api/install", {"id": gid, "route": "reshade-feeder", "openrr": True})
                 self.assertEqual((status, r["error"]), (400, "openrr_unavailable"))
+                status, r = c.call("/api/updates/apply", {"target": "rtxRemixMc"})
+                self.assertEqual((status, r["error"]), (400, "rtx_mc_unavailable"))
                 p = subprocess.run(["bash", str(pkg / "install.sh"), str(own), "optiscaler", "--model", "CC_SMALL_FP8"],
                                    stdin=subprocess.DEVNULL, capture_output=True, text=True)
                 self.assertEqual(p.returncode, 1)
                 self.assertIn("only in the 64-bit package", p.stderr)
                 self.assertEqual(snapshot(own), orig[own])
-                print("[e2e]   i686: optiscaler & openrr refused (API 400 + installer: %s)" % p.stderr.strip(), flush=True)
+                print("[e2e]   i686: optiscaler, openrr & rtx-remix-mc refused (API 400 + installer: %s)" % p.stderr.strip(), flush=True)
 
             expected_launch = {"optiscaler": LAUNCH_DXGI, "reshade-feeder": LAUNCH_DXGI,
                                "reshade-feeder-vulkan": LAUNCH_VK, "reshade-feeder-dx9": LAUNCH_VK}
-            for i, route in enumerate(routes):
+            regular_routes = [r for r in routes if r != "rtx-remix-mc"]
+            for i, route in enumerate(regular_routes):
                 t0 = time.time()
                 extra = {"openrr": True, "openrrSpoof": "full", "optipatcher": True} if (route == "optiscaler" and bits == 64) else {}
                 job = self.install(c, gid, route, "CC_SMALL_FP8", "renodx", **extra)

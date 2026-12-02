@@ -18,7 +18,7 @@ from pathlib import Path
 MODEL_SHA256 = "2b41c888cf4155b8958c665ba64018ab0bd25c85fc71a2b6db86d0d04d1f7fbd"  # CC_SILVER_AARDWOLD.bin
 SMALL_SHA256 = "7e966e2639dbec6596aa0bac3b8761137d2c40ca8cb4aca30df7ca10043c6e33"  # CC_SMALL_FP8.bin
 
-ROUTES = ("optiscaler", "reshade-feeder", "reshade-feeder-vulkan", "reshade-feeder-dx9")
+ROUTES = ("optiscaler", "rtx-remix-mc", "reshade-feeder", "reshade-feeder-vulkan", "reshade-feeder-dx9")
 MODELS = ("CC_SMALL_FP8", "CC_SMALL_FP8_OPTIMIZED", "CC_SILVER_AARDWOLD", "CC_SILVER_AARDWOLD_OPTIMIZED")
 
 _hash_cache = {}
@@ -121,6 +121,21 @@ class Package:
         return "0.1.7.1plus5" if self.has_openrr else ""
 
     @property
+    def has_rtx_remix_mc(self) -> bool:
+        return bool(
+            self.root
+            and self.bits == 64
+            and self.has_optiscaler
+            and (self.root / "rtx-remix-mc" / "remixbridge.dll").is_file()
+        )
+
+    @property
+    def rtx_remix_mc_version(self) -> str:
+        if self.meta.get("rtxRemixMcVersion"):
+            return str(self.meta["rtxRemixMcVersion"])
+        return "0.1.1-amd.3" if self.has_rtx_remix_mc else ""
+
+    @property
     def has_optipatcher(self) -> bool:
         return bool(self.root and (self.root / "optiscaler" / "asi" / "OptiPatcher.asi").is_file())
 
@@ -150,6 +165,8 @@ class Package:
         out = {}
         for r in ROUTES:
             if r == "optiscaler" and not self.has_optiscaler:
+                out[r] = {"available": False, "reason": "only64"}
+            elif r == "rtx-remix-mc" and not self.has_rtx_remix_mc:
                 out[r] = {"available": False, "reason": "only64"}
             else:
                 out[r] = {"available": self.ok, "reason": None if self.ok else "nopackage"}
@@ -217,6 +234,7 @@ class Package:
             "version": self.version,
             "upstreamVersion": self.upstream_version,
             "openrr": {"available": self.has_openrr, "version": self.openrr_version},
+            "rtxRemixMc": {"available": self.has_rtx_remix_mc, "version": self.rtx_remix_mc_version},
             "optipatcher": self.has_optipatcher,
             "routes": self.routes(),
             "models": list(MODELS),

@@ -217,10 +217,38 @@ def direct_exe(folder: Path):
     return (max(good)[1], True) if good else (max(direct)[1], False)
 
 
+def is_rtx_remix_mc_sdk(path: Path) -> bool:
+    """True when ``path`` looks like an RTX Remix for Minecraft ``remix-sdk/`` directory."""
+    try:
+        p = Path(path)
+        if not p.is_dir():
+            return False
+        if not (p / "d3d9.dll").is_file():
+            return False
+        return (
+            (p / "remixbridge.dll").is_file()
+            or (p / "dlssnr-amd-backup" / "remixbridge.dll").is_file()
+        )
+    except OSError:
+        return False
+
+
+def find_rtx_remix_mc_sdk(path: Path) -> Path | None:
+    """Locate ``remix-sdk/`` directly in ``path`` or inside a standard Minecraft / Prism instance dir."""
+    base = Path(path)
+    for cand in (base, base / "remix-sdk", base / ".minecraft" / "remix-sdk", base / "minecraft" / "remix-sdk"):
+        if is_rtx_remix_mc_sdk(cand):
+            return cand
+    return None
+
+
 def resolve_game_folder(path) -> tuple:
-    """(folder, exe) for a user-picked folder: a real exe directly in it wins unless it is the top
-    folder of an Unreal game; otherwise the game exe found below it; else whatever exe is there."""
+    """(folder, exe) for a user-picked folder: RTX Remix MC remix-sdk/ first; then a real exe directly in it
+    wins unless it is the top folder of an Unreal game; otherwise the game exe found below it; else whatever exe is there."""
     folder = Path(path)
+    rtx_sdk = find_rtx_remix_mc_sdk(folder)
+    if rtx_sdk is not None:
+        return rtx_sdk, None
     shipping = _shipping_exe(folder)
     if shipping:
         return shipping.parent, shipping
@@ -344,7 +372,9 @@ def detect_install(folder) -> dict:
     route = None
     if entries:
         names = {e.rstrip("/") for e in entries}
-        if "OptiScaler.ini" in names or (has("dxgi.dll") and has("OptiScaler.ini") and "dxgi.dll" in names):
+        if is_rtx_remix_mc_sdk(folder) and ("OptiScaler.dll" in names or "remixbridge.dll" in names):
+            route = "rtx-remix-mc"
+        elif "OptiScaler.ini" in names or (has("dxgi.dll") and has("OptiScaler.ini") and "dxgi.dll" in names):
             route = "optiscaler"
         elif "winevulkan.dll" in names or ("vulkan-1.dll" in names and has("winevulkan.dll")):
             route = "reshade-feeder-vulkan"
@@ -373,7 +403,7 @@ def detect_install(folder) -> dict:
     except OSError:
         pass
     nr = bool(entries) and (
-        route != "optiscaler" or (folder / "OptiScaler" / "plugins" / "dlssnr-amd.asi").is_file()
+        route not in ("optiscaler", "rtx-remix-mc") or (folder / "OptiScaler" / "plugins" / "dlssnr-amd.asi").is_file()
     )
     openrr = bool(entries) and (folder / "OptiScaler" / "plugins" / "openrr-amd.asi").is_file()
     optipatcher = bool(entries) and (folder / "OptiScaler" / "plugins" / "OptiPatcher.asi").is_file()
@@ -633,10 +663,88 @@ def scan_lutris(home: Path) -> list:
     return games
 
 
+def scan_rtx_remix_mc(home: Path) -> list:
+    """Best-effort scan for RTX Remix for Minecraft (Windows PrismLauncher / .minecraft) inside Wine / Bottles prefixes."""
+    games, seen = [], set()
+    prefixes = []
+    for base in (
+        home / ".local" / "share" / "bottles" / "bottles",
+        home / ".var" / "app" / "com.usebottles.bottles" / "data" / "bottles" / "bottles",
+    ):
+        if base.is_dir():
+            try:
+                for b in sorted(os.scandir(base), key=lambda x: x.name.casefold()):
+                    if b.is_dir():
+                        dc = Path(b.path) / "drive_c"
+                        if dc.is_dir():
+                            prefixes.append((b.name, dc))
+            except OSError:
+                pass
+    wine_dc = home / ".wine" / "drive_c"
+    if wine_dc.is_dir():
+        prefixes.append(("Wine", wine_dc))
+
+    def _add(sdk: Path, title: str):
+        try:
+            key = str(sdk.resolve())
+        except OSError:
+            key = str(sdk)
+        if key in seen or not is_rtx_remix_mc_sdk(sdk):
+            return
+        seen.add(key)
+        gid = "rtxmc:" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
+        games.append({
+            "id": gid,
+            "source": "wine",
+            "name": title,
+            "installDir": str(sdk),
+            "art": {},
+        })
+
+    for pfx_name, dc in prefixes:
+        users_dir = dc / "users"
+        if not users_dir.is_dir():
+            continue
+        try:
+            users = list(os.scandir(users_dir))
+        except OSError:
+            continue
+        for u in users:
+            if not u.is_dir() or u.name.lower() == "public":
+                continue
+            roaming = Path(u.path) / "AppData" / "Roaming"
+            if not roaming.is_dir():
+                continue
+            # Standard .minecraft\remix-sdk
+            std_sdk = roaming / ".minecraft" / "remix-sdk"
+            if is_rtx_remix_mc_sdk(std_sdk):
+                _add(std_sdk, f"NVIDIA RTX Remix Minecraft ({pfx_name})")
+            # PrismLauncher instances
+            prism_inst = roaming / "PrismLauncher" / "instances"
+            if prism_inst.is_dir():
+                try:
+                    for inst in sorted(os.scandir(prism_inst), key=lambda x: x.name.casefold()):
+                        if not inst.is_dir():
+                            continue
+                        for sub in (".minecraft", "minecraft"):
+                            sdk = Path(inst.path) / sub / "remix-sdk"
+                            if is_rtx_remix_mc_sdk(sdk):
+                                _add(sdk, f"NVIDIA RTX Remix Minecraft ({inst.name})")
+                                break
+                except OSError:
+                    pass
+    return games
+
+
 def manual_game(path: str) -> dict:
     p = Path(path)
     gid = "manual:" + hashlib.sha1(str(p).encode("utf-8")).hexdigest()[:12]
-    return {"id": gid, "source": "manual", "name": p.name or str(p), "installDir": str(p), "art": {}, "manual": True}
+    name = p.name or str(p)
+    if p.name.lower() == "remix-sdk" and p.parent.name:
+        par = p.parent
+        label = par.parent.name if par.name.lower() in (".minecraft", "minecraft") and par.parent.name else par.name
+        name = f"NVIDIA RTX Remix Minecraft ({label})"
+    return {"id": gid, "source": "manual", "name": name, "installDir": str(p), "art": {}, "manual": True}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -646,7 +754,7 @@ def scan_all(home: Path | None = None, manual: list = (), overrides: dict | None
     home = Path(home) if home else Path.home()
     overrides = overrides or {}
     raw = []
-    for scanner in (scan_steam, scan_heroic, scan_lutris):
+    for scanner in (scan_steam, scan_heroic, scan_lutris, scan_rtx_remix_mc):
         try:
             raw.extend(scanner(home))
         except Exception:  # never let one launcher break the library
@@ -673,15 +781,17 @@ def enrich(g: dict, override: str | None = None) -> dict:
         folder = Path(override)  # the user's explicit choice is used as is
         exe = direct_exe(folder)[0]
         g["override"] = override
-    elif g.get("source") in ("manual", "lutris"):
+    elif g.get("source") in ("manual", "lutris", "wine"):
         folder, exe = resolve_game_folder(g["installDir"])
     else:
         exe = find_game_exe(g["installDir"])
         folder = exe.parent if exe else Path(g["installDir"])
+    rtx_mc = is_rtx_remix_mc_sdk(folder)
     g["folder"] = str(folder)
     g["exe"] = exe.name if exe else None
-    g["exeBits"] = pe_bits(exe) if exe else None
+    g["exeBits"] = pe_bits(exe) if exe else (64 if rtx_mc else None)
     g["folderBits"] = folder_bits(folder)
+    g["isRtxRemixMc"] = rtx_mc
     g["status"] = detect_install(folder)
     g["hasNativeDlssd"] = has_native_dlssd(folder, g.get("installDir"))
     g["missing"] = not folder.is_dir()

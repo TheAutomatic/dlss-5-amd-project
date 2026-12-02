@@ -186,6 +186,7 @@ upstream_version=$(pin version)
 upstream_release_url=$(pin releaseUrl)
 openrr_version=$(pin_root openrr version)
 optiscaler_version=$(pin_root optiscaler version)
+rtx_mc_version=$(pin_root rtxRemixMc version)
 epoch=${SOURCE_DATE_EPOCH:-$(git -C "$repo" log -1 --format=%ct 2> /dev/null || date +%s)}
 work=$(mktemp -d "${TMPDIR:-/tmp}/optiscaler-nr-linux.XXXXXX")
 
@@ -236,6 +237,11 @@ for a in "${arches[@]}"; do
         fetch_names+=("$(pin_root openrr archiveName)")
         fetch_urls+=("$(pin_root openrr archiveUrl)")
         fetch_shas+=("$(pin_root openrr archiveSha256)")
+        fetch_keys+=("rtx_mc")
+        fetch_kinds+=("pinned")
+        fetch_names+=("$(pin_root rtxRemixMc archiveName)")
+        fetch_urls+=("$(pin_root rtxRemixMc archiveUrl)")
+        fetch_shas+=("$(pin_root rtxRemixMc archiveSha256)")
         fetch_keys+=("optipatcher")
         fetch_kinds+=("optipatcher")
         fetch_names+=("")
@@ -340,6 +346,7 @@ lang_zip=$(cat "$work/fetch-lang.path")
 optiscaler_7z=""
 optiscaler_lic=""
 openrr_zip=""
+rtx_mc_zip=""
 optipatcher_asi=""
 if [[ -f "$work/fetch-optiscaler.path" ]]; then
     optiscaler_7z=$(cat "$work/fetch-optiscaler.path")
@@ -349,6 +356,9 @@ if [[ -f "$work/fetch-optiscaler_lic.path" ]]; then
 fi
 if [[ -f "$work/fetch-openrr.path" ]]; then
     openrr_zip=$(cat "$work/fetch-openrr.path")
+fi
+if [[ -f "$work/fetch-rtx_mc.path" ]]; then
+    rtx_mc_zip=$(cat "$work/fetch-rtx_mc.path")
 fi
 if [[ -f "$work/fetch-optipatcher.path" ]]; then
     optipatcher_asi=$(cat "$work/fetch-optipatcher.path")
@@ -363,7 +373,7 @@ build_arch() {
     local tgz upstream_install_sha tarball
     tgz=$(cat "$work/fetch-arch_$a.path")
 
-    echo "== $name (DLSSNR-AMD $upstream_version$([[ "$a" == x86_64 ]] && echo ", OptiScaler $optiscaler_version, OpenRR $openrr_version" || true); jobs=$arch_jobs, $([[ "$have_pigz" -eq 1 ]] && echo "pigz -$gzip_level" || echo "gzip -$gzip_level"))"
+    echo "== $name (DLSSNR-AMD $upstream_version$([[ "$a" == x86_64 ]] && echo ", OptiScaler $optiscaler_version, OpenRR $openrr_version, RTX-MC $rtx_mc_version" || true); jobs=$arch_jobs, $([[ "$have_pigz" -eq 1 ]] && echo "pigz -$gzip_level" || echo "gzip -$gzip_level"))"
 
     # Validate members (refuse absolute paths, .. components, device nodes, escaping links)
     # via fast streaming decompression before extracting anything.
@@ -400,8 +410,8 @@ with zipfile.ZipFile(src) as z:
             shutil.copyfileobj(r, w)
 PY
 
-    # Official OptiScaler nightly (Plugin API v3 for OpenRR v0.1.7.1plus+) + OpenRR + OptiPatcher
-    # for 64-bit OptiScaler route (Linux Wine / Proton, Mesa RADV >= 26.3).
+    # Official OptiScaler nightly (Plugin API v3 for OpenRR v0.1.7.1plus+) + OpenRR + RTX Remix MC + OptiPatcher
+    # for 64-bit OptiScaler routes (Linux Wine / Proton, Mesa RADV >= 26.3).
     # Windows-only openrr-amd/aco/ (amdxc64.dll D3D12 ELFs) is omitted on Linux.
     if [[ "$a" == x86_64 ]]; then
         opti_stage="$work/optiscaler-release-$a"
@@ -479,6 +489,42 @@ with zipfile.ZipFile(src) as z:
         with z.open(info) as r, open(target, "wb") as w:
             shutil.copyfileobj(r, w)
 PY
+
+        # RTX Remix for Minecraft AMD patch (remixbridge.dll + licenses, verified against upstream-pins.json)
+        python3 - "$pins" "$rtx_mc_zip" "$stage" <<'PY'
+import hashlib, json, os, sys, zipfile
+pins_path, src, stage = sys.argv[1], sys.argv[2], sys.argv[3]
+manifest = json.load(open(pins_path, encoding="utf-8"))["rtxRemixMc"]["files"]
+dest_map = {
+    "remixbridge.dll": os.path.join(stage, "rtx-remix-mc", "remixbridge.dll"),
+    "LICENSE": os.path.join(stage, "licenses", "RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt"),
+    "NOTICE": os.path.join(stage, "licenses", "RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt"),
+    "THIRD_PARTY_LICENSES/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt": os.path.join(stage, "licenses", "NVIDIA-rtx-remix-minecraft-Apache-2.0.txt"),
+    "THIRD_PARTY_LICENSES/NVIDIA-remix-c-api-MIT.txt": os.path.join(stage, "licenses", "NVIDIA-remix-c-api-MIT.txt"),
+}
+seen = set()
+with zipfile.ZipFile(src) as z:
+    for info in z.infolist():
+        n = info.filename.replace("\\", "/")
+        if n.endswith("/"):
+            continue
+        if n.startswith("/") or ".." in n.split("/"):
+            sys.exit("unsafe entry in RTX Remix MC archive: %s" % n)
+        if n not in manifest:
+            continue
+        data = z.read(info)
+        got = hashlib.sha256(data).hexdigest()
+        if got != manifest[n].lower():
+            sys.exit(f"SHA-256 mismatch in RTX Remix MC archive for {n}: expected {manifest[n]}, got {got}")
+        seen.add(n)
+        if n in dest_map:
+            os.makedirs(os.path.dirname(dest_map[n]), exist_ok=True)
+            with open(dest_map[n], "wb") as w:
+                w.write(data)
+missing = sorted(set(manifest.keys()) - seen)
+if missing:
+    sys.exit("missing files in RTX Remix MC archive: " + ", ".join(missing))
+PY
         cp -- "$optipatcher_asi" "$stage/optiscaler/asi/OptiPatcher.asi"
     fi
 
@@ -505,9 +551,9 @@ strictly under GPL-3.0 with no additional restrictions imposed by this project.
 EOF
     fi
     printf '%s\n' "$version" > "$stage/VERSION"
-    python3 - "$stage/OptiScaler-NR-package.json" "$a" "$version" "$upstream_version" "$upstream_release_url" "$openrr_version" "$optiscaler_version" <<'PY'
+    python3 - "$stage/OptiScaler-NR-package.json" "$a" "$version" "$upstream_version" "$upstream_release_url" "$openrr_version" "$optiscaler_version" "$rtx_mc_version" <<'PY'
 import json, sys
-path, arch, version, upstream, url, openrr_ver, opti_ver = sys.argv[1:]
+path, arch, version, upstream, url, openrr_ver, opti_ver, rtx_mc_ver = sys.argv[1:]
 is64 = arch != "i686"
 meta = {
     "schema": 1,
@@ -520,8 +566,9 @@ meta = {
     "upstreamRelease": url,
     "optiscalerVersion": opti_ver if is64 else None,
     "openrrVersion": openrr_ver if is64 else None,
+    "rtxRemixMcVersion": rtx_mc_ver if is64 else None,
     "optipatcher": is64,
-    "routes": (["optiscaler"] if is64 else []) + ["reshade-feeder", "reshade-feeder-vulkan", "reshade-feeder-dx9"],
+    "routes": (["optiscaler", "rtx-remix-mc"] if is64 else []) + ["reshade-feeder", "reshade-feeder-vulkan", "reshade-feeder-dx9"],
 }
 open(path, "w", encoding="utf-8").write(json.dumps(meta, indent=2) + "\n")
 PY
@@ -550,6 +597,8 @@ if arch == "x86_64":
         "optiscaler/asi/openrr-amd.asi", "optiscaler/asi/OptiPatcher.asi", "openrr-amd.ini",
         "openrr-amd/shaders/ae.spv", "openrr-amd/shaders-gfx11/ae.spv", "openrr-amd/lang/zh-CN.txt",
         "openrr-amd/OpenRR_LICENSE.txt", "licenses/OptiPatcher_SOURCE.txt",
+        "rtx-remix-mc/remixbridge.dll", "licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt",
+        "licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt",
     ]
     if os.path.isdir(os.path.join(stage, "openrr-amd", "aco")):
         sys.exit("x86_64 Linux package unexpectedly contains Windows-only openrr-amd/aco/")
@@ -561,6 +610,8 @@ else:
         sys.exit("i686 package unexpectedly contains optiscaler/")
     if os.path.isdir(os.path.join(stage, "openrr-amd")):
         sys.exit("i686 package unexpectedly contains openrr-amd/")
+    if os.path.isdir(os.path.join(stage, "rtx-remix-mc")):
+        sys.exit("i686 package unexpectedly contains rtx-remix-mc/")
 
 for rel in required:
     if not os.path.exists(os.path.join(stage, rel)):

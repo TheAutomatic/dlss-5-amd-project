@@ -116,7 +116,7 @@ class App:
     def public_game(self, g: dict) -> dict:
         snap = self.state.snapshot()
         keys = ("id", "source", "store", "appid", "name", "folder", "installDir", "exe", "exeBits", "folderBits",
-                "status", "hasNativeDlssd", "missing", "manual", "override")
+                "isRtxRemixMc", "status", "hasNativeDlssd", "missing", "manual", "override")
         out = {k: g.get(k) for k in keys}
         out["art"] = {k: True for k in (g.get("art") or {})}
         out["record"] = snap["installs"].get(g["folder"]) if g["status"]["installed"] else None
@@ -184,18 +184,19 @@ class App:
             raise ApiError(400, "bad_route", "unknown route: %s" % route)
         if not routes[route]["available"]:
             raise ApiError(400, "route_unavailable",
-                           "The OptiScaler route is only in the 64-bit (x86_64) package." if route == "optiscaler"
+                           "This route is only available in the 64-bit (x86_64) package." if route in ("optiscaler", "rtx-remix-mc")
                            else "This route is not available.")
-        want_nr = True if route != "optiscaler" else bool(body.get("nr", True))
+        is_opti_like = route in ("optiscaler", "rtx-remix-mc")
+        want_nr = True if not is_opti_like else bool(body.get("nr", route == "optiscaler"))
         want_openrr = bool(body.get("openrr"))
         want_optipatcher = bool(body.get("optipatcher"))
         openrr_spoof = "full" if body.get("openrrSpoof") == "full" else "auto"
         if want_openrr:
-            if route != "optiscaler" or not self.pkg.has_openrr:
+            if not is_opti_like or not self.pkg.has_openrr:
                 raise ApiError(400, "openrr_unavailable",
                                "OpenRR is only available on the 64-bit (x86_64) OptiScaler route.")
         if want_optipatcher:
-            if route != "optiscaler" or not self.pkg.has_optipatcher:
+            if not is_opti_like or not self.pkg.has_optipatcher:
                 raise ApiError(400, "optipatcher_unavailable",
                                "OptiPatcher is only available on the 64-bit (x86_64) OptiScaler route.")
         if route == "optiscaler" and not want_nr and not want_openrr:
@@ -205,7 +206,7 @@ class App:
         if model is not None and model not in MODELS:
             raise ApiError(400, "bad_model", "unknown model: %s" % model)
         style = "wilsjo2" if body.get("style") == "wilsjo2" else "renodx"
-        lumenite = bool(body.get("lumenite")) and route != "optiscaler"
+        lumenite = bool(body.get("lumenite")) and not is_opti_like
         dll = (body.get("dll") or "").strip() or None
         dlssd = (body.get("dlssd") or "").strip() or None
         if want_nr:
@@ -222,26 +223,38 @@ class App:
             if not path_ok_for_dll(dlssd):
                 raise ApiError(400, "dlssd_invalid", "Not an nvngx_dlssd.dll or .zip file: %s" % dlssd)
 
-        install_sh_ov = self.updates.prepare_dlssnr_install_sh() if want_nr else None
-        cmd = build_command(
-            self.pkg, folder, "install", route, model, style, lumenite, dll,
-            install_sh_override=install_sh_ov,
-        ) if want_nr else None
-        runner = None if want_nr else (lambda log: addons.install_optiscaler_only(self.pkg, Path(folder), log))
         active_lang = (self.state.snapshot().get("settings", {}).get("lang") or default_lang())
         post_step = None
-        if route == "optiscaler":
+        if route == "rtx-remix-mc":
+            cmd = None
             op_override = self.updates.active_optipatcher_path() if want_optipatcher else None
             orr_override = self.updates.active_openrr_override() if want_openrr else None
-            post_step = lambda log: addons.apply_optiscaler_addons(  # noqa: E731
+            rtx_override = self.updates.active_rtx_mc_override()
+            dnr_override = self.updates.active_dlssnr_override() if want_nr else None
+            runner = lambda log: addons.install_rtx_remix_mc(  # noqa: E731
                 self.pkg, Path(folder), want_nr, want_openrr, openrr_spoof, want_optipatcher, dlssd, log,
                 lang=active_lang, optipatcher_override=op_override, openrr_override=orr_override,
+                rtx_mc_override=rtx_override, dlssnr_override=dnr_override,
             )
-        elif active_lang == "zh" and want_nr:
-            def _apply_zh(log):
-                addons.apply_plugin_language(Path(folder), lang=active_lang, want_nr=True, want_openrr=False)
-                return 0
-            post_step = _apply_zh
+        else:
+            install_sh_ov = self.updates.prepare_dlssnr_install_sh() if want_nr else None
+            cmd = build_command(
+                self.pkg, folder, "install", route, model, style, lumenite, dll,
+                install_sh_override=install_sh_ov,
+            ) if want_nr else None
+            runner = None if want_nr else (lambda log: addons.install_optiscaler_only(self.pkg, Path(folder), log))
+            if route == "optiscaler":
+                op_override = self.updates.active_optipatcher_path() if want_optipatcher else None
+                orr_override = self.updates.active_openrr_override() if want_openrr else None
+                post_step = lambda log: addons.apply_optiscaler_addons(  # noqa: E731
+                    self.pkg, Path(folder), want_nr, want_openrr, openrr_spoof, want_optipatcher, dlssd, log,
+                    lang=active_lang, optipatcher_override=op_override, openrr_override=orr_override,
+                )
+            elif active_lang == "zh" and want_nr:
+                def _apply_zh(log):
+                    addons.apply_plugin_language(Path(folder), lang=active_lang, want_nr=True, want_openrr=False)
+                    return 0
+                post_step = _apply_zh
 
         meta = {
             "gameId": g["id"], "name": g["name"], "folder": folder, "route": route,
@@ -606,12 +619,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.app.jobs.busy():
             raise ApiError(409, "busy", "Another operation is still running.")
         target = str(b.get("target") or "").strip()
-        if target not in ("dlssnr", "openrr", "optipatcher", "presetsOverlay", "all"):
+        if target not in ("dlssnr", "openrr", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
             raise ApiError(400, "bad_target", "Unknown update target: %s" % target)
         if target == "optipatcher" and not (self.app.pkg.bits == 64 and self.app.pkg.has_optiscaler):
             raise ApiError(400, "optipatcher_unavailable", "OptiPatcher is only available on 64-bit (x86_64) packages.")
         if target == "openrr" and not (self.app.pkg.bits == 64 and self.app.pkg.has_openrr):
             raise ApiError(400, "openrr_unavailable", "OpenRR is only available on 64-bit (x86_64) packages.")
+        if target == "rtxRemixMc" and not (self.app.pkg.bits == 64 and self.app.pkg.has_rtx_remix_mc):
+            raise ApiError(400, "rtx_mc_unavailable", "RTX Remix Minecraft patch is only available on 64-bit (x86_64) packages.")
         snap = self.app.state.snapshot()
         s = snap.get("settings") or {}
         inc_pre = self.app.include_prerelease(s)
@@ -639,7 +654,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.app.jobs.busy():
             raise ApiError(409, "busy", "Another operation is still running.")
         target = str(b.get("target") or "").strip()
-        if target not in ("dlssnr", "openrr", "optipatcher", "presetsOverlay"):
+        if target not in ("dlssnr", "openrr", "rtxRemixMc", "optipatcher", "presetsOverlay"):
             raise ApiError(400, "bad_target", "Unknown reset target: %s" % target)
         inc_pre = self.app.include_prerelease()
         with self.app._updates_lock:
