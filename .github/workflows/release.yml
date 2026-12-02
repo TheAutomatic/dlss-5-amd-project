@@ -20,6 +20,10 @@ on:
         description: Build and upload a test ZIP (no Release)
         type: boolean
         default: true
+      upload_linux_draft_id:
+        description: Optional Draft Release ID to replace ONLY the 3 Linux assets (skips Windows build)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -156,7 +160,7 @@ jobs:
 
   build:
     needs: [prepare]
-    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'tag' && needs.prepare.result == 'success' && needs.prepare.outputs.linux_only != 'true'))
+    if: always() && ((github.event_name == 'workflow_dispatch' && inputs.upload_linux_draft_id == '') || (github.event_name == 'push' && github.ref_type == 'tag' && needs.prepare.result == 'success' && needs.prepare.outputs.linux_only != 'true'))
     permissions:
       contents: write
     runs-on: windows-latest
@@ -331,6 +335,8 @@ jobs:
       - name: Resolve version
         id: ver
         shell: bash
+        env:
+          UPLOAD_LINUX_DRAFT_ID: ${{ inputs.upload_linux_draft_id || '' }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
@@ -339,7 +345,7 @@ jobs:
             v="$(tr -d '[:space:]' < VERSION)"
           fi
           if ! printf '%s' "$v" | grep -Eq '^[0-9A-Za-z._-]+$'; then echo "Invalid version: $v" >&2; exit 1; fi
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then v="$v-test-$GITHUB_RUN_NUMBER-${GITHUB_SHA:0:8}"; fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ -z "${UPLOAD_LINUX_DRAFT_ID:-}" ]; then v="$v-test-$GITHUB_RUN_NUMBER-${GITHUB_SHA:0:8}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
@@ -478,7 +484,7 @@ jobs:
           PY
 
       - name: Upload tested Linux packages
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.upload_linux_draft_id == ''
         uses: actions/upload-artifact@v6
         with:
           name: OptiScaler-NR-Linux-test-${{ github.run_id }}
@@ -492,17 +498,22 @@ jobs:
           compression-level: 0
 
       - name: Upload Linux assets directly to Draft Release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.upload_linux_draft_id != '')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
-          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', steps.ver.outputs.version) }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id || inputs.upload_linux_draft_id }}
           RELEASE_VERSION: ${{ steps.ver.outputs.version }}
           LINUX_ARCH: ${{ needs.prepare.outputs.linux_arch || 'all' }}
+          IS_DRAFT_REFRESH: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_linux_draft_id != '' }}
         run: |
           set -euo pipefail
+          if ! [[ "$RELEASE_ID" =~ ^[0-9]+$ ]]; then
+            echo "Invalid RELEASE_ID: $RELEASE_ID" >&2
+            exit 1
+          fi
           work="$RUNNER_TEMP/linux-uploads"
           mkdir -p "$work"
           if [ "$LINUX_ARCH" = "all" ]; then
@@ -516,6 +527,21 @@ jobs:
               "dist/OptiScaler-NR-Linux-${LINUX_ARCH}-${RELEASE_VERSION}.tar.gz"
               "dist/OptiScalerNR-Launcher-Update-Linux.tar.gz"
             )
+          fi
+          if [ "$IS_DRAFT_REFRESH" = "true" ]; then
+            is_draft="$(gh api "repos/$GH_REPO/releases/$RELEASE_ID" --jq '.draft')"
+            if [ "$is_draft" != "true" ]; then
+              echo "Refusing to replace assets on non-draft release $RELEASE_ID" >&2
+              exit 1
+            fi
+            for a in "${assets[@]}"; do
+              aname="$(basename "$a")"
+              old_id="$(gh api "repos/$GH_REPO/releases/$RELEASE_ID/assets" --jq ".[] | select(.name == \"$aname\") | .id" || true)"
+              if [ -n "$old_id" ]; then
+                echo "Deleting old draft Linux asset $aname (id=$old_id)..."
+                gh api -X DELETE "repos/$GH_REPO/releases/assets/$old_id"
+              fi
+            done
           fi
           pids=()
           logs=()
