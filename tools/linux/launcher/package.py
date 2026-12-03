@@ -132,7 +132,7 @@ class Package:
     def camera_filters_version(self) -> str:
         if self.meta.get("cameraFiltersVersion"):
             return str(self.meta["cameraFiltersVersion"])
-        return "1.1.2m1" if self.has_camera_filters else ""
+        return "2.0.0" if self.has_camera_filters else ""
 
     @property
     def has_rtx_remix_mc(self) -> bool:

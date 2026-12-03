@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Threading;
 using System.Windows;
@@ -506,6 +507,25 @@ static class LauncherSmoke
         return FinishSmoke();
     }
 
+    static byte[] BuildSmokeZip(string[] names, byte[][] contents)
+    {
+        using (var ms = new MemoryStream())
+        {
+            using (var za = new ZipArchive(ms, ZipArchiveMode.Create, true))
+            {
+                for (var i = 0; i < names.Length; i++)
+                {
+                    var entry = za.CreateEntry(names[i]);
+                    using (var s = entry.Open())
+                    {
+                        s.Write(contents[i], 0, contents[i].Length);
+                    }
+                }
+            }
+            return ms.ToArray();
+        }
+    }
+
     static void CheckUpdatesCenter()
     {
         var asm = _controller.GetType().Assembly;
@@ -549,6 +569,70 @@ static class LauncherSmoke
         var canonMethod = updType.GetMethod("CanonicalReleaseUrl", BindingFlags.Static | BindingFlags.Public);
         Check((string)canonMethod.Invoke(null, new object[] { "v2.2.0" }) == "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0", "canonical release URL synthesized");
 
+        // Verify DLSSNR-AMD Windows zip staging normalizes upstream paths, preserves compat.json gate, and overlays 32-bit files.
+        var shaMethod = updType.GetMethod("Sha256Hex", BindingFlags.Static | BindingFlags.Public);
+        var stageDlssnrMethod = updType.GetMethod("StageDlssnrZips", BindingFlags.Instance | BindingFlags.Public);
+        var resolveDlssnrMethod = updType.GetMethod("ResolveActiveDlssnr", BindingFlags.Instance | BindingFlags.Public);
+        var resolveBinMethod = updType.GetMethod("ResolveActiveBinaryPath", BindingFlags.Instance | BindingFlags.Public);
+        var tmpUpdRoot = Path.Combine(Path.GetTempPath(), "osnr-smoke-dlssnr-" + Guid.NewGuid().ToString("N"));
+        object smokeUpdMgr = null;
+        try
+        {
+            Directory.CreateDirectory(tmpUpdRoot);
+            smokeUpdMgr = Activator.CreateInstance(updType, new object[] { tmpUpdRoot, "2.2.0-alpha2" });
+            var pe64 = new byte[4096];
+            pe64[0] = 0x4D; pe64[1] = 0x5A;
+            pe64[0x3C] = 0x80;
+            pe64[0x80] = 0x50; pe64[0x81] = 0x45;
+            pe64[0x84] = 0x64; pe64[0x85] = 0x86;
+            pe64[0x94] = 0x02; pe64[0x95] = 0x00;
+            pe64[0x96] = 0x22; pe64[0x97] = 0x20;
+            pe64[0x98] = 0x0B; pe64[0x99] = 0x02;
+            var compatOk = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":1,\"minLauncherVersion\":\"2.2.0-alpha2\"}");
+            var compatBad = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":2}");
+            var dummySpv = new byte[] { 0x03, 0x02, 0x23, 0x07 };
+            var dummyDll = new byte[] { 0x4D, 0x5A, 0x00, 0x00 };
+            var zip64 = BuildSmokeZip(
+                new[] { "optiscaler/asi/dlssnr-amd.asi", "optiscaler/asi/nr_present_probe.exe", "dlssnr-amd/shaders/t.spv", "dlssnr-amd/aco/d3d12_outer.nra", "compat.json" },
+                new[] { pe64, dummyDll, dummySpv, dummySpv, compatOk });
+            var zip32 = BuildSmokeZip(
+                new[] { "reshade/dlssnr_amd.addon32", "dxvk/d3d9.dll", "vulkan/vulkan-1.dll", "compat.json" },
+                new[] { dummyDll, dummyDll, dummyDll, compatOk });
+            var sha64 = (string)shaMethod.Invoke(null, new object[] { zip64 });
+            var staged = (bool)stageDlssnrMethod.Invoke(smokeUpdMgr, new object[] { zip64, zip32, "0.1.0m10", sha64, "2026-12-04", "" });
+            Check(staged, "StageDlssnrZips normalizes upstream Windows archives");
+            var ptr = resolveDlssnrMethod.Invoke(smokeUpdMgr, null);
+            Check(ptr != null && (string)Member(ptr, "Version") == "0.1.0m10", "ResolveActiveDlssnr activates staged 0.1.0m10 override");
+            var activeBin = (string)resolveBinMethod.Invoke(smokeUpdMgr, new object[] { "dlssnr" });
+            Check(activeBin != null && activeBin.EndsWith(Path.Combine("OptiScaler", "plugins", "dlssnr-amd.asi"), StringComparison.OrdinalIgnoreCase),
+                "ResolveActiveBinaryPath returns normalized dlssnr-amd.asi");
+            var stagedDir = Path.Combine(tmpUpdRoot, "updates", "dlssnr", (string)Member(ptr, "Dir"));
+            Check(File.Exists(Path.Combine(stagedDir, "dlssnr-amd", "nr_present_probe.exe")), "StageDlssnrZips maps nr_present_probe.exe");
+            Check(File.Exists(Path.Combine(stagedDir, "reshade", "dlssnr_amd.addon32")), "StageDlssnrZips overlays 32-bit ReShade addon");
+            Check(File.Exists(Path.Combine(stagedDir, "dxvk", "x86", "d3d9.dll")), "StageDlssnrZips maps 32-bit dxvk d3d9.dll to x86");
+            Check(File.Exists(Path.Combine(stagedDir, "vulkan", "x86", "vulkan-1.dll")), "StageDlssnrZips maps 32-bit vulkan-1.dll to x86");
+
+            var badZip = BuildSmokeZip(
+                new[] { "optiscaler/asi/dlssnr-amd.asi", "dlssnr-amd/shaders/t.spv", "dlssnr-amd/aco/d3d12_outer.nra", "compat.json" },
+                new[] { pe64, dummySpv, dummySpv, compatBad });
+            var badSha = (string)shaMethod.Invoke(null, new object[] { badZip });
+            var rejectedBadSchema = false;
+            try
+            {
+                stageDlssnrMethod.Invoke(smokeUpdMgr, new object[] { badZip, null, "0.2.0", badSha, "2026-12-04", "" });
+            }
+            catch (TargetInvocationException tex)
+            {
+                rejectedBadSchema = tex.InnerException is InvalidDataException;
+            }
+            Check(rejectedBadSchema, "StageDlssnrZips rejects unsupported compat.json layoutSchema 2");
+        }
+        finally
+        {
+            if (smokeUpdMgr is IDisposable) ((IDisposable)smokeUpdMgr).Dispose();
+            try { if (Directory.Exists(tmpUpdRoot)) Directory.Delete(tmpUpdRoot, true); } catch { }
+        }
+
         // Verify Updates UI: Refined Option B neutral micro-dot pills + Settings Updates card.
         _window.Width = 1240; _window.Height = 800;
         SelectGame((ListBox)Find("GameList"), false);
@@ -574,10 +658,10 @@ static class LauncherSmoke
         var openRrPill = (Button)Find("OpenRrUpdatePill");
         var openSrPill = (Button)Find("OpenSrUpdatePill");
         var cfPill = (Button)Find("CameraFiltersUpdatePill");
-        Check(mochiPill.IsVisible && Convert.ToString(mochiPill.Content) == "0.1.0m9", "inline MochiUpdatePill visible");
+        Check(mochiPill.IsVisible && Convert.ToString(mochiPill.Content) == "0.1.0m10", "inline MochiUpdatePill visible");
         Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "0.1.7.1plus7", "inline OpenRrUpdatePill visible");
         Check(openSrPill.IsVisible && Convert.ToString(openSrPill.Content) == "0.1.0plus2", "inline OpenSrUpdatePill visible");
-        Check(cfPill.IsVisible && Convert.ToString(cfPill.Content) == "1.1.2m2", "inline CameraFiltersUpdatePill visible");
+        Check(cfPill.IsVisible && Convert.ToString(cfPill.Content) == "2.0.1", "inline CameraFiltersUpdatePill visible");
         AssertLayout("updates-topbar-dark-zh");
         Shot("win-topbar-update-dark-zh", false);
         if (unlockedForUpdates && unlockMap != null)
@@ -710,7 +794,7 @@ static class LauncherSmoke
     static void CheckCommunityLinks()
     {
         var names = new[] { "GithubButton", "MochizukiAuthorButton", "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "BilibiliButton" };
-        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OpenRR-ASI", "https://github.com/TheAutomatic/OpenSR", "https://github.com/TheAutomatic/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088" };
+        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OpenRR-ASI", "https://github.com/TheAutomatic/OpenSR", "https://github.com/D-PhoebeFOX/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088" };
         var panel = (Panel)VisualTreeHelper.GetParent((Button)Find(names[0]));
         Check(panel.Children.Count == names.Length && _window.FindName("OpenRrAuthorButton") == null, "community links replace the old OpenRR button");
         for (int i = 0; i < names.Length; i++) {

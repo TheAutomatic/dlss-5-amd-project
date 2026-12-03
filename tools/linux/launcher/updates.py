@@ -52,6 +52,9 @@ MAX_LAUNCHER_ARCHIVE_BYTES = 25 * 1024 * 1024
 MAX_COMPONENT_ARCHIVE_BYTES = 192 * 1024 * 1024
 MAX_COMPONENT_EXTRACTED_BYTES = 512 * 1024 * 1024
 MAX_COMPONENT_ENTRIES = 5000
+MAX_DLSSNR_ARCHIVE_BYTES = 512 * 1024 * 1024
+MAX_DLSSNR_EXTRACTED_BYTES = 1024 * 1024 * 1024
+MAX_DLSSNR_ENTRIES = 8000
 MAX_HEADER_BYTES = 32 * 1024
 MIN_ASI_BYTES = 4096
 MAX_REDIRECTS = 5
@@ -1480,7 +1483,7 @@ class UpdateManager:
 
             # DLSSNR-AMD (mochizuki)
             dnr_supported = bool(self.pkg and self.pkg.ok)
-            dnr_bundled = (self.pkg.upstream_version if self.pkg else "") or "0.1.0m8"
+            dnr_bundled = (self.pkg.upstream_version if self.pkg else "") or "0.1.0m9"
             dnr_ov = self.active_dlssnr_override()
             dnr_active_ver = dnr_ov["version"] if dnr_ov else dnr_bundled
             remote_dnr = manifest.get("dlssnr") if isinstance(manifest, dict) else None
@@ -1932,7 +1935,7 @@ class UpdateManager:
                 expected_sha = str(spec.get("linux32Sha256") or "").lower()
             if not _is_allowed_manifest_target_url("dlssnr", url) or not _SHA256_RE.match(expected_sha):
                 raise ValueError("Invalid DLSSNR-AMD manifest entry for this architecture.")
-            data = self._download_with_fallback(url, MAX_COMPONENT_ARCHIVE_BYTES, 120.0, clean_mirror, clean_proxy)
+            data = self._download_with_fallback(url, MAX_DLSSNR_ARCHIVE_BYTES, 300.0, clean_mirror, clean_proxy)
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
                 raise ValueError("DLSSNR-AMD archive SHA-256 mismatch.")
@@ -2093,7 +2096,13 @@ class UpdateManager:
         stage = self._dlssnr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
         final_dir = self._dlssnr_root / sha12
         try:
-            safe_extract_tar_gz(tgz_bytes, stage, strip_single_root=True)
+            safe_extract_tar_gz(
+                tgz_bytes,
+                stage,
+                strip_single_root=True,
+                max_bytes=MAX_DLSSNR_EXTRACTED_BYTES,
+                max_entries=MAX_DLSSNR_ENTRIES,
+            )
             self._verify_archive_compat(stage, "dlssnr")
             if not (stage / "install.sh").is_file() or not (stage / "dlssnr-amd").is_dir():
                 raise ValueError("DLSSNR-AMD archive missing install.sh or dlssnr-amd/.")

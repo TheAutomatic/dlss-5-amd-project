@@ -721,9 +721,9 @@ function renderDetail() {
     const orrPill = updInlineBtn('openrr', (updItems.openrr && updItems.openrr.remoteVersion) || '');
     const cfPill = updInlineBtn('cameraFilters', (updItems.cameraFilters && updItems.cameraFilters.remoteVersion) || '');
     const opPill = updInlineBtn('optipatcher', t('upd_inline_upd'));
-    const dnrVer = (updItems.dlssnr && updItems.dlssnr.activeVersion) || p.upstreamVersion || '0.1.0m8';
+    const dnrVer = (updItems.dlssnr && updItems.dlssnr.activeVersion) || p.upstreamVersion || '0.1.0m9';
     const orrVer = (updItems.openrr && updItems.openrr.activeVersion) || (p.openrr && p.openrr.version) || '0.1.7.1plus6';
-    const cfVer = (updItems.cameraFilters && updItems.cameraFilters.activeVersion) || (p.cameraFilters && p.cameraFilters.version) || '1.1.2m1';
+    const cfVer = (updItems.cameraFilters && updItems.cameraFilters.activeVersion) || (p.cameraFilters && p.cameraFilters.version) || '2.0.0';
     const openRrRows = hasOpenRr ? `
         <div class="row">${icon('layers')}<div><div class="t t-flex"><span>${esc(t('p_openrr', { ver: orrVer }))}</span>${orrPill}${dlssdBadge}</div><div class="d">${esc(t('p_openrr_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.openrr}" data-act="toggle-openrr"><span class="lbl">${esc(f.openrr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
@@ -878,7 +878,7 @@ function renderStatus() {
   } else {
     const inst = S.games.filter((g) => g.status.installed).length;
     const orr = p.openrr && p.openrr.available ? ` · OpenRR ${p.openrr.version || '0.1.7.1plus6'}` : '';
-    const cf = p.cameraFilters && p.cameraFilters.available ? ` · CameraFilters ${p.cameraFilters.version || '1.1.2m1'}` : '';
+    const cf = p.cameraFilters && p.cameraFilters.available ? ` · CameraFilters ${p.cameraFilters.version || '2.0.0'}` : '';
     el.innerHTML = `<span class="dot ok" style="opacity:${p.ok ? 1 : 0}"></span><span>${esc(t('ready'))} · ${esc(t('games_n', { n: S.games.length }))}${inst ? ` · ${esc(t('inst_n', { n: inst }))}` : ''}${p.upstreamVersion ? ` · DLSSNR-AMD ${esc(p.upstreamVersion)}` : ''}${esc(orr)}${esc(cf)}</span>`;
   }
 }
@@ -1240,7 +1240,7 @@ function settingsHtml() {
         <dt>${esc(t('set_arch'))}</dt><dd>Linux ${esc(p.arch)} · ${esc(t('bits', { b: p.bits }))}</dd>
         <dt>${esc(t('set_up'))}</dt><dd>${esc(p.upstreamVersion || '—')}</dd>
         ${hasOpenRr ? `<dt>${esc(t('set_openrr'))}</dt><dd>${esc(p.openrr.version || '0.1.7.1plus6')}${p.optipatcher ? ' · OptiPatcher' : ''}</dd>` : ''}
-        ${hasCameraFilters ? `<dt>${esc(t('set_cf'))}</dt><dd>${esc(p.cameraFilters.version || '1.1.2m1')}</dd>` : ''}
+        ${hasCameraFilters ? `<dt>${esc(t('set_cf'))}</dt><dd>${esc(p.cameraFilters.version || '2.0.0')}</dd>` : ''}
         ${hasRtxMc ? `<dt>${esc(t('set_rtx_mc'))}</dt><dd>${esc(p.rtxRemixMc.version || '0.1.1-amd.3')}</dd>` : ''}
         <dt>${esc(t('set_path'))}</dt><dd title="${esc(p.root || '')}">${esc(p.root || '—')}</dd>
         <dt>${esc(t('set_model'))}</dt><dd class="wrap">${mc('small')}${mc('aardwold')}${dc}</dd>

@@ -33,15 +33,15 @@
     }
   },
   "dlssnr": {
-    "version": "0.1.0m8",
-    "archiveName": "DLSSNR-AMD-Vulkan-Windows-0.1.0m8-preview-x86_64.zip",
-    "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Windows-0.1.0m8-preview-x86_64.zip",
-    "archiveSha256": "600751722905fa9442423afba39c2866ee93d767766c4d9000262089325975eb",
-    "archive32Name": "DLSSNR-AMD-Vulkan-Windows-0.1.0m8-preview-i686.zip",
-    "archive32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Windows-0.1.0m8-preview-i686.zip",
-    "archive32Sha256": "92a87e0f303bc30d8d7cec7207eaa0585c9960a364bd4aa582d50e085fb99fd3",
+    "version": "0.1.0m9",
+    "archiveName": "DLSSNR-AMD-Vulkan-Windows-0.1.0m9-preview-x86_64.zip",
+    "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m9/DLSSNR-AMD-Vulkan-Windows-0.1.0m9-preview-x86_64.zip",
+    "archiveSha256": "19d06d4069861fc5308211e98518d194520dbbeec12fd009e92a5ca5549f545d",
+    "archive32Name": "DLSSNR-AMD-Vulkan-Windows-0.1.0m9-preview-i686.zip",
+    "archive32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m9/DLSSNR-AMD-Vulkan-Windows-0.1.0m9-preview-i686.zip",
+    "archive32Sha256": "6fea6369ab15f541662a7854d3f5809e7b8c727475ec1666d8f2a472e3834657",
     "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
-    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
+    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m9/DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
     "langArchiveSha256": "7412f8b3752fc1ea0c51f1c75e5c622c94a156e812c5e9bf01b65871809b31b3"
   },
   "openrr": {
@@ -57,10 +57,10 @@
     "archiveSha256": "2d1f1088122e935cf082231197769f0ac67c7230dcc13083232f4b041f525844"
   },
   "cameraFilters": {
-    "version": "1.1.2m1",
-    "archiveName": "CameraFilters-v1.1.2m1-win64.zip",
-    "archiveUrl": "https://github.com/TheAutomatic/CameraFilters/releases/download/v1.1.2m1/CameraFilters-v1.1.2m1-win64.zip",
-    "archiveSha256": "29219d8ab33020ff2dbf8477110b44c6f80d7b83663197a8a26a7fefb7146276"
+    "version": "2.0.0",
+    "archiveName": "CameraFilters-v2.0.0-win64.zip",
+    "archiveUrl": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v2.0.0/CameraFilters-v2.0.0-win64.zip",
+    "archiveSha256": "97c2c24c35cafe8d81ca6404b254fb24adb64ae29774c922a6992b80dbdfe65c"
   },
   "optipatcher": {
     "fileName": "OptiPatcher.asi",
@@ -82,22 +82,22 @@
     }
   },
   "mochizukiLinux": {
-    "version": "0.1.0m8",
-    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m8",
+    "version": "0.1.0m9",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m9",
     "archives": {
       "x86_64": {
-        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.0m8-x86_64.tar.gz",
-        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Linux-0.1.0m8-x86_64.tar.gz",
-        "archiveSha256": "3d07db22b79da69568e296c36832160ec26a74a15c6f464cb33fab26594ce207"
+        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.0m9-x86_64.tar.gz",
+        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m9/DLSSNR-AMD-Vulkan-Linux-0.1.0m9-x86_64.tar.gz",
+        "archiveSha256": "0e61611a2d4e0e0ed70c95c19929946ba8af3670813490d263bdbbb6cc637f21"
       },
       "i686": {
-        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.0m8-i686.tar.gz",
-        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Linux-0.1.0m8-i686.tar.gz",
-        "archiveSha256": "dc2c1d5338de38400f003d0802e26b19258f082db6e4e7f490f8d2902aea082b"
+        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.0m9-i686.tar.gz",
+        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m9/DLSSNR-AMD-Vulkan-Linux-0.1.0m9-i686.tar.gz",
+        "archiveSha256": "1f446ab592a2c5bff88340435a4814ee959885286025f9056bad24e8c46e9318"
       }
     },
     "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
-    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
+    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m9/DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
     "langArchiveSha256": "7412f8b3752fc1ea0c51f1c75e5c622c94a156e812c5e9bf01b65871809b31b3"
   }
 }

@@ -864,7 +864,9 @@ class TestUpdates(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mgr._stage_camera_filters_archive(bad_cf_zip.getvalue(), "1.2.0", hashlib.sha256(bad_cf_zip.getvalue()).hexdigest(), "2026-12-02")
 
-            # 2) DLSSNR tar.gz hot-update overlays bundled optiscaler/release & CJK lang, activates & resets
+            # 2) DLSSNR tar.gz hot-update overlays bundled optiscaler/release & CJK lang, activates, checks layoutSchema & resets
+            self.assertGreaterEqual(updates.MAX_DLSSNR_ARCHIVE_BYTES, 512 * 1024 * 1024)
+            self.assertGreaterEqual(updates.MAX_DLSSNR_EXTRACTED_BYTES, 1024 * 1024 * 1024)
             tbuf = _io.BytesIO()
             with _tf.open(fileobj=tbuf, mode="w:gz") as tf:
                 for rel, content in [
@@ -872,6 +874,7 @@ class TestUpdates(unittest.TestCase):
                     ("DLSSNR-AMD/dlssnr-amd/readme.txt", b"m9"),
                     ("DLSSNR-AMD/optiscaler/asi/dlssnr-amd.asi", pe64),
                     ("DLSSNR-AMD/reshade/dlssnr_amd.addon64", pe64),
+                    ("DLSSNR-AMD/compat.json", json.dumps({"component": "dlssnr", "layoutSchema": 1}).encode("utf-8")),
                 ]:
                     ti = _tf.TarInfo(rel)
                     ti.size = len(content)
@@ -886,6 +889,21 @@ class TestUpdates(unittest.TestCase):
             self.assertTrue((dov["path"] / "dlssnr-amd" / "lang" / "zh-CN.txt").is_file())
             mgr.reset("dlssnr")
             self.assertIsNone(mgr.active_dlssnr_override())
+
+            bad_dnr_tbuf = _io.BytesIO()
+            with _tf.open(fileobj=bad_dnr_tbuf, mode="w:gz") as tf:
+                for rel, content in [
+                    ("DLSSNR-AMD/install.sh", b"#!/bin/sh\necho m99\n"),
+                    ("DLSSNR-AMD/dlssnr-amd/readme.txt", b"m99"),
+                    ("DLSSNR-AMD/optiscaler/asi/dlssnr-amd.asi", pe64),
+                    ("DLSSNR-AMD/reshade/dlssnr_amd.addon64", pe64),
+                    ("DLSSNR-AMD/compat.json", json.dumps({"component": "dlssnr", "layoutSchema": 2}).encode("utf-8")),
+                ]:
+                    ti = _tf.TarInfo(rel)
+                    ti.size = len(content)
+                    tf.addfile(ti, _io.BytesIO(content))
+            with self.assertRaises(ValueError):
+                mgr._stage_dlssnr_archive(bad_dnr_tbuf.getvalue(), "0.9.0", hashlib.sha256(bad_dnr_tbuf.getvalue()).hexdigest(), "2026-12-04")
 
             # 2a) RTX Remix Minecraft zip hot-update activates, verifies PE64, rejects bad compat.json, and resets
             (pkg_root / "rtx-remix-mc").mkdir(parents=True, exist_ok=True)

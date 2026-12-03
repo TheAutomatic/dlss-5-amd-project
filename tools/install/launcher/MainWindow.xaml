@@ -768,7 +768,7 @@
                           <Button x:Name="MochiShareCodeButton" Style="{DynamicResource CardAction}"/>
                         </StackPanel>
                         <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                          <CheckBox x:Name="MochiCheck" Style="{DynamicResource ToggleSwitch}" Content="mochizuki 0.1.0m8" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" IsChecked="True" IsEnabled="True"/>
+                          <CheckBox x:Name="MochiCheck" Style="{DynamicResource ToggleSwitch}" Content="mochizuki 0.1.0m9" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" IsChecked="True" IsEnabled="True"/>
                           <Button x:Name="MochiUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
                         </WrapPanel>
                       </DockPanel>
@@ -866,7 +866,7 @@
                   <StackPanel>
                     <DockPanel>
                       <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <CheckBox x:Name="CameraFiltersToggle" Style="{DynamicResource ToggleSwitch}" Content="CameraFilters 1.1.2m1" IsChecked="False" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"/>
+                        <CheckBox x:Name="CameraFiltersToggle" Style="{DynamicResource ToggleSwitch}" Content="CameraFilters 2.0.0" IsChecked="False" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"/>
                         <Button x:Name="CameraFiltersUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
                       </WrapPanel>
                     </DockPanel>
@@ -1538,7 +1538,7 @@
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                   <Button x:Name="OpenSrButton" Content="OpenSR" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OpenSR"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
-                  <Button x:Name="CameraFiltersButton" Content="CameraFilters" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/CameraFilters"
+                  <Button x:Name="CameraFiltersButton" Content="CameraFilters" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/D-PhoebeFOX/CameraFilters"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                   <Button x:Name="RtxRemixMcPatchButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>

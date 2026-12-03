@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-03",
+  "generated": "2026-12-04",
   "launcher": {
     "stable": {
       "version": "2.1.0",
@@ -10,15 +10,11 @@
       "summaryEn": "OptiScaler + DLSSNR-AMD + OpenRR stable release"
     },
     "prerelease": {
-      "version": "2.2.0-alpha",
-      "tag": "v2.2.0-alpha",
-      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0-alpha",
-      "summaryZh": "新增 CameraFilters v1.1.2m1 相机滤镜与热更新、OpenSR 实验性支持（Windows），同步支持应用内自更新与全组件独立热更新",
-      "summaryEn": "Added CameraFilters v1.1.2m1 post-processing filters & hot-updates, experimental OpenSR (Windows), plus in-app self-update & per-component hot-updates",
-      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha/OptiScalerNR-Launcher-Update-Windows.zip",
-      "winUpdateSha256": "a518c73983f3a126c5137050e8447ea65614c7da04b62321cfc73e31a7eca74f",
-      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha/OptiScalerNR-Launcher-Update-Linux.tar.gz",
-      "linuxUpdateSha256": "0594cdb84cbc45a529b157e4949850eb590be7b449ac0270fb57eb61dcbff993"
+      "version": "2.2.0-alpha2",
+      "tag": "v2.2.0-alpha2",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0-alpha2",
+      "summaryZh": "升级 DLSSNR-AMD 0.1.0m9（Streamline 代理与 Vulkan 兼容修复）、CameraFilters v2.0.0（HDR/AutoHDR 与 UI/HUD 保护），并修复 DLSSNR 热更新包体上限与 Windows 解压路径映射",
+      "summaryEn": "Updated DLSSNR-AMD to 0.1.0m9 (Streamline proxy & Vulkan fixes), CameraFilters to v2.0.0 (HDR/AutoHDR + HUD protection), and fixed DLSSNR hot-update size caps & Windows archive path mapping"
     }
   },
   "optipatcher": {
@@ -45,19 +41,19 @@
     "minLauncherVersion": "2.1.1-alpha4"
   },
   "dlssnr": {
-    "version": "0.1.0m8",
+    "version": "0.1.0m9",
     "layoutSchema": 1,
-    "updated": "2026-12-02",
-    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Windows-0.1.0m8-preview-x86_64.zip",
-    "win64Sha256": "600751722905fa9442423afba39c2866ee93d767766c4d9000262089325975eb",
-    "win32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Windows-0.1.0m8-preview-i686.zip",
-    "win32Sha256": "92a87e0f303bc30d8d7cec7207eaa0585c9960a364bd4aa582d50e085fb99fd3",
-    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Linux-0.1.0m8-x86_64.tar.gz",
-    "linux64Sha256": "3d07db22b79da69568e296c36832160ec26a74a15c6f464cb33fab26594ce207",
-    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m8/DLSSNR-AMD-Vulkan-Linux-0.1.0m8-i686.tar.gz",
-    "linux32Sha256": "dc2c1d5338de38400f003d0802e26b19258f082db6e4e7f490f8d2902aea082b",
-    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m8",
-    "minLauncherVersion": "2.1.1-alpha5"
+    "updated": "2026-12-04",
+    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m9/DLSSNR-AMD-Vulkan-Windows-0.1.0m9-preview-x86_64.zip",
+    "win64Sha256": "19d06d4069861fc5308211e98518d194520dbbeec12fd009e92a5ca5549f545d",
+    "win32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m9/DLSSNR-AMD-Vulkan-Windows-0.1.0m9-preview-i686.zip",
+    "win32Sha256": "6fea6369ab15f541662a7854d3f5809e7b8c727475ec1666d8f2a472e3834657",
+    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m9/DLSSNR-AMD-Vulkan-Linux-0.1.0m9-x86_64.tar.gz",
+    "linux64Sha256": "0e61611a2d4e0e0ed70c95c19929946ba8af3670813490d263bdbbb6cc637f21",
+    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m9/DLSSNR-AMD-Vulkan-Linux-0.1.0m9-i686.tar.gz",
+    "linux32Sha256": "1f446ab592a2c5bff88340435a4814ee959885286025f9056bad24e8c46e9318",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m9",
+    "minLauncherVersion": "2.2.0-alpha2"
   },
   "openrr": {
     "version": "0.1.7.1plus6",
@@ -78,12 +74,12 @@
     "minLauncherVersion": "2.1.1-alpha6"
   },
   "cameraFilters": {
-    "version": "1.1.2m1",
+    "version": "2.0.0",
     "layoutSchema": 1,
     "updated": "2026-12-03",
-    "url": "https://github.com/TheAutomatic/CameraFilters/releases/download/v1.1.2m1/CameraFilters-v1.1.2m1-win64.zip",
-    "sha256": "29219d8ab33020ff2dbf8477110b44c6f80d7b83663197a8a26a7fefb7146276",
-    "releaseUrl": "https://github.com/TheAutomatic/CameraFilters/releases/tag/v1.1.2m1",
+    "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v2.0.0/CameraFilters-v2.0.0-win64.zip",
+    "sha256": "97c2c24c35cafe8d81ca6404b254fb24adb64ae29774c922a6992b80dbdfe65c",
+    "releaseUrl": "https://github.com/D-PhoebeFOX/CameraFilters/releases/tag/v2.0.0",
     "minLauncherVersion": "2.2.0-alpha"
   },
   "rtxRemixMc": {
@@ -96,10 +92,10 @@
     "minLauncherVersion": "2.1.1-alpha5"
   },
   "components": {
-    "dlssnr": "0.1.0m8",
+    "dlssnr": "0.1.0m9",
     "openrr": "0.1.7.1plus6",
     "opensr": "0.1.0plus1",
-    "cameraFilters": "1.1.2m1",
+    "cameraFilters": "2.0.0",
     "optiscaler": "v10.0.0-pre1_20261201_3323e847",
     "rtxRemixMc": "0.1.1-amd.3"
   }

@@ -750,7 +750,7 @@ def apply_optiscaler_addons(
                 log("err", "CameraFilters is not bundled in this package (x86_64 only).")
                 return 1
             cf_asi_src = (camera_filters_override or {}).get("asiPath") or (root / "optiscaler" / "asi" / "CameraFilters.asi")
-            cf_ver_label = (camera_filters_override or {}).get("version") or pkg.camera_filters_version or "1.1.2m1"
+            cf_ver_label = (camera_filters_override or {}).get("version") or pkg.camera_filters_version or "2.0.0"
             if not Path(cf_asi_src).is_file() or not is_pe64_file(Path(cf_asi_src)):
                 log("err", "CameraFilters payload is missing or invalid (CameraFilters.asi).")
                 return 1

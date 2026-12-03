@@ -16,7 +16,7 @@ $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $wpf = Join-Path $fw 'WPF'
 $smoke = Join-Path $launcherDir 'launcher-smoke.exe'
 $cscArgs = @('/nologo', '/noconfig', '/nostdlib+', '/target:exe', '/platform:x64', '/warnaserror+', "/out:$smoke")
-foreach ($r in @((Join-Path $fw 'mscorlib.dll'), (Join-Path $fw 'System.dll'), (Join-Path $fw 'System.Core.dll'), (Join-Path $fw 'System.Xaml.dll'),
+foreach ($r in @((Join-Path $fw 'mscorlib.dll'), (Join-Path $fw 'System.dll'), (Join-Path $fw 'System.Core.dll'), (Join-Path $fw 'System.IO.Compression.dll'), (Join-Path $fw 'System.Xaml.dll'),
                  (Join-Path $wpf 'WindowsBase.dll'), (Join-Path $wpf 'PresentationCore.dll'), (Join-Path $wpf 'PresentationFramework.dll'))) {
     $cscArgs += "/r:$r"
 }

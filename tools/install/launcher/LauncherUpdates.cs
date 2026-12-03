@@ -226,6 +226,9 @@ namespace OptScalerNR.Launcher
         const int MaxComponentArchiveBytes = 192 * 1024 * 1024;
         const long MaxComponentExtractedBytes = 512L * 1024 * 1024;
         const int MaxComponentEntries = 5000;
+        const int MaxDlssnrArchiveBytes = 512 * 1024 * 1024;
+        const long MaxDlssnrExtractedBytes = 1024L * 1024 * 1024;
+        const int MaxDlssnrEntries = 8000;
         const int MinPeBytes = 4096;
 
         static readonly Regex SemVerRegex = new Regex(@"^v?(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z._-]+))?(?:\+.*)?$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -2165,14 +2168,14 @@ namespace OptScalerNR.Launcher
                     var curVer = cur != null ? cur.Version : BundledVersions.Dlssnr;
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
-                    var zip64 = DownloadWithFallback(spec.Win64Url, MaxComponentArchiveBytes, 120000, cleanMirror, cleanProxy);
+                    var zip64 = DownloadWithFallback(spec.Win64Url, MaxDlssnrArchiveBytes, 300000, cleanMirror, cleanProxy);
                     var sha64 = Sha256Hex(zip64);
                     if (!string.Equals(sha64, spec.Win64Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("DLSSNR-AMD x86_64 archive SHA-256 mismatch.");
                     byte[] zip32 = null;
                     if (!string.IsNullOrEmpty(spec.Win32Url) && !string.IsNullOrEmpty(spec.Win32Sha256))
                     {
-                        zip32 = DownloadWithFallback(spec.Win32Url, MaxComponentArchiveBytes, 120000, cleanMirror, cleanProxy);
+                        zip32 = DownloadWithFallback(spec.Win32Url, MaxDlssnrArchiveBytes, 300000, cleanMirror, cleanProxy);
                         var sha32 = Sha256Hex(zip32);
                         if (!string.Equals(sha32, spec.Win32Sha256, StringComparison.OrdinalIgnoreCase))
                             throw new InvalidDataException("DLSSNR-AMD i686 archive SHA-256 mismatch.");
@@ -2353,18 +2356,61 @@ namespace OptScalerNR.Launcher
             }
         }
 
+        static void CopyNormalizedFirst(string srcRoot, string dstRoot, string[] srcCandidates, string dstRel, bool overwrite)
+        {
+            var dstPath = Path.Combine(dstRoot, dstRel.Replace('/', Path.DirectorySeparatorChar));
+            if (!overwrite && File.Exists(dstPath)) return;
+            if (File.Exists(dstPath) && IsReparsePoint(dstPath))
+                throw new InvalidDataException("Refusing to overwrite symlink/reparse point: " + dstPath);
+            for (var i = 0; i < srcCandidates.Length; i++)
+            {
+                var srcPath = Path.Combine(srcRoot, srcCandidates[i].Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(srcPath) || IsReparsePoint(srcPath)) continue;
+                var parent = Path.GetDirectoryName(dstPath);
+                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                File.Copy(srcPath, dstPath, true);
+                return;
+            }
+        }
+
         public bool StageDlssnrZips(byte[] zip64Bytes, byte[] zip32Bytes, string version, string sha256Hex, string updated, string packageRoot)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_dlssnrRoot);
             var stage = Path.Combine(_dlssnrRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var stage32 = Path.Combine(_dlssnrRoot, ".stage32-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             var finalDir = Path.Combine(_dlssnrRoot, sha12);
             try
             {
-                SafeExtractZip(zip64Bytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
-                if (zip32Bytes != null)
-                    SafeExtractZip(zip32Bytes, stage, null, true, MaxComponentExtractedBytes, MaxComponentEntries);
+                SafeExtractZip(zip64Bytes, stage, null, false, MaxDlssnrExtractedBytes, MaxDlssnrEntries);
                 VerifyArchiveCompatJson(stage, "dlssnr");
+
+                // Map upstream DLSSNR-AMD Windows archive paths to the launcher's expected runtime layout.
+                CopyNormalizedFirst(stage, stage, new[] { "optiscaler/asi/dlssnr-amd.asi" }, "OptiScaler/plugins/dlssnr-amd.asi", false);
+                CopyNormalizedFirst(stage, stage, new[] { "optiscaler/asi/nr_present_probe.exe", "nr_present_probe.exe" }, "dlssnr-amd/nr_present_probe.exe", false);
+                CopyNormalizedFirst(stage, stage, new[] { "optiscaler/asi/DearImGui-LICENSE.txt" }, "Licenses/DearImGui-LICENSE.txt", false);
+                CopyNormalizedFirst(stage, stage, new[] { "optiscaler/asi/Inter-LICENSE.txt" }, "Licenses/Inter-LICENSE.txt", false);
+
+                if (zip32Bytes != null)
+                {
+                    try
+                    {
+                        SafeExtractZip(zip32Bytes, stage32, null, false, MaxDlssnrExtractedBytes, MaxDlssnrEntries);
+                        VerifyArchiveCompatJson(stage32, "dlssnr");
+                        CopyNormalizedFirst(stage32, stage, new[] { "reshade/ReShade32.dll" }, "reshade/ReShade32.dll", true);
+                        CopyNormalizedFirst(stage32, stage, new[] { "reshade/dlssnr_amd.addon32" }, "reshade/dlssnr_amd.addon32", true);
+                        CopyNormalizedFirst(stage32, stage, new[] { "reshade/vk-override/implicit_layer/ReShade32.json" }, "reshade/vk-override/implicit_layer/ReShade32.json", true);
+                        CopyNormalizedFirst(stage32, stage, new[] { "dxvk/d3d9.dll", "dxvk/x86/d3d9.dll" }, "dxvk/x86/d3d9.dll", true);
+                        CopyNormalizedFirst(stage32, stage, new[] { "dxvk/dxgi.dll", "dxvk/x86/dxgi.dll" }, "dxvk/x86/dxgi.dll", true);
+                        CopyNormalizedFirst(stage32, stage, new[] { "vulkan/vulkan-1.dll", "vulkan/x86/vulkan-1.dll" }, "vulkan/x86/vulkan-1.dll", true);
+                        CopyNormalizedFirst(stage32, stage, new[] { "vulkan/Vulkan-Loader-LICENSE.txt", "vulkan/x86/Vulkan-Loader-LICENSE.txt" }, "vulkan/x86/Vulkan-Loader-LICENSE.txt", true);
+                        CopyNormalizedFirst(stage32, stage, new[] { "vulkan/Vulkan-Loader-PATCHES.diff", "vulkan/x86/Vulkan-Loader-PATCHES.diff" }, "vulkan/x86/Vulkan-Loader-PATCHES.diff", true);
+                    }
+                    finally
+                    {
+                        try { if (Directory.Exists(stage32)) Directory.Delete(stage32, true); } catch { }
+                    }
+                }
 
                 var asi = Path.Combine(stage, "OptiScaler", "plugins", "dlssnr-amd.asi");
                 if (!File.Exists(asi)) asi = Path.Combine(stage, "dlssnr-amd.asi");
@@ -2698,12 +2744,12 @@ namespace OptScalerNR.Launcher
                         },
                         Dlssnr = new UpdateManifestDlssnrItem
                         {
-                            Version = "0.1.0m9",
+                            Version = "0.1.0m10",
                             LayoutSchema = 1,
-                            Updated = "2026-12-02",
-                            Win64Url = "https://github.com/" + RepoOwner + "/DLSSNR-AMD/releases/download/v0.1.0m9/DLSSNR-AMD-Vulkan-Windows-0.1.0m9-preview-x86_64.zip",
+                            Updated = "2026-12-04",
+                            Win64Url = "https://github.com/" + RepoOwner + "/DLSSNR-AMD/releases/download/v0.1.0m10/DLSSNR-AMD-Vulkan-Windows-0.1.0m10-preview-x86_64.zip",
                             Win64Sha256 = new string('b', 64),
-                            MinLauncherVersion = "2.1.1-alpha5"
+                            MinLauncherVersion = "2.2.0-alpha2"
                         },
                         OpenRr = new UpdateManifestBinaryItem
                         {
@@ -2725,12 +2771,12 @@ namespace OptScalerNR.Launcher
                         },
                         CameraFilters = new UpdateManifestBinaryItem
                         {
-                            Version = "1.1.2m2",
+                            Version = "2.0.1",
                             LayoutSchema = 1,
-                            Updated = "2026-12-02",
-                            Url = "https://github.com/" + RepoOwner + "/CameraFilters/releases/download/v1.1.2m2/CameraFilters-v1.1.2m2-win64.zip",
+                            Updated = "2026-12-04",
+                            Url = "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v2.0.1/CameraFilters-v2.0.1-win64.zip",
                             Sha256 = new string('8', 64),
-                            MinLauncherVersion = "2.1.1-alpha6"
+                            MinLauncherVersion = "2.2.0-alpha"
                         },
                         RtxRemixMc = new UpdateManifestBinaryItem
                         {
