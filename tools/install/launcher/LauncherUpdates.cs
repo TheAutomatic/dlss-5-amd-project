@@ -26,6 +26,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "dlssnr", EmitDefaultValue = false)] public UpdateManifestDlssnrItem Dlssnr;
         [DataMember(Name = "openrr", EmitDefaultValue = false)] public UpdateManifestBinaryItem OpenRr;
         [DataMember(Name = "opensr", EmitDefaultValue = false)] public UpdateManifestBinaryItem OpenSr;
+        [DataMember(Name = "cameraFilters", EmitDefaultValue = false)] public UpdateManifestBinaryItem CameraFilters;
         [DataMember(Name = "rtxRemixMc", EmitDefaultValue = false)] public UpdateManifestBinaryItem RtxRemixMc;
         [DataMember(Name = "optipatcher", EmitDefaultValue = false)] public UpdateManifestBinaryItem OptiPatcher;
         [DataMember(Name = "launcherOverrides", EmitDefaultValue = false)] public UpdateManifestDataItem LauncherOverrides;
@@ -169,6 +170,13 @@ namespace OptScalerNR.Launcher
         public string OpenSrActiveVersion;
         public string OpenSrRemoteVersion;
 
+        public bool CameraFiltersHasOverride;
+        public bool CameraFiltersUpdateAvailable;
+        public bool CameraFiltersCompatible;
+        public string CameraFiltersBundledVersion;
+        public string CameraFiltersActiveVersion;
+        public string CameraFiltersRemoteVersion;
+
         public bool RtxMcHasOverride;
         public bool RtxMcUpdateAvailable;
         public bool RtxMcCompatible;
@@ -279,6 +287,7 @@ namespace OptScalerNR.Launcher
         readonly string _presetsOverlayPath;
         readonly string _openRrRoot;
         readonly string _openSrRoot;
+        readonly string _cameraFiltersRoot;
         readonly string _dlssnrRoot;
         readonly string _rtxMcRoot;
         readonly string _currentVersion;
@@ -295,6 +304,7 @@ namespace OptScalerNR.Launcher
             _presetsOverlayPath = Path.Combine(_updatesDir, "presets-overlay.json");
             _openRrRoot = Path.Combine(_updatesDir, "openrr");
             _openSrRoot = Path.Combine(_updatesDir, "opensr");
+            _cameraFiltersRoot = Path.Combine(_updatesDir, "camera-filters");
             _dlssnrRoot = Path.Combine(_updatesDir, "dlssnr");
             _rtxMcRoot = Path.Combine(_updatesDir, "rtx-remix-mc");
             _currentVersion = (currentVersion ?? "").Trim().TrimStart('v', 'V');
@@ -584,6 +594,12 @@ namespace OptScalerNR.Launcher
             if (kind == "opensr")
             {
                 return url.StartsWith("https://github.com/" + RepoOwner + "/OpenSR/releases/download/", StringComparison.OrdinalIgnoreCase)
+                    || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
+            }
+            if (kind == "cameraFilters")
+            {
+                return url.StartsWith("https://github.com/" + RepoOwner + "/CameraFilters/releases/download/", StringComparison.OrdinalIgnoreCase)
+                    || url.StartsWith("https://github.com/D-PhoebeFOX/CameraFilters/releases/download/", StringComparison.OrdinalIgnoreCase)
                     || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
             }
             if (kind == "dlssnr")
@@ -917,6 +933,19 @@ namespace OptScalerNR.Launcher
             return ptr;
         }
 
+        public ActiveComponentPointer ResolveActiveCameraFilters()
+        {
+            var ptr = ReadActivePointer(_cameraFiltersRoot);
+            if (ptr == null) return null;
+            var cmp = CompareComponentVersions(ptr.Version, BundledVersions.CameraFilters);
+            if (cmp.HasValue && cmp.Value <= 0) return null;
+            var root = Path.Combine(_cameraFiltersRoot, ptr.Dir);
+            var asi = Path.Combine(root, "OptiScaler", "plugins", "CameraFilters.asi");
+            if (!File.Exists(asi)) asi = Path.Combine(root, "CameraFilters.asi");
+            if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024)) return null;
+            return ptr;
+        }
+
         public ActiveComponentPointer ResolveActiveDlssnr()
         {
             var ptr = ReadActivePointer(_dlssnrRoot);
@@ -944,6 +973,55 @@ namespace OptScalerNR.Launcher
             if (!File.Exists(dll)) dll = Path.Combine(root, "rtx-remix-mc", "remixbridge.dll");
             if (!IsValidPeFile(dll, true, true, 32 * 1024 * 1024)) return null;
             return ptr;
+        }
+
+        public string ResolveActiveBinaryPath(string component)
+        {
+            try
+            {
+                if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase))
+                {
+                    var ptr = ResolveActiveDlssnr();
+                    if (ptr == null) return null;
+                    var root = Path.Combine(_dlssnrRoot, ptr.Dir);
+                    var asi = Path.Combine(root, "OptiScaler", "plugins", "dlssnr-amd.asi");
+                    return File.Exists(asi) ? asi : Path.Combine(root, "dlssnr-amd.asi");
+                }
+                if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase))
+                {
+                    var ptr = ResolveActiveOpenRr();
+                    if (ptr == null) return null;
+                    var root = Path.Combine(_openRrRoot, ptr.Dir);
+                    var asi = Path.Combine(root, "OptiScaler", "plugins", "openrr-amd.asi");
+                    return File.Exists(asi) ? asi : Path.Combine(root, "openrr-amd.asi");
+                }
+                if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase))
+                {
+                    var ptr = ResolveActiveOpenSr();
+                    if (ptr == null) return null;
+                    var root = Path.Combine(_openSrRoot, ptr.Dir);
+                    var asi = Path.Combine(root, "OptiScaler", "plugins", "opensr-amd.asi");
+                    return File.Exists(asi) ? asi : Path.Combine(root, "opensr-amd.asi");
+                }
+                if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase))
+                {
+                    var ptr = ResolveActiveCameraFilters();
+                    if (ptr == null) return null;
+                    var root = Path.Combine(_cameraFiltersRoot, ptr.Dir);
+                    var asi = Path.Combine(root, "OptiScaler", "plugins", "CameraFilters.asi");
+                    return File.Exists(asi) ? asi : Path.Combine(root, "CameraFilters.asi");
+                }
+                if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase))
+                {
+                    var ptr = ResolveActiveRtxRemixMc();
+                    if (ptr == null) return null;
+                    var root = Path.Combine(_rtxMcRoot, ptr.Dir);
+                    var dll = Path.Combine(root, "remixbridge.dll");
+                    return File.Exists(dll) ? dll : Path.Combine(root, "rtx-remix-mc", "remixbridge.dll");
+                }
+            }
+            catch { }
+            return null;
         }
 
         public string ResolveBundledOptiPatcherPath(string packageRoot)
@@ -1519,6 +1597,21 @@ namespace OptScalerNR.Launcher
                     MinLauncherVersion = doc.OpenSr.MinLauncherVersion ?? ""
                 };
             }
+            if (doc.CameraFilters != null && !string.IsNullOrWhiteSpace(doc.CameraFilters.Version) &&
+                IsAllowedManifestTargetUrl("cameraFilters", doc.CameraFilters.Url) &&
+                !string.IsNullOrEmpty(doc.CameraFilters.Sha256) &&
+                Sha256Regex.IsMatch(doc.CameraFilters.Sha256.ToLowerInvariant()))
+            {
+                clean.CameraFilters = new UpdateManifestBinaryItem
+                {
+                    Version = doc.CameraFilters.Version.Trim(),
+                    LayoutSchema = doc.CameraFilters.LayoutSchema > 0 ? doc.CameraFilters.LayoutSchema : 1,
+                    Updated = doc.CameraFilters.Updated ?? "",
+                    Url = doc.CameraFilters.Url,
+                    Sha256 = doc.CameraFilters.Sha256.ToLowerInvariant(),
+                    MinLauncherVersion = doc.CameraFilters.MinLauncherVersion ?? ""
+                };
+            }
             if (doc.RtxRemixMc != null && !string.IsNullOrWhiteSpace(doc.RtxRemixMc.Version) &&
                 IsAllowedManifestTargetUrl("rtxRemixMc", doc.RtxRemixMc.Url) &&
                 !string.IsNullOrEmpty(doc.RtxRemixMc.Sha256) &&
@@ -1706,6 +1799,20 @@ namespace OptScalerNR.Launcher
                     snap.OpenSrRemoteVersion = remoteOsr.Version ?? "";
                     var cmpOs = CompareComponentVersions(remoteOsr.Version, snap.OpenSrActiveVersion);
                     snap.OpenSrUpdateAvailable = snap.OpenSrCompatible && cmpOs.HasValue && cmpOs.Value > 0;
+                }
+
+                // CameraFilters-ASI
+                snap.CameraFiltersBundledVersion = BundledVersions.CameraFilters;
+                var cfOv = ResolveActiveCameraFilters();
+                snap.CameraFiltersHasOverride = cfOv != null;
+                snap.CameraFiltersActiveVersion = cfOv != null ? cfOv.Version : BundledVersions.CameraFilters;
+                var remoteCf = manifest != null ? manifest.CameraFilters : null;
+                snap.CameraFiltersCompatible = remoteCf == null || (MeetsMinVersion(remoteCf.MinLauncherVersion) && IsLayoutSchemaSupported("cameraFilters", remoteCf.LayoutSchema));
+                if (remoteCf != null)
+                {
+                    snap.CameraFiltersRemoteVersion = remoteCf.Version ?? "";
+                    var cmpCf = CompareComponentVersions(remoteCf.Version, snap.CameraFiltersActiveVersion);
+                    snap.CameraFiltersUpdateAvailable = snap.CameraFiltersCompatible && cmpCf.HasValue && cmpCf.Value > 0;
                 }
 
                 // RTX Remix Minecraft AMD Patch
@@ -2027,6 +2134,25 @@ namespace OptScalerNR.Launcher
                     return StageOpenSrZip(zip, spec.Version, actual, spec.Updated ?? "");
                 }
 
+                if (target == "cameraFilters")
+                {
+                    var spec = manifest.CameraFilters;
+                    if (spec == null) throw new InvalidOperationException("No CameraFilters entry in manifest.");
+                    if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
+                    if (!IsLayoutSchemaSupported("cameraFilters", spec.LayoutSchema)) throw new InvalidOperationException("CameraFilters layoutSchema " + spec.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
+                    if (!IsAllowedManifestTargetUrl("cameraFilters", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
+                        throw new InvalidOperationException("Invalid CameraFilters manifest entry.");
+                    var cur = ResolveActiveCameraFilters();
+                    var curVer = cur != null ? cur.Version : BundledVersions.CameraFilters;
+                    var cmp = CompareComponentVersions(spec.Version, curVer);
+                    if (cmp.HasValue && cmp.Value <= 0) return false;
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, cleanMirror, cleanProxy);
+                    var actual = Sha256Hex(zip);
+                    if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("CameraFilters archive SHA-256 mismatch.");
+                    return StageCameraFiltersZip(zip, spec.Version, actual, spec.Updated ?? "");
+                }
+
                 if (target == "dlssnr")
                 {
                     var spec = manifest.Dlssnr;
@@ -2083,6 +2209,7 @@ namespace OptScalerNR.Launcher
             if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase)) return eff == 1;
+            if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             return true;
         }
@@ -2178,6 +2305,44 @@ namespace OptScalerNR.Launcher
                     };
                     AtomicWriteBytes(Path.Combine(_openSrRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
                     PruneOldComponentDirs(_openSrRoot, sha12);
+                }
+                return true;
+            }
+            catch
+            {
+                try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
+                throw;
+            }
+        }
+
+        public bool StageCameraFiltersZip(byte[] zipBytes, string version, string sha256Hex, string updated)
+        {
+            var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
+            Directory.CreateDirectory(_cameraFiltersRoot);
+            var stage = Path.Combine(_cameraFiltersRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var finalDir = Path.Combine(_cameraFiltersRoot, sha12);
+            try
+            {
+                SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
+                VerifyArchiveCompatJson(stage, "cameraFilters");
+                var asi = Path.Combine(stage, "OptiScaler", "plugins", "CameraFilters.asi");
+                if (!File.Exists(asi)) asi = Path.Combine(stage, "CameraFilters.asi");
+                if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024))
+                    throw new InvalidDataException("CameraFilters archive missing valid 64-bit CameraFilters.asi.");
+                lock (_gate)
+                {
+                    if (Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
+                    Directory.Move(stage, finalDir);
+                    var ptr = new ActiveComponentPointer
+                    {
+                        Dir = sha12,
+                        Version = version,
+                        Sha256 = sha256Hex.ToLowerInvariant(),
+                        Updated = updated ?? "",
+                        InstalledAt = NowUnix()
+                    };
+                    AtomicWriteBytes(Path.Combine(_cameraFiltersRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
+                    PruneOldComponentDirs(_cameraFiltersRoot, sha12);
                 }
                 return true;
             }
@@ -2488,6 +2653,10 @@ namespace OptScalerNR.Launcher
             {
                 try { if (Directory.Exists(_openSrRoot)) Directory.Delete(_openSrRoot, true); } catch { }
             }
+            else if (target == "cameraFilters")
+            {
+                try { if (Directory.Exists(_cameraFiltersRoot)) Directory.Delete(_cameraFiltersRoot, true); } catch { }
+            }
             else if (target == "dlssnr")
             {
                 try { if (Directory.Exists(_dlssnrRoot)) Directory.Delete(_dlssnrRoot, true); } catch { }
@@ -2552,6 +2721,15 @@ namespace OptScalerNR.Launcher
                             Updated = "2026-12-02",
                             Url = "https://github.com/" + RepoOwner + "/OpenSR/releases/download/v0.1.0plus2/OpenSR-v0.1.0plus2-OptiScaler.zip",
                             Sha256 = new string('7', 64),
+                            MinLauncherVersion = "2.1.1-alpha6"
+                        },
+                        CameraFilters = new UpdateManifestBinaryItem
+                        {
+                            Version = "1.1.2m2",
+                            LayoutSchema = 1,
+                            Updated = "2026-12-02",
+                            Url = "https://github.com/" + RepoOwner + "/CameraFilters/releases/download/v1.1.2m2/CameraFilters-v1.1.2m2-win64.zip",
+                            Sha256 = new string('8', 64),
                             MinLauncherVersion = "2.1.1-alpha6"
                         },
                         RtxRemixMc = new UpdateManifestBinaryItem

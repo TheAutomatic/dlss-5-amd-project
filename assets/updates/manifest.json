@@ -73,6 +73,15 @@
     "releaseUrl": "https://github.com/TheAutomatic/OpenSR/releases/tag/v0.1.0plus1",
     "minLauncherVersion": "2.1.1-alpha6"
   },
+  "cameraFilters": {
+    "version": "1.1.2m1",
+    "layoutSchema": 1,
+    "updated": "2026-12-03",
+    "url": "https://github.com/TheAutomatic/CameraFilters/releases/download/v1.1.2m1/CameraFilters-v1.1.2m1-win64.zip",
+    "sha256": "29219d8ab33020ff2dbf8477110b44c6f80d7b83663197a8a26a7fefb7146276",
+    "releaseUrl": "https://github.com/TheAutomatic/CameraFilters/releases/tag/v1.1.2m1",
+    "minLauncherVersion": "2.1.1-alpha6"
+  },
   "rtxRemixMc": {
     "version": "0.1.1-amd.3",
     "layoutSchema": 1,
@@ -86,6 +95,7 @@
     "dlssnr": "0.1.0m8",
     "openrr": "0.1.7.1plus6",
     "opensr": "0.1.0plus1",
+    "cameraFilters": "1.1.2m1",
     "optiscaler": "v10.0.0-pre1_20261201_3323e847",
     "rtxRemixMc": "0.1.1-amd.3"
   }

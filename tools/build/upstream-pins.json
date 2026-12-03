@@ -56,6 +56,12 @@
     "archiveUrl": "https://github.com/TheAutomatic/OpenSR/releases/download/v0.1.0plus1/OpenSR-v0.1.0plus1-OptiScaler.zip",
     "archiveSha256": "2d1f1088122e935cf082231197769f0ac67c7230dcc13083232f4b041f525844"
   },
+  "cameraFilters": {
+    "version": "1.1.2m1",
+    "archiveName": "CameraFilters-v1.1.2m1-win64.zip",
+    "archiveUrl": "https://github.com/TheAutomatic/CameraFilters/releases/download/v1.1.2m1/CameraFilters-v1.1.2m1-win64.zip",
+    "archiveSha256": "29219d8ab33020ff2dbf8477110b44c6f80d7b83663197a8a26a7fefb7146276"
+  },
   "optipatcher": {
     "fileName": "OptiPatcher.asi",
     "url": "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi",

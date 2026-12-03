@@ -95,7 +95,7 @@ namespace OptScalerNR.Launcher
         Button _compatButton, _restoreCompatButton, _compatHelpButton;
         MenuItem _removeGameMenuItem;
         TextBlock _compatSummary;
-        CheckBox _mochiCheck, _replaceIni, _optiPatcherToggle, _openRrToggle, _openRrAutoSpoofToggle, _openSrToggle, _scanOnStartup;
+        CheckBox _mochiCheck, _replaceIni, _optiPatcherToggle, _openRrToggle, _openRrAutoSpoofToggle, _openSrToggle, _cameraFiltersToggle, _scanOnStartup;
         ProgressBar _progress;
         Image _heroPosterImage, _heroBgImage;
         Ellipse _statusLed;
@@ -247,6 +247,7 @@ namespace OptScalerNR.Launcher
             _openRrToggle = (CheckBox)window.FindName("OpenRrToggle");
             _openRrAutoSpoofToggle = (CheckBox)window.FindName("OpenRrAutoSpoofToggle");
             _openSrToggle = (CheckBox)window.FindName("OpenSrToggle");
+            _cameraFiltersToggle = (CheckBox)window.FindName("CameraFiltersToggle");
             if (_openRrToggle != null)
             {
                 _openRrToggle.Checked += (s, e) => { RememberOpenRrChoice(); RefreshModelImportBar(); };
@@ -261,6 +262,11 @@ namespace OptScalerNR.Launcher
             {
                 _openSrToggle.Checked += (s, e) => { RememberOpenSrChoice(); RefreshOpenSrCard(); };
                 _openSrToggle.Unchecked += (s, e) => { RememberOpenSrChoice(); RefreshOpenSrCard(); };
+            }
+            if (_cameraFiltersToggle != null)
+            {
+                _cameraFiltersToggle.Checked += (s, e) => { RememberCameraFiltersChoice(); RefreshCameraFiltersCard(); };
+                _cameraFiltersToggle.Unchecked += (s, e) => { RememberCameraFiltersChoice(); RefreshCameraFiltersCard(); };
             }
             if (_optiPatcherToggle != null)
             {
@@ -283,7 +289,7 @@ namespace OptScalerNR.Launcher
             if (githubBtn != null) githubBtn.Click += (s, e) => OpenUrl("https://github.com/TheAutomatic/dlss-5-amd-project");
             var bilibiliBtn = window.FindName("BilibiliButton") as Button;
             if (bilibiliBtn != null) bilibiliBtn.Click += (s, e) => OpenUrl("https://space.bilibili.com/291088");
-            foreach (var name in new[] { "OpenRrAsiButton", "OpenSrButton", "RtxRemixMcPatchButton", "MochizukiAuthorButton" }) {
+            foreach (var name in new[] { "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "MochizukiAuthorButton" }) {
                 var author = window.FindName(name) as Button;
                 if (author != null) author.Click += (s, e) => OpenUrl((string)((Button)s).ToolTip);
             }
@@ -740,6 +746,9 @@ namespace OptScalerNR.Launcher
                 SetLabel("OpenSrExperimentalTag", "实验性", "Experimental");
                 RefreshOpenSrCard();
                 if (_openSrToggle != null) _openSrToggle.ToolTip = L("勾选时部署 opensr-amd.asi 与 opensr-amd/（RDNA 4 / RDNA 3 着色器与语言包），自动设置 Dx12Upscaler=OpenSR。运行时自动加载游戏自带或 opensr-amd/ 内的 nvngx_dlss.dll（Preset K/L/M 需 310.5.3+）。取消勾选时移除 opensr-amd.asi。", "Installs opensr-amd.asi and opensr-amd/ (RDNA 4 / RDNA 3 shaders and languages) and sets Dx12Upscaler=OpenSR. Automatically loads nvngx_dlss.dll from opensr-amd/ or the game directory at runtime (310.5.3+ for Preset K/L/M). Uncheck to remove opensr-amd.asi.");
+                SetLabel("CameraFiltersToggle", "CameraFilters " + BundledVersions.CameraFilters, "CameraFilters " + BundledVersions.CameraFilters);
+                RefreshCameraFiltersCard();
+                if (_cameraFiltersToggle != null) _cameraFiltersToggle.ToolTip = L("勾选时部署 OptiScaler\\plugins\\CameraFilters.asi（集成到 OptiScaler 菜单 Insert → PLUGINS → Camera Filters，支持调色、CAS 锐化、去色带、泛光、景深、LUT 与 HDR）并启用 LoadAsiPlugins=true。取消勾选时移除 CameraFilters.asi（保留用户 CameraFilters.ini 配置）。", "Installs OptiScaler\\plugins\\CameraFilters.asi (OptiScaler menu: Insert → PLUGINS → Camera Filters; color grading, CAS sharpen, deband, bloom, DoF, LUT & HDR) and enables LoadAsiPlugins=true. Uncheck to remove CameraFilters.asi (preserves CameraFilters.ini).");
                 if (_scanOnStartup != null) _scanOnStartup.Content = isZh ? "启动时自动扫描游戏库" : "Scan game library on startup";
 
                 SetLabel("LocalGamesHeading", "游戏库", "Library");
@@ -1027,6 +1036,8 @@ namespace OptScalerNR.Launcher
                     }
                 if (rec.OpenSrByGame != null)
                     foreach (var pair in rec.OpenSrByGame) _openSrByGame[pair.Key] = pair.Value;
+                if (rec.CameraFiltersByGame != null)
+                    foreach (var pair in rec.CameraFiltersByGame) _cameraFiltersByGame[pair.Key] = pair.Value;
                 if (rec.HiddenGames != null)
                     foreach (var pair in rec.HiddenGames) _hiddenGames[pair.Key] = pair.Value;
                 if (rec.BackendChoices != null)
@@ -1074,6 +1085,7 @@ namespace OptScalerNR.Launcher
                 _notifyDlssnr = !rec.NotifyDlssnr.HasValue || rec.NotifyDlssnr.Value;
                 _notifyOpenRr = !rec.NotifyOpenRr.HasValue || rec.NotifyOpenRr.Value;
                 _notifyOpenSr = !rec.NotifyOpenSr.HasValue || rec.NotifyOpenSr.Value;
+                _notifyCameraFilters = !rec.NotifyCameraFilters.HasValue || rec.NotifyCameraFilters.Value;
             }
             SyncUpdatesControlsFromSettings();
         }
@@ -1099,6 +1111,7 @@ namespace OptScalerNR.Launcher
                     OpenRrByGame = _openRrByGame,
                     OpenRrSpoofByGame = _openRrSpoofByGame,
                     OpenSrByGame = _openSrByGame,
+                    CameraFiltersByGame = _cameraFiltersByGame,
                     GameModes = _gameModes,
                     GameReshadeApis = _gameReshadeApis,
                     GameBitnessOverrides = _gameBitnessOverrides,
@@ -1117,7 +1130,8 @@ namespace OptScalerNR.Launcher
                     NotifyData = _notifyData,
                     NotifyDlssnr = _notifyDlssnr,
                     NotifyOpenRr = _notifyOpenRr,
-                    NotifyOpenSr = _notifyOpenSr
+                    NotifyOpenSr = _notifyOpenSr,
+                    NotifyCameraFilters = _notifyCameraFilters
                 };
                 JsonUtil.WriteFile(_settingsPath, set);
             }
@@ -1212,6 +1226,7 @@ namespace OptScalerNR.Launcher
             [System.Runtime.Serialization.DataMember(Name = "openRrByGame")] public Dictionary<string, bool> OpenRrByGame;
             [System.Runtime.Serialization.DataMember(Name = "openRrSpoofByGame")] public Dictionary<string, string> OpenRrSpoofByGame;
             [System.Runtime.Serialization.DataMember(Name = "openSrByGame", EmitDefaultValue = false)] public Dictionary<string, bool> OpenSrByGame;
+            [System.Runtime.Serialization.DataMember(Name = "cameraFiltersByGame", EmitDefaultValue = false)] public Dictionary<string, bool> CameraFiltersByGame;
             [System.Runtime.Serialization.DataMember] public Dictionary<string, string> HiddenGames;
             [System.Runtime.Serialization.DataMember] public string Language;
             [System.Runtime.Serialization.DataMember] public string Theme;
@@ -1239,6 +1254,7 @@ namespace OptScalerNR.Launcher
             [System.Runtime.Serialization.DataMember(Name = "notifyDlssnr", EmitDefaultValue = false)] public bool? NotifyDlssnr;
             [System.Runtime.Serialization.DataMember(Name = "notifyOpenRr", EmitDefaultValue = false)] public bool? NotifyOpenRr;
             [System.Runtime.Serialization.DataMember(Name = "notifyOpenSr", EmitDefaultValue = false)] public bool? NotifyOpenSr;
+            [System.Runtime.Serialization.DataMember(Name = "notifyCameraFilters", EmitDefaultValue = false)] public bool? NotifyCameraFilters;
         }
 
         [System.Runtime.Serialization.DataContract]
@@ -2014,6 +2030,7 @@ namespace OptScalerNR.Launcher
             _decisions.OptiPatcher = (_optiPatcherToggle != null && _optiPatcherToggle.IsEnabled && _optiPatcherToggle.IsChecked == true) ? "install" : "skip";
             _decisions.OpenRr = (!IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true) ? "install" : "skip";
             _decisions.OpenSr = (IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected() && _openSrToggle != null && _openSrToggle.IsChecked == true) ? "install" : "skip";
+            _decisions.CameraFilters = (IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected() && _cameraFiltersToggle != null && _cameraFiltersToggle.IsChecked == true) ? "install" : "skip";
             if (TryFastInspect(game, fastProxy, preserveCompletionStatus)) return;
 
             if (_session != null)
@@ -2874,6 +2891,7 @@ namespace OptScalerNR.Launcher
                 bool nrOn = checkedBackends.Contains("mochizuki");
                 bool rrOn = !IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true;
                 bool srOn = !isRtxMc && _openSrToggle != null && _openSrToggle.IsChecked == true;
+                bool cfOn = !isRtxMc && _cameraFiltersToggle != null && _cameraFiltersToggle.IsChecked == true;
                 if (!nrOn)
                 {
                     if (!keepModelChoice)
@@ -2891,16 +2909,21 @@ namespace OptScalerNR.Launcher
                                     "当前未启用 OpenRR 光线重建与神经渲染（Mochizuki），本次将仅安装基础版 OptiScaler 与 AMD 兼容版 remixbridge.dll。\n\n是否继续？",
                                     "Neither OpenRR (Ray Reconstruction) nor Mochizuki Neural Rendering is enabled. Only base OptiScaler and AMD-patched remixbridge.dll will be installed.\n\nContinue anyway?");
                             }
-                            else if (!rrOn && !srOn)
+                            else if (!rrOn && !srOn && !cfOn)
                             {
                                 warnMsg = L(
-                                    "当前未启用神经渲染（Mochizuki）、OpenRR 光线重建与 OpenSR 超分辨率，本次将仅安装官方基础版 OptiScaler（支持超分与帧生成）。\n\n是否继续？",
-                                    "None of Mochizuki Neural Rendering, OpenRR, or OpenSR are enabled. Only official base OptiScaler will be installed.\n\nContinue anyway?");
+                                    "当前未启用神经渲染（Mochizuki）、OpenRR 光线重建、OpenSR 超分辨率与 CameraFilters，本次将仅安装官方基础版 OptiScaler（支持超分与帧生成）。\n\n是否继续？",
+                                    "None of Mochizuki Neural Rendering, OpenRR, OpenSR, or CameraFilters are enabled. Only official base OptiScaler will be installed.\n\nContinue anyway?");
                             }
                             else
                             {
-                                var addonsZh = (rrOn && srOn) ? "OpenRR 光线重建与 OpenSR 超分辨率插件" : (rrOn ? "OpenRR 光线重建插件" : "OpenSR 超分辨率插件");
-                                var addonsEn = (rrOn && srOn) ? "OpenRR and OpenSR" : (rrOn ? "OpenRR" : "OpenSR");
+                                var zhList = new List<string>();
+                                var enList = new List<string>();
+                                if (rrOn) { zhList.Add("OpenRR 光线重建"); enList.Add("OpenRR"); }
+                                if (srOn) { zhList.Add("OpenSR 超分辨率"); enList.Add("OpenSR"); }
+                                if (cfOn) { zhList.Add("CameraFilters 相机滤镜"); enList.Add("CameraFilters"); }
+                                var addonsZh = string.Join("、", zhList.ToArray()) + "插件";
+                                var addonsEn = string.Join(", ", enList.ToArray());
                                 warnMsg = L(
                                     "当前未启用神经渲染（Mochizuki），本次将仅安装官方 OptiScaler 与 " + addonsZh + "。\n\n是否继续？",
                                     "Mochizuki Neural Rendering is not enabled; only official OptiScaler and " + addonsEn + " will be installed.\n\nContinue anyway?");
@@ -2960,6 +2983,7 @@ namespace OptScalerNR.Launcher
             _decisions.OpenRr = (isOptiMode && !IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true) ? "install" : "skip";
             _decisions.OpenRrSpoof = (isOptiMode && !isRtxMc && GetOpenRrSpoof(_selectedGame) == "full") ? "full" : "auto";
             _decisions.OpenSr = (isOptiMode && !isRtxMc && _openSrToggle != null && _openSrToggle.IsChecked == true) ? "install" : "skip";
+            _decisions.CameraFilters = (isOptiMode && !isRtxMc && _cameraFiltersToggle != null && _cameraFiltersToggle.IsChecked == true) ? "install" : "skip";
             _decisions.InstallMode = installMode;
             _decisions.RenoDX = GetSelectedRenoDx();
             _decisions.Lumenite = GetSelectedLumenite();

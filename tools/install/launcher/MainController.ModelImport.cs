@@ -15,8 +15,8 @@ namespace OptScalerNR.Launcher
         Border _modelImportBar;
         TextBlock _modelImportText;
         Button _modelImportButton;
-        Border _openRrBadge, _openSrBadge;
-        TextBlock _openRrStatusText, _openSrStatusText;
+        Border _openRrBadge, _openSrBadge, _cameraFiltersBadge;
+        TextBlock _openRrStatusText, _openSrStatusText, _cameraFiltersStatusText;
         Button _openRrImportButton;
 
         void InitModelImport()
@@ -28,6 +28,8 @@ namespace OptScalerNR.Launcher
             _openRrStatusText = _window.FindName("OpenRrStatusText") as TextBlock;
             _openSrBadge = _window.FindName("OpenSrBadge") as Border;
             _openSrStatusText = _window.FindName("OpenSrStatusText") as TextBlock;
+            _cameraFiltersBadge = _window.FindName("CameraFiltersBadge") as Border;
+            _cameraFiltersStatusText = _window.FindName("CameraFiltersStatusText") as TextBlock;
             _openRrImportButton = _window.FindName("OpenRrImportButton") as Button;
             if (_modelImportButton != null) _modelImportButton.Click += delegate { PickModelSourceFile(); };
             if (_openRrImportButton != null) _openRrImportButton.Click += delegate { PickOpenRrDlssdFile(); };
@@ -442,10 +444,51 @@ namespace OptScalerNR.Launcher
             }
             RefreshGpuHints();
         }
+        void RefreshCameraFiltersCard()
+        {
+            if (_cameraFiltersStatusText == null || _cameraFiltersBadge == null) return;
+            var enabled = IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected() && _cameraFiltersToggle != null && _cameraFiltersToggle.IsChecked == true;
+            if (!enabled)
+            {
+                _cameraFiltersStatusText.Text = L("已关闭", "Off");
+                _cameraFiltersStatusText.ToolTip = null;
+                _cameraFiltersStatusText.Foreground = MissingBrush;
+            }
+            else
+            {
+                bool hasAsi = false;
+                try
+                {
+                    if (_updates != null && _updates.ResolveActiveCameraFilters() != null)
+                        hasAsi = true;
+                    if (!hasAsi)
+                    {
+                        var root = ResolveImportRoot();
+                        if (!string.IsNullOrEmpty(root) && File.Exists(Path.Combine(root, "OptiScaler", "plugins", "CameraFilters.asi")))
+                            hasAsi = true;
+                    }
+                }
+                catch { }
+                if (hasAsi)
+                {
+                    _cameraFiltersStatusText.Text = L("就绪 · 调色 / 锐化 / 泛光 / 景深 / LUT / HDR（D3D11 / D3D12 / Vulkan）", "Ready · Grading / Sharpen / Bloom / DoF / LUT / HDR (D3D11 / D3D12 / Vulkan)");
+                    _cameraFiltersStatusText.ToolTip = L("安装 OptiScaler\\plugins\\CameraFilters.asi 并启用 [Plugins] LoadAsiPlugins=true；游戏中按 Insert 打开 OptiScaler 菜单 → PLUGINS → Camera Filters。", "Installs OptiScaler\\plugins\\CameraFilters.asi and enables [Plugins] LoadAsiPlugins=true. Press Insert in-game → PLUGINS → Camera Filters.");
+                    _cameraFiltersStatusText.Foreground = ReadyBrush;
+                }
+                else
+                {
+                    _cameraFiltersStatusText.Text = L("缺少 CameraFilters 组件", "CameraFilters payload missing");
+                    _cameraFiltersStatusText.ToolTip = L("未在安装包或热更缓存中找到 OptiScaler\\plugins\\CameraFilters.asi。", "OptiScaler\\plugins\\CameraFilters.asi was not found in the package or hot-update cache.");
+                    _cameraFiltersStatusText.Foreground = WarningBrush;
+                }
+            }
+            RefreshGpuHints();
+        }
         void RefreshModelImportBar()
         {
             RefreshOpenRrCard();
             RefreshOpenSrCard();
+            RefreshCameraFiltersCard();
             if (_modelImportBar == null) return;
             string message = null;
             var backend = FindBackend("mochizuki");

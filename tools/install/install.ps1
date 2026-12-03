@@ -1033,6 +1033,7 @@ function Compare-ComponentVersion([string]$A, [string]$B) {
 $bundledDlssnrVer = ''
 $bundledOpenRrVer = ''
 $bundledOpenSrVer = ''
+$bundledCameraFiltersVer = ''
 $bundledRtxMcVer = ''
 try {
     $bvPath = Find-FirstFile @((Join-Path $Root 'bundled-versions.json'), (Join-Path $release 'bundled-versions.json'))
@@ -1042,6 +1043,7 @@ try {
             $bundledDlssnrVer = [string]$bvObj.dlssnr
             $bundledOpenRrVer = [string]$bvObj.openrr
             if ($bvObj.PSObject.Properties['opensr']) { $bundledOpenSrVer = [string]$bvObj.opensr }
+            if ($bvObj.PSObject.Properties['cameraFilters']) { $bundledCameraFiltersVer = [string]$bvObj.cameraFilters }
             $bundledRtxMcVer = [string]$bvObj.rtxRemixMc
         }
     } else {
@@ -1052,6 +1054,7 @@ try {
                 $bundledDlssnrVer = [string]$pinsObj.dlssnr.version
                 $bundledOpenRrVer = [string]$pinsObj.openrr.version
                 if ($pinsObj.PSObject.Properties['opensr']) { $bundledOpenSrVer = [string]$pinsObj.opensr.version }
+                if ($pinsObj.PSObject.Properties['cameraFilters']) { $bundledCameraFiltersVer = [string]$pinsObj.cameraFilters.version }
                 $bundledRtxMcVer = [string]$pinsObj.rtxRemixMc.version
             }
         }
@@ -1092,10 +1095,12 @@ function Resolve-LauncherHotUpdateDir([string]$Component, [string]$RequiredSubDi
 $hotDlssnrRoot = Resolve-LauncherHotUpdateDir 'dlssnr' 'dlssnr-amd\aco' @('OptiScaler\plugins\dlssnr-amd.asi', 'dlssnr-amd.asi') $bundledDlssnrVer
 $hotOpenRrRoot = Resolve-LauncherHotUpdateDir 'openrr' 'openrr-amd\shaders' @('OptiScaler\plugins\openrr-amd.asi', 'openrr-amd.asi') $bundledOpenRrVer
 $hotOpenSrRoot = Resolve-LauncherHotUpdateDir 'opensr' 'opensr-amd\shaders' @('OptiScaler\plugins\opensr-amd.asi', 'opensr-amd.asi') $bundledOpenSrVer
+$hotCameraFiltersRoot = Resolve-LauncherHotUpdateDir 'camera-filters' '' @('OptiScaler\plugins\CameraFilters.asi', 'CameraFilters.asi') $bundledCameraFiltersVer
 $hotRtxMcRoot = Resolve-LauncherHotUpdateDir 'rtx-remix-mc' '' @('remixbridge.dll', 'rtx-remix-mc\remixbridge.dll') $bundledRtxMcVer
 if ($hotDlssnrRoot) { Write-Host "Using hot-updated mochizuki (DLSSNR-AMD) cache: $hotDlssnrRoot" -ForegroundColor Cyan }
 if ($hotOpenRrRoot) { Write-Host "Using hot-updated OpenRR-ASI cache: $hotOpenRrRoot" -ForegroundColor Cyan }
 if ($hotOpenSrRoot) { Write-Host "Using hot-updated OpenSR-ASI cache: $hotOpenSrRoot" -ForegroundColor Cyan }
+if ($hotCameraFiltersRoot) { Write-Host "Using hot-updated CameraFilters-ASI cache: $hotCameraFiltersRoot" -ForegroundColor Cyan }
 if ($hotRtxMcRoot) { Write-Host "Using hot-updated RTX Remix Minecraft patch cache: $hotRtxMcRoot" -ForegroundColor Cyan }
 
 # Neural Rendering is the official dlssnr-amd.asi, not the retired built-in
@@ -1638,6 +1643,7 @@ function Test-GameHasNativeDlssd([string]$gameDir) {
 
 $wantOpenRr = $isOptiMode -and ((-not $launcherDecisions) -or (-not $launcherDecisions.PSObject.Properties['openRr']) -or ([string]$launcherDecisions.openRr -ne 'skip'))
 $wantOpenSr = $isOptiMode -and (-not $isRtxRemixMc) -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['openSr'] -and ([string]$launcherDecisions.openSr -eq 'install')
+$wantCameraFilters = $isOptiMode -and (-not $isRtxRemixMc) -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['cameraFilters'] -and ([string]$launcherDecisions.cameraFilters -eq 'install')
 $openRrExplicit = $isOptiMode -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['openRr'] -and ([string]$launcherDecisions.openRr -eq 'install')
 if ($wantOpenRr -and (-not $launcherDecisions) -and (-not (Test-GameHasNativeDlssd $game))) {
     $wantOpenRr = $false
@@ -1843,6 +1849,7 @@ $gameIni = Join-Path $game 'OptiScaler.ini'
 $anyExistingIni = (Test-Path -LiteralPath $gameIni -PathType Leaf) -or
     (Test-Path -LiteralPath (Join-Path $game 'dlssnr-amd.ini') -PathType Leaf) -or
     (Test-Path -LiteralPath (Join-Path $game 'openrr-amd.ini') -PathType Leaf) -or
+    (Test-Path -LiteralPath (Join-Path $game 'CameraFilters.ini') -PathType Leaf) -or
     (Test-Path -LiteralPath (Join-Path $game 'ReShade.ini') -PathType Leaf) -or
     (Test-Path -LiteralPath (Join-Path $game 'ReShadePreset.ini') -PathType Leaf)
 $overwriteIni = $false
@@ -1878,7 +1885,7 @@ if ($uninstallFirst) {
             }
         }
         if (-not $overwriteIni -and -not $modeSwitching) {
-            foreach ($iniName in @('dlssnr-amd.ini', 'OptiScaler.ini', 'openrr-amd.ini', 'ReShade.ini', 'ReShadePreset.ini')) {
+            foreach ($iniName in @('dlssnr-amd.ini', 'OptiScaler.ini', 'openrr-amd.ini', 'CameraFilters.ini', 'ReShade.ini', 'ReShadePreset.ini')) {
                 $existingIniFile = Join-Path $game $iniName
                 if (Test-Path -LiteralPath $existingIniFile -PathType Leaf) {
                     $preservedUserInis[$iniName] = Save-ReinstallSource $existingIniFile
@@ -1948,7 +1955,7 @@ if ($uninstallFirst) {
     & $powershell -NoProfile -ExecutionPolicy Bypass -File $ps1Src -GameDir $game -NonInteractive -NoPause
     if ($LASTEXITCODE -ne 0) { Fail "Uninstall failed (exit code $LASTEXITCODE). Installation stopped; fix the reported error and run Setup again." }
     if ($preservedUserInis.Count -gt 0 -and -not $overwriteIni -and -not $modeSwitching) {
-        foreach ($iniName in @('dlssnr-amd.ini', 'OptiScaler.ini', 'openrr-amd.ini')) {
+        foreach ($iniName in @('dlssnr-amd.ini', 'OptiScaler.ini', 'openrr-amd.ini', 'CameraFilters.ini')) {
             if ($preservedUserInis.ContainsKey($iniName) -and (Test-Path -LiteralPath $preservedUserInis[$iniName] -PathType Leaf)) {
                 Copy-Item -LiteralPath $preservedUserInis[$iniName] -Destination (Join-Path $game $iniName) -Force
             }
@@ -1968,7 +1975,7 @@ if (Test-Path -LiteralPath $priorInstallMark -PathType Leaf) {
             if ($cleanLine -match '^(?i)extPlugin=([a-f0-9]{64})\|(.+)$') {
                 $extSha = $Matches[1].ToLowerInvariant()
                 $extPath = [IO.Path]::GetFullPath($Matches[2].Trim())
-                if ([IO.Path]::GetFileName($extPath) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi') -and
+                if ([IO.Path]::GetFileName($extPath) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi') -and
                     -not $extPath.StartsWith($gameRootPrefixForExt, [StringComparison]::OrdinalIgnoreCase)) {
                     $priorExternalPlugins[$extPath] = $extSha
                 }
@@ -3899,6 +3906,96 @@ if ($wantOpenSr) {
         }
     }
 }
+
+# CameraFilters ASI plugin (CameraFilters.asi; preserves CameraFilters.ini on toggle-off)
+if ($wantCameraFilters) {
+    $camFiltersAsiSrc = $null
+    $camFiltersAsiCands = @()
+    if ($hotCameraFiltersRoot) {
+        $camFiltersAsiCands += @((Join-Path $hotCameraFiltersRoot 'OptiScaler\plugins\CameraFilters.asi'), (Join-Path $hotCameraFiltersRoot 'CameraFilters.asi'))
+    }
+    $camFiltersAsiCands += @(
+        (Join-Path $release 'OptiScaler\plugins\CameraFilters.asi'),
+        (Join-Path $Root 'OptiScaler\plugins\CameraFilters.asi'),
+        (Join-Path $release 'plugins\CameraFilters.asi'),
+        (Join-Path $Root 'CameraFilters.asi')
+    )
+    foreach ($cand in $camFiltersAsiCands) {
+        if (Test-Path -LiteralPath $cand -PathType Leaf) { $camFiltersAsiSrc = $cand; break }
+    }
+    if (-not (Test-Path -LiteralPath $openRrPluginDir -PathType Container)) {
+        [void][IO.Directory]::CreateDirectory($openRrPluginDir)
+    }
+    $camFiltersTargetFull = [IO.Path]::GetFullPath((Join-Path $openRrPluginDir 'CameraFilters.asi'))
+    $camFiltersTargetRel = if ($camFiltersTargetFull.StartsWith($gameFullPrefixForRr, [StringComparison]::OrdinalIgnoreCase)) {
+        $camFiltersTargetFull.Substring($gameFullPrefixForRr.Length)
+    } else { $null }
+    foreach ($staleCfAsi in @(
+        (Join-Path $game 'OptiScaler\plugins\CameraFilters.asi'),
+        (Join-Path $game 'plugins\CameraFilters.asi')
+    )) {
+        if ([IO.Path]::GetFullPath($staleCfAsi) -ine $camFiltersTargetFull -and (Test-Path -LiteralPath $staleCfAsi -PathType Leaf)) {
+            [void](Remove-PluginFileChecked $staleCfAsi)
+        }
+    }
+    if ($camFiltersAsiSrc -and (Test-ValidPePlugin $camFiltersAsiSrc)) {
+        if ($camFiltersTargetRel) {
+            Install-One $camFiltersAsiSrc $camFiltersTargetRel
+            Write-Host "Installed CameraFilters ASI plugin ($camFiltersTargetRel)." -ForegroundColor Green
+        } else {
+            Copy-Item -LiteralPath $camFiltersAsiSrc -Destination $camFiltersTargetFull -Force
+            if (-not $script:installedExternalPlugins) { $script:installedExternalPlugins = New-Object System.Collections.Generic.List[string] }
+            $script:installedExternalPlugins.Add(("{0}|{1}" -f (Get-Sha256 $camFiltersTargetFull).ToLowerInvariant(), $camFiltersTargetFull))
+            Write-Host "Installed CameraFilters ASI plugin ($camFiltersTargetFull)." -ForegroundColor Green
+        }
+    } else {
+        Fail 'CameraFilters ASI payload (CameraFilters.asi) is missing or invalid in this package.'
+    }
+    if (Test-Path -LiteralPath $gameIni -PathType Leaf) {
+        Set-IniSettings $gameIni 'Plugins' ([ordered]@{ 'LoadAsiPlugins' = 'true' })
+        if ($launcherLanguage -eq 'zh') {
+            $curTtfFont = Get-IniSetting $gameIni 'Menu' 'TTFFontPath'
+            $curTtfTrim = if ($curTtfFont) { $curTtfFont.Trim().Trim('"', "'") } else { '' }
+            if (-not $curTtfTrim -or $curTtfTrim -match '^(?i)auto(?:\s*[;#].*)?$') {
+                $cfFontFile = Find-FirstFile @(
+                    (Join-Path $game 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+                    (Join-Path $game 'openrr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+                    (Join-Path $game 'opensr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
+                )
+                if (-not $cfFontFile) {
+                    $sharedCfFontSrc = Find-FirstFile @(
+                        (Join-Path $Root 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+                        (Join-Path $release 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
+                    )
+                    if ($sharedCfFontSrc) {
+                        Install-One $sharedCfFontSrc 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf'
+                        $cfFontFile = Join-Path $game 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf'
+                    }
+                }
+                if ($cfFontFile -and (Test-Path -LiteralPath $cfFontFile -PathType Leaf)) {
+                    $cfFontFull = [IO.Path]::GetFullPath($cfFontFile)
+                    $cfFontPatch = [ordered]@{ 'UseHQFont' = 'true'; 'TTFFontPath' = $cfFontFull }
+                    $curFontSize = Get-IniSetting $gameIni 'Menu' 'FontSize'
+                    $curFontSizeTrim = if ($curFontSize) { $curFontSize.Trim().Trim('"', "'") } else { '' }
+                    if (-not $curFontSizeTrim -or $curFontSizeTrim -match '^(?i)auto(?:\s*[;#].*)?$') { $cfFontPatch['FontSize'] = '16' }
+                    Set-IniSettings $gameIni 'Menu' $cfFontPatch
+                }
+            }
+        }
+        Write-Host 'Configured OptiScaler.ini for CameraFilters ([Plugins] LoadAsiPlugins=true).' -ForegroundColor Green
+    }
+} else {
+    foreach ($staleCfPlugin in @(
+        (Join-Path $openRrPluginDir 'CameraFilters.asi'),
+        (Join-Path $game 'OptiScaler\plugins\CameraFilters.asi'),
+        (Join-Path $game 'plugins\CameraFilters.asi'),
+        (Join-Path $game 'CameraFilters.log')
+    )) {
+        if (Test-Path -LiteralPath $staleCfPlugin -PathType Leaf) {
+            [void](Remove-PluginFileChecked $staleCfPlugin)
+        }
+    }
+}
 if ($isOptiMode -and (Test-Path -LiteralPath $gameIni -PathType Leaf)) {
     $curNvngxPath = Get-IniSetting $gameIni 'Libraries' 'NvngxPath'
     if ($curNvngxPath -and $curNvngxPath -match '(?i)openrr-ngx-host') {
@@ -4121,6 +4218,9 @@ if ($wantOpenRr) {
 }
 if ($wantOpenSr) {
     Write-Host "  OpenSR ASI:     Installed (OptiScaler/plugins/opensr-amd.asi + opensr-amd/{shaders,shaders-gfx11,lang}, Dx12Upscaler=OpenSR)" -ForegroundColor Green
+}
+if ($wantCameraFilters) {
+    Write-Host "  CameraFilters:  Installed (OptiScaler/plugins/CameraFilters.asi, LoadAsiPlugins=true)" -ForegroundColor Green
 }
 if ($installedOptiPatcher) {
     Write-Host "  OptiPatcher:    Installed (DLSS spoofing enhancement, LoadAsiPlugins=true)" -ForegroundColor Green

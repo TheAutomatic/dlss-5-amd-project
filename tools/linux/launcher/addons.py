@@ -211,7 +211,6 @@ def apply_plugin_language(
     lang: str,
     want_nr: bool = True,
     want_openrr: bool = False,
-    want_opensr: bool = False,
 ) -> None:
     """For Chinese users (lang == 'zh'), automatically set plugin INIs to zh-CN; others stay English."""
     if (lang or "").casefold() != "zh":
@@ -228,10 +227,6 @@ def apply_plugin_language(
         openrr_ini = game / "openrr-amd.ini"
         if openrr_ini.is_file():
             _set_ini_key(openrr_ini, "OpenRR", "Language", "zh-CN")
-    if want_opensr:
-        opti_ini = game / "OptiScaler.ini"
-        if opti_ini.is_file():
-            _set_ini_key(opti_ini, "Plugin.opensr-amd", "Language", "zh-CN")
 
 
 def patch_optiscaler_ini(
@@ -241,8 +236,6 @@ def patch_optiscaler_ini(
     openrr_spoof: str = "auto",
     prior_openrr: bool = False,
     cjk_font_path: Optional[str] = None,
-    want_opensr: bool = False,
-    prior_opensr: bool = False,
 ) -> None:
     """Patch ``OptiScaler.ini`` in-place while preserving line endings and existing comments."""
     raw = ini_path.read_bytes().decode("utf-8", errors="surrogateescape")
@@ -252,10 +245,6 @@ def patch_optiscaler_ini(
     wanted = {("Plugins", "LoadAsiPlugins"): "true"}
     if want_nr:
         wanted[("Menu", "FGShortcutKey")] = "-1"
-    if want_opensr:
-        wanted[("Upscalers", "Dx12Upscaler")] = "OpenSR"
-    elif prior_opensr:
-        wanted[("Upscalers", "Dx12Upscaler")] = "auto"
     if want_openrr:
         spoof_vals = {
             "Dxgi": "true" if openrr_spoof == "full" else "auto",
@@ -314,10 +303,6 @@ def patch_optiscaler_ini(
                 lines[i] = "%s=%s" % (key_name, lookup[k])
                 seen.add(k)
 
-    # Ensure [Upscalers] Dx12Upscaler exists when OpenSR is enabled/reset.
-    if ("Upscalers", "Dx12Upscaler") in wanted and ("upscalers", "dx12upscaler") not in seen:
-        _ensure_ini_keys(lines, "Upscalers", [("Dx12Upscaler", wanted[("Upscalers", "Dx12Upscaler")])])
-
     # Ensure [Spoofing] keys exist even if a stripped/custom INI omitted them.
     if spoof_vals:
         missing_spoof = [
@@ -326,7 +311,7 @@ def patch_optiscaler_ini(
         ]
         _ensure_ini_keys(lines, "Spoofing", missing_spoof)
 
-    # Ensure [Menu] CJK font keys exist when configuring OpenRR/OpenSR default font.
+    # Ensure [Menu] CJK font keys exist when configuring OpenRR default font.
     missing_menu = [
         (key, wanted[("Menu", key)])
         for key in ("UseHQFont", "TTFFontPath", "FontSize")
@@ -554,6 +539,7 @@ def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, st
             "OptiScaler/plugins/openrr.asi",
             "OptiScaler/plugins/openrr-ngx-host.dll",
             "OptiScaler/plugins/opensr-amd.asi",
+            "OptiScaler/plugins/CameraFilters.asi",
             "OptiScaler/plugins/OptiPatcher.asi",
         }
         _put_files(game, rel / "OptiScaler", "OptiScaler", entries, owned, owned_dirs, skip_rel=skip_plugins)
@@ -608,10 +594,10 @@ def apply_optiscaler_addons(
     lang: str = "en",
     optipatcher_override: Optional[Path] = None,
     openrr_override: Optional[dict] = None,
-    want_opensr: bool = False,
-    opensr_override: Optional[dict] = None,
+    want_camera_filters: bool = False,
+    camera_filters_override: Optional[dict] = None,
 ) -> int:
-    """Overlay OpenRR, OpenSR, and/or OptiPatcher onto an installed OptiScaler game folder."""
+    """Overlay OpenRR, CameraFilters, and/or OptiPatcher onto an installed OptiScaler game folder."""
     root = pkg.root
     if not root:
         log("err", "Package root not found.")
@@ -705,60 +691,35 @@ def apply_optiscaler_addons(
             _record_logs(game, ("openrr-amd.log", "openrr-control.bin", "openrr-amd-crash.dmp"), new_entries, owned)
             log("out", "OpenRR %s installed (spoof: %s)." % (orr_ver_label, "auto" if openrr_spoof == "auto" else "full"))
 
-        if want_opensr:
-            if not pkg.has_opensr and not opensr_override:
-                log("err", "OpenSR is not bundled in this package (x86_64 only).")
+        if want_camera_filters:
+            if not pkg.has_camera_filters and not camera_filters_override:
+                log("err", "CameraFilters is not bundled in this package (x86_64 only).")
                 return 1
-            osr_asi_src = (opensr_override or {}).get("asiPath") or (root / "optiscaler" / "asi" / "opensr-amd.asi")
-            osr_assets_src = (opensr_override or {}).get("assetsDir") or (root / "opensr-amd")
-            osr_ver_label = (opensr_override or {}).get("version") or pkg.opensr_version or "0.1.0plus1"
-            if not Path(osr_asi_src).is_file() or not Path(osr_assets_src).is_dir():
-                log("err", "OpenSR payload is incomplete (missing opensr-amd.asi or opensr-amd/).")
+            cf_asi_src = (camera_filters_override or {}).get("asiPath") or (root / "optiscaler" / "asi" / "CameraFilters.asi")
+            cf_ver_label = (camera_filters_override or {}).get("version") or pkg.camera_filters_version or "1.1.2m1"
+            if not Path(cf_asi_src).is_file() or not is_pe64_file(Path(cf_asi_src)):
+                log("err", "CameraFilters payload is missing or invalid (CameraFilters.asi).")
                 return 1
-            # Preserve any user-placed opensr-amd/nvngx_dlss.dll across reinstall
-            saved_user_dlss: Optional[bytes] = None
-            existing_user_dlss = game / "opensr-amd" / "nvngx_dlss.dll"
-            if existing_user_dlss.is_file() and not existing_user_dlss.is_symlink():
-                try:
-                    saved_user_dlss = existing_user_dlss.read_bytes()
-                except OSError:
-                    saved_user_dlss = None
             _put_dir(game, "OptiScaler/plugins", new_entries, owned, owned_dirs)
-            _put_file(game, Path(osr_asi_src), "OptiScaler/plugins/opensr-amd.asi", new_entries, owned, owned_dirs)
-            _save_existing(game, "opensr-amd", new_entries, owned)
-            shutil.rmtree(game / "opensr-amd" / "lang", ignore_errors=True)
-            _copy_tree_filtered(Path(osr_assets_src), game / "opensr-amd")
-            new_entries.append("D opensr-amd")
-            owned.add("opensr-amd")
-            if saved_user_dlss is not None:
-                try:
-                    _atomic_copy_bytes(saved_user_dlss, game / "opensr-amd" / "nvngx_dlss.dll")
-                except OSError:
-                    pass
-            else:
-                bak_dlss = game / BACKUP_DIR / "opensr-amd" / "nvngx_dlss.dll"
-                if bak_dlss.is_file() and is_pe64_file(bak_dlss):
-                    shutil.copy2(bak_dlss, game / "opensr-amd" / "nvngx_dlss.dll")
-
-            # Populate OpenSR's deduplicated CJK font from dlssnr-amd if missing
-            osr_cjk = game / "opensr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf"
-            if not osr_cjk.is_file():
+            _put_file(game, Path(cf_asi_src), "OptiScaler/plugins/CameraFilters.asi", new_entries, owned, owned_dirs)
+            if lang == "zh" and cjk_font_path is None:
                 for shared_font in (
-                    root / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf",
                     game / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf",
                     game / "openrr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf",
+                    root / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf",
                 ):
                     if shared_font.is_file():
-                        osr_cjk.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(shared_font, osr_cjk)
+                        if shared_font.parents[3] == game:
+                            cjk_font_path = _to_wine_path(shared_font)
+                        else:
+                            _put_dir(game, "OptiScaler/fonts", new_entries, owned, owned_dirs)
+                            _put_file(game, shared_font, "OptiScaler/fonts/NotoSansCJKsc-Regular.ttf", new_entries, owned, owned_dirs)
+                            cjk_font_path = _to_wine_path(game / "OptiScaler" / "fonts" / "NotoSansCJKsc-Regular.ttf")
                         break
-            if cjk_font_path is None and osr_cjk.is_file():
-                cjk_font_path = _to_wine_path(osr_cjk)
+            _record_logs(game, ("CameraFilters.log",), new_entries, owned)
+            log("out", "CameraFilters %s installed into OptiScaler/plugins/ (LoadAsiPlugins=true)." % cf_ver_label)
 
-            _record_logs(game, ("opensr-amd.log", "opensr-amd-crash.dmp"), new_entries, owned)
-            log("out", "OpenSR %s installed (Dx12Upscaler=OpenSR; auto-loads game or opensr-amd/ nvngx_dlss.dll)." % osr_ver_label)
-
-        apply_plugin_language(game, lang=lang, want_nr=want_nr, want_openrr=want_openrr, want_opensr=want_opensr)
+        apply_plugin_language(game, lang=lang, want_nr=want_nr, want_openrr=want_openrr)
 
         if want_optipatcher:
             if not pkg.has_optipatcher:
@@ -783,8 +744,6 @@ def apply_optiscaler_addons(
                 openrr_spoof=openrr_spoof,
                 prior_openrr=False,
                 cjk_font_path=cjk_font_path,
-                want_opensr=want_opensr,
-                prior_opensr=False,
             )
         return 0
     finally:
@@ -857,6 +816,7 @@ def install_rtx_remix_mc(
             "OptiScaler/plugins/openrr.asi",
             "OptiScaler/plugins/openrr-ngx-host.dll",
             "OptiScaler/plugins/opensr-amd.asi",
+            "OptiScaler/plugins/CameraFilters.asi",
             "OptiScaler/plugins/OptiPatcher.asi",
         }
         _put_files(game, rel / "OptiScaler", "OptiScaler", entries, owned, owned_dirs, skip_rel=skip_plugins)

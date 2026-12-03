@@ -41,6 +41,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "openRr")] public string OpenRr;
         [DataMember(Name = "openRrSpoof")] public string OpenRrSpoof;
         [DataMember(Name = "openSr", EmitDefaultValue = false)] public string OpenSr;
+        [DataMember(Name = "cameraFilters", EmitDefaultValue = false)] public string CameraFilters;
         [DataMember(Name = "foreignProxy")] public Dictionary<string, string> ForeignProxy;
         [DataMember(Name = "xessGroups")] public string[] XessGroups;
         [DataMember(Name = "modelSourceDll")] public string ModelSourceDll;

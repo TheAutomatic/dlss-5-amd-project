@@ -11,6 +11,7 @@ param(
     [string]$OpenRrDir = '',
     [string]$OpenSrArchive = '',
     [string]$OpenSrDir = '',
+    [string]$CameraFiltersArchive = '',
     [string]$OptiPatcherFile = '',
     [string]$UpstreamDir = '',
     [switch]$RefreshOptiPatcher
@@ -37,6 +38,7 @@ $name = "OptiScaler-NR-Windows-$Version-local-$stamp"
     -OpenRrDir $OpenRrDir `
     -OpenSrArchive $OpenSrArchive `
     -OpenSrDir $OpenSrDir `
+    -CameraFiltersArchive $CameraFiltersArchive `
     -OptiPatcherFile $OptiPatcherFile `
     -UpstreamDir $UpstreamDir `
     -RefreshOptiPatcher:$RefreshOptiPatcher

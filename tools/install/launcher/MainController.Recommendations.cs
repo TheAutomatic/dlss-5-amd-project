@@ -17,10 +17,12 @@ namespace OptScalerNR.Launcher
         readonly Dictionary<string,bool> _openRrByGame=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string,string> _openRrSpoofByGame=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string,bool> _openSrByGame=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string,bool> _cameraFiltersByGame=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
         bool _selectingOptiPatcher;
         bool _selectingOpenRr;
         bool _selectingOpenRrSpoof;
         bool _selectingOpenSr;
+        bool _selectingCameraFilters;
         bool _selectingProxy;
         Button _refreshProfilesButton,_useRecommendationButton;
         TextBlock _profileStatus;
@@ -137,6 +139,14 @@ namespace OptScalerNR.Launcher
             _openSrByGame[_selectedGame.Id]=_openSrToggle.IsChecked==true;
             SaveSettings();
         }
+        void RememberCameraFiltersChoice()
+        {
+            if(!IsOptiScalerSelectedMode()||IsRtxRemixMinecraftSelected()){_decisions.CameraFilters="skip";return;}
+            _decisions.CameraFilters=_cameraFiltersToggle!=null&&_cameraFiltersToggle.IsChecked==true?"install":"skip";
+            if(_selectingCameraFilters||_loadingSettings||_applyingLanguage||_selectedGame==null||string.IsNullOrEmpty(_selectedGame.Id))return;
+            _cameraFiltersByGame[_selectedGame.Id]=_cameraFiltersToggle.IsChecked==true;
+            SaveSettings();
+        }
         void RememberOpenRrSpoofChoice()
         {
             if(_selectingOpenRrSpoof||_loadingSettings||_applyingLanguage||_selectedGame==null||string.IsNullOrEmpty(_selectedGame.Id))return;
@@ -184,16 +194,18 @@ namespace OptScalerNR.Launcher
             wikiLink.Inlines.Clear();
             wikiLink.Inlines.Add(L("查看详情", "View details"));
             if(!IsOptiScalerSelectedMode()){
-                _selectingOptiPatcher=true;_selectingOpenRr=true;_selectingOpenRrSpoof=true;_selectingOpenSr=true;
+                _selectingOptiPatcher=true;_selectingOpenRr=true;_selectingOpenRrSpoof=true;_selectingOpenSr=true;_selectingCameraFilters=true;
                 try{
                     if(_optiPatcherToggle!=null)_optiPatcherToggle.IsChecked=false;
                     if(_openRrToggle!=null)_openRrToggle.IsChecked=false;
                     if(_openRrAutoSpoofToggle!=null)_openRrAutoSpoofToggle.IsChecked=false;
                     if(_openSrToggle!=null)_openSrToggle.IsChecked=false;
-                }finally{_selectingOptiPatcher=false;_selectingOpenRr=false;_selectingOpenRrSpoof=false;_selectingOpenSr=false;}
-                _decisions.OptiPatcher="skip";_decisions.OpenRr="skip";_decisions.OpenRrSpoof="auto";_decisions.OpenSr="skip";
+                    if(_cameraFiltersToggle!=null)_cameraFiltersToggle.IsChecked=false;
+                }finally{_selectingOptiPatcher=false;_selectingOpenRr=false;_selectingOpenRrSpoof=false;_selectingOpenSr=false;_selectingCameraFilters=false;}
+                _decisions.OptiPatcher="skip";_decisions.OpenRr="skip";_decisions.OpenRrSpoof="auto";_decisions.OpenSr="skip";_decisions.CameraFilters="skip";
                 RefreshOpenRrCard();
                 RefreshOpenSrCard();
+                RefreshCameraFiltersCard();
                 return;
             }
             bool optiSupported=IsOptiPatcherSupported(_selectedGame,profile);
@@ -246,8 +258,27 @@ namespace OptScalerNR.Launcher
                 }
             }finally{_selectingOpenSr=false;}
             _decisions.OpenSr=openSr?"install":"skip";
+            bool cameraFilters=false,savedCameraFilters;
+            if(!isRtxMc&&_selectedGame!=null){
+                if(_cameraFiltersByGame.TryGetValue(_selectedGame.Id,out savedCameraFilters))cameraFilters=savedCameraFilters;
+                else if(_selectedGame.HasExecutable){
+                    try{
+                        var gDir=Path.GetDirectoryName(_selectedGame.Exe);
+                        if(!string.IsNullOrEmpty(gDir)&&File.Exists(Path.Combine(gDir,"OptiScaler","plugins","CameraFilters.asi")))cameraFilters=true;
+                    }catch{}
+                }
+            }
+            _selectingCameraFilters=true;
+            try{
+                if(_cameraFiltersToggle!=null){
+                    _cameraFiltersToggle.IsEnabled=!isRtxMc;
+                    _cameraFiltersToggle.IsChecked=cameraFilters;
+                }
+            }finally{_selectingCameraFilters=false;}
+            _decisions.CameraFilters=cameraFilters?"install":"skip";
             RefreshOpenRrCard();
             RefreshOpenSrCard();
+            RefreshCameraFiltersCard();
             if(isRtxMc)return;
             if(_selectedGame==null){AppendMochizukiNote();return;}
             string manual;

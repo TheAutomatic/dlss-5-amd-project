@@ -17,6 +17,7 @@ param(
     [string]$OpenRrDir = $env:NR_OPENRR_DIR,
     [string]$OpenSrArchive = $env:NR_OPENSR_ARCHIVE,
     [string]$OpenSrDir = $env:NR_OPENSR_DIR,
+    [string]$CameraFiltersArchive = $env:NR_CAMERA_FILTERS_ARCHIVE,
     [string]$OptiPatcherFile = $env:NR_OPTIPATCHER_FILE,
     [string]$RtxRemixMcArchive = $env:NR_RTX_REMIX_MC_ARCHIVE,
     [switch]$RefreshOptiPatcher
@@ -1004,10 +1005,96 @@ if ($isCustomOpenSr) {
     }
 }
 
+$cameraFiltersDir = Join-Path $upstreamCache 'camera-filters'
+$cameraFiltersStampPath = Join-Path $cameraFiltersDir '.stamp.json'
+$isCustomCameraFilters = [bool]($CameraFiltersArchive -and $CameraFiltersArchive.Trim().Length -gt 0)
+
+function Stage-CameraFiltersPayload([string]$DestDir, [bool]$CustomMode) {
+    $stageTmp = "$DestDir.tmp-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+    New-Item -ItemType Directory -Force -Path $stageTmp | Out-Null
+    try {
+        if ($CustomMode) {
+            if (-not (Test-Path -LiteralPath $CameraFiltersArchive -PathType Leaf)) {
+                throw "Provided -CameraFiltersArchive not found: $CameraFiltersArchive"
+            }
+            Write-Host "Staging custom CameraFilters archive: $CameraFiltersArchive" -ForegroundColor Cyan
+            $cfZip = $CameraFiltersArchive
+        } else {
+            $cfZip = Resolve-PinnedArchive -Name $pins.cameraFilters.archiveName -Url $pins.cameraFilters.archiveUrl -ExpectedSha $pins.cameraFilters.archiveSha256
+        }
+        $cfLicDir = Join-Path $stageTmp 'Licenses'
+        New-Item -ItemType Directory -Force -Path $cfLicDir | Out-Null
+        $archive = [IO.Compression.ZipFile]::OpenRead($cfZip)
+        try {
+            foreach ($entry in $archive.Entries) {
+                if ([string]::IsNullOrEmpty($entry.Name)) { continue }
+                $rel = Normalize-ZipEntryRel $entry.FullName
+                if (Test-ForbiddenPayloadRel $rel) {
+                    throw "Refusing forbidden entry in CameraFilters archive: $rel"
+                }
+                $leaf = [IO.Path]::GetFileName($rel)
+                if ($leaf -ieq 'CameraFilters.asi') {
+                    Write-ZipEntryToFile -Entry $entry -DestPath (Join-RelPath $stageTmp 'OptiScaler/plugins/CameraFilters.asi')
+                } elseif ($leaf -ieq 'LICENSE') {
+                    Write-ZipEntryToFile -Entry $entry -DestPath (Join-Path $cfLicDir 'CameraFilters_LICENSE.txt')
+                } elseif ($leaf -ieq 'THIRD_PARTY_NOTICES.md') {
+                    Write-ZipEntryToFile -Entry $entry -DestPath (Join-Path $cfLicDir 'CameraFilters_THIRD_PARTY_NOTICES.md')
+                } elseif ($leaf -ieq 'CREDITS.md') {
+                    Write-ZipEntryToFile -Entry $entry -DestPath (Join-Path $cfLicDir 'CameraFilters_CREDITS.md')
+                }
+            }
+        } finally {
+            $archive.Dispose()
+        }
+        Assert-PeBinary -Path (Join-RelPath $stageTmp 'OptiScaler/plugins/CameraFilters.asi')
+        if (-not (Test-Path -LiteralPath (Join-Path $cfLicDir 'CameraFilters_LICENSE.txt') -PathType Leaf)) {
+            throw 'Missing LICENSE in CameraFilters archive'
+        }
+        if (-not $CustomMode) {
+            $wantCfStamp = @{
+                schema        = 1
+                archiveSha256 = $pins.cameraFilters.archiveSha256.ToLowerInvariant()
+            }
+            [IO.File]::WriteAllText((Join-Path $stageTmp '.stamp.json'), (($wantCfStamp | ConvertTo-Json -Depth 4) + "`n"), [Text.UTF8Encoding]::new($false))
+        }
+        if (Test-Path -LiteralPath $DestDir) { Remove-Item -LiteralPath $DestDir -Recurse -Force }
+        Move-Item -LiteralPath $stageTmp -Destination $DestDir -Force
+    } catch {
+        if (Test-Path -LiteralPath $stageTmp) { Remove-Item -LiteralPath $stageTmp -Recurse -Force -ErrorAction SilentlyContinue }
+        throw
+    }
+}
+
+if ($isCustomCameraFilters) {
+    Stage-CameraFiltersPayload -DestDir $cameraFiltersDir -CustomMode $true
+    Write-Host "Staged custom CameraFilters payload -> $cameraFiltersDir" -ForegroundColor Green
+} else {
+    $wantCfStamp = @{
+        schema        = 1
+        archiveSha256 = $pins.cameraFilters.archiveSha256.ToLowerInvariant()
+    }
+    $cfCachedOk = $false
+    if ((Test-Path -LiteralPath $cameraFiltersStampPath -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-RelPath $cameraFiltersDir 'OptiScaler/plugins/CameraFilters.asi') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-RelPath $cameraFiltersDir 'Licenses/CameraFilters_LICENSE.txt') -PathType Leaf)) {
+        try {
+            $cur = Get-Content -LiteralPath $cameraFiltersStampPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($cur.schema -eq $wantCfStamp.schema -and $cur.archiveSha256 -eq $wantCfStamp.archiveSha256) {
+                $cfCachedOk = $true
+            }
+        } catch { $cfCachedOk = $false }
+    }
+    if (-not $cfCachedOk) {
+        Stage-CameraFiltersPayload -DestDir $cameraFiltersDir -CustomMode $false
+        Write-Host "Extracted CameraFilters $($pins.cameraFilters.version) -> $cameraFiltersDir" -ForegroundColor Green
+    }
+}
+
 return @{
-    DlssnrDir      = $dlssnrDir
-    OpenRrDir      = $openRrDir
-    OpenSrDir      = $openSrDir
-    OptiPatcherAsi = $optiPatcherOut
-    RtxRemixMcDir  = $rtxRemixMcDir
+    DlssnrDir        = $dlssnrDir
+    OpenRrDir        = $openRrDir
+    OpenSrDir        = $openSrDir
+    CameraFiltersDir = $cameraFiltersDir
+    OptiPatcherAsi   = $optiPatcherOut
+    RtxRemixMcDir    = $rtxRemixMcDir
 }

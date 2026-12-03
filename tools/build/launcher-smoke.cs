@@ -573,9 +573,11 @@ static class LauncherSmoke
         var mochiPill = (Button)Find("MochiUpdatePill");
         var openRrPill = (Button)Find("OpenRrUpdatePill");
         var openSrPill = (Button)Find("OpenSrUpdatePill");
+        var cfPill = (Button)Find("CameraFiltersUpdatePill");
         Check(mochiPill.IsVisible && Convert.ToString(mochiPill.Content) == "0.1.0m9", "inline MochiUpdatePill visible");
         Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "0.1.7.1plus7", "inline OpenRrUpdatePill visible");
         Check(openSrPill.IsVisible && Convert.ToString(openSrPill.Content) == "0.1.0plus2", "inline OpenSrUpdatePill visible");
+        Check(cfPill.IsVisible && Convert.ToString(cfPill.Content) == "1.1.2m2", "inline CameraFiltersUpdatePill visible");
         AssertLayout("updates-topbar-dark-zh");
         Shot("win-topbar-update-dark-zh", false);
         if (unlockedForUpdates && unlockMap != null)
@@ -707,8 +709,8 @@ static class LauncherSmoke
 
     static void CheckCommunityLinks()
     {
-        var names = new[] { "GithubButton", "MochizukiAuthorButton", "OpenRrAsiButton", "OpenSrButton", "RtxRemixMcPatchButton", "BilibiliButton" };
-        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OpenRR-ASI", "https://github.com/TheAutomatic/OpenSR", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088" };
+        var names = new[] { "GithubButton", "MochizukiAuthorButton", "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "BilibiliButton" };
+        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OpenRR-ASI", "https://github.com/TheAutomatic/OpenSR", "https://github.com/TheAutomatic/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088" };
         var panel = (Panel)VisualTreeHelper.GetParent((Button)Find(names[0]));
         Check(panel.Children.Count == names.Length && _window.FindName("OpenRrAuthorButton") == null, "community links replace the old OpenRR button");
         for (int i = 0; i < names.Length; i++) {
@@ -722,6 +724,7 @@ static class LauncherSmoke
             Invoke("SetLanguage", language);
             Check((string)((Button)Find("OpenRrAsiButton")).Content == "OpenRR-ASI", "OpenRR community label: " + language);
             Check((string)((Button)Find("OpenSrButton")).Content == "OpenSR", "OpenSR community label: " + language);
+            Check((string)((Button)Find("CameraFiltersButton")).Content == "CameraFilters", "CameraFilters community label: " + language);
             Check((string)((Button)Find("RtxRemixMcPatchButton")).Content == (language == "zh" ? "RTX Remix MC 补丁" : "RTX Remix MC patch"), "RTX Remix community label: " + language);
         }
         Invoke("SetTheme", "light");

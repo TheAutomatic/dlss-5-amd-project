@@ -46,7 +46,7 @@ DEFAULTS = {
             "data": True,
             "dlssnr": True,
             "openrr": True,
-            "opensr": True,
+            "cameraFilters": True,
         },
     },
     # manually added game folders (absolute paths)

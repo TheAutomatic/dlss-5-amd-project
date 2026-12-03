@@ -181,7 +181,7 @@ $projectLeafNames = @(
     'dlssnr_core.dll', # Legacy standalone NR core; integrated runtimes do not use it.
     'OptiScaler.ini',
     'dlssnr_on_amd.ini', 'dlssnr-amd-crash.dmp',
-    'LmxxfNrRuntime.dll', 'MochizukiNrRuntime.dll', 'OpenNrRrRuntime.dll', 'opennr_rr.log', 'openrr-amd.log', 'openrr-amd.ini', 'openrr-ngx-host.dll', 'openrr-control.bin', 'openrr-amd-crash.dmp', 'opensr-amd.log', 'lmxxf-module-package.ps1',
+    'LmxxfNrRuntime.dll', 'MochizukiNrRuntime.dll', 'OpenNrRrRuntime.dll', 'opennr_rr.log', 'openrr-amd.log', 'openrr-amd.ini', 'openrr-ngx-host.dll', 'openrr-control.bin', 'openrr-amd-crash.dmp', 'opensr-amd.log', 'CameraFilters.log', 'CameraFilters.ini', 'lmxxf-module-package.ps1',
 
     'dlssnr-amd.ini', 'dlssnr-amd.default.ini', 'dlssnr-amd.asi', 'dlssnr_amd.addon64', 'dlssnr_amd.addon32',
     'nr-report.txt', 'nr-report-series.txt',
@@ -202,7 +202,7 @@ $pluginResourceDirs = @('dlssnr-amd', 'openrr-amd', 'opennr-rr', 'opensr-amd', '
 $installRecords = @('dlssnr-amd-install.txt', 'openrr-shaders-install.txt', 'amd-presr-install.txt')
 # spdlog rotates OptiScaler.log into OptiScaler.1.log; older sinks used .log.1.
 # Match numeric rotations only, not user notes such as OptiScaler.notes.log.
-$projectLogNamePattern = '^(OptiScaler|amd_bridge|amd_presr|mochizuki_nr|dlssnr_on_amd|dlssnr-amd|openrr-amd|openrr|opennr_rr|opensr-amd|opensr|dlss-enabler|dlssg_to_fsr3|fakenvapi)(\.[0-9]+)?\.log(\.[0-9]+)?$'
+$projectLogNamePattern = '^(OptiScaler|amd_bridge|amd_presr|mochizuki_nr|dlssnr_on_amd|dlssnr-amd|openrr-amd|openrr|opennr_rr|opensr-amd|opensr|CameraFilters|dlss-enabler|dlssg_to_fsr3|fakenvapi)(\.[0-9]+)?\.log(\.[0-9]+)?$'
 $protectedNames = @(
     'nvngx_dlssnr.dll',
     'dlssnr_on_amd_weights.bin',
@@ -344,7 +344,7 @@ if ((Test-UninstallPath $installMark) -and (Test-Path -LiteralPath $installMark 
                 $extSha = $Matches[1].ToLowerInvariant()
                 $extPath = [IO.Path]::GetFullPath($Matches[2].Trim())
                 $baseRootForExt = [IO.Path]::GetFullPath($game).TrimEnd('\')
-                if ([IO.Path]::GetFileName($extPath) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi') -and
+                if ([IO.Path]::GetFileName($extPath) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi') -and
                     $extPath -ine $baseRootForExt -and
                     -not $extPath.StartsWith($baseRootForExt + '\', [StringComparison]::OrdinalIgnoreCase)) {
                     $recordedExternalPlugins[$extPath] = $extSha
@@ -454,7 +454,7 @@ foreach ($root in $roots) {
         $defaultOptiPlugins = [IO.Path]::GetFullPath((Join-Path $root 'OptiScaler\plugins'))
         foreach ($pDir in $pluginDirsToCheck) {
             if ([IO.Path]::GetFullPath($pDir) -ieq $defaultOptiPlugins) { continue }
-            foreach ($pluginOwned in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi')) {
+            foreach ($pluginOwned in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi')) {
                 $cand = Join-Path $pDir $pluginOwned
                 if ($candidatePlugins -notcontains $cand) { $candidatePlugins.Add($cand) }
             }
@@ -465,7 +465,7 @@ foreach ($root in $roots) {
         foreach ($customPluginFile in $candidatePlugins) {
             if (-not (Test-Path -LiteralPath $customPluginFile -PathType Leaf)) { continue }
             $fullPlugin = [IO.Path]::GetFullPath($customPluginFile)
-            if ([IO.Path]::GetFileName($fullPlugin) -notin @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi')) { continue }
+            if ([IO.Path]::GetFileName($fullPlugin) -notin @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi')) { continue }
             $baseRoot = [IO.Path]::GetFullPath($game).TrimEnd('\')
             if ($fullPlugin -ieq $baseRoot -or $fullPlugin.StartsWith($baseRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
                 if (Test-UninstallPath $customPluginFile) {
@@ -475,7 +475,7 @@ foreach ($root in $roots) {
             } else {
                 try {
                     $safeExtPlugin = Assert-LmxxfUnlinkedPath $customPluginFile
-                    if ([IO.Path]::GetFileName($safeExtPlugin) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi')) {
+                    if ([IO.Path]::GetFileName($safeExtPlugin) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi')) {
                         $expectedExtSha = $null
                         foreach ($k in $recordedExternalPlugins.Keys) {
                             if ($k -ieq $safeExtPlugin) { $expectedExtSha = $recordedExternalPlugins[$k]; break }
@@ -997,7 +997,7 @@ namespace OptScalerNR {
 }
 foreach ($path in ($customPluginFiles | Select-Object -Unique)) {
     $fullPlugin = [IO.Path]::GetFullPath($path)
-    if ([IO.Path]::GetFileName($fullPlugin) -notin @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi')) { continue }
+    if ([IO.Path]::GetFileName($fullPlugin) -notin @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi')) { continue }
     $baseRoot = [IO.Path]::GetFullPath($game).TrimEnd('\')
     if ($fullPlugin -ieq $baseRoot -or $fullPlugin.StartsWith($baseRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
         Remove-SafeFile $path 'project-dependency'
@@ -1005,7 +1005,7 @@ foreach ($path in ($customPluginFiles | Select-Object -Unique)) {
         try {
             $safeExtPlugin = Assert-LmxxfUnlinkedPath $path
             if ((Test-Path -LiteralPath $safeExtPlugin -PathType Leaf) -and
-                ([IO.Path]::GetFileName($safeExtPlugin) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi'))) {
+                ([IO.Path]::GetFileName($safeExtPlugin) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi'))) {
                 $expectedExtSha = $null
                 foreach ($k in $recordedExternalPlugins.Keys) {
                     if ($k -ieq $safeExtPlugin) { $expectedExtSha = $recordedExternalPlugins[$k]; break }

@@ -60,6 +60,9 @@ namespace OptScalerNR.Launcher
                 : unknown ? L("DLSS 超分辨率（仅 D3D12）· 适合 RX 9000；RDNA 3 / 3.5 为实验性支持", "DLSS Super Resolution (D3D12 only) · For RX 9000; experimental on RDNA 3 / 3.5")
                 : _gpuFamily == GpuFamily.Rdna3 ? L("DLSS 超分辨率（仅 D3D12）· RDNA 3 / 3.5 为实验性支持", "DLSS Super Resolution (D3D12 only) · Experimental on RDNA 3 / 3.5")
                 : L("当前显卡不在 OpenSR 支持范围内", "This GPU is not supported by OpenSR"), !unknown && _gpuFamily != GpuFamily.Rdna3 && _gpuFamily != GpuFamily.Rdna4);
+            SetGpuHint("CameraFiltersDescription", L("集成到 OptiScaler 菜单（Insert → PLUGINS → Camera Filters）：调色 / 锐化 / 泛光 / 景深 / LUT / HDR（D3D11 / D3D12 / Vulkan）", "OptiScaler menu tab (Insert → PLUGINS → Camera Filters): color grading / sharpen / bloom / DoF / LUT / HDR (D3D11 / D3D12 / Vulkan)"), false);
+            var cfDescLabel = _window.FindName("CameraFiltersDescription") as TextBlock;
+            if (cfDescLabel != null) cfDescLabel.ToolTip = null;
         }
         void SetGpuHint(string name, string text, bool warning)
         {
@@ -687,22 +690,37 @@ namespace OptScalerNR.Launcher
                         byte[] packageHash = null;
                         string optiDllPath = Path.Combine(request.PackageRoot, "OptiScaler.dll");
                         if (File.Exists(optiDllPath)) using (var source = File.OpenRead(optiDllPath)) packageHash = hash.ComputeHash(source);
-                        byte[] pkgMochiHash = null, pkgOpenRrHash = null, pkgOpenSrHash = null;
+                        byte[] pkgMochiHash = null, pkgOpenRrHash = null, pkgOpenSrHash = null, pkgCameraFiltersHash = null;
                         byte[] pkgStandaloneDxgiHash = null, pkgVulkanHash = null, pkgRemixBridgeHash = null;
-                        string pkgMochiPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\dlssnr-amd.asi");
+                        var updMgr = _updates;
+                        string pkgMochiPath = updMgr != null ? updMgr.ResolveActiveBinaryPath("dlssnr") : null;
+                        if (string.IsNullOrEmpty(pkgMochiPath) || !File.Exists(pkgMochiPath))
+                            pkgMochiPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\dlssnr-amd.asi");
                         if (File.Exists(pkgMochiPath)) using (var s = File.OpenRead(pkgMochiPath)) pkgMochiHash = hash.ComputeHash(s);
-                        string pkgOpenRrPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\openrr-amd.asi");
-                        if (!File.Exists(pkgOpenRrPath)) pkgOpenRrPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\openrr.asi");
+                        string pkgOpenRrPath = updMgr != null ? updMgr.ResolveActiveBinaryPath("openrr") : null;
+                        if (string.IsNullOrEmpty(pkgOpenRrPath) || !File.Exists(pkgOpenRrPath)) {
+                            pkgOpenRrPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\openrr-amd.asi");
+                            if (!File.Exists(pkgOpenRrPath)) pkgOpenRrPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\openrr.asi");
+                        }
                         if (File.Exists(pkgOpenRrPath) && new FileInfo(pkgOpenRrPath).Length > 0)
                             using (var s = File.OpenRead(pkgOpenRrPath)) pkgOpenRrHash = hash.ComputeHash(s);
-                        string pkgOpenSrPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\opensr-amd.asi");
+                        string pkgOpenSrPath = updMgr != null ? updMgr.ResolveActiveBinaryPath("opensr") : null;
+                        if (string.IsNullOrEmpty(pkgOpenSrPath) || !File.Exists(pkgOpenSrPath))
+                            pkgOpenSrPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\opensr-amd.asi");
                         if (File.Exists(pkgOpenSrPath) && new FileInfo(pkgOpenSrPath).Length > 0)
                             using (var s = File.OpenRead(pkgOpenSrPath)) pkgOpenSrHash = hash.ComputeHash(s);
+                        string pkgCameraFiltersPath = updMgr != null ? updMgr.ResolveActiveBinaryPath("cameraFilters") : null;
+                        if (string.IsNullOrEmpty(pkgCameraFiltersPath) || !File.Exists(pkgCameraFiltersPath))
+                            pkgCameraFiltersPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\CameraFilters.asi");
+                        if (File.Exists(pkgCameraFiltersPath) && new FileInfo(pkgCameraFiltersPath).Length > 0)
+                            using (var s = File.OpenRead(pkgCameraFiltersPath)) pkgCameraFiltersHash = hash.ComputeHash(s);
                         string pStandaloneDxgi = Path.Combine(request.PackageRoot, @"standalone\dxgi.dll");
                         if (File.Exists(pStandaloneDxgi)) using (var s = File.OpenRead(pStandaloneDxgi)) pkgStandaloneDxgiHash = hash.ComputeHash(s);
                         string pVulkan = Path.Combine(request.PackageRoot, @"vulkan\vulkan-1.dll");
                         if (File.Exists(pVulkan)) using (var s = File.OpenRead(pVulkan)) pkgVulkanHash = hash.ComputeHash(s);
-                        string pRemixBridge = Path.Combine(request.PackageRoot, @"rtx-remix-mc\remixbridge.dll");
+                        string pRemixBridge = updMgr != null ? updMgr.ResolveActiveBinaryPath("rtxRemixMc") : null;
+                        if (string.IsNullOrEmpty(pRemixBridge) || !File.Exists(pRemixBridge))
+                            pRemixBridge = Path.Combine(request.PackageRoot, @"rtx-remix-mc\remixbridge.dll");
                         if (File.Exists(pRemixBridge)) using (var s = File.OpenRead(pRemixBridge)) pkgRemixBridgeHash = hash.ComputeHash(s);
 
                         var routeHashes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
@@ -823,6 +841,14 @@ namespace OptScalerNR.Launcher
                                         byte[] gsHash;
                                         using (var gs = File.OpenRead(gameOpenSr)) gsHash = hash.ComputeHash(gs);
                                         different = !pkgOpenSrHash.SequenceEqual(gsHash);
+                                    }
+                                }
+                                if (!different && pkgCameraFiltersHash != null) {
+                                    string gameCf = Path.Combine(pluginDir, "CameraFilters.asi");
+                                    if (File.Exists(gameCf)) {
+                                        byte[] gcfHash;
+                                        using (var gcf = File.OpenRead(gameCf)) gcfHash = hash.ComputeHash(gcf);
+                                        different = !pkgCameraFiltersHash.SequenceEqual(gcfHash);
                                     }
                                 }
                                 compared.Differences[exe] = different;

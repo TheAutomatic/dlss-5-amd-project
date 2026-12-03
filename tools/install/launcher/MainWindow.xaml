@@ -832,7 +832,7 @@
                     <Button x:Name="SwitchToOptiScalerBtn" DockPanel.Dock="Right" Style="{DynamicResource CardAction}" Margin="12,0,0,0" VerticalAlignment="Center" Content="切回 OptiScaler"/>
                     <Path DockPanel.Dock="Left" Width="16" Height="16" Stretch="None" Stroke="{DynamicResource ThemeMuted}" StrokeThickness="1.2" Margin="0,0,10,0" VerticalAlignment="Center"
                           Data="M 3.75 7.25 H 12.25 V 13.75 H 3.75 Z M 5.5 7.25 V 5 A 2.5 2.5 0 0 1 10.5 5 V 7.25"/>
-                    <TextBlock x:Name="OpenRrCollapsedText" Text="当前模式仅适用 DLSSNR-AMD；OpenRR / OpenSR / OptiPatcher 已自动屏蔽" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="OpenRrCollapsedText" Text="当前模式仅适用 DLSSNR-AMD；OpenRR / OpenSR / CameraFilters / OptiPatcher 已自动屏蔽" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                   </DockPanel>
                 </Border>
                 <Border x:Name="OpenRrUnsupportedBar" Style="{StaticResource InfoBar}" Margin="0,8,0,0" Visibility="Collapsed">
@@ -858,6 +858,22 @@
                     <StackPanel Orientation="Horizontal" Margin="52,10,0,0">
                       <Border x:Name="OpenSrBadge" Style="{StaticResource Badge}" HorizontalAlignment="Left" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Margin="0,0,5,0" Fill="{Binding Foreground, ElementName=OpenSrStatusText}"/><TextBlock x:Name="OpenSrStatusText" FontSize="11" Foreground="{DynamicResource ThemeMuted}"/></StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+                <Border x:Name="CameraFiltersCard" Style="{StaticResource Card}" Margin="0,8,0,0">
+                  <StackPanel>
+                    <DockPanel>
+                      <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="CameraFiltersToggle" Style="{DynamicResource ToggleSwitch}" Content="CameraFilters 1.1.2m1" IsChecked="False" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"/>
+                        <Button x:Name="CameraFiltersUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
+                      </WrapPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="CameraFiltersDescription" Style="{StaticResource Caption}" Margin="52,6,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="52,10,0,0">
+                      <Border x:Name="CameraFiltersBadge" Style="{StaticResource Badge}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Margin="0,0,5,0" Fill="{Binding Foreground, ElementName=CameraFiltersStatusText}"/><TextBlock x:Name="CameraFiltersStatusText" FontSize="11" Foreground="{DynamicResource ThemeMuted}"/></StackPanel>
                       </Border>
                     </StackPanel>
                   </StackPanel>
@@ -1345,6 +1361,22 @@
                   </Border>
                   <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
 
+                  <!-- Row 3b: CameraFilters -->
+                  <Border Padding="16,6">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="UpdatesCameraFiltersTitle" Text="CameraFilters" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesCameraFiltersMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UpdatesCameraFiltersReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                        <Button x:Name="UpdatesCameraFiltersButton" Style="{DynamicResource GhostButton}" Height="26" MinHeight="26" Padding="10,0" FontSize="11.5"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
+
                   <!-- Row 4: RTX Remix Minecraft -->
                   <Border Padding="16,6">
                     <Grid>
@@ -1427,6 +1459,7 @@
                       <CheckBox x:Name="NotifyDlssnrCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,12,8"/>
                       <CheckBox x:Name="NotifyOpenRrCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,0,8"/>
                       <CheckBox x:Name="NotifyOpenSrCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,12,0"/>
+                      <CheckBox x:Name="NotifyCameraFiltersCheck" Style="{StaticResource NeutralCheckBox}" IsChecked="True" Margin="0,0,0,0"/>
                     </UniformGrid>
                     <TextBlock x:Name="UpdatesAlertsHint" FontSize="11" Foreground="{DynamicResource ThemeFaint}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
@@ -1505,9 +1538,11 @@
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                   <Button x:Name="OpenSrButton" Content="OpenSR" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OpenSR"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
-                  <Button x:Name="RtxRemixMcPatchButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch"
+                  <Button x:Name="CameraFiltersButton" Content="CameraFilters" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/CameraFilters"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
-                  <Button x:Name="BilibiliButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://space.bilibili.com/291088"
+                  <Button x:Name="RtxRemixMcPatchButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch"
+                          local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
+                  <Button x:Name="BilibiliButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://space.bilibili.com/291088"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                 </UniformGrid>
               </Border>

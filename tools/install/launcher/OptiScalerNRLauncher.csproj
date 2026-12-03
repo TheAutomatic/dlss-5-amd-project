@@ -71,10 +71,12 @@
       <_DlssnrVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"dlssnr"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_DlssnrVersion>
       <_OpenRrVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"openrr"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_OpenRrVersion>
       <_OpenSrVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"opensr"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_OpenSrVersion>
+      <_CameraFiltersVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"cameraFilters"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_CameraFiltersVersion>
       <_RtxMcVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"rtxRemixMc"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_RtxMcVersion>
       <_DlssnrVersion Condition="'$(_DlssnrVersion)' == ''">0.1.0m8</_DlssnrVersion>
       <_OpenRrVersion Condition="'$(_OpenRrVersion)' == ''">0.1.7.1plus6</_OpenRrVersion>
       <_OpenSrVersion Condition="'$(_OpenSrVersion)' == ''">0.1.0plus1</_OpenSrVersion>
+      <_CameraFiltersVersion Condition="'$(_CameraFiltersVersion)' == ''">1.1.2m1</_CameraFiltersVersion>
       <_RtxMcVersion Condition="'$(_RtxMcVersion)' == ''">0.1.1-amd.3</_RtxMcVersion>
       <_BundledVerFile>$(IntermediateOutputPath)AssemblyVersionInfo.g.cs</_BundledVerFile>
     </PropertyGroup>
@@ -90,6 +92,7 @@
       <_BundledVerLines Include="        public const string Dlssnr = &quot;$(_DlssnrVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
       <_BundledVerLines Include="        public const string OpenRr = &quot;$(_OpenRrVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
       <_BundledVerLines Include="        public const string OpenSr = &quot;$(_OpenSrVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
+      <_BundledVerLines Include="        public const string CameraFilters = &quot;$(_CameraFiltersVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
       <_BundledVerLines Include="        public const string RtxRemixMc = &quot;$(_RtxMcVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
       <_BundledVerLines Include="    }" />
       <_BundledVerLines Include="}" />
