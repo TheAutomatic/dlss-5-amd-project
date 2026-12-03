@@ -14,7 +14,11 @@
       "tag": "v2.2.0-alpha",
       "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0-alpha",
       "summaryZh": "新增 CameraFilters v1.1.2m1 相机滤镜与热更新、OpenSR 实验性支持（Windows），同步支持应用内自更新与全组件独立热更新",
-      "summaryEn": "Added CameraFilters v1.1.2m1 post-processing filters & hot-updates, experimental OpenSR (Windows), plus in-app self-update & per-component hot-updates"
+      "summaryEn": "Added CameraFilters v1.1.2m1 post-processing filters & hot-updates, experimental OpenSR (Windows), plus in-app self-update & per-component hot-updates",
+      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha/OptiScalerNR-Launcher-Update-Windows.zip",
+      "winUpdateSha256": "a518c73983f3a126c5137050e8447ea65614c7da04b62321cfc73e31a7eca74f",
+      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+      "linuxUpdateSha256": "0594cdb84cbc45a529b157e4949850eb590be7b449ac0270fb57eb61dcbff993"
     }
   },
   "optipatcher": {
