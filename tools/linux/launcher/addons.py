@@ -702,7 +702,9 @@ def apply_optiscaler_addons(
                 return 1
             _put_dir(game, "OptiScaler/plugins", new_entries, owned, owned_dirs)
             _put_file(game, Path(cf_asi_src), "OptiScaler/plugins/CameraFilters.asi", new_entries, owned, owned_dirs)
-            if lang == "zh" and cjk_font_path is None:
+            # Configure OptiScaler's menu CJK font unconditionally (only when TTFFontPath is unset/auto)
+            # so zh-CN/zh-TW/zh-HK/ja-JP and in-game language switching work on any Linux locale.
+            if cjk_font_path is None:
                 for shared_font in (
                     game / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf",
                     game / "openrr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf",

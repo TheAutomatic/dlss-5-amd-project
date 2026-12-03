@@ -3953,33 +3953,34 @@ if ($wantCameraFilters) {
     }
     if (Test-Path -LiteralPath $gameIni -PathType Leaf) {
         Set-IniSettings $gameIni 'Plugins' ([ordered]@{ 'LoadAsiPlugins' = 'true' })
-        if ($launcherLanguage -eq 'zh') {
-            $curTtfFont = Get-IniSetting $gameIni 'Menu' 'TTFFontPath'
-            $curTtfTrim = if ($curTtfFont) { $curTtfFont.Trim().Trim('"', "'") } else { '' }
-            if (-not $curTtfTrim -or $curTtfTrim -match '^(?i)auto(?:\s*[;#].*)?$') {
-                $cfFontFile = Find-FirstFile @(
-                    (Join-Path $game 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
-                    (Join-Path $game 'openrr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
-                    (Join-Path $game 'opensr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
+        # Configure OptiScaler's native menu CJK font unconditionally when CameraFilters is installed
+        # (only when TTFFontPath / FontSize are unset/auto) so Simplified/Traditional Chinese & Japanese UI
+        # work on every Windows locale and when switching language in-game without overwriting user fonts.
+        $curTtfFont = Get-IniSetting $gameIni 'Menu' 'TTFFontPath'
+        $curTtfTrim = if ($curTtfFont) { $curTtfFont.Trim().Trim('"', "'") } else { '' }
+        if (-not $curTtfTrim -or $curTtfTrim -match '^(?i)auto(?:\s*[;#].*)?$') {
+            $cfFontFile = Find-FirstFile @(
+                (Join-Path $game 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+                (Join-Path $game 'openrr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+                (Join-Path $game 'opensr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
+            )
+            if (-not $cfFontFile) {
+                $sharedCfFontSrc = Find-FirstFile @(
+                    (Join-Path $Root 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+                    (Join-Path $release 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
                 )
-                if (-not $cfFontFile) {
-                    $sharedCfFontSrc = Find-FirstFile @(
-                        (Join-Path $Root 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
-                        (Join-Path $release 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
-                    )
-                    if ($sharedCfFontSrc) {
-                        Install-One $sharedCfFontSrc 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf'
-                        $cfFontFile = Join-Path $game 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf'
-                    }
+                if ($sharedCfFontSrc) {
+                    Install-One $sharedCfFontSrc 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf'
+                    $cfFontFile = Join-Path $game 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf'
                 }
-                if ($cfFontFile -and (Test-Path -LiteralPath $cfFontFile -PathType Leaf)) {
-                    $cfFontFull = [IO.Path]::GetFullPath($cfFontFile)
-                    $cfFontPatch = [ordered]@{ 'UseHQFont' = 'true'; 'TTFFontPath' = $cfFontFull }
-                    $curFontSize = Get-IniSetting $gameIni 'Menu' 'FontSize'
-                    $curFontSizeTrim = if ($curFontSize) { $curFontSize.Trim().Trim('"', "'") } else { '' }
-                    if (-not $curFontSizeTrim -or $curFontSizeTrim -match '^(?i)auto(?:\s*[;#].*)?$') { $cfFontPatch['FontSize'] = '16' }
-                    Set-IniSettings $gameIni 'Menu' $cfFontPatch
-                }
+            }
+            if ($cfFontFile -and (Test-Path -LiteralPath $cfFontFile -PathType Leaf)) {
+                $cfFontFull = [IO.Path]::GetFullPath($cfFontFile)
+                $cfFontPatch = [ordered]@{ 'UseHQFont' = 'true'; 'TTFFontPath' = $cfFontFull }
+                $curFontSize = Get-IniSetting $gameIni 'Menu' 'FontSize'
+                $curFontSizeTrim = if ($curFontSize) { $curFontSize.Trim().Trim('"', "'") } else { '' }
+                if (-not $curFontSizeTrim -or $curFontSizeTrim -match '^(?i)auto(?:\s*[;#].*)?$') { $cfFontPatch['FontSize'] = '16' }
+                Set-IniSettings $gameIni 'Menu' $cfFontPatch
             }
         }
         Write-Host 'Configured OptiScaler.ini for CameraFilters ([Plugins] LoadAsiPlugins=true).' -ForegroundColor Green

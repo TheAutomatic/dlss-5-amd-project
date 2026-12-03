@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-02",
+  "generated": "2026-12-03",
   "launcher": {
     "stable": {
       "version": "2.1.0",
@@ -10,11 +10,11 @@
       "summaryEn": "OptiScaler + DLSSNR-AMD + OpenRR stable release"
     },
     "prerelease": {
-      "version": "2.1.1-alpha6",
-      "tag": "v2.1.1-alpha6",
-      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.1.1-alpha6",
-      "summaryZh": "新增 OpenSR 超分插件与热更新，同步升级全部上游组件（0.1.0m8 / OpenRR plus6 / OptiScaler 1201）",
-      "summaryEn": "Added OpenSR Super Resolution plugin & hot-updates, plus updated upstream components (0.1.0m8 / OpenRR plus6 / OptiScaler 1201)"
+      "version": "2.2.0-alpha",
+      "tag": "v2.2.0-alpha",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0-alpha",
+      "summaryZh": "新增 CameraFilters v1.1.2m1 相机滤镜与热更新、OpenSR 实验性支持（Windows），同步支持应用内自更新与全组件独立热更新",
+      "summaryEn": "Added CameraFilters v1.1.2m1 post-processing filters & hot-updates, experimental OpenSR (Windows), plus in-app self-update & per-component hot-updates"
     }
   },
   "optipatcher": {
@@ -80,7 +80,7 @@
     "url": "https://github.com/TheAutomatic/CameraFilters/releases/download/v1.1.2m1/CameraFilters-v1.1.2m1-win64.zip",
     "sha256": "29219d8ab33020ff2dbf8477110b44c6f80d7b83663197a8a26a7fefb7146276",
     "releaseUrl": "https://github.com/TheAutomatic/CameraFilters/releases/tag/v1.1.2m1",
-    "minLauncherVersion": "2.1.1-alpha6"
+    "minLauncherVersion": "2.2.0-alpha"
   },
   "rtxRemixMc": {
     "version": "0.1.1-amd.3",

@@ -46,9 +46,21 @@ class ApiError(Exception):
 
 def default_lang() -> str:
     for var in ("LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"):
-        v = os.environ.get(var, "")
-        if v:
-            return "zh" if v.lower().startswith("zh") else "en"
+        raw = os.environ.get(var, "").strip()
+        if not raw:
+            continue
+        if var == "LANGUAGE":
+            tokens = [tok.strip().lower() for tok in raw.split(":") if tok.strip()]
+            if not tokens:
+                continue
+            first = tokens[0]
+            if first in ("c", "posix", "c.utf-8", "c.utf8"):
+                continue
+            return "zh" if (first == "zh" or first.startswith(("zh_", "zh-"))) else "en"
+        low = raw.lower()
+        if low in ("c", "posix", "c.utf-8", "c.utf8") and var != "LANG":
+            continue
+        return "zh" if (low == "zh" or low.startswith(("zh_", "zh-"))) else "en"
     return "en"
 
 

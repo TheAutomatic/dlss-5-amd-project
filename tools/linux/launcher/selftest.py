@@ -1390,7 +1390,7 @@ class TestAddons(unittest.TestCase):
             rc2 = addons.apply_optiscaler_addons(
                 pkg, game, want_nr=False, want_openrr=False, openrr_spoof="auto",
                 want_optipatcher=False, dlssd_path=None, log=lambda s, t: logs.append((s, t)),
-                lang="zh", want_camera_filters=True,
+                lang="en", want_camera_filters=True,
             )
             self.assertEqual(rc2, 0, logs)
             self.assertEqual((game / "OptiScaler" / "plugins" / "CameraFilters.asi").read_bytes(), cf_bytes)
