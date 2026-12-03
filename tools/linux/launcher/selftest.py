@@ -1171,8 +1171,14 @@ class TestAddons(unittest.TestCase):
             (fake_pkg_root / "openrr-amd" / "shaders").mkdir(parents=True)
             (fake_pkg_root / "openrr-amd" / "shaders" / "ae.spv").write_bytes(b"SPV")
             (fake_pkg_root / "openrr-amd.ini").write_text("[OpenRR]\nEnabled = true\n", encoding="utf-8")
+            here = Path(__file__).resolve()
+            overrides_candidates = [here.parents[1] / "launcher-overrides.json"]
+            if len(here.parents) > 3:
+                overrides_candidates.append(here.parents[3] / "assets" / "compatibility" / "launcher-overrides.json")
+            overrides_src = next((p for p in overrides_candidates if p.is_file()), None)
+            self.assertIsNotNone(overrides_src, "launcher-overrides.json not found in package or repo checkout")
             (fake_pkg_root / "launcher-overrides.json").write_text(
-                (Path(__file__).resolve().parents[3] / "assets" / "compatibility" / "launcher-overrides.json").read_text(encoding="utf-8"),
+                overrides_src.read_text(encoding="utf-8"),
                 encoding="utf-8",
             )
             pkg = Package(fake_pkg_root)
