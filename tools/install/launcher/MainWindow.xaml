@@ -846,6 +846,9 @@
                 <Border x:Name="OpenSrCard" Style="{StaticResource Card}" Margin="0,8,0,0">
                   <StackPanel>
                     <DockPanel>
+                      <Border x:Name="OpenSrExperimentalBadge" DockPanel.Dock="Right" Background="{DynamicResource ThemeSubtle}" BorderBrush="{DynamicResource ThemeWarning}" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="OpenSrExperimentalTag" Text="实验性" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ThemeWarning}"/>
+                      </Border>
                       <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <CheckBox x:Name="OpenSrToggle" Style="{DynamicResource ToggleSwitch}" Content="OpenSR 0.1.0plus1" IsChecked="False" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"/>
                         <Button x:Name="OpenSrUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>

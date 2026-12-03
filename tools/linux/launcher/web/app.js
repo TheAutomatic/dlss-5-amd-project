@@ -36,7 +36,11 @@ const STR = {
     p_openrr: 'OpenRR {ver} (Ray Reconstruction)',
     p_openrr_d: 'DLSS Ray Reconstruction on AMD RX 9000 (RDNA4) & experimental RX 7000 (RDNA3), Mesa RADV ≥ 26.3.',
     p_opensr: 'OpenSR {ver} (DLSS Super Resolution)',
+    opensr_tag: 'Experimental',
     p_opensr_d: 'Open-source DLSS Super Resolution plugin (opensr-amd.asi, D3D12 only, RX 9000 / RX 7000). Sets Dx12Upscaler=OpenSR.',
+    opensr_cf_title: 'Install OpenSR (Experimental)?',
+    opensr_cf_text: 'OpenSR is currently an experimental super-resolution plugin (D3D12 only). If you encounter experimental issues, visual artifacts, or poor performance, we recommend trying FSR 4.1.2 or another mature upscaler in OptiScaler first. Continue installing OpenSR?',
+    continue_install: 'Continue',
     p_dlssd_yes: 'Native DLSSD detected', p_dlssd_no: 'No native DLSSD detected',
     p_spoof: 'Force global DXGI GPU spoofing (Dxgi=true)',
     p_spoof_d: 'Off by default (recommended): sets Dxgi=auto (respects CheckQuirks & OptiPatcher; Vulkan spoofing stays on).',
@@ -188,7 +192,11 @@ const STR = {
     p_openrr: 'OpenRR {ver}（光线重建）',
     p_openrr_d: '适用于 RX 9000（RDNA4）及实验性 RX 7000（RDNA3），需 Mesa RADV ≥ 26.3（仅限光线重建游戏）。',
     p_opensr: 'OpenSR {ver}（DLSS 超分辨率）',
+    opensr_tag: '实验性',
     p_opensr_d: 'DLSS 超分辨率（Preset K / L / M · 仅限 D3D12），适合 RX 9000 及实验性 RX 7000；运行时自动加载游戏内或 opensr-amd/ 的 nvngx_dlss.dll。',
+    opensr_cf_title: '确认安装 OpenSR（实验性）？',
+    opensr_cf_text: 'OpenSR 当前为实验性超分辨率插件（仅限 D3D12）。如在部分游戏中遇到实验性异常、画面伪影或性能不佳等情况，建议优先在 OptiScaler 菜单中切换回 FSR 4.1.2 等成熟超分方案。是否继续安装 OpenSR？',
+    continue_install: '继续安装',
     p_dlssd_yes: '已检测到原生 DLSSD', p_dlssd_no: '未检测到原生 DLSSD',
     p_spoof: '强制全局 DXGI 显卡伪装（Dxgi=true）',
     p_spoof_d: '默认关闭（推荐）：Dxgi 保持 auto，遵循兼容保护与 OptiPatcher，同时保持 Vulkan 伪装开启。',
@@ -729,7 +737,7 @@ function renderDetail() {
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.openrr}" data-act="toggle-openrr"><span class="lbl">${esc(f.openrr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
         ${dlssdRow}` : '';
     const openSrRow = (f.route === 'optiscaler' && hasOpenSr) ? `
-        <div class="row">${icon('layers')}<div><div class="t t-flex"><span>${esc(t('p_opensr', { ver: osrVer }))}</span>${osrPill}</div><div class="d">${esc(t('p_opensr_d'))}</div></div>
+        <div class="row">${icon('layers')}<div><div class="t t-flex"><span>${esc(t('p_opensr', { ver: osrVer }))}</span><span class="badge">${esc(t('opensr_tag'))}</span>${osrPill}</div><div class="d">${esc(t('p_opensr_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.opensr}" data-act="toggle-opensr"><span class="lbl">${esc(f.opensr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>` : '';
     const patcherRow = hasOptiPatcher ? `
       <div class="row">${icon('wand')}<div><div class="t t-flex"><span>${esc(t('p_optipatcher'))}</span>${opPill}</div><div class="d">${esc(t('p_optipatcher_d'))}</div></div>
@@ -904,7 +912,7 @@ function renderDialog() {
   if (d.type === 'confirm') {
     box.innerHTML = `<div class="dialog-head"><h2>${esc(d.title)}</h2></div>
       <div class="dialog-body"><p>${esc(d.text)}</p></div>
-      <div class="dialog-foot"><button class="btn" data-act="dlg-cancel">${esc(t('cancel'))}</button><button class="btn danger" data-act="dlg-ok">${esc(d.ok)}</button></div>`;
+      <div class="dialog-foot"><button class="btn" data-act="dlg-cancel">${esc(t('cancel'))}</button><button class="btn ${esc(d.okClass || 'danger')}" data-act="dlg-ok">${esc(d.ok)}</button></div>`;
   } else if (d.type === 'preset') {
     box.innerHTML = presetLibraryHtml(d);
   } else if (d.type === 'settings') {
@@ -1646,14 +1654,28 @@ const ACT = {
     const wantOpenRr = opti && hasOpenRr && f.openrr;
     const wantOpenSr = f.route === 'optiscaler' && hasOpenSr && f.opensr;
     const wantOptiPatcher = opti && !!p.optipatcher && f.optipatcher;
-    startJob('/api/install', {
-      id: g.id, route: f.route, model: f.model, style: f.style,
-      lumenite: !opti && f.lumenite,
-      nr: wantNr, openrr: wantOpenRr, opensr: wantOpenSr, openrrSpoof: f.openrrSpoof, optipatcher: wantOptiPatcher,
-      dll: wantNr ? (f.dll.trim() || null) : null,
-      dlssd: wantOpenRr ? (f.dlssd.trim() || null) : null,
-    });
-    delete S.flash[g.id];
+    const run = () => {
+      startJob('/api/install', {
+        id: g.id, route: f.route, model: f.model, style: f.style,
+        lumenite: !opti && f.lumenite,
+        nr: wantNr, openrr: wantOpenRr, opensr: wantOpenSr, openrrSpoof: f.openrrSpoof, optipatcher: wantOptiPatcher,
+        dll: wantNr ? (f.dll.trim() || null) : null,
+        dlssd: wantOpenRr ? (f.dlssd.trim() || null) : null,
+      });
+      delete S.flash[g.id];
+    };
+    if (wantOpenSr) {
+      openDialog({
+        type: 'confirm',
+        title: t('opensr_cf_title'),
+        text: t('opensr_cf_text'),
+        ok: t('continue_install'),
+        okClass: 'primary',
+        onOk: run,
+      });
+      return;
+    }
+    run();
   },
   async uninstall() {
     const g = selected();

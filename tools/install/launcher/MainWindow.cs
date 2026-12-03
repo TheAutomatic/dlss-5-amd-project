@@ -737,6 +737,7 @@ namespace OptScalerNR.Launcher
                 RefreshOpenRrCard();
                 if (_openRrToggle != null) _openRrToggle.ToolTip = L("勾选时部署 openrr-amd.asi 与 openrr-amd/（shaders / aco / lang），并在检测到您自备或导入的 nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) 时放入 openrr-amd/。取消勾选时移除 openrr-amd.asi。", "Installs openrr-amd.asi and openrr-amd/ (shaders / aco / lang), and places your supplied/imported nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) into openrr-amd/. When unchecked, removes openrr-amd.asi.");
                 SetLabel("OpenSrToggle", "OpenSR " + BundledVersions.OpenSr, "OpenSR " + BundledVersions.OpenSr);
+                SetLabel("OpenSrExperimentalTag", "实验性", "Experimental");
                 RefreshOpenSrCard();
                 if (_openSrToggle != null) _openSrToggle.ToolTip = L("勾选时部署 opensr-amd.asi 与 opensr-amd/（RDNA 4 / RDNA 3 着色器与语言包），自动设置 Dx12Upscaler=OpenSR。运行时自动加载游戏自带或 opensr-amd/ 内的 nvngx_dlss.dll（Preset K/L/M 需 310.5.3+）。取消勾选时移除 opensr-amd.asi。", "Installs opensr-amd.asi and opensr-amd/ (RDNA 4 / RDNA 3 shaders and languages) and sets Dx12Upscaler=OpenSR. Automatically loads nvngx_dlss.dll from opensr-amd/ or the game directory at runtime (310.5.3+ for Preset K/L/M). Uncheck to remove opensr-amd.asi.");
                 if (_scanOnStartup != null) _scanOnStartup.Content = isZh ? "启动时自动扫描游戏库" : "Scan game library on startup";
@@ -2933,6 +2934,17 @@ namespace OptScalerNR.Launcher
                         ReleaseLock();
                         return;
                     }
+                }
+            }
+            if (installing && isOptiMode && !isRtxMc && !keepModelChoice && _openSrToggle != null && _openSrToggle.IsChecked == true)
+            {
+                var srWarn = L(
+                    "OpenSR 当前为实验性超分辨率插件（仅限 D3D12）。\n\n如果在部分游戏中遇到实验性异常、画面伪影或性能不佳等情况，建议优先在 OptiScaler 菜单中切换回 FSR 4.1.2 等成熟超分方案使用。\n\n是否继续安装 OpenSR？",
+                    "OpenSR is currently an experimental super-resolution plugin (D3D12 only).\n\nIf you encounter experimental issues, visual artifacts, or poor performance in a game, we recommend trying FSR 4.1.2 (or another mature upscaler in OptiScaler) first.\n\nContinue installing OpenSR?");
+                if (DialogTheme.Show(_window, srWarn, _window.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                {
+                    ReleaseLock();
+                    return;
                 }
             }
 
