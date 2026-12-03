@@ -391,13 +391,13 @@ namespace OptScalerNR.Launcher
             {
                 _openRrAutoSpoofToggle.Visibility = (enabled && !isRtxMc) ? Visibility.Visible : Visibility.Collapsed;
                 _openRrAutoSpoofToggle.IsEnabled = PresentationIdle && enabled;
-                _openRrAutoSpoofToggle.Content = L("强制全局 DXGI 显卡伪装（覆盖兼容保护）", "Force global DXGI GPU spoofing (override quirks)");
+                _openRrAutoSpoofToggle.Content = L("强制全局显卡伪装（覆盖兼容保护）", "Force global GPU spoofing (override quirks)");
                 _selectingOpenRrSpoof = true;
                 try { _openRrAutoSpoofToggle.IsChecked = forceFullSpoof; }
                 finally { _selectingOpenRrSpoof = false; }
                 _openRrAutoSpoofToggle.ToolTip = L(
-                    "默认关闭（推荐）：[Spoofing] Dxgi 设为 auto，在 A/I 卡上默认开启伪装解锁光线重建，同时尊重 OptiScaler 内置 CheckQuirks（避免《阿凡达》等游戏硬件光追退化）与 OptiPatcher；Vulkan 伪装保持开启。仅当某游戏默认下无法显示光线重建选项时再勾选强开 Dxgi=true。",
-                    "Off by default (recommended): sets [Spoofing] Dxgi=auto (spoofs AMD/Intel for Ray Reconstruction while respecting OptiScaler CheckQuirks for games like Avatar and OptiPatcher) and keeps Vulkan spoofing enabled. Check only if a game fails to expose Ray Reconstruction under auto.");
+                    "默认关闭（推荐）：[Spoofing] Dxgi 设为 auto，Vulkan 默认 true（《夺宝奇兵》《DOOM：黑暗时代》等 idTech 光追游戏自动豁免为 Vulkan=auto，交由 OptiScaler CheckQuirks 处理），VulkanExtensionSpoofing=true。仅当某游戏默认下无法显示光线重建选项时再勾选强开 Dxgi=true + Vulkan=true。",
+                    "Off by default (recommended): sets [Spoofing] Dxgi=auto, Vulkan=true (idTech RT titles such as TheGreatCircle.exe and DOOMTheDarkAges.exe auto-exempt to Vulkan=auto for OptiScaler CheckQuirks), and VulkanExtensionSpoofing=true. Check only if a game fails to expose Ray Reconstruction under auto (forces Dxgi=true + Vulkan=true).");
             }
             RefreshGpuHints();
             RefreshOpenRrHotkeyHint(enabled && hasDlssd && !isPlaceholderAsi);

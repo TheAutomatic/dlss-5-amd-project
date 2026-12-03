@@ -1090,6 +1090,101 @@ class TestAddons(unittest.TestCase):
             self.assertEqual(library.ini_value((game / "dlssnr-amd.ini").read_text(encoding="utf-8"), "NRControl", "Language"), "zh-CN")
             self.assertEqual(library.ini_value((game / "openrr-amd.ini").read_text(encoding="utf-8"), "OpenRR", "Language"), "zh-CN")
 
+    def test_openrr_vulkan_auto_exemption(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ini = root / "OptiScaler.ini"
+            ini.write_bytes(b"[Spoofing]\nDxgi=true\nVulkan=true\nVulkanExtensionSpoofing=auto\n")
+
+            # auto + vulkan_auto=True -> Dxgi=auto, Vulkan=auto, VulkanExtensionSpoofing=true
+            addons.patch_optiscaler_ini(
+                ini, want_nr=False, want_openrr=True, openrr_spoof="auto", vulkan_auto=True
+            )
+            raw = ini.read_text(encoding="utf-8")
+            self.assertEqual(library.ini_value(raw, "Spoofing", "Dxgi"), "auto")
+            self.assertEqual(library.ini_value(raw, "Spoofing", "Vulkan"), "auto")
+            self.assertEqual(library.ini_value(raw, "Spoofing", "VulkanExtensionSpoofing"), "true")
+
+            # full overrides vulkan_auto=True -> Dxgi=true, Vulkan=true, VulkanExtensionSpoofing=true
+            addons.patch_optiscaler_ini(
+                ini, want_nr=False, want_openrr=True, openrr_spoof="full", vulkan_auto=True
+            )
+            raw_full = ini.read_text(encoding="utf-8")
+            self.assertEqual(library.ini_value(raw_full, "Spoofing", "Dxgi"), "true")
+            self.assertEqual(library.ini_value(raw_full, "Spoofing", "Vulkan"), "true")
+            self.assertEqual(library.ini_value(raw_full, "Spoofing", "VulkanExtensionSpoofing"), "true")
+
+            # Repo launcher-overrides.json lists TheGreatCircle.exe & DOOMTheDarkAges.exe
+            exes = addons.load_openrr_vulkan_auto_exes()
+            self.assertIn("TheGreatCircle.exe", exes)
+            self.assertIn("DOOMTheDarkAges.exe", exes)
+
+            # Case-insensitive detection in game_dir
+            g_indiana = root / "Indiana"
+            g_indiana.mkdir()
+            (g_indiana / "thegreatcircle.exe").write_bytes(b"MZ")
+            self.assertEqual(addons.find_openrr_vulkan_auto_exempt_exe(g_indiana), "thegreatcircle.exe")
+
+            g_doom = root / "DOOM"
+            g_doom.mkdir()
+            (g_doom / "DOOMTheDarkAges.exe").write_bytes(b"MZ")
+            self.assertEqual(addons.find_openrr_vulkan_auto_exempt_exe(g_doom), "DOOMTheDarkAges.exe")
+
+            g_other = root / "Other"
+            g_other.mkdir()
+            (g_other / "Cyberpunk2077.exe").write_bytes(b"MZ")
+            self.assertIsNone(addons.find_openrr_vulkan_auto_exempt_exe(g_other))
+
+            # Package-bundled launcher-overrides.json takes precedence over repo/defaults
+            pkg_root = root / "pkg"
+            pkg_root.mkdir()
+            (pkg_root / "launcher-overrides.json").write_text(
+                json.dumps({"schema": 1, "revision": 2026120301, "openRrVulkanAutoExes": ["CustomIdTech.exe"]}),
+                encoding="utf-8",
+            )
+            (g_other / "CustomIdTech.exe").write_bytes(b"MZ")
+            self.assertEqual(addons.find_openrr_vulkan_auto_exempt_exe(g_other, pkg_root), "CustomIdTech.exe")
+            self.assertIsNone(addons.find_openrr_vulkan_auto_exempt_exe(g_doom, pkg_root))
+
+            # End-to-end apply_optiscaler_addons: exempted game gets Vulkan=auto under auto, Vulkan=true under full
+            fake_pkg_root = root / "fake_pkg"
+            (fake_pkg_root / "optiscaler" / "asi").mkdir(parents=True)
+            (fake_pkg_root / "optiscaler" / "asi" / "openrr-amd.asi").write_bytes(b"OPENRR")
+            (fake_pkg_root / "openrr-amd" / "shaders").mkdir(parents=True)
+            (fake_pkg_root / "openrr-amd" / "shaders" / "ae.spv").write_bytes(b"SPV")
+            (fake_pkg_root / "openrr-amd.ini").write_text("[OpenRR]\nEnabled = true\n", encoding="utf-8")
+            (fake_pkg_root / "launcher-overrides.json").write_text(
+                (Path(__file__).resolve().parents[3] / "assets" / "compatibility" / "launcher-overrides.json").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            pkg = Package(fake_pkg_root)
+            (g_doom / "OptiScaler" / "plugins").mkdir(parents=True)
+            (g_doom / "OptiScaler.ini").write_text(
+                "[Plugins]\nLoadAsiPlugins=auto\n[Spoofing]\nDxgi=auto\nVulkan=auto\nVulkanExtensionSpoofing=auto\n",
+                encoding="utf-8",
+            )
+            logs = []
+            rc = addons.apply_optiscaler_addons(
+                pkg, g_doom, want_nr=False, want_openrr=True, openrr_spoof="auto",
+                want_optipatcher=False, dlssd_path=None, log=lambda s, m: logs.append(m),
+            )
+            self.assertEqual(rc, 0)
+            doom_ini = (g_doom / "OptiScaler.ini").read_text(encoding="utf-8")
+            self.assertEqual(library.ini_value(doom_ini, "Spoofing", "Dxgi"), "auto")
+            self.assertEqual(library.ini_value(doom_ini, "Spoofing", "Vulkan"), "auto")
+            self.assertEqual(library.ini_value(doom_ini, "Spoofing", "VulkanExtensionSpoofing"), "true")
+            self.assertTrue(any("DOOMTheDarkAges.exe" in ln for ln in logs))
+
+            rc_full = addons.apply_optiscaler_addons(
+                pkg, g_doom, want_nr=False, want_openrr=True, openrr_spoof="full",
+                want_optipatcher=False, dlssd_path=None, log=lambda s, m: None,
+            )
+            self.assertEqual(rc_full, 0)
+            doom_ini_full = (g_doom / "OptiScaler.ini").read_text(encoding="utf-8")
+            self.assertEqual(library.ini_value(doom_ini_full, "Spoofing", "Dxgi"), "true")
+            self.assertEqual(library.ini_value(doom_ini_full, "Spoofing", "Vulkan"), "true")
+            self.assertEqual(library.ini_value(doom_ini_full, "Spoofing", "VulkanExtensionSpoofing"), "true")
+
     def test_has_native_dlssd_ignores_openrr_dir(self):
         with tempfile.TemporaryDirectory() as td:
             game = Path(td) / "Game"

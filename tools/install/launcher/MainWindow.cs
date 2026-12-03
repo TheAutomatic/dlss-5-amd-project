@@ -738,8 +738,8 @@ namespace OptScalerNR.Launcher
                 ApplyOptiPatcherTooltip(IsOptiPatcherSupported(_selectedGame, (_selectedGame == null || _recommendations == null) ? null : _recommendations.Match(_selectedGame)));
                 SetLabel("OpenRrToggle", "OpenRR " + BundledVersions.OpenRr, "OpenRR " + BundledVersions.OpenRr);
                 SetLabel("OpenRrAutoSpoofToggle",
-                    "强制全局 DXGI 显卡伪装（覆盖兼容保护）",
-                    "Force global DXGI GPU spoofing (override quirks)");
+                    "强制全局显卡伪装（覆盖兼容保护）",
+                    "Force global GPU spoofing (override quirks)");
                 RefreshOpenRrCard();
                 if (_openRrToggle != null) _openRrToggle.ToolTip = L("勾选时部署 openrr-amd.asi 与 openrr-amd/（shaders / aco / lang），并在检测到您自备或导入的 nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) 时放入 openrr-amd/。取消勾选时移除 openrr-amd.asi。", "Installs openrr-amd.asi and openrr-amd/ (shaders / aco / lang), and places your supplied/imported nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) into openrr-amd/. When unchecked, removes openrr-amd.asi.");
                 SetLabel("OpenSrToggle", "OpenSR " + BundledVersions.OpenSr, "OpenSR " + BundledVersions.OpenSr);

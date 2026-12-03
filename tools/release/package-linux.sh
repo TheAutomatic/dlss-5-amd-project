@@ -571,6 +571,7 @@ PY
     find "$stage/launcher" -name '__pycache__' -type d -prune -exec rm -rf {} +
     cp -- "$repo/tools/linux/OptiScalerNR-Launcher.sh" "$repo/tools/linux/uninstall.sh" "$stage/"
     cp -- "$repo/tools/linux/README-Linux.md" "$stage/README-Linux.md"
+    cp -- "$repo/assets/compatibility/launcher-overrides.json" "$stage/launcher-overrides.json"
     cp -- "$repo/LICENSE" "$repo/NOTICE" "$stage/"
     mkdir -p -- "$stage/licenses"
     cp -- "$repo/assets/licenses/Mochizuki_MIT.txt" "$stage/licenses/Mochizuki_MIT.txt"
@@ -624,7 +625,7 @@ import os, re, sys
 stage, arch, forbidden_re = sys.argv[1], sys.argv[2], re.compile(sys.argv[3], re.I)
 required = [
     "install.sh", "README.txt", "OptiScalerNR-Launcher.sh", "uninstall.sh", "README-Linux.md",
-    "LICENSE", "NOTICE", "VERSION", "OptiScaler-NR-package.json", "licenses/Mochizuki_MIT.txt",
+    "launcher-overrides.json", "LICENSE", "NOTICE", "VERSION", "OptiScaler-NR-package.json", "licenses/Mochizuki_MIT.txt",
     "launcher/__main__.py", "launcher/server.py", "launcher/addons.py", "launcher/presets.py", "launcher/updates.py",
     "launcher/web/index.html", "launcher/web/app.js", "launcher/web/app.css",
     "dlssnr-amd/lang/zh-CN.txt", "dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf",

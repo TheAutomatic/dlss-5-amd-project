@@ -20,6 +20,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name="revision")] public long Revision;
         [DataMember(Name="reviewed")] public string Reviewed;
         [DataMember(Name="proxies")] public string[] Proxies;
+        [DataMember(Name="openRrVulkanAutoExes", EmitDefaultValue=false)] public string[] OpenRrVulkanAutoExes;
         [DataMember(Name="profiles")] public ProxyProfile[] Profiles;
     }
     [DataContract]
@@ -240,6 +241,9 @@ namespace OptScalerNR.Launcher
                 if (File.Exists(ovPath) && new FileInfo(ovPath).Length <= Limit) {
                     var ovDoc = JsonUtil.Read<ProxyProfileDocument>(File.ReadAllText(ovPath, Encoding.UTF8));
                     ValidateOverridesDoc(ovDoc);
+                    if (ovDoc.OpenRrVulkanAutoExes == null && EmbeddedOverrides != null &&
+                        EmbeddedOverrides.OpenRrVulkanAutoExes != null && ovDoc.Revision == EmbeddedOverrides.Revision)
+                        ovDoc.OpenRrVulkanAutoExes = EmbeddedOverrides.OpenRrVulkanAutoExes;
                     _overrides = ovDoc;
                     _overridesCached = true;
                 }
@@ -335,6 +339,13 @@ namespace OptScalerNR.Launcher
                 foreach (var n in p.PathSegments) if (string.IsNullOrWhiteSpace(n) || n.Length > 200 || n.IndexOfAny(new[] {'/','\\'}) >= 0)
                     throw new InvalidDataException("Invalid game path identity.");
                 if (p.Names.Length == 0 && p.PathSegments.Length == 0) throw new InvalidDataException("Missing game identity.");
+            }
+            if (doc.OpenRrVulkanAutoExes != null) {
+                if (doc.OpenRrVulkanAutoExes.Length > 256) throw new InvalidDataException("Too many OpenRR Vulkan exemption entries.");
+                foreach (var exe in doc.OpenRrVulkanAutoExes)
+                    if (string.IsNullOrWhiteSpace(exe) || exe.Length > 128 || exe.IndexOfAny(new[] {'/','\\'}) >= 0 ||
+                        !exe.Trim().EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Invalid OpenRR Vulkan exemption executable name.");
             }
         }
         string _lastMatchKey;

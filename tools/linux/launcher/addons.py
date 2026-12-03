@@ -13,6 +13,7 @@ It can also deploy OptiScaler + OpenRR without Mochizuki NR (when the user turns
 from __future__ import annotations
 
 import datetime
+import json
 import os
 import re
 import shutil
@@ -28,6 +29,51 @@ from .package import Package
 
 MANIFEST = "dlssnr-amd-install.txt"
 BACKUP_DIR = "dlssnr-amd-backup"
+_DEFAULT_OPENRR_VULKAN_AUTO_EXES = ("TheGreatCircle.exe", "DOOMTheDarkAges.exe")
+
+
+def load_openrr_vulkan_auto_exes(pkg_root: Optional[Path] = None) -> tuple[str, ...]:
+    """Read ``openRrVulkanAutoExes`` from shared ``launcher-overrides.json``, with built-in fallback."""
+    candidates: list[Path] = []
+    if pkg_root is not None:
+        candidates.append(Path(pkg_root) / "launcher-overrides.json")
+    try:
+        repo_ov = Path(__file__).resolve().parents[3] / "assets" / "compatibility" / "launcher-overrides.json"
+        if repo_ov not in candidates:
+            candidates.append(repo_ov)
+    except IndexError:
+        pass
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(doc, dict) and isinstance(doc.get("openRrVulkanAutoExes"), list):
+            out = []
+            for item in doc["openRrVulkanAutoExes"]:
+                if isinstance(item, str):
+                    name = item.strip()
+                    if name and "/" not in name and "\\" not in name and name.lower().endswith(".exe"):
+                        out.append(name)
+            return tuple(out)
+    return _DEFAULT_OPENRR_VULKAN_AUTO_EXES
+
+
+def find_openrr_vulkan_auto_exempt_exe(game_dir: Path, pkg_root: Optional[Path] = None) -> Optional[str]:
+    """Return the matched exe name if ``game_dir`` contains a Vulkan=auto exempt executable."""
+    exes = load_openrr_vulkan_auto_exes(pkg_root)
+    if not exes:
+        return None
+    wanted = {name.casefold() for name in exes}
+    try:
+        for entry in os.scandir(game_dir):
+            if entry.is_file() and entry.name.casefold() in wanted:
+                return entry.name
+    except OSError:
+        return None
+    return None
 
 
 def is_pe64_bytes(data: bytes) -> bool:
@@ -236,6 +282,7 @@ def patch_optiscaler_ini(
     openrr_spoof: str = "auto",
     prior_openrr: bool = False,
     cjk_font_path: Optional[str] = None,
+    vulkan_auto: bool = False,
 ) -> None:
     """Patch ``OptiScaler.ini`` in-place while preserving line endings and existing comments."""
     raw = ini_path.read_bytes().decode("utf-8", errors="surrogateescape")
@@ -246,9 +293,10 @@ def patch_optiscaler_ini(
     if want_nr:
         wanted[("Menu", "FGShortcutKey")] = "-1"
     if want_openrr:
+        is_full = openrr_spoof == "full"
         spoof_vals = {
-            "Dxgi": "true" if openrr_spoof == "full" else "auto",
-            "Vulkan": "true",
+            "Dxgi": "true" if is_full else "auto",
+            "Vulkan": "true" if is_full else ("auto" if vulkan_auto else "true"),
             "VulkanExtensionSpoofing": "true",
         }
     elif prior_openrr:
@@ -689,7 +737,13 @@ def apply_optiscaler_addons(
                 cjk_font_path = _to_wine_path(cjk_font)
 
             _record_logs(game, ("openrr-amd.log", "openrr-control.bin", "openrr-amd-crash.dmp"), new_entries, owned)
-            log("out", "OpenRR %s installed (spoof: %s)." % (orr_ver_label, "auto" if openrr_spoof == "auto" else "full"))
+            exempt_exe = find_openrr_vulkan_auto_exempt_exe(game, root) if openrr_spoof == "auto" else None
+            if exempt_exe:
+                log("out", "OpenRR %s installed (spoof: auto; CheckQuirks Vulkan=auto exemption matched %s)." % (orr_ver_label, exempt_exe))
+            else:
+                log("out", "OpenRR %s installed (spoof: %s)." % (orr_ver_label, "auto" if openrr_spoof == "auto" else "full"))
+        else:
+            exempt_exe = None
 
         if want_camera_filters:
             if not pkg.has_camera_filters and not camera_filters_override:
@@ -746,6 +800,7 @@ def apply_optiscaler_addons(
                 openrr_spoof=openrr_spoof,
                 prior_openrr=False,
                 cjk_font_path=cjk_font_path,
+                vulkan_auto=bool(exempt_exe),
             )
         return 0
     finally:

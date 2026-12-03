@@ -2256,19 +2256,88 @@ function Set-IniSettings([string]$iniPath, [string]$sectionName, [System.Collect
     [System.IO.File]::WriteAllLines($iniPath, $lines, [System.Text.UTF8Encoding]::new($hasBom))
 }
 
+# Shared per-game OpenRR Vulkan=auto exemption list (from launcher-overrides.json; hot-update aware).
+function Get-OpenRrVulkanAutoExes {
+    $fallback = @('TheGreatCircle.exe', 'DOOMTheDarkAges.exe')
+    $bundledDoc = $null
+    $bundledRev = [long]0
+    $cands = New-Object System.Collections.Generic.List[string]
+    if ($Root) { [void]$cands.Add((Join-Path $Root 'launcher-overrides.json')) }
+    if ($release) { [void]$cands.Add((Join-Path $release 'launcher-overrides.json')) }
+    if ($Root) { [void]$cands.Add((Join-Path $Root 'assets\compatibility\launcher-overrides.json')) }
+    foreach ($cand in $cands) {
+        if ($cand -and (Test-Path -LiteralPath $cand -PathType Leaf)) {
+            try {
+                $parsed = Get-Content -LiteralPath $cand -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($parsed) {
+                    $bundledDoc = $parsed
+                    if ($parsed.PSObject.Properties['revision']) { $bundledRev = [long]$parsed.revision }
+                    break
+                }
+            } catch { }
+        }
+    }
+    $chosenDoc = $bundledDoc
+    if ($env:LOCALAPPDATA) {
+        $cachedPath = Join-Path $env:LOCALAPPDATA 'OptScalerNR\Launcher\compatibility\launcher-overrides.json'
+        if (Test-Path -LiteralPath $cachedPath -PathType Leaf) {
+            try {
+                $cachedDoc = Get-Content -LiteralPath $cachedPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($cachedDoc -and $cachedDoc.PSObject.Properties['openRrVulkanAutoExes'] -and $null -ne $cachedDoc.openRrVulkanAutoExes) {
+                    $cachedRev = if ($cachedDoc.PSObject.Properties['revision']) { [long]$cachedDoc.revision } else { [long]0 }
+                    if (-not $bundledDoc -or $cachedRev -ge $bundledRev) {
+                        $chosenDoc = $cachedDoc
+                    }
+                }
+            } catch { }
+        }
+    }
+    if ($chosenDoc -and $chosenDoc.PSObject.Properties['openRrVulkanAutoExes'] -and $null -ne $chosenDoc.openRrVulkanAutoExes) {
+        $clean = New-Object System.Collections.Generic.List[string]
+        foreach ($item in @($chosenDoc.openRrVulkanAutoExes)) {
+            $name = ([string]$item).Trim()
+            if ($name -and $name.IndexOfAny([char[]]@('/', '\')) -lt 0 -and $name.EndsWith('.exe', [StringComparison]::OrdinalIgnoreCase)) {
+                [void]$clean.Add($name)
+            }
+        }
+        return $clean.ToArray()
+    }
+    return $fallback
+}
+
+function Find-OpenRrVulkanAutoExemptExe([string]$gameDir) {
+    if (-not $gameDir -or -not (Test-Path -LiteralPath $gameDir -PathType Container)) { return $null }
+    foreach ($exeName in @(Get-OpenRrVulkanAutoExes)) {
+        if ($exeName -and (Test-Path -LiteralPath (Join-Path $gameDir $exeName) -PathType Leaf)) {
+            return $exeName
+        }
+    }
+    return $null
+}
+
 # OpenRR's policy choice is the user's authorization for these keys, including in a kept INI.
-# auto (default) keeps Dxgi=auto so OptiScaler CheckQuirks & OptiPatcher stay active while Vulkan spoofing stays true;
-# full forces Dxgi=true alongside Vulkan=true; reset (disabling OpenRR) hands all spoofing back to auto.
-function Set-OpenRrSpoof([string]$iniPath, [string]$mode) {
+# auto (default) keeps Dxgi=auto and Vulkan=true + VulkanExtensionSpoofing=true, while exempting
+# idTech 7/8 Vulkan RT titles (TheGreatCircle.exe, DOOMTheDarkAges.exe via launcher-overrides.json)
+# to Vulkan=auto so OptiScaler CheckQuirks can apply Vulkan=false + VulkanExtensionSpoofing=true.
+# full forces Dxgi=true + Vulkan=true + VulkanExtensionSpoofing=true; reset hands all spoofing back to auto.
+function Set-OpenRrSpoof([string]$iniPath, [string]$mode, [string]$gameDir = $null) {
     if (-not (Test-Path -LiteralPath $iniPath -PathType Leaf)) { return }
-    $dxgiVal = if ($mode -eq 'full' -or $mode -eq 'true') { 'true' } else { 'auto' }
-    $vkVal = if ($mode -eq 'reset') { 'auto' } else { 'true' }
+    $isFull = ($mode -eq 'full' -or $mode -eq 'true')
+    $isReset = ($mode -eq 'reset')
+    $dxgiVal = if ($isFull) { 'true' } else { 'auto' }
+    $exemptExe = if (-not $isFull -and -not $isReset -and $gameDir) { Find-OpenRrVulkanAutoExemptExe $gameDir } else { $null }
+    $vkVal = if ($isReset) { 'auto' } elseif ($isFull) { 'true' } elseif ($exemptExe) { 'auto' } else { 'true' }
+    $vkExtVal = if ($isReset) { 'auto' } else { 'true' }
     Set-IniSettings $iniPath 'Spoofing' ([ordered]@{
         'Dxgi'                    = $dxgiVal
         'Vulkan'                  = $vkVal
-        'VulkanExtensionSpoofing' = $vkVal
+        'VulkanExtensionSpoofing' = $vkExtVal
     })
-    Write-Host "Set [Spoofing] Dxgi=$dxgiVal, Vulkan=$vkVal, VulkanExtensionSpoofing=$vkVal in OptiScaler.ini (OpenRR)." -ForegroundColor Green
+    if ($exemptExe) {
+        Write-Host "Set [Spoofing] Dxgi=$dxgiVal, Vulkan=$vkVal, VulkanExtensionSpoofing=$vkExtVal in OptiScaler.ini (OpenRR; CheckQuirks Vulkan exemption matched $exemptExe)." -ForegroundColor Green
+    } else {
+        Write-Host "Set [Spoofing] Dxgi=$dxgiVal, Vulkan=$vkVal, VulkanExtensionSpoofing=$vkExtVal in OptiScaler.ini (OpenRR)." -ForegroundColor Green
+    }
 }
 
 # Keep this standalone helper aligned with uninstall and PluginPath.h.
@@ -3637,7 +3706,7 @@ if ($wantOpenRr) {
             Set-IniSettings $gameOpenRrIni 'OpenRR' ([ordered]@{ 'Language' = 'zh-CN' }) -OnlyMissing
         }
     }
-    Set-OpenRrSpoof $gameIni $(if ($OpenRrSpoof -eq 'full') { 'full' } else { 'auto' })
+    Set-OpenRrSpoof $gameIni $(if ($OpenRrSpoof -eq 'full') { 'full' } else { 'auto' }) $game
     if ($openRrAssetsSrc -or $openRrShadersSrc) {
         if (-not $userDlssd) {
             foreach ($cand in @((Join-Path $Root 'nvngx_dlssd.dll'), (Join-Path $release 'nvngx_dlssd.dll'), (Join-Path $Root 'openrr-amd\nvngx_dlssd.dll'), (Join-Path $Root 'opennr-rr\nvngx_dlssd.dll'), (Join-Path $game 'openrr-amd\nvngx_dlssd.dll'), (Join-Path $game 'opennr-rr\nvngx_dlssd.dll'), (Join-Path $game 'nvngx_dlssd.dll'))) {
