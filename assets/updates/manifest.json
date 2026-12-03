@@ -14,7 +14,11 @@
       "tag": "v2.2.0-alpha2",
       "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0-alpha2",
       "summaryZh": "升级 DLSSNR-AMD 0.1.0m9（Streamline 代理与 Vulkan 兼容修复）、CameraFilters v2.0.0（HDR/AutoHDR 与 UI/HUD 保护），并修复 DLSSNR 热更新包体上限与 Windows 解压路径映射",
-      "summaryEn": "Updated DLSSNR-AMD to 0.1.0m9 (Streamline proxy & Vulkan fixes), CameraFilters to v2.0.0 (HDR/AutoHDR + HUD protection), and fixed DLSSNR hot-update size caps & Windows archive path mapping"
+      "summaryEn": "Updated DLSSNR-AMD to 0.1.0m9 (Streamline proxy & Vulkan fixes), CameraFilters to v2.0.0 (HDR/AutoHDR + HUD protection), and fixed DLSSNR hot-update size caps & Windows archive path mapping",
+      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha2/OptiScalerNR-Launcher-Update-Windows.zip",
+      "winUpdateSha256": "d58f41e7b7595e72cbb90c53de87f09691e1bd2ffdf138182edb3c1b8e24af44",
+      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha2/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+      "linuxUpdateSha256": "160c98e2252631969f704a67ad5b5eae103cf8c5093f9a77941333e1086909ab"
     }
   },
   "optipatcher": {
