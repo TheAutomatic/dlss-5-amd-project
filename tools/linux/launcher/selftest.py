@@ -1248,6 +1248,15 @@ class TestUpdates(unittest.TestCase):
             self.assertIsNotNone(ov)
             self.assertEqual(ov["version"], "0.1.0-hotfix")
             self.assertEqual(ov["source"], "gitlab")
+            pointer_file = ov["path"].parent / "active.json"
+            pointer = json.loads(pointer_file.read_text(encoding="utf-8"))
+            legacy_pointer = dict(pointer)
+            del legacy_pointer["bundledAtInstall"]
+            pointer_file.write_text(json.dumps(legacy_pointer), encoding="utf-8")
+            self.assertIsNotNone(mgr.active_dlssnr_override())
+            mgr.sweep_stale_updates()
+            self.assertIsNotNone(mgr.active_dlssnr_override())
+            pointer_file.write_text(json.dumps(pointer), encoding="utf-8")
             pkg.meta["upstreamVersion"] = "0.1.0m10"
             self.assertIsNone(mgr.active_dlssnr_override())
             pkg.meta["upstreamVersion"] = "0.1.0m9"

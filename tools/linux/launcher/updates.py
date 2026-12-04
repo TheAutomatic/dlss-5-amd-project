@@ -214,8 +214,7 @@ def compare_component_versions(a: Optional[str], b: Optional[str]) -> Optional[i
 
 
 def _superseded_by_bundled(pointer: dict, bundled: str) -> bool:
-    change = compare_component_versions(bundled, pointer.get("bundledAtInstall")) if pointer.get("source") else None
-    if change is not None and change <= 0:
+    if pointer.get("source") and (compare_component_versions(bundled, pointer.get("bundledAtInstall")) or 0) <= 0:
         return False
     cmp_val = compare_component_versions(pointer["version"], bundled)
     return cmp_val is not None and cmp_val <= 0

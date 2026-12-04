@@ -4117,7 +4117,7 @@ namespace OptScalerNR.Launcher
         {
             var bundled = packageRoot == null ? GetBundledVersion(compName) : GetBundledVersion(compName, packageRoot);
             if (!string.IsNullOrWhiteSpace(pointer.Source) &&
-                (CompareComponentVersions(bundled, pointer.BundledAtInstall) ?? 1) <= 0)
+                (CompareComponentVersions(bundled, pointer.BundledAtInstall) ?? 0) <= 0)
                 return false;
             var cmp = CompareComponentVersions(pointer.Version, bundled);
             return cmp.HasValue && cmp.Value <= 0;

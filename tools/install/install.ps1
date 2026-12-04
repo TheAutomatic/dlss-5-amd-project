@@ -1109,7 +1109,7 @@ function Resolve-LauncherHotUpdateDir([string]$Component, [string]$RequiredSubDi
             $bundledChange = if ($hasExplicitSource -and $ptr.PSObject.Properties['bundledAtInstall']) {
                 Compare-ComponentVersion $BundledVersion ([string]$ptr.bundledAtInstall)
             }
-            if ($BundledVersion -and ($null -eq $bundledChange -or $bundledChange -gt 0)) {
+            if ($BundledVersion -and (-not $hasExplicitSource -or $bundledChange -gt 0)) {
                 $pv = [string]$ptr.version
                 if (-not $pv) { continue }
                 $cmp = Compare-ComponentVersion $pv $BundledVersion
