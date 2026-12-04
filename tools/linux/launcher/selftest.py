@@ -40,7 +40,7 @@ from unittest.mock import Mock, patch
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from launcher import addons, desktop, jobs, library, presets, updates  # noqa: E402
+from launcher import addons, app as launcher_app, desktop, jobs, library, presets, updates  # noqa: E402
 from launcher.package import Package, find_package, is_package_root  # noqa: E402
 from launcher.server import App, make_server  # noqa: E402
 from launcher.state import State  # noqa: E402
@@ -793,6 +793,32 @@ class TestUpdates(unittest.TestCase):
             self.assertEqual(result.stdout.strip(), "restored launcher")
             self.assertTrue((root / "launcher" / "__main__.py").is_file())
             self.assertFalse(old.exists())
+
+    def test_failed_launcher_restart_restores_package_before_relaunch(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            backup = root / ".launcher-backup-deadbeef"
+            write(backup / "launcher" / "__main__.py", "print('previous launcher')\n")
+            write(backup / "VERSION", "2.1.0\n")
+            write(root / "launcher" / "__main__.py", "raise SystemExit(1)\n")
+            write(root / "VERSION", "2.2.0\n")
+            cmd = [sys.executable, "-m", "launcher"]
+            self.assertFalse(launcher_app._start_updated_launcher(cmd, root, backup.name, os.environ))
+            self.assertFalse(backup.exists())
+            self.assertEqual((root / "VERSION").read_text(), "2.1.0\n")
+            self.assertEqual(subprocess.check_output(cmd, cwd=root, text=True).strip(), "previous launcher")
+
+    def test_confirmed_launcher_restart_discards_backup(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            backup = root / ".launcher-backup-deadbeef"
+            write(backup / "launcher" / "__main__.py", "# previous launcher\n")
+            write(root / "launcher" / "__main__.py",
+                  "import os\nos.write(int(os.environ['OPTISCALER_NR_READY_FD']), b'1')\n")
+            cmd = [sys.executable, "-m", "launcher"]
+            self.assertTrue(launcher_app._start_updated_launcher(cmd, root, backup.name, os.environ))
+            self.assertFalse(backup.exists())
+            self.assertTrue((root / "launcher" / "__main__.py").is_file())
 
     def test_jobs_and_updates_are_mutually_exclusive(self):
         with tempfile.TemporaryDirectory() as td:

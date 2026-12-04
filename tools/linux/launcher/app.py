@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import argparse
 import os
+import select
 import shutil
 import signal
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -13,6 +15,32 @@ from . import APP_NAME, desktop, updates
 from .package import Package, find_package
 from .server import App, make_server, url_for
 from .state import State
+
+
+def _start_updated_launcher(cmd, root: Path, backup: str, env: dict) -> bool:
+    reader, writer = os.pipe()
+    child = None
+    try:
+        try:
+            child = subprocess.Popen(
+                cmd, cwd=root, pass_fds=(writer,),
+                env=dict(env, OPTISCALER_NR_READY_FD=str(writer)),
+            )
+        finally:
+            os.close(writer)
+        if select.select([reader], [], [], 30)[0] and os.read(reader, 1) == b"1":
+            shutil.rmtree(root / backup, ignore_errors=True)
+            return True
+    except OSError as e:
+        print("Cannot restart the updated launcher: %s" % e, file=sys.stderr)
+    finally:
+        os.close(reader)
+    if child is not None:
+        if child.poll() is None:
+            child.kill()
+        child.wait()
+    updates.UpdateManager.restore_launcher_backup(root, backup)
+    return False
 
 
 def main(argv=None) -> int:
@@ -27,9 +55,6 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     pkg = Package(find_package(args.package))
-    backup = os.environ.pop("OPTISCALER_NR_LAUNCHER_BACKUP", "")
-    if not updates.LAUNCHER_BACKUP_RE.fullmatch(backup):
-        backup = ""
     entry = Path(os.environ.get("OPTISCALER_NR_ENTRY") or (pkg.root / "OptiScalerNR-Launcher.sh" if pkg.root else ""))
 
     if args.version:
@@ -56,11 +81,11 @@ def main(argv=None) -> int:
         httpd = make_server(app, args.port)
     except OSError as e:
         print("Cannot listen on 127.0.0.1:%d: %s" % (args.port, e), file=sys.stderr)
-        if backup and pkg.root:
-            updates.UpdateManager.restore_launcher_backup(pkg.root, backup)
         return 1
-    if backup and pkg.root:
-        shutil.rmtree(pkg.root / backup, ignore_errors=True)
+    ready_fd = os.environ.pop("OPTISCALER_NR_READY_FD", "")
+    if ready_fd:
+        with os.fdopen(int(ready_fd), "wb") as ready:
+            ready.write(b"1")
     url = url_for(app)
     print("%s %s (%s) - %s" % (APP_NAME, pkg.version, pkg.arch, pkg.root or "no package"), flush=True)
     print("UI: %s" % url, flush=True)
@@ -83,16 +108,12 @@ def main(argv=None) -> int:
         app.quit.set()
         httpd.server_close()
     if getattr(app, "restart_requested", False) and pkg.root:
-        os.environ["OPTISCALER_NR_SESSION_TOKEN"] = app.token
-        os.environ["OPTISCALER_NR_PACKAGE"] = str(pkg.root)
-        os.environ["OPTISCALER_NR_LAUNCHER_BACKUP"] = app.launcher_backup
         cmd = [sys.executable, "-m", "launcher", "--no-browser", "--port", str(app.port), "--package", str(pkg.root)]
-        os.chdir(str(pkg.root))
-        try:
-            os.execv(sys.executable, cmd)
-        except OSError:
-            updates.UpdateManager.restore_launcher_backup(pkg.root, app.launcher_backup)
-            raise
+        env = dict(os.environ, OPTISCALER_NR_SESSION_TOKEN=app.token, OPTISCALER_NR_PACKAGE=str(pkg.root))
+        if not _start_updated_launcher(cmd, pkg.root, app.launcher_backup, env):
+            print("Updated launcher did not start; restored the previous version.", file=sys.stderr)
+            os.chdir(pkg.root)
+            os.execve(sys.executable, cmd, env)
     return 0
 
 
