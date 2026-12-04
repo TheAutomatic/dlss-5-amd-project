@@ -430,8 +430,8 @@ namespace OptScalerNR.Launcher
             if (_redRtRecommendText != null)
             {
                 _redRtRecommendText.Text = L(
-                    "检测到 RTX Remix 游戏（Vulkan 光追）：推荐启用 RedRT 以解锁 RDNA Wave32 稀疏渲染并修复远景 Mipgen 黑贴图（对 DX11 / DX12 及其他游戏无任何影响）。",
-                    "RTX Remix (Vulkan RT) detected: Enable RedRT to unlock RDNA Wave32 sparse rendering and fix mipgen textures (zero effect on DX11/DX12 or non-Remix games).");
+                    "检测到 RTX Remix 游戏（Vulkan 光追）：推荐启用 RedRT（搭配 OpenRR 开启光线重建可解锁 Wave32 稀疏光追提速；Mipgen 远景黑贴图修复可独立生效；对 DX11 / DX12 及其他游戏无任何影响）。",
+                    "RTX Remix (Vulkan RT) detected: Enable RedRT (unlocks Wave32 sparse RT speedup alongside OpenRR Ray Reconstruction; fixes mipgen black textures standalone; zero effect on DX11/DX12 or non-Remix games).");
             }
             if (_redRtRecommendActionBtn != null)
             {
