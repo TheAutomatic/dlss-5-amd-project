@@ -746,6 +746,8 @@ static class LauncherSmoke
                       (string)Member(selSlim, "Url64") == "https://github.com/a/b/slim64.zip" &&
                       (string)Member(selSlim, "Url32") == "https://github.com/a/b/win32.zip",
                     "SelectDlssnrWinAssets prioritizes slim launcher-x86_64 and pairs i686");
+                Check((string)Member(Member(selSlim, "Fallback64"), "Url") == "https://github.com/a/b/full64.zip",
+                    "SelectDlssnrWinAssets retains the full archive as fallback");
 
                 var fbArr = Array.CreateInstance(candType, 4);
                 fbArr.SetValue(mkCand("DLSSNR-AMD-lang-CJK-0.1.0.zip", "https://gitlab.com/a/b/cjk.zip", ""), 0);

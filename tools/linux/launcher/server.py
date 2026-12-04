@@ -265,6 +265,7 @@ class App:
 
         active_lang = (self.state.snapshot().get("settings", {}).get("lang") or default_lang())
         post_step = None
+        install_sh_ov = None
         if route == "rtx-remix-mc":
             cmd = None
             op_override = self.updates.active_optipatcher_path() if want_optipatcher else None
@@ -323,6 +324,7 @@ class App:
                     "launch": job.result.get("launch"), "launchAlt": job.result.get("launchAlt"),
                     "gameId": g["id"], "name": g["name"], "time": int(time.time()),
                     "package": str(self.pkg.root), "arch": self.pkg.arch,
+                    "hotInstaller": bool(install_sh_ov and install_sh_ov != self.pkg.install_sh),
                 }
                 self.state.update(lambda d: d["installs"].__setitem__(folder, rec))
             self.refresh_game(g["id"])
@@ -339,7 +341,11 @@ class App:
             raise ApiError(400, "no_package", "The package payload (install.sh) was not found.")
         if not Path(folder).is_dir():
             raise ApiError(400, "folder_missing", "The game folder does not exist: %s" % folder)
-        cmd = build_command(self.pkg, folder, kind)
+        record = self.state.snapshot()["installs"].get(folder, {})
+        was_hot = record.get("hotInstaller", record.get("nr") and record.get("route") != "rtx-remix-mc")
+        override = self.updates.active_dlssnr_override() if was_hot else None
+        cmd = build_command(self.pkg, folder, kind,
+                            install_sh_override=override["path"] / "install.sh" if override else None)
         meta = {"gameId": g["id"], "name": g["name"], "folder": folder}
 
         def done(job):

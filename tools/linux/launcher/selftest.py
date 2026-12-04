@@ -933,6 +933,7 @@ class TestUpdates(unittest.TestCase):
                     ("DLSSNR-AMD/dlssnr-amd/readme.txt", b"m9"),
                     ("DLSSNR-AMD/optiscaler/asi/dlssnr-amd.asi", pe64),
                     ("DLSSNR-AMD/reshade/dlssnr_amd.addon64", pe64),
+                    *((f"DLSSNR-AMD/{rel}", b"payload") for rel in updates.DLSSNR_REQUIRED_FILES),
                     ("DLSSNR-AMD/compat.json", json.dumps({"component": "dlssnr", "layoutSchema": 1}).encode("utf-8")),
                 ]:
                     ti = _tf.TarInfo(rel)
@@ -1092,6 +1093,7 @@ class TestUpdates(unittest.TestCase):
         self.assertIsNotNone(sel_slim)
         self.assertEqual(sel_slim["url"], slim["url"])
         self.assertTrue(sel_slim["isSlim"])
+        self.assertEqual(sel_slim["fallback"], full)
         sel_fallback = updates._select_dlssnr_linux_asset([cjk, win, full, i686], "x86_64")
         self.assertIsNotNone(sel_fallback)
         self.assertEqual(sel_fallback["url"], full["url"])
@@ -1143,6 +1145,8 @@ class TestUpdates(unittest.TestCase):
                     ("dlssnr-amd/shaders/a.spv", b"SPV"),
                     ("reshade/dlssnr_amd.addon64", pe64),
                     ("optiscaler/asi/dlssnr-amd.asi", pe64),
+                    ("optiscaler/release/OptiScaler.dll", pe64),
+                    *((rel, b"payload") for rel in updates.DLSSNR_REQUIRED_FILES),
                 ]:
                     ti = _tf.TarInfo(rel)
                     ti.size = len(data)

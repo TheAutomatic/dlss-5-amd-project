@@ -61,6 +61,8 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "updated", EmitDefaultValue = false)] public string Updated;
         [DataMember(Name = "win64Url", EmitDefaultValue = false)] public string Win64Url;
         [DataMember(Name = "win64Sha256", EmitDefaultValue = false)] public string Win64Sha256;
+        [DataMember(Name = "win64FallbackUrl", EmitDefaultValue = false)] public string Win64FallbackUrl;
+        [DataMember(Name = "win64FallbackSha256", EmitDefaultValue = false)] public string Win64FallbackSha256;
         [DataMember(Name = "win32Url", EmitDefaultValue = false)] public string Win32Url;
         [DataMember(Name = "win32Sha256", EmitDefaultValue = false)] public string Win32Sha256;
         [DataMember(Name = "releaseUrl", EmitDefaultValue = false)] public string ReleaseUrl;
@@ -131,6 +133,7 @@ namespace OptScalerNR.Launcher
     {
         public string Url64;
         public string Sha64;
+        public DirectAssetCandidate Fallback64;
         public string Url32;
         public string Sha32;
         public bool IsSlim;
@@ -968,6 +971,7 @@ namespace OptScalerNR.Launcher
             {
                 Url64 = chosen64.Url,
                 Sha64 = !string.IsNullOrEmpty(chosen64.Sha256) ? chosen64.Sha256.ToLowerInvariant() : "",
+                Fallback64 = slim64 != null ? full64 : null,
                 Url32 = fallback32 != null ? fallback32.Url : null,
                 Sha32 = fallback32 != null && !string.IsNullOrEmpty(fallback32.Sha256) ? fallback32.Sha256.ToLowerInvariant() : "",
                 IsSlim = slim64 != null
@@ -2622,6 +2626,8 @@ namespace OptScalerNR.Launcher
                                         Updated = updated,
                                         Win64Url = selD.Url64,
                                         Win64Sha256 = selD.Sha64 ?? "",
+                                        Win64FallbackUrl = selD.Fallback64 != null ? selD.Fallback64.Url : null,
+                                        Win64FallbackSha256 = selD.Fallback64 != null ? selD.Fallback64.Sha256 : null,
                                         Win32Url = allow32 ? selD.Url32 : "",
                                         Win32Sha256 = allow32 ? (selD.Sha32 ?? "") : "",
                                         Source = configuredSource
@@ -2698,6 +2704,7 @@ namespace OptScalerNR.Launcher
                                 Updated = updated,
                                 Win64Url = selD.Url64,
                                 Win64Sha256 = "",
+                                Win64FallbackUrl = selD.Fallback64 != null ? selD.Fallback64.Url : null,
                                 Win32Url = allow32 ? selD.Url32 : "",
                                 Win32Sha256 = "",
                                 Source = configuredSource
@@ -2920,6 +2927,17 @@ namespace OptScalerNR.Launcher
             }
         }
 
+        byte[] DownloadDlssnrAsset(string url, string sha, string urlRef, string mirror, UpdateProxyConfig proxy, bool direct, bool customOrigin)
+        {
+            var hasSha = !string.IsNullOrEmpty(sha);
+            if (!IsAllowedManifestTargetUrl("dlssnr", url, urlRef) || (hasSha ? !Sha256Regex.IsMatch(sha) : !direct))
+                throw new InvalidOperationException("Invalid DLSSNR-AMD archive metadata.");
+            var zip = DownloadWithFallback(url, MaxDlssnrArchiveBytes, 300000, direct ? "" : mirror, proxy, customOrigin, !hasSha);
+            if (hasSha && !string.Equals(Sha256Hex(zip), sha, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("DLSSNR-AMD archive SHA-256 mismatch.");
+            return zip;
+        }
+
         public Task<bool> ApplyTargetAsync(string target, string mirror, string packageRoot, ProxyRecommendations recommendations, UpdateProxyConfig proxy)
         {
             return Task.Run(delegate
@@ -3087,37 +3105,30 @@ namespace OptScalerNR.Launcher
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
                     if (!IsLayoutSchemaSupported("dlssnr", spec.LayoutSchema)) throw new InvalidOperationException("DLSSNR-AMD layoutSchema " + spec.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
                     var isDirect = !string.IsNullOrEmpty(spec.Source);
-                    var hasSha64 = !string.IsNullOrEmpty(spec.Win64Sha256);
                     var urlRef = isDirect ? ResolveComponentRepoUrl("dlssnr", spec.Source) : manifestUrl;
-                    if (!IsAllowedManifestTargetUrl("dlssnr", spec.Win64Url, urlRef) || (hasSha64 ? !Sha256Regex.IsMatch(spec.Win64Sha256) : !isDirect))
-                        throw new InvalidOperationException("Invalid DLSSNR-AMD manifest entry.");
                     var cur = ResolveActiveDlssnr();
                     var curVer = cur != null ? cur.Version : GetBundledVersion("dlssnr", packageRoot);
                     var srcChanged = !string.Equals(spec.Source ?? "", cur != null ? (cur.Source ?? "") : "", StringComparison.OrdinalIgnoreCase);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (!srcChanged && cmp.HasValue && cmp.Value <= 0) return false;
                     EnsureUpdatesDirWritable();
-                    var zip64 = DownloadWithFallback(spec.Win64Url, MaxDlssnrArchiveBytes, 300000, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest, !hasSha64);
-                    var sha64 = Sha256Hex(zip64);
-                    if (hasSha64 && !string.Equals(sha64, spec.Win64Sha256, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("DLSSNR-AMD x86_64 archive SHA-256 mismatch.");
+                    var customOrigin = isDirect || isCustomManifest;
                     byte[] zip32 = null;
-                    if (!string.IsNullOrEmpty(spec.Win32Url))
+                    if (!string.IsNullOrEmpty(spec.Win32Url) && (isDirect || !string.IsNullOrEmpty(spec.Win32Sha256)))
+                        zip32 = DownloadDlssnrAsset(spec.Win32Url, spec.Win32Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin);
+                    try
                     {
-                        var hasSha32 = !string.IsNullOrEmpty(spec.Win32Sha256);
-                        if (hasSha32 && !Sha256Regex.IsMatch(spec.Win32Sha256))
-                            throw new InvalidOperationException("Invalid DLSSNR-AMD i686 SHA-256 metadata.");
-                        if (isDirect || hasSha32)
-                        {
-                            if (!IsAllowedManifestTargetUrl("dlssnr", spec.Win32Url, urlRef))
-                                throw new InvalidOperationException("Invalid DLSSNR-AMD i686 asset URL.");
-                            zip32 = DownloadWithFallback(spec.Win32Url, MaxDlssnrArchiveBytes, 300000, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest, !hasSha32);
-                            var sha32 = Sha256Hex(zip32);
-                            if (hasSha32 && !string.Equals(sha32, spec.Win32Sha256, StringComparison.OrdinalIgnoreCase))
-                                throw new InvalidDataException("DLSSNR-AMD i686 archive SHA-256 mismatch.");
-                        }
+                        var zip64 = DownloadDlssnrAsset(spec.Win64Url, spec.Win64Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin);
+                        return StageDlssnrZips(zip64, zip32, spec.Version, spec.Win64Sha256 != null && spec.Win64Sha256.Length > 0 ? spec.Win64Sha256 : Sha256Hex(zip64), spec.Updated ?? "", packageRoot, spec.Source ?? "");
                     }
-                    return StageDlssnrZips(zip64, zip32, spec.Version, sha64, spec.Updated ?? "", packageRoot, spec.Source ?? "");
+                    catch (Exception ex)
+                    {
+                        if (!isDirect || string.IsNullOrEmpty(spec.Win64FallbackUrl) ||
+                            !(ex is InvalidDataException || ex is InvalidOperationException || ex is WebException || ex is IOException))
+                            throw;
+                        var full = DownloadDlssnrAsset(spec.Win64FallbackUrl, spec.Win64FallbackSha256, urlRef, "", cleanProxy, true, true);
+                        return StageDlssnrZips(full, zip32, spec.Version, string.IsNullOrEmpty(spec.Win64FallbackSha256) ? Sha256Hex(full) : spec.Win64FallbackSha256, spec.Updated ?? "", packageRoot, spec.Source ?? "");
+                    }
                 }
 
                 if (target == "rtxRemixMc")

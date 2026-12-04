@@ -55,6 +55,9 @@ MAX_COMPONENT_ARCHIVE_BYTES = 192 * 1024 * 1024
 MAX_COMPONENT_EXTRACTED_BYTES = 512 * 1024 * 1024
 MAX_COMPONENT_ENTRIES = 5000
 MAX_DLSSNR_ARCHIVE_BYTES = 512 * 1024 * 1024
+DLSSNR_REQUIRED_FILES = (
+    "reshade/ReShade.ini", "vulkan/winevulkan.dll", "ini/dlssnr-amd-addon.ini", "model-tools/extract_model.sh",
+)
 MAX_DLSSNR_EXTRACTED_BYTES = 1024 * 1024 * 1024
 MAX_DLSSNR_ENTRIES = 8000
 MAX_HEADER_BYTES = 32 * 1024
@@ -456,6 +459,8 @@ def _select_dlssnr_linux_asset(assets: list, arch: str = "x86_64") -> Optional[d
         return None
     out = dict(chosen)
     out["isSlim"] = slim is not None
+    if slim is not None and full is not None:
+        out["fallback"] = full
     return out
 
 
@@ -1974,7 +1979,23 @@ class UpdateManager:
         if repo_path.lower().endswith(".git"):
             repo_path = repo_path[:-4].strip("/")
         arch = (self.pkg.arch if self.pkg else "x86_64") or "x86_64"
-        want_i686 = arch == "i686"
+        prefix = "linux32" if arch == "i686" else "linux64"
+
+        def dlssnr_entry(assets, version, updated):
+            selected = _select_dlssnr_linux_asset(assets, arch)
+            if not selected or not _is_allowed_manifest_target_url("dlssnr", selected["url"], repo_url):
+                return None
+            entry = {
+                "version": version, "layoutSchema": 1, "updated": updated, "minLauncherVersion": "",
+                "source": configured_source,
+                prefix + "Url": selected["url"],
+                prefix + "Sha256": selected.get("sha256") or "",
+            }
+            fallback = selected.get("fallback")
+            if fallback and _is_allowed_manifest_target_url("dlssnr", fallback["url"], repo_url):
+                entry[prefix + "FallbackUrl"] = fallback["url"]
+                entry[prefix + "FallbackSha256"] = fallback.get("sha256") or ""
+            return entry
 
         try:
             if host == "github.com":
@@ -2015,21 +2036,8 @@ class UpdateManager:
                                 "sha256": sha,
                             })
                         if component == "dlssnr":
-                            sel = _select_dlssnr_linux_asset(cands, arch)
-                            if sel and _is_allowed_manifest_target_url("dlssnr", sel["url"], repo_url):
-                                entry = {
-                                    "version": ver,
-                                    "layoutSchema": 1,
-                                    "updated": updated,
-                                    "minLauncherVersion": "",
-                                    "source": configured_source,
-                                }
-                                if want_i686:
-                                    entry["linux32Url"] = sel["url"]
-                                    entry["linux32Sha256"] = sel.get("sha256") or ""
-                                else:
-                                    entry["linux64Url"] = sel["url"]
-                                    entry["linux64Sha256"] = sel.get("sha256") or ""
+                            entry = dlssnr_entry(cands, ver, updated)
+                            if entry:
                                 return entry, ""
                         else:
                             sel = _select_camera_filters_asset(cands)
@@ -2073,21 +2081,8 @@ class UpdateManager:
                         nm = Path(urllib.parse.urlsplit(u).path).name
                     cands.append({"name": nm, "url": u, "sha256": ""})
                 if component == "dlssnr":
-                    sel = _select_dlssnr_linux_asset(cands, arch)
-                    if sel and _is_allowed_manifest_target_url("dlssnr", sel["url"], repo_url):
-                        entry = {
-                            "version": ver,
-                            "layoutSchema": 1,
-                            "updated": updated,
-                            "minLauncherVersion": "",
-                            "source": configured_source,
-                        }
-                        if want_i686:
-                            entry["linux32Url"] = sel["url"]
-                            entry["linux32Sha256"] = ""
-                        else:
-                            entry["linux64Url"] = sel["url"]
-                            entry["linux64Sha256"] = ""
+                    entry = dlssnr_entry(cands, ver, updated)
+                    if entry:
                         return entry, ""
                 else:
                     sel = _select_camera_filters_asset(cands)
@@ -2506,27 +2501,34 @@ class UpdateManager:
             src_changed = spec_source.lower() != str((cur_ov or {}).get("source") or "").lower()
             if not src_changed and cur_ver and (compare_component_versions(remote_ver, cur_ver) or 0) <= 0:
                 return False
-            if self.pkg.bits == 64:
-                url = str(spec.get("linux64Url") or "")
-                expected_sha = str(spec.get("linux64Sha256") or "").lower()
-            else:
-                url = str(spec.get("linux32Url") or "")
-                expected_sha = str(spec.get("linux32Sha256") or "").lower()
+            prefix = "linux64" if self.pkg.bits == 64 else "linux32"
             is_direct = bool(spec_source)
             url_ref = resolve_component_repo_url("dlssnr", spec_source) if is_direct else manifest_url
-            has_sha = bool(expected_sha)
-            if not _is_allowed_manifest_target_url("dlssnr", url, url_ref) or (
-                not _SHA256_RE.match(expected_sha) if has_sha else not is_direct
-            ):
-                raise ValueError("Invalid DLSSNR-AMD manifest entry for this architecture.")
-            data = self._download_with_fallback(
-                url, MAX_DLSSNR_ARCHIVE_BYTES, 300.0, "" if is_direct else clean_mirror, clean_proxy,
-                allow_custom_origin=is_direct or is_custom_manifest, same_host_only=not has_sha,
-            )
-            actual_sha = hashlib.sha256(data).hexdigest().lower()
-            if has_sha and actual_sha != expected_sha:
-                raise ValueError("DLSSNR-AMD archive SHA-256 mismatch.")
-            return self._stage_dlssnr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source)
+
+            def apply_asset(asset):
+                url = str(spec.get(asset + "Url") or "")
+                expected_sha = str(spec.get(asset + "Sha256") or "").lower()
+                if not _is_allowed_manifest_target_url("dlssnr", url, url_ref) or (
+                    not _SHA256_RE.match(expected_sha) if expected_sha else not is_direct
+                ):
+                    raise ValueError("Invalid DLSSNR-AMD manifest entry for this architecture.")
+                data = self._download_with_fallback(
+                    url, MAX_DLSSNR_ARCHIVE_BYTES, 300.0, "" if is_direct else clean_mirror, clean_proxy,
+                    allow_custom_origin=is_direct or is_custom_manifest, same_host_only=not expected_sha,
+                )
+                actual_sha = hashlib.sha256(data).hexdigest()
+                if expected_sha and actual_sha != expected_sha:
+                    raise ValueError("DLSSNR-AMD archive SHA-256 mismatch.")
+                return self._stage_dlssnr_archive(
+                    data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source,
+                )
+
+            try:
+                return apply_asset(prefix)
+            except (ValueError, OSError, RuntimeError, tarfile.TarError):
+                if not is_direct or not spec.get(prefix + "FallbackUrl"):
+                    raise
+            return apply_asset(prefix + "Fallback")
 
         raise ValueError(f"Unknown target: {item_key}")
 
@@ -2720,6 +2722,13 @@ class UpdateManager:
                             dst_f = dst_lang / rel_d / fn
                             if not dst_f.exists() and not src_f.is_symlink():
                                 shutil.copy2(src_f, dst_f)
+
+            required = DLSSNR_REQUIRED_FILES
+            if self.pkg.bits == 64:
+                required += ("optiscaler/release/OptiScaler.dll",)
+            for rel in required:
+                if not (stage / rel).is_file():
+                    raise ValueError(f"DLSSNR-AMD archive missing {rel}.")
 
             # Ensure executable scripts/tools have +x
             for exe_rel in ("install.sh", "model-tools/extract_model.sh", "int4/dlssnr-int4-weights"):
