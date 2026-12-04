@@ -1013,8 +1013,27 @@ if ($launcherDecisions -and $launcherDecisions.modelSourceDll) {
 $nv = Find-FirstFile $modelSourceCandidates
 function Compare-ComponentVersion([string]$A, [string]$B) {
     if (-not $A -or -not $B) { return $null }
-    $ta = [regex]::Matches($A.Trim().TrimStart('v', 'V'), '\d+|[A-Za-z]+')
-    $tb = [regex]::Matches($B.Trim().TrimStart('v', 'V'), '\d+|[A-Za-z]+')
+    $aText = $A.Trim().TrimStart('v', 'V')
+    $bText = $B.Trim().TrimStart('v', 'V')
+    $semver = '^(\d+(?:\.\d+){1,3})(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$'
+    $aSem = [regex]::Match($aText, $semver)
+    $bSem = [regex]::Match($bText, $semver)
+    if ($aSem.Success -and $bSem.Success) {
+        $aCore = $aSem.Groups[1].Value.Split('.')
+        $bCore = $bSem.Groups[1].Value.Split('.')
+        for ($part = 0; $part -lt 4; $part++) {
+            $aNum = if ($part -lt $aCore.Length) { [long]$aCore[$part] } else { 0L }
+            $bNum = if ($part -lt $bCore.Length) { [long]$bCore[$part] } else { 0L }
+            if ($aNum -ne $bNum) { return $aNum.CompareTo($bNum) }
+        }
+        $aText = $aSem.Groups[2].Value
+        $bText = $bSem.Groups[2].Value
+        if (-not $aText -and -not $bText) { return 0 }
+        if (-not $aText) { return 1 }
+        if (-not $bText) { return -1 }
+    }
+    $ta = [regex]::Matches($aText, '\d+|[A-Za-z]+')
+    $tb = [regex]::Matches($bText, '\d+|[A-Za-z]+')
     if ($ta.Count -eq 0 -or $tb.Count -eq 0) { return $null }
     $n = [Math]::Min($ta.Count, $tb.Count)
     for ($i = 0; $i -lt $n; $i++) {
@@ -1087,7 +1106,10 @@ function Resolve-LauncherHotUpdateDir([string]$Component, [string]$RequiredSubDi
             $ptr = Get-Content -LiteralPath $ptrPath -Raw -Encoding UTF8 | ConvertFrom-Json
             if (-not $ptr -or ([string]$ptr.dir) -notmatch '^[0-9a-f]{12}$' -or ([string]$ptr.sha256) -notmatch '^[0-9a-f]{64}$') { continue }
             $hasExplicitSource = ($ptr.PSObject.Properties['source'] -and -not [string]::IsNullOrWhiteSpace([string]$ptr.source))
-            if ($BundledVersion -and -not $hasExplicitSource) {
+            $bundledChange = if ($hasExplicitSource -and $ptr.PSObject.Properties['bundledAtInstall']) {
+                Compare-ComponentVersion $BundledVersion ([string]$ptr.bundledAtInstall)
+            }
+            if ($BundledVersion -and ($null -eq $bundledChange -or $bundledChange -gt 0)) {
                 $pv = [string]$ptr.version
                 if (-not $pv) { continue }
                 $cmp = Compare-ComponentVersion $pv $BundledVersion

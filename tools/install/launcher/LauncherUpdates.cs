@@ -202,6 +202,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "updated", EmitDefaultValue = false)] public string Updated;
         [DataMember(Name = "installedAt", EmitDefaultValue = false)] public long InstalledAt;
         [DataMember(Name = "source", EmitDefaultValue = false)] public string Source;
+        [DataMember(Name = "bundledAtInstall", EmitDefaultValue = false)] public string BundledAtInstall;
     }
 
     public sealed class UpdateProxyConfig
@@ -1440,11 +1441,7 @@ namespace OptScalerNR.Launcher
         {
             var ptr = ReadActivePointer(_cameraFiltersRoot);
             if (ptr == null) return null;
-            if (string.IsNullOrWhiteSpace(ptr.Source))
-            {
-                var cmp = CompareComponentVersions(ptr.Version, GetBundledVersion("cameraFilters"));
-                if (cmp.HasValue && cmp.Value <= 0) return null;
-            }
+            if (IsSupersededByBundled("cameraFilters", ptr, null)) return null;
             var root = Path.Combine(_cameraFiltersRoot, ptr.Dir);
             var asi = Path.Combine(root, "OptiScaler", "plugins", "CameraFilters.asi");
             if (!File.Exists(asi)) asi = Path.Combine(root, "CameraFilters.asi");
@@ -1456,11 +1453,7 @@ namespace OptScalerNR.Launcher
         {
             var ptr = ReadActivePointer(_dlssnrRoot);
             if (ptr == null) return null;
-            if (string.IsNullOrWhiteSpace(ptr.Source))
-            {
-                var cmp = CompareComponentVersions(ptr.Version, GetBundledVersion("dlssnr"));
-                if (cmp.HasValue && cmp.Value <= 0) return null;
-            }
+            if (IsSupersededByBundled("dlssnr", ptr, null)) return null;
             var root = Path.Combine(_dlssnrRoot, ptr.Dir);
             var asi = Path.Combine(root, "OptiScaler", "plugins", "dlssnr-amd.asi");
             if (!File.Exists(asi)) asi = Path.Combine(root, "dlssnr-amd.asi");
@@ -3322,7 +3315,8 @@ namespace OptScalerNR.Launcher
                         Sha256 = sha256Hex.ToLowerInvariant(),
                         Updated = updated ?? "",
                         InstalledAt = NowUnix(),
-                        Source = source ?? ""
+                        Source = source ?? "",
+                        BundledAtInstall = !string.IsNullOrWhiteSpace(source) ? GetBundledVersion("cameraFilters") : null
                     };
                     ActivateComponentStage(_cameraFiltersRoot, stage, sha12, ptr);
                 }
@@ -3415,7 +3409,8 @@ namespace OptScalerNR.Launcher
                         Sha256 = sha256Hex.ToLowerInvariant(),
                         Updated = updated ?? "",
                         InstalledAt = NowUnix(),
-                        Source = source ?? ""
+                        Source = source ?? "",
+                        BundledAtInstall = !string.IsNullOrWhiteSpace(source) ? GetBundledVersion("dlssnr", packageRoot) : null
                     };
                     ActivateComponentStage(_dlssnrRoot, stage, sha12, ptr);
                 }
@@ -4118,12 +4113,13 @@ namespace OptScalerNR.Launcher
             catch { return false; }
         }
 
-        bool IsSupersededByBundled(string compName, string version, string source, string packageRoot)
+        bool IsSupersededByBundled(string compName, ActiveComponentPointer pointer, string packageRoot)
         {
-            if (!string.IsNullOrWhiteSpace(source)) return false;
-            var bundled = GetBundledVersion(compName, packageRoot);
-            if (string.IsNullOrWhiteSpace(bundled)) return false;
-            var cmp = CompareComponentVersions(version, bundled);
+            var bundled = packageRoot == null ? GetBundledVersion(compName) : GetBundledVersion(compName, packageRoot);
+            if (!string.IsNullOrWhiteSpace(pointer.Source) &&
+                (CompareComponentVersions(bundled, pointer.BundledAtInstall) ?? 1) <= 0)
+                return false;
+            var cmp = CompareComponentVersions(pointer.Version, bundled);
             return cmp.HasValue && cmp.Value <= 0;
         }
 
@@ -4190,7 +4186,7 @@ namespace OptScalerNR.Launcher
                                     SafeDeleteDirectory(legacyCompRoot, out unusedErr);
                                     continue;
                                 }
-                                if (IsSupersededByBundled(spec.Name, legacyPtr.Version, legacyPtr.Source, packageRoot))
+                                if (IsSupersededByBundled(spec.Name, legacyPtr, packageRoot))
                                 {
                                     SafeDeleteDirectory(legacyCompRoot, out unusedErr);
                                     continue;
@@ -4372,7 +4368,7 @@ namespace OptScalerNR.Launcher
                         }
 
                         var ptr = ReadActivePointer(spec.Root);
-                        if (ptr == null || IsSupersededByBundled(spec.Name, ptr.Version, ptr.Source, packageRoot))
+                        if (ptr == null || IsSupersededByBundled(spec.Name, ptr, packageRoot))
                         {
                             if (SafeDeleteDirectory(spec.Root, out unusedErr)) removed++;
                             continue;

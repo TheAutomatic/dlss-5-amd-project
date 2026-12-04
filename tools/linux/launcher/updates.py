@@ -213,6 +213,14 @@ def compare_component_versions(a: Optional[str], b: Optional[str]) -> Optional[i
     return 0
 
 
+def _superseded_by_bundled(pointer: dict, bundled: str) -> bool:
+    change = compare_component_versions(bundled, pointer.get("bundledAtInstall")) if pointer.get("source") else None
+    if change is not None and change <= 0:
+        return False
+    cmp_val = compare_component_versions(pointer["version"], bundled)
+    return cmp_val is not None and cmp_val <= 0
+
+
 def canonical_release_url(tag: Optional[str]) -> str:
     """Synthesize a strictly allowlisted GitHub Release URL for ``tag`` (or releases/latest)."""
     if tag and isinstance(tag, str):
@@ -1444,10 +1452,8 @@ class UpdateManager:
         if not ptr:
             return None
         bundled_ver = self.pkg.camera_filters_version or ""
-        if bundled_ver and not str(ptr.get("source") or "").strip():
-            cmp_val = compare_component_versions(ptr["version"], bundled_ver)
-            if cmp_val is not None and cmp_val <= 0:
-                return None
+        if _superseded_by_bundled(ptr, bundled_ver):
+            return None
         root = ptr["path"]
         asi = root / "OptiScaler" / "plugins" / "CameraFilters.asi"
         if not asi.is_file():
@@ -1490,10 +1496,8 @@ class UpdateManager:
         if str(ptr.get("arch") or "") != self.pkg.arch:
             return None
         bundled_ver = self.pkg.upstream_version or ""
-        if bundled_ver and not str(ptr.get("source") or "").strip():
-            cmp_val = compare_component_versions(ptr["version"], bundled_ver)
-            if cmp_val is not None and cmp_val <= 0:
-                return None
+        if _superseded_by_bundled(ptr, bundled_ver):
+            return None
         root = ptr["path"]
         if not (root / "install.sh").is_file() or not (root / "dlssnr-amd").is_dir():
             return None
@@ -2292,13 +2296,11 @@ class UpdateManager:
                     if not comp_root.exists():
                         removed += 1
                     continue
-                if not str(ptr.get("source") or "").strip() and bundled_ver:
-                    cmp_val = compare_component_versions(ptr["version"], bundled_ver)
-                    if cmp_val is not None and cmp_val <= 0:
-                        shutil.rmtree(comp_root, ignore_errors=True)
-                        if not comp_root.exists():
-                            removed += 1
-                        continue
+                if _superseded_by_bundled(ptr, bundled_ver):
+                    shutil.rmtree(comp_root, ignore_errors=True)
+                    if not comp_root.exists():
+                        removed += 1
+                    continue
                 before = [c for c in comp_root.iterdir() if c.is_dir() and not c.is_symlink() and c.name != ptr["dir"]]
                 self._prune_old_dirs(comp_root, ptr["dir"])
                 for c in before:
@@ -2681,6 +2683,7 @@ class UpdateManager:
                     "updated": updated,
                     "installedAt": int(time.time()),
                     "source": source or "",
+                    "bundledAtInstall": self.pkg.camera_filters_version if source else "",
                 }
                 _atomic_write_bytes(
                     self._camera_filters_root / "active.json",
@@ -2760,6 +2763,7 @@ class UpdateManager:
                     "updated": updated,
                     "installedAt": int(time.time()),
                     "source": source or "",
+                    "bundledAtInstall": self.pkg.upstream_version if source else "",
                 }
                 _atomic_write_bytes(
                     self._dlssnr_root / "active.json",

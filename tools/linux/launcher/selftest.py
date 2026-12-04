@@ -17,11 +17,13 @@ from __future__ import annotations
 import argparse
 import copy
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import sqlite3
+import ssl
 import struct
 import subprocess
 import sys
@@ -33,7 +35,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -628,9 +630,12 @@ class TestUpdates(unittest.TestCase):
             mgr = updates.UpdateManager(Path(tmp), None)
             self.assertEqual(mgr._state, {})
             with patch.object(updates, "_http_get_bytes", side_effect=OSError("offline")) as get, \
-                 patch.object(updates, "_head_releases_latest_tag", return_value=None) as head, \
+                 patch.object(updates, "_head_releases_latest_tag", return_value="v9.0.0") as head, \
                  patch.object(updates, "_network_disabled", return_value=False):
                 mgr.check(force=True, mirror="https://mirror.example.org/")
+                self.assertNotEqual(mgr._state["lastStatus"], "ok")
+                self.assertEqual(mgr._state["fallbackStableTag"], "v9.0.0")
+                self.assertFalse(mgr._state.get("checkedAt"))
             self.assertEqual(get.call_count, 1)
             self.assertFalse(get.call_args.kwargs.get("mirror"))
             self.assertTrue(get.call_args.kwargs["same_host_only"])
@@ -649,6 +654,53 @@ class TestUpdates(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "cross-host"):
                         updates._http_get_bytes(first, 1024, same_host_only=True)
                     self.assertEqual(request.call_count, 1)
+
+    def test_system_proxy_respects_bypass_and_handles_invalid_urls(self):
+        for raw, bypass, expected in (
+            ("socks5h://proxy.example:1080", False, "socks5"),
+            ("socks5h://proxy.example:1080", True, "direct"),
+            ("socks5h://proxy.example:bad", False, "direct"),
+        ):
+            with self.subTest(raw=raw, bypass=bypass), \
+                 patch.object(urllib.request, "getproxies", return_value={"https": raw}), \
+                 patch.object(urllib.request, "proxy_bypass", return_value=bypass):
+                self.assertEqual(updates._resolve_system_proxy("github.com")["mode"], expected)
+        with patch.object(urllib.request, "getproxies", return_value={"https": "https://user@proxy.example"}), \
+             patch.object(urllib.request, "proxy_bypass", return_value=False):
+            with self.assertRaisesRegex(ValueError, "Authenticated"):
+                updates._resolve_system_proxy("github.com")
+
+    def test_chunked_tunnel_body_and_clean_tls_close(self):
+        payload = b"x" * 200_000
+        response = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+        response += b"%x\r\n" % len(payload) + payload + b"\r\n1\r\ny\r\n0\r\n\r\n"
+        stream = io.BytesIO(response)
+        stream.recv = stream.read
+        self.assertEqual(updates._read_http_response(stream, "GET", len(payload) + 1)[2], payload + b"y")
+        stream.seek(0)
+        with self.assertRaisesRegex(ValueError, "maximum"):
+            updates._read_http_response(stream, "GET", len(payload))
+        tls = object.__new__(updates._MemoryBioTlsStream)
+        tls._ssl_obj = Mock()
+        tls._ssl_obj.read.side_effect = ssl.SSLZeroReturnError
+        self.assertEqual(tls.recv(10), b"")
+
+    def test_invalid_manifest_url_keeps_valid_component_sources(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            state = State(home / "state.json")
+            state.update(lambda d: d["settings"].update({
+                "updateManifestUrl": "http://invalid.example/manifest.json",
+                "componentSources": {"dlssnr": "gitlab"},
+            }))
+            with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                app = App(Package(None), state, home=home)
+            status = app.updates.status()
+            self.assertEqual(status["configuredManifestUrl"], "")
+            self.assertEqual(status["items"]["dlssnr"]["configuredSource"], "gitlab")
+            self.assertIn("Ignoring invalid update manifest URL", stderr.getvalue())
+            app.updates.pkg = None
+            self.assertFalse(app.updates._min_version_ok("2.0.0"))
 
     def test_mirror_sanitizer_blocks_ssrf_and_http(self):
         self.assertEqual(updates.sanitize_mirror(""), "")
@@ -751,7 +803,7 @@ class TestUpdates(unittest.TestCase):
                 with fixture.app.operation():
                     status, result = fixture.client.call("/api/install", {})
                     self.assertEqual((status, result["error"]), (409, "busy"))
-                job = fixture.app.jobs.start("install", None, {}, runner=lambda _: (release.wait(5), 0)[1])
+                fixture.app.jobs.start("install", None, {}, runner=lambda _: (release.wait(5), 0)[1])
                 status, result = fixture.client.call("/api/updates/reset", {"target": "dlssnr"})
                 self.assertEqual((status, result["error"]), (409, "busy"))
             finally:
@@ -1158,6 +1210,9 @@ class TestUpdates(unittest.TestCase):
             self.assertIsNotNone(ov)
             self.assertEqual(ov["version"], "0.1.0-hotfix")
             self.assertEqual(ov["source"], "gitlab")
+            pkg.meta["upstreamVersion"] = "0.1.0m10"
+            self.assertIsNone(mgr.active_dlssnr_override())
+            pkg.meta["upstreamVersion"] = "0.1.0m9"
 
             # Custom manifest disables in-app launcher self-update even if linuxUpdateUrl is present
             mgr.set_sources("https://community.example.org/manifest.json", {"dlssnr": "gitlab"})
@@ -1231,6 +1286,7 @@ class TestUpdates(unittest.TestCase):
                 "version": "0.1.0-hotfix",
                 "sha256": "a" * 64,
                 "source": "gitlab",
+                "bundledAtInstall": "0.1.0m9",
             }), encoding="utf-8")
             orr_root = sweep_cache / "updates" / "openrr"
             (orr_root / obs_sha).mkdir(parents=True)
