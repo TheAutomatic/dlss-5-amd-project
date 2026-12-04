@@ -175,6 +175,7 @@ const STR = {
     upd_src_opt_cust: 'Custom repo URL',
     upd_src_save: 'Save & check', upd_src_reset: 'Reset default',
     upd_src_hint: 'Override mochizuki / CameraFilters with a GitHub or GitLab repo, or provide a community manifest.json (disables in-app launcher self-update).',
+    upd_src_manifest_invalid: 'The saved manifest URL is invalid. Using the default manifest until you correct or clear it.',
     upd_src_saved: 'Update sources updated',
     upd_src_reset_ok: 'Restored default update sources',
     upd_src_err: 'Source error',
@@ -343,6 +344,7 @@ const STR = {
     upd_src_opt_cust: '自定义仓库 URL',
     upd_src_save: '保存并检查', upd_src_reset: '恢复默认',
     upd_src_hint: '可为 mochizuki / CameraFilters 指定 GitHub 或 GitLab 仓库（dlssnr 自动优先极速精简包并兜底完整包），或填写社区 manifest.json（将禁用启动器一键自更新）。',
+    upd_src_manifest_invalid: '已保存的清单地址无效。修正或清除地址前将使用默认清单。',
     upd_src_saved: '已保存更新源配置',
     upd_src_reset_ok: '已恢复默认官方更新源',
     upd_src_err: '更新源错误',
@@ -1315,7 +1317,7 @@ function updatesCardHtml() {
         <button class="btn sm" data-act="upd-src-save" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_src_save'))}</button>
         ${customSrcCount > 0 ? `<button class="btn sm subtle" data-act="upd-src-reset" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_src_reset'))}</button>` : ''}
       </div>
-      <div class="upd-disc-hint">${esc(t('upd_src_hint'))}</div>
+      <div class="upd-disc-hint">${esc(t(savedManifestUrl && !u.configuredManifestUrl ? 'upd_src_manifest_invalid' : 'upd_src_hint'))}</div>
     </div>` : ''}
   </div></div>`;
 }

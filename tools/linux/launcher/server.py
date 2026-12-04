@@ -16,6 +16,7 @@ import json
 import mimetypes
 import os
 import secrets
+import sys
 import threading
 import time
 import traceback
@@ -87,9 +88,9 @@ class App:
         self.updates = updates.UpdateManager(self.cache_dir, pkg)
         init_s = state.snapshot().get("settings") or {}
         try:
-            self.updates.set_sources(init_s.get("updateManifestUrl") or "", init_s.get("componentSources"))
-        except ValueError:
-            pass
+            self.configure_update_sources(init_s)
+        except ValueError as e:
+            print("Ignoring invalid component update sources: %s" % e, file=sys.stderr)
         self.last_seen = time.monotonic()
         self.ever_connected = False
         self.wait_for_first_contact = wait_for_first_contact
@@ -97,6 +98,14 @@ class App:
         self._streams_lock = threading.Lock()
         self.quit = threading.Event()
         self.httpd = None
+
+    def configure_update_sources(self, settings: dict) -> None:
+        try:
+            manifest_url = updates.sanitize_manifest_url(settings.get("updateManifestUrl") or "")
+        except ValueError as e:
+            print("Ignoring invalid update manifest URL: %s" % e, file=sys.stderr)
+            manifest_url = ""
+        self.updates.set_sources(manifest_url, settings.get("componentSources"))
 
     def include_prerelease(self, settings: dict | None = None) -> bool:
         s = settings if settings is not None else self.state.snapshot().get("settings", {})
@@ -679,7 +688,7 @@ class Handler(BaseHTTPRequestHandler):
         if clean_manifest_url is not None or clean_sources is not None:
             s_now = snap.get("settings") or {}
             with self.app._updates_lock:
-                self.app.updates.set_sources(s_now.get("updateManifestUrl") or "", s_now.get("componentSources"))
+                self.app.configure_update_sources(s_now)
         inc_pre = self.app.include_prerelease(snap["settings"])
         return {
             "ok": True,

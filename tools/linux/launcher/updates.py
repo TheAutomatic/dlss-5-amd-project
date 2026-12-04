@@ -706,7 +706,7 @@ class _MemoryBioTlsStream:
                     return b""
             except ssl.SSLWantWriteError:
                 self._flush_out()
-            except ssl.SSLEOFError:
+            except (ssl.SSLZeroReturnError, ssl.SSLEOFError):
                 return b""
 
     def close(self) -> None:
@@ -751,7 +751,7 @@ def _read_http_response(stream, method: str, max_bytes: int):
     te = hdr_low.get("transfer-encoding", "").lower()
     if "chunked" in te:
         buf = bytearray(leftover)
-        out = bytearray()
+        out = io.BytesIO()
 
         def ensure(need: int) -> None:
             while len(buf) < need:
@@ -777,41 +777,51 @@ def _read_http_response(stream, method: str, max_bytes: int):
                 chunk_len = int(size_tok, 16)
             except ValueError:
                 raise ValueError("Invalid HTTP chunk size.")
-            if chunk_len < 0 or len(out) + chunk_len > max_bytes:
+            if chunk_len < 0 or out.tell() + chunk_len > max_bytes:
                 raise ValueError("Response stream exceeded maximum allowed size.")
             if chunk_len == 0:
                 break
-            ensure(chunk_len + 2)
-            out.extend(buf[:chunk_len])
-            if buf[chunk_len:chunk_len + 2] != b"\r\n":
+            available = min(chunk_len, len(buf))
+            out.write(buf[:available])
+            del buf[:available]
+            remaining = chunk_len - available
+            while remaining:
+                data = stream.recv(min(65536, remaining))
+                if not data:
+                    raise OSError("Truncated chunked HTTP response.")
+                out.write(data)
+                remaining -= len(data)
+            ensure(2)
+            if buf[:2] != b"\r\n":
                 raise ValueError("Missing CRLF after HTTP chunk.")
-            del buf[:chunk_len + 2]
-        return status, headers, bytes(out)
+            del buf[:2]
+        return status, headers, out.getvalue()
 
     cl_str = hdr_low.get("content-length")
     if cl_str and cl_str.isdigit():
         expected = int(cl_str)
         if expected > max_bytes:
             raise ValueError("Response exceeds maximum allowed size.")
-        out = bytearray(leftover[:expected])
-        while len(out) < expected:
-            c = stream.recv(min(65536, expected - len(out)))
+        out = io.BytesIO()
+        out.write(leftover[:expected])
+        while out.tell() < expected:
+            c = stream.recv(min(65536, expected - out.tell()))
             if not c:
                 raise OSError("Truncated HTTP response body.")
-            out.extend(c)
-        return status, headers, bytes(out)
+            out.write(c)
+        return status, headers, out.getvalue()
 
     out = bytearray(leftover)
-    if len(out) > max_bytes:
+    if out.tell() > max_bytes:
         raise ValueError("Response stream exceeded maximum allowed size.")
     while True:
         c = stream.recv(65536)
         if not c:
             break
-        out.extend(c)
-        if len(out) > max_bytes:
+        out.write(c)
+        if out.tell() > max_bytes:
             raise ValueError("Response stream exceeded maximum allowed size.")
-    return status, headers, bytes(out)
+    return status, headers, out.getvalue()
 
 
 def _request_via_proxy_tunnel(
@@ -878,21 +888,26 @@ def _request_via_proxy_tunnel(
                 pass
 
 
-def _resolve_system_proxy() -> Optional[dict]:
+def _resolve_system_proxy(target: str) -> Optional[dict]:
     """Detect system HTTPS/ALL_PROXY if it uses SOCKS/HTTPS proxy schemes urllib cannot handle."""
     proxies = urllib.request.getproxies()
     raw = proxies.get("https") or proxies.get("all") or ""
     if not raw:
         return None
-    p = urllib.parse.urlsplit(raw)
-    sch = p.scheme.lower()
-    if sch in ("socks5", "socks5h"):
-        return sanitize_proxy("socks5", p.hostname or "", p.port or 1080)
-    if sch in ("socks4", "socks4a"):
-        return sanitize_proxy("socks4", p.hostname or "", p.port or 1080)
-    if sch == "https" and p.hostname:
-        return sanitize_proxy("https", p.hostname, p.port or 443)
-    return None
+    if urllib.request.proxy_bypass(target):
+        return sanitize_proxy("direct")
+    try:
+        p = urllib.parse.urlsplit(raw)
+        port = p.port
+        mode = {"socks5h": "socks5", "socks4a": "socks4"}.get(p.scheme, p.scheme)
+        if mode not in ("https", "socks4", "socks5"):
+            return None
+        proxy = sanitize_proxy(mode, p.hostname, port or (443 if mode == "https" else 1080))
+    except ValueError:
+        return sanitize_proxy("direct")
+    if p.username is not None or p.password is not None:
+        raise ValueError("Authenticated HTTPS and SOCKS system proxies are not supported.")
+    return proxy
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -927,7 +942,7 @@ def _open_https_once(
         raise ValueError(f"Host not allowlisted: {host}")
     eff_proxy = proxy
     if proxy["mode"] == "system":
-        sys_p = _resolve_system_proxy()
+        sys_p = _resolve_system_proxy(parsed.netloc)
         if sys_p is not None:
             eff_proxy = sys_p
 
@@ -957,17 +972,15 @@ def _open_https_once(
         cl = resp_headers.get("Content-Length") or resp_headers.get("content-length")
         if cl and cl.isdigit() and int(cl) > max_bytes:
             raise ValueError("Response exceeds maximum allowed size.")
-        chunks = []
-        total = 0
+        body = io.BytesIO()
         while True:
             buf = resp.read(65536)
             if not buf:
                 break
-            total += len(buf)
-            if total > max_bytes:
+            if body.tell() + len(buf) > max_bytes:
                 raise ValueError("Response stream exceeded maximum allowed size.")
-            chunks.append(buf)
-        return status, resp_headers, b"".join(chunks)
+            body.write(buf)
+        return status, resp_headers, body.getvalue()
     finally:
         try:
             resp.close()
@@ -1598,7 +1611,7 @@ class UpdateManager:
             url = str(orr.get("url") or "")
             sha = str(orr.get("sha256") or "").lower()
             try:
-                ls = int(orr.get("layoutSchema") or 1)
+                ls = int(orr.get("layoutSchema", 1))
             except (TypeError, ValueError):
                 ls = 0
             if ver and _is_allowed_manifest_target_url("openrr", url, manifest_source_url) and _SHA256_RE.match(sha):
@@ -1618,7 +1631,7 @@ class UpdateManager:
             url = str(cf.get("url") or "")
             sha = str(cf.get("sha256") or "").lower()
             try:
-                ls = int(cf.get("layoutSchema") or 1)
+                ls = int(cf.get("layoutSchema", 1))
             except (TypeError, ValueError):
                 ls = 0
             if ver and _is_allowed_manifest_target_url("cameraFilters", url, manifest_source_url) and _SHA256_RE.match(sha):
@@ -1638,7 +1651,7 @@ class UpdateManager:
             url = str(rtx.get("url") or "")
             sha = str(rtx.get("sha256") or "").lower()
             try:
-                ls = int(rtx.get("layoutSchema") or 1)
+                ls = int(rtx.get("layoutSchema", 1))
             except (TypeError, ValueError):
                 ls = 0
             if ver and _is_allowed_manifest_target_url("rtxRemixMc", url, manifest_source_url) and _SHA256_RE.match(sha):
@@ -1660,7 +1673,7 @@ class UpdateManager:
             u32 = str(dnr.get("linux32Url") or "")
             s32 = str(dnr.get("linux32Sha256") or "").lower()
             try:
-                ls = int(dnr.get("layoutSchema") or 1)
+                ls = int(dnr.get("layoutSchema", 1))
             except (TypeError, ValueError):
                 ls = 0
             entry = {
@@ -1687,9 +1700,7 @@ class UpdateManager:
             return True
         cur = self.pkg.version if self.pkg else ""
         cmp_val = compare_versions(cur, min_ver)
-        if cmp_val is None:
-            return True
-        return cmp_val >= 0
+        return cmp_val is not None and cmp_val >= 0
 
     def _pkg_dir_writable(self) -> bool:
         if not (self.pkg and self.pkg.root and self.pkg.root.is_dir()):
@@ -2153,6 +2164,7 @@ class UpdateManager:
             except Exception:
                 pass
 
+        manifest_fetched = manifest is not None
         direct_dnr = None
         direct_cf = None
         dnr_err = ""
@@ -2190,12 +2202,12 @@ class UpdateManager:
                     else:
                         manifest.pop("cameraFilters", None)
 
-            if manifest is not None or fb_tag is not None:
-                if manifest is not None:
-                    self._state["manifest"] = manifest
-                    self._state["manifestEtag"] = new_etag
-                if fb_tag is not None:
-                    self._state["fallbackStableTag"] = fb_tag
+            if manifest is not None:
+                self._state["manifest"] = manifest
+                self._state["manifestEtag"] = new_etag
+            if fb_tag is not None:
+                self._state["fallbackStableTag"] = fb_tag
+            if manifest_fetched:
                 self._state["checkedAt"] = int(time.time())
                 self._state["lastStatus"] = "ok"
                 self._state["lastError"] = ""
