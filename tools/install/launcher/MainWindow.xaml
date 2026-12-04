@@ -1028,6 +1028,7 @@
                                 local:DialogTheme.Icon="M 8 2.5 V 10 M 5 7 L 8 10 L 11 7 M 3 8.5 V 13.5 H 13 V 8.5"/>
                         <Button x:Name="OpenPluginsFolderButton" Style="{DynamicResource CardAction}" Margin="4,0,8,0" Visibility="Collapsed" IsEnabled="False"
                                 local:DialogTheme.Icon="M 1.75 4.25 A 1 1 0 0 1 2.75 3.25 H 6 L 7.5 4.75 H 13.25 A 1 1 0 0 1 14.25 5.75 V 12 A 1 1 0 0 1 13.25 13 H 2.75 A 1 1 0 0 1 1.75 12 Z"/>
+                        <Button x:Name="RtProbeToggleButton" Style="{DynamicResource CardAction}" Margin="4,0,8,0" Visibility="Collapsed" IsEnabled="False"/>
                       </WrapPanel>
                     </DockPanel>
                   </StackPanel>
@@ -1253,6 +1254,16 @@
                   <TextBlock x:Name="PackageDesc" Style="{StaticResource Caption}" FontSize="11.5" Margin="0,8,0,0"/>
                 </StackPanel>
               </Grid>
+              <Border Background="{DynamicResource ThemeBorder}" Height="1" Margin="16,0"/>
+              <Border Padding="16,12">
+                <StackPanel>
+                  <DockPanel>
+                    <ComboBox x:Name="RtDiagModeCombo" DockPanel.Dock="Right" Width="220" Height="32"/>
+                    <TextBlock x:Name="RtDiagHeading" Foreground="{DynamicResource ThemeInk}" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <TextBlock x:Name="RtDiagDesc" Style="{StaticResource Caption}" FontSize="11.5" Margin="0,6,0,0"/>
+                </StackPanel>
+              </Border>
               </StackPanel>
               </Border>
 

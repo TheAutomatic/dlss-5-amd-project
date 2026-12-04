@@ -36,6 +36,8 @@
     <Compile Include="ModelDependencyLock.cs"/>
     <Compile Include="MainController.Diagnostics.cs"/>
     <Compile Include="MainController.LogPack.cs"/>
+    <Compile Include="RedRtDiagnostics.cs"/>
+    <Compile Include="RtLogTriage.cs"/>
     <Compile Include="IniProfiles.cs"/>
     <Compile Include="LocalArtwork.cs"/>
     <Compile Include="LauncherUpdates.cs"/>

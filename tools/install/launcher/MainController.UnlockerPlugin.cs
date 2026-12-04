@@ -9,7 +9,7 @@ namespace OptScalerNR.Launcher
 {
     public sealed partial class MainController
     {
-        Button _unlockerImportButton, _openPluginsFolderButton;
+        Button _unlockerImportButton, _openPluginsFolderButton, _rtProbeToggleButton;
 
         void InitUnlockerPlugin()
         {
@@ -17,6 +17,8 @@ namespace OptScalerNR.Launcher
             if (_unlockerImportButton != null) _unlockerImportButton.Click += delegate { ImportUnlockerPlugin(); };
             _openPluginsFolderButton = _window.FindName("OpenPluginsFolderButton") as Button;
             if (_openPluginsFolderButton != null) _openPluginsFolderButton.Click += delegate { OpenPluginsFolder(); };
+            _rtProbeToggleButton = _window.FindName("RtProbeToggleButton") as Button;
+            if (_rtProbeToggleButton != null) _rtProbeToggleButton.Click += delegate { ToggleRtProbe(); };
             if (_optiPatcherToggle != null)
             {
                 _optiPatcherToggle.Checked += delegate { RefreshUnlockerPlugin(); };
@@ -32,17 +34,37 @@ namespace OptScalerNR.Launcher
                 _unlockerImportButton.ToolTip = L("可选 MFGUnlocker.asi、XeFGUnlock.asi 或对应 .dll（.dll 会改名为 .asi 复制）", "Pick MFGUnlocker.asi, XeFGUnlock.asi or their .dll (a .dll is copied renamed to .asi).");
             }
             if (_openPluginsFolderButton != null) _openPluginsFolderButton.Content = L("打开插件文件夹", "Open plugins folder");
+            RefreshRtProbeButtonLabel(CaptureIniGame());
+        }
+
+        void RefreshRtProbeButtonLabel(IniGameIdentity game)
+        {
+            if (_rtProbeToggleButton == null) return;
+            string destDir;
+            bool asiEnabled;
+            bool probeInstalled = false;
+            if (game != null && TryGetCachedAsiInfo(game, out asiEnabled, out destDir) && !string.IsNullOrEmpty(destDir))
+                probeInstalled = File.Exists(Path.Combine(destDir, RedRtDiagnostics.ProbeFileName));
+            else
+                probeInstalled = game != null && RedRtDiagnostics.IsProbeInstalled(game.Directory);
+            _rtProbeToggleButton.Content = probeInstalled
+                ? L("移除 DX12 光追探针", "Remove DX12 RT probe")
+                : L("启用 DX12 光追探针", "Enable DX12 RT probe");
+            _rtProbeToggleButton.ToolTip = L(
+                "仅在游戏运行 DX12 时按需零开销统计硬件 TLAS / DispatchRays / RayQuery 状态，不修改任何渲染行为。",
+                "Counts DX12 HW TLAS / DispatchRays / RayQuery usage with near-zero overhead without altering rendering.");
         }
 
         string _cachedAsiIniPath;
         long _cachedAsiIniLen = -1, _cachedAsiIniTicks = -1;
         bool _cachedAsiEnabled;
+        string _cachedAsiDestDir = "";
 
-        bool CanShowUnlockerPlugin(IniGameIdentity game)
+        bool TryGetCachedAsiInfo(IniGameIdentity game, out bool asiEnabled, out string destDir)
         {
+            asiEnabled = false;
+            destDir = "";
             if (game == null || !Directory.Exists(Path.Combine(game.Directory, "OptiScaler"))) return false;
-            // ASI plugins are on by default now; OptiPatcher still implies plugin loading.
-            if (_optiPatcherToggle != null && _optiPatcherToggle.IsChecked == true) return true;
             try
             {
                 var iniPath = Path.Combine(game.Directory, "OptiScaler.ini");
@@ -50,16 +72,35 @@ namespace OptScalerNR.Launcher
                 if (!info.Exists) return false;
                 if (string.Equals(_cachedAsiIniPath, info.FullName, StringComparison.OrdinalIgnoreCase) &&
                     _cachedAsiIniLen == info.Length && _cachedAsiIniTicks == info.LastWriteTimeUtc.Ticks)
-                    return _cachedAsiEnabled;
-                var enabled = string.Equals(UnlockerPlugin.LoadAsiValue(UnlockerPlugin.ReadIni(iniPath)), "true", StringComparison.OrdinalIgnoreCase);
+                {
+                    asiEnabled = _cachedAsiEnabled;
+                    destDir = _cachedAsiDestDir;
+                    return true;
+                }
+                var iniText = UnlockerPlugin.ReadIni(iniPath);
+                var enabled = string.Equals(UnlockerPlugin.LoadAsiValue(iniText), "true", StringComparison.OrdinalIgnoreCase);
+                var dir = UnlockerPlugin.DestinationDirectory(game.Directory, iniText);
                 _cachedAsiIniPath = info.FullName;
                 _cachedAsiIniLen = info.Length;
                 _cachedAsiIniTicks = info.LastWriteTimeUtc.Ticks;
                 _cachedAsiEnabled = enabled;
-                return enabled;
+                _cachedAsiDestDir = dir;
+                asiEnabled = enabled;
+                destDir = dir;
+                return true;
             }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
+        }
+
+        bool CanShowUnlockerPlugin(IniGameIdentity game)
+        {
+            if (game == null || !Directory.Exists(Path.Combine(game.Directory, "OptiScaler"))) return false;
+            // ASI plugins are on by default now; OptiPatcher still implies plugin loading.
+            if (_optiPatcherToggle != null && _optiPatcherToggle.IsChecked == true) return true;
+            bool enabled;
+            string destDir;
+            return TryGetCachedAsiInfo(game, out enabled, out destDir) && enabled;
         }
 
         void RefreshUnlockerPlugin()
@@ -75,6 +116,13 @@ namespace OptScalerNR.Launcher
                 bool installed = game != null && Directory.Exists(Path.Combine(game.Directory, "OptiScaler"));
                 _openPluginsFolderButton.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
                 _openPluginsFolderButton.IsEnabled = installed && !IniBusy();
+            }
+            if (_rtProbeToggleButton != null)
+            {
+                bool installed = game != null && Directory.Exists(Path.Combine(game.Directory, "OptiScaler"));
+                _rtProbeToggleButton.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+                _rtProbeToggleButton.IsEnabled = installed && !IniBusy();
+                RefreshRtProbeButtonLabel(game);
             }
         }
 
@@ -218,6 +266,129 @@ namespace OptScalerNR.Launcher
                 RefreshProfileActions();
                 // The whole library kept its verdicts; only this game's folder was written.
                 if (copied) RecheckPackageComparison(comparisonGame);
+            }
+        }
+
+        void ToggleRtProbe()
+        {
+            var game = CaptureIniGame();
+            if (!CanUseIniGame(game)) { AppendLog("rt-probe: " + _iniStatus); return; }
+            if (!Directory.Exists(Path.Combine(game.Directory, "OptiScaler")))
+            {
+                UnlockerStatus(L("请先为所选游戏安装 OptiScaler。", "Install OptiScaler for the selected game first."));
+                return;
+            }
+            var executable = _selectedGame != null ? _selectedGame.Exe : "";
+            var comparisonGame = _selectedGame;
+            var installedPath = RedRtDiagnostics.GetInstalledProbePath(game.Directory);
+            var removing = !string.IsNullOrEmpty(installedPath) && File.Exists(installedPath);
+            if (RefuseRunningUnlockerGame(executable)) return;
+
+            string sourcePath = "";
+            if (!removing)
+            {
+                sourcePath = RedRtDiagnostics.FindProbeSourcePath(_packageRoot);
+                if (string.IsNullOrEmpty(sourcePath))
+                {
+                    var picker = new OpenFileDialog
+                    {
+                        Title = L("选择 redrt_dx12_probe.asi 探针文件", "Select redrt_dx12_probe.asi"),
+                        Filter = "RedRT DX12 Probe (redrt_dx12_probe.asi;*.asi;*.dll)|redrt_dx12_probe.asi;*.asi;*.dll",
+                        CheckFileExists = true,
+                        RestoreDirectory = true
+                    };
+                    if (picker.ShowDialog(_window) != true)
+                    {
+                        UnlockerStatus(L("未找到 redrt_dx12_probe.asi（可先运行 RedRT 安装脚本写入 %LOCALAPPDATA%\\RedRT\\），已取消。",
+                            "redrt_dx12_probe.asi not found (install RedRT to %LOCALAPPDATA%\\RedRT\\ or select it manually). Cancelled."));
+                        return;
+                    }
+                    sourcePath = picker.FileName;
+                }
+            }
+
+            if (!CanUseIniGame(game)) { AppendLog("rt-probe: " + _iniStatus); return; }
+            bool locked = false;
+            bool busy = false;
+            bool changed = false;
+            try
+            {
+                if (!removing) UnlockerPlugin.ValidatePe(sourcePath);
+                if (RefuseRunningUnlockerGame(executable)) return;
+                locked = TryLockTarget(game.Directory);
+                if (!locked) { UnlockerStatus(L("游戏文件夹已被另一个启动器锁定。", "The game folder is locked by another launcher.")); return; }
+                SetBusy(true, "rt-probe"); busy = true;
+
+                var iniPath = Path.Combine(game.Directory, "OptiScaler.ini");
+                var destDir = UnlockerPlugin.DestinationDirectory(game.Directory, UnlockerPlugin.ReadIni(iniPath));
+                var destPath = Path.Combine(destDir, RedRtDiagnostics.ProbeFileName);
+
+                if (removing)
+                {
+                    if (File.Exists(destPath)) File.Delete(destPath);
+                    changed = true;
+                    UnlockerStatus(L("已从该游戏移除 DX12 光追探针：", "Removed DX12 RT probe: ") + destPath);
+                }
+                else
+                {
+                    bool probeCopied = false;
+                    bool iniUpdated = false;
+                    bool diagUpdated = false;
+                    string iniBackup = "";
+                    var exists = File.Exists(destPath);
+                    if (!exists || !UnlockerPlugin.Identical(sourcePath, destPath))
+                    {
+                        UnlockerPlugin.CopyAtomic(sourcePath, destPath, exists);
+                        probeCopied = true;
+                    }
+                    var value = UnlockerPlugin.LoadAsiValue(UnlockerPlugin.ReadIni(iniPath));
+                    var enableAsi = value.Length == 0 || string.Equals(value, "auto", StringComparison.OrdinalIgnoreCase);
+                    if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase))
+                        enableAsi = DialogTheme.Show(_window, L("游戏 INI 明确关闭了 LoadAsiPlugins。要启用 ASI 插件加载吗？", "The game INI explicitly disables LoadAsiPlugins. Enable ASI plugin loading?"), L("启用 ASI 加载？", "Enable ASI loading?"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+                    if (enableAsi)
+                    {
+                        iniBackup = UnlockerPlugin.EnableAsi(iniPath);
+                        iniUpdated = true;
+                    }
+
+                    var cfg = RedRtDiagnostics.LoadConfig();
+                    if (cfg.Mode == "off")
+                    {
+                        cfg.Mode = "lite";
+                        cfg.TargetExe = "";
+                        if (string.IsNullOrWhiteSpace(cfg.OutputDir)) cfg.OutputDir = RedRtDiagnostics.DefaultOutputDir();
+                        RedRtDiagnostics.SaveConfig(cfg);
+                        diagUpdated = true;
+                        RefreshRtDiagModeSelection();
+                    }
+                    changed = probeCopied || iniUpdated;
+                    var msg = (probeCopied
+                        ? L("已部署 DX12 光追探针（当前诊断档位：" + cfg.Mode + "）：", "Deployed DX12 RT probe (active diag mode=" + cfg.Mode + "): ")
+                        : L("DX12 光追探针已是最新（当前诊断档位：" + cfg.Mode + "）：", "DX12 RT probe up to date (active diag mode=" + cfg.Mode + "): ")) + destPath;
+                    if (iniUpdated)
+                    {
+                        msg += "\n" + L("已启用 LoadAsiPlugins。", "LoadAsiPlugins enabled.");
+                        if (iniBackup.Length > 0) msg += " " + L("INI 备份：", "INI backup: ") + iniBackup;
+                    }
+                    else if (!string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+                    {
+                        msg += "\n" + L("注意：LoadAsiPlugins 未启用，游戏启动时不会加载探针。", "Note: LoadAsiPlugins is not enabled; probe will not load until enabled.");
+                    }
+                    if (diagUpdated)
+                        msg += "\n" + L("已自动开启 RedRT 轻量体检。", "Automatically enabled RedRT Lite diagnostics.");
+                    UnlockerStatus(msg);
+                }
+            }
+            catch (Exception ex)
+            {
+                UnlockerStatus(L("DX12 光追探针操作失败：", "DX12 RT probe update failed: ") + ex.Message);
+            }
+            finally
+            {
+                if (locked) ReleaseLock();
+                if (busy) { SetBusy(false, ""); UpdatePrimaryButtonState(); }
+                RefreshProfileActions();
+                if (changed && comparisonGame != null) RecheckPackageComparison(comparisonGame);
             }
         }
     }

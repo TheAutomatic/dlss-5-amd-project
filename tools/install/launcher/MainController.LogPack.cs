@@ -39,6 +39,13 @@ namespace OptScalerNR.Launcher
                 Directory.CreateDirectory(tempDir);
 
                 int copied = CopyGameLogs(dirs, game.Exe, tempDir);
+                var diagCfg = RedRtDiagnostics.LoadConfig();
+                var diagTargets = new List<string>();
+                if (game.IsRtxRemixMinecraft) diagTargets.Add("javaw.exe");
+                if (!string.IsNullOrWhiteSpace(game.Exe)) diagTargets.Add(game.Exe);
+                var diagRes = RedRtDiagnostics.CollectRedRtDiagFiles(diagTargets, diagCfg.ResolvedOutputDir(), Path.Combine(tempDir, "redrt-diag"));
+                copied += diagRes.CopiedLogs;
+
                 if (!string.IsNullOrEmpty(_currentLogPath) && File.Exists(_currentLogPath))
                 {
                     File.Copy(_currentLogPath, Path.Combine(tempDir, "launcher-install" + Path.GetExtension(_currentLogPath)), true);
@@ -53,18 +60,23 @@ namespace OptScalerNR.Launcher
                 if (copied == 0 && events == null)
                 {
                     DialogTheme.Show(_window,
-                        L("未在游戏目录中找到可收集的日志（无 OptiScaler / mochizuki / OpenRR / ReShade 日志）。\n请先运行一次游戏再执行打包。",
-                          "No logs found in the game directory (no OptiScaler, mochizuki, OpenRR, or ReShade logs).\nPlease run the game once before packing logs."),
+                        L("未在游戏目录中找到可收集的日志（无 OptiScaler / mochizuki / OpenRR / ReShade / RedRT 日志）。\n请先运行一次游戏再执行打包。",
+                          "No logs found in the game directory (no OptiScaler, mochizuki, OpenRR, ReShade, or RedRT logs).\nPlease run the game once before packing logs."),
                         L("反馈问题日志", "Bug report logs"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
+
+                var triageTarget = game != null && game.IsRtxRemixMinecraft ? "javaw.exe" : (game != null ? game.Exe : null);
+                var triage = RtLogTriage.AnalyzeDirectory(tempDir, triageTarget);
+                File.WriteAllText(Path.Combine(tempDir, "rt-triage-report.txt"), triage.FormatText(true, _language == "zh"), new UTF8Encoding(false));
+                File.WriteAllText(Path.Combine(tempDir, "rt-triage-report.json"), triage.FormatJson(), new UTF8Encoding(false));
 
                 var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 var zip = Path.Combine(desktop, "OptiScalerNR-logs-" + stamp + ".zip");
                 if (File.Exists(zip)) File.Delete(zip);
                 ZipFile.CreateFromDirectory(tempDir, zip, System.IO.Compression.CompressionLevel.Optimal, false);
 
-                ShowLogPackSuccessDialog(zip);
+                ShowLogPackSuccessDialog(zip, triage);
             }
             catch (Exception ex)
             {
@@ -78,10 +90,10 @@ namespace OptScalerNR.Launcher
             }
         }
 
-        void ShowLogPackSuccessDialog(string zip)
+        void ShowLogPackSuccessDialog(string zip, RtTriageReport triage = null)
         {
             var title = L("反馈问题日志", "Bug report logs");
-            var dialog = DialogTheme.Create(_window, title, 580);
+            var dialog = DialogTheme.Create(_window, title, 620);
             var panel = new StackPanel { Margin = new Thickness(22) };
 
             panel.Children.Add(new TextBlock
@@ -115,6 +127,54 @@ namespace OptScalerNR.Launcher
             };
             pathBox.Child = pathText;
             panel.Children.Add(pathBox);
+
+            if (triage != null && triage.Findings.Count > 0)
+            {
+                string bgKey = triage.Status == RtTriageSeverity.Red ? "ThemeDangerBg" : triage.Status == RtTriageSeverity.Yellow ? "ThemeWarningBg" : "ThemeSuccessBg";
+                string fgKey = triage.Status == RtTriageSeverity.Red ? "ThemeDanger" : triage.Status == RtTriageSeverity.Yellow ? "ThemeWarning" : "ThemeSuccess";
+                string badgeText = triage.Status == RtTriageSeverity.Red
+                    ? L("光追体检结果：红灯（发现关键异常）", "RT Health Triage: RED (Critical issue found)")
+                    : triage.Status == RtTriageSeverity.Yellow
+                        ? L("光追体检结果：黄灯（发现警告项）", "RT Health Triage: YELLOW (Warnings)")
+                        : L("光追体检结果：绿灯（未见光追/OpenRR 异常）", "RT Health Triage: GREEN (Healthy)");
+
+                var triageBox = new Border
+                {
+                    Background = LauncherTheme.Brush(bgKey),
+                    BorderBrush = LauncherTheme.Brush("ThemeBorder"),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(12, 10, 12, 10),
+                    Margin = new Thickness(0, 0, 0, 14)
+                };
+                var triageStack = new StackPanel();
+                triageStack.Children.Add(new TextBlock
+                {
+                    Text = badgeText,
+                    Foreground = LauncherTheme.Brush(fgKey),
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 12.5,
+                    Margin = new Thickness(0, 0, 0, 6)
+                });
+                var linesPanel = new StackPanel();
+                foreach (var f in triage.Findings)
+                {
+                    string itemFg = f.Severity == RtTriageSeverity.Red ? "ThemeDanger" : f.Severity == RtTriageSeverity.Yellow ? "ThemeWarning" : "ThemeSuccess";
+                    string linePrefix = f.Severity == RtTriageSeverity.Red ? "[红] " : f.Severity == RtTriageSeverity.Yellow ? "[黄] " : "[绿] ";
+                    if (_language != "zh") linePrefix = f.Severity == RtTriageSeverity.Red ? "[RED] " : f.Severity == RtTriageSeverity.Yellow ? "[WARN] " : "[OK] ";
+                    linesPanel.Children.Add(new TextBlock
+                    {
+                        Text = linePrefix + L(f.TitleZh, f.TitleEn) + "\n    " + L(f.DetailZh, f.DetailEn),
+                        Foreground = LauncherTheme.Brush(itemFg),
+                        FontSize = 11.5,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 2, 0, 4)
+                    });
+                }
+                triageStack.Children.Add(new ScrollViewer { Content = linesPanel, MaxHeight = 150, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+                triageBox.Child = triageStack;
+                panel.Children.Add(triageBox);
+            }
 
             panel.Children.Add(new TextBlock
             {
@@ -207,6 +267,8 @@ namespace OptScalerNR.Launcher
             "dlssnr-amd.ini", "dlssnr-amd.default.ini", "nr-report.txt", "nr-report-series.txt",
             "mochizuki_nr.log", "dlssnr-amd*.log", "dlssnr-amd-crash.dmp",
             "ReShade.log", "ReShade.ini", "ReShadePreset.ini", "*_dxgi.log", "*_d3d9.log",
+            "remix-dxvk.log", "d3d9.log", "dxvk_remix.log",
+            "dx12_rt_summary*.json", "vk_rt_summary*.json", "vk_validation*.log", "vk_validation*.txt", "redrt*.log", "redrt*.jsonl",
             "amd-presr-install.txt", "dlssnr-amd-install.txt"
         };
         static readonly string[] HostLogs = { "dlssnr-amd.ini", "dlssnr-amd.default.ini", "dlssnr-amd*.log", "dlssnr-amd-crash.dmp", "nr-report.txt", "nr-report-series.txt" };

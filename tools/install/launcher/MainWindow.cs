@@ -1488,6 +1488,63 @@ namespace OptScalerNR.Launcher
             if (_statusText != null) SetStatus("已从列表移除；游戏文件未改动。可通过“添加游戏”重新添加。", "Removed from the list; game files were kept. Use Add Game to add it again.");
         }
 
+        bool TryLaunchWithFullDiagnostics(string exePath, string arguments, string workDir, string logToken, out bool elevatedFallback)
+        {
+            elevatedFallback = false;
+            var diagCfg = RedRtDiagnostics.LoadConfig();
+            if (!string.Equals(diagCfg.Mode, "full", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var outDir = diagCfg.ResolvedOutputDir();
+            try { Directory.CreateDirectory(outDir); } catch { }
+            var token = RedRtDiagnostics.SanitizeDiagFileToken(logToken);
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            var valLog = Path.Combine(outDir, "vk_validation_" + token + "_" + stamp + ".log");
+            var auditLog = Path.Combine(outDir, "redrt_audit_" + token + "_" + stamp + ".jsonl");
+            var valDir = RedRtDiagnostics.FindValidationLayerDir(_packageRoot);
+
+            var fullPsi = new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = arguments ?? "",
+                WorkingDirectory = workDir ?? "",
+                UseShellExecute = false
+            };
+            fullPsi.EnvironmentVariables["REDRT_DIAG_MODE"] = "full";
+            fullPsi.EnvironmentVariables["REDRT_DIAG_DIR"] = outDir;
+            fullPsi.EnvironmentVariables["REDRT_AUDIT_FILE"] = auditLog;
+            var prevLayers = fullPsi.EnvironmentVariables["VK_INSTANCE_LAYERS"] ?? "";
+            fullPsi.EnvironmentVariables["VK_INSTANCE_LAYERS"] = string.IsNullOrWhiteSpace(prevLayers)
+                ? "VK_LAYER_KHRONOS_validation"
+                : (prevLayers.IndexOf("VK_LAYER_KHRONOS_validation", StringComparison.OrdinalIgnoreCase) >= 0
+                    ? prevLayers
+                    : prevLayers + ";VK_LAYER_KHRONOS_validation");
+            fullPsi.EnvironmentVariables["VK_KHRONOS_VALIDATION_LOG_FILENAME"] = valLog;
+            fullPsi.EnvironmentVariables["VK_LAYER_LOG_FILENAME"] = valLog;
+            fullPsi.EnvironmentVariables["VK_KHRONOS_VALIDATION_DEBUG_ACTION"] = "VK_DBG_LAYER_ACTION_LOG_MSG";
+            fullPsi.EnvironmentVariables["VK_LAYER_DEBUG_ACTION"] = "VK_DBG_LAYER_ACTION_LOG_MSG";
+            fullPsi.EnvironmentVariables["VK_KHRONOS_VALIDATION_REPORT_FLAGS"] = "error,warn";
+            fullPsi.EnvironmentVariables["VK_LAYER_REPORT_FLAGS"] = "error,warn";
+            if (!string.IsNullOrEmpty(valDir))
+            {
+                var prevPath = fullPsi.EnvironmentVariables["VK_ADD_LAYER_PATH"] ?? "";
+                fullPsi.EnvironmentVariables["VK_ADD_LAYER_PATH"] = string.IsNullOrWhiteSpace(prevPath)
+                    ? valDir
+                    : valDir + ";" + prevPath;
+            }
+            try
+            {
+                Process.Start(fullPsi);
+                return true;
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                if (ex.NativeErrorCode != 740) throw;
+                elevatedFallback = true;
+                return false;
+            }
+        }
+
         void LaunchSelectedGame()
         {
             if (_selectedGame == null || !_selectedGame.HasExecutable) return;
@@ -1500,16 +1557,42 @@ namespace OptScalerNR.Launcher
                     var prismExe = PeProbe.TryFindPrismLauncherExe(sdkDir, out instDirName);
                     if (!string.IsNullOrEmpty(prismExe) && !string.IsNullOrEmpty(instDirName))
                     {
+                        var prismArgs = "--launch \"" + instDirName + "\"";
+                        var prismWork = Path.GetDirectoryName(prismExe);
+                        bool prismAlreadyRunning = false;
+                        var procs = Process.GetProcessesByName("prismlauncher");
+                        try { prismAlreadyRunning = procs.Length > 0; }
+                        finally { foreach (var p in procs) p.Dispose(); }
+
+                        bool elevatedFallback;
+                        if (TryLaunchWithFullDiagnostics(prismExe, prismArgs, prismWork, "javaw.exe", out elevatedFallback))
+                        {
+                            if (_statusText != null)
+                            {
+                                if (prismAlreadyRunning)
+                                    SetStatus("已请求 PrismLauncher 启动（深度排错；提示：检测到 PrismLauncher 已在运行，若未生效请先退出原 PrismLauncher 再启动）",
+                                        "Launched via PrismLauncher (Full diagnostics; close any pre-existing PrismLauncher window if env vars did not inherit)");
+                                else
+                                    SetStatus("已以深度排错模式请求 PrismLauncher 启动：" + _selectedGame.DisplayName,
+                                        "Requested PrismLauncher launch (Full RT diagnostics): " + _selectedGame.DisplayName);
+                            }
+                            return;
+                        }
+
                         Process.Start(new ProcessStartInfo
                         {
                             FileName = prismExe,
-                            Arguments = "--launch \"" + instDirName + "\"",
-                            WorkingDirectory = Path.GetDirectoryName(prismExe),
+                            Arguments = prismArgs,
+                            WorkingDirectory = prismWork,
                             UseShellExecute = true
                         });
                         if (_statusText != null)
                         {
-                            SetStatus("已请求 PrismLauncher 启动：" + _selectedGame.DisplayName, "Requested PrismLauncher to launch: " + _selectedGame.DisplayName);
+                            if (elevatedFallback)
+                                SetStatus("游戏需要管理员权限启动：已回退 UAC 启动（未能注入 Vulkan 校验环境变量；请以管理员身份运行启动器或改用轻量体检）",
+                                    "UAC elevation required: launched without Vulkan validation env injection (run launcher as admin or use Lite mode)");
+                            else
+                                SetStatus("已请求 PrismLauncher 启动：" + _selectedGame.DisplayName, "Requested PrismLauncher to launch: " + _selectedGame.DisplayName);
                         }
                         return;
                     }
@@ -1525,6 +1608,14 @@ namespace OptScalerNR.Launcher
                     try { workDir = Path.GetDirectoryName(_selectedGame.Exe); } catch { }
                 }
 
+                bool normalElevatedFallback;
+                if (TryLaunchWithFullDiagnostics(_selectedGame.Exe, "", workDir, _selectedGame.Exe, out normalElevatedFallback))
+                {
+                    if (_statusText != null)
+                        SetStatus("已以深度排错模式启动游戏：" + _selectedGame.DisplayName, "Launched game (Full RT diagnostics): " + _selectedGame.DisplayName);
+                    return;
+                }
+
                 var psi = new ProcessStartInfo
                 {
                     FileName = _selectedGame.Exe,
@@ -1532,6 +1623,12 @@ namespace OptScalerNR.Launcher
                     UseShellExecute = true
                 };
                 Process.Start(psi);
+                if (_statusText != null && normalElevatedFallback)
+                {
+                    SetStatus("游戏需要管理员权限启动：已回退 UAC 启动（未能注入 Vulkan 校验环境变量；请以管理员身份运行启动器或改用轻量体检）",
+                        "UAC elevation required: launched without Vulkan validation env injection (run launcher as admin or use Lite mode)");
+                    return;
+                }
                 if (_statusText != null)
                 {
                     SetStatus("已启动游戏：" + _selectedGame.DisplayName, "Launched game: " + _selectedGame.DisplayName);
