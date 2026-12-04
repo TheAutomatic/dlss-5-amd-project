@@ -99,6 +99,7 @@ namespace OptScalerNR.Launcher
         void InitUpdates()
         {
             _updates = new LauncherUpdateManager(_settingsDir, GetLauncherProductVersion());
+            _updates.SetPackageRoot(_packageRoot);
 
             _updateAvailablePill = _window.FindName("UpdateAvailablePill") as Button;
             _mochiUpdatePill = _window.FindName("MochiUpdatePill") as Button;
@@ -814,6 +815,17 @@ namespace OptScalerNR.Launcher
             }
         }
 
+        string CurrentBundledVersion(string component)
+        {
+            if (_updates != null) return _updates.GetBundledVersion(component, _packageRoot);
+            if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase)) return BundledVersions.Dlssnr;
+            if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase)) return BundledVersions.OpenRr;
+            if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase)) return BundledVersions.OpenSr;
+            if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase)) return BundledVersions.CameraFilters;
+            if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase)) return BundledVersions.RtxRemixMc;
+            return "";
+        }
+
         void RefreshUpdatesUi()
         {
             if (_updates == null) return;
@@ -911,10 +923,10 @@ namespace OptScalerNR.Launcher
             }
 
             // Main-page component active version labels + neutral inline component pills (5px Cobalt dot is in InlineUpdatePill style)
-            var dnrActVer = !string.IsNullOrEmpty(snap.DlssnrActiveVersion) ? snap.DlssnrActiveVersion : BundledVersions.Dlssnr;
-            var orrActVer = !string.IsNullOrEmpty(snap.OpenRrActiveVersion) ? snap.OpenRrActiveVersion : BundledVersions.OpenRr;
-            var osrActVer = !string.IsNullOrEmpty(snap.OpenSrActiveVersion) ? snap.OpenSrActiveVersion : BundledVersions.OpenSr;
-            var cfActVer = !string.IsNullOrEmpty(snap.CameraFiltersActiveVersion) ? snap.CameraFiltersActiveVersion : BundledVersions.CameraFilters;
+            var dnrActVer = !string.IsNullOrEmpty(snap.DlssnrActiveVersion) ? snap.DlssnrActiveVersion : CurrentBundledVersion("dlssnr");
+            var orrActVer = !string.IsNullOrEmpty(snap.OpenRrActiveVersion) ? snap.OpenRrActiveVersion : CurrentBundledVersion("openrr");
+            var osrActVer = !string.IsNullOrEmpty(snap.OpenSrActiveVersion) ? snap.OpenSrActiveVersion : CurrentBundledVersion("opensr");
+            var cfActVer = !string.IsNullOrEmpty(snap.CameraFiltersActiveVersion) ? snap.CameraFiltersActiveVersion : CurrentBundledVersion("cameraFilters");
             if (_mochiCheck != null) _mochiCheck.Content = "mochizuki " + dnrActVer;
             if (_openRrToggle != null) _openRrToggle.Content = "OpenRR " + orrActVer;
             if (_openSrToggle != null) _openSrToggle.Content = "OpenSR " + osrActVer;

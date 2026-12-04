@@ -736,17 +736,17 @@ namespace OptScalerNR.Launcher
                 if (_replaceIni != null) _replaceIni.Content = isZh ? "覆盖现有配置" : "Replace existing configuration";
                 SetLabel("OptiPatcherToggle", "安装 OptiPatcher", "Install OptiPatcher");
                 ApplyOptiPatcherTooltip(IsOptiPatcherSupported(_selectedGame, (_selectedGame == null || _recommendations == null) ? null : _recommendations.Match(_selectedGame)));
-                SetLabel("OpenRrToggle", "OpenRR " + BundledVersions.OpenRr, "OpenRR " + BundledVersions.OpenRr);
+                SetLabel("OpenRrToggle", "OpenRR " + CurrentBundledVersion("openrr"), "OpenRR " + CurrentBundledVersion("openrr"));
                 SetLabel("OpenRrAutoSpoofToggle",
                     "强制全局显卡伪装（覆盖兼容保护）",
                     "Force global GPU spoofing (override quirks)");
                 RefreshOpenRrCard();
                 if (_openRrToggle != null) _openRrToggle.ToolTip = L("勾选时部署 openrr-amd.asi 与 openrr-amd/（shaders / aco / lang），并在检测到您自备或导入的 nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) 时放入 openrr-amd/。取消勾选时移除 openrr-amd.asi。", "Installs openrr-amd.asi and openrr-amd/ (shaders / aco / lang), and places your supplied/imported nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) into openrr-amd/. When unchecked, removes openrr-amd.asi.");
-                SetLabel("OpenSrToggle", "OpenSR " + BundledVersions.OpenSr, "OpenSR " + BundledVersions.OpenSr);
+                SetLabel("OpenSrToggle", "OpenSR " + CurrentBundledVersion("opensr"), "OpenSR " + CurrentBundledVersion("opensr"));
                 SetLabel("OpenSrExperimentalTag", "实验性", "Experimental");
                 RefreshOpenSrCard();
                 if (_openSrToggle != null) _openSrToggle.ToolTip = L("勾选时部署 opensr-amd.asi 与 opensr-amd/（RDNA 4 / RDNA 3 着色器与语言包），自动设置 Dx12Upscaler=OpenSR。运行时自动加载游戏自带或 opensr-amd/ 内的 nvngx_dlss.dll（Preset K/L/M 需 310.5.3+）。取消勾选时移除 opensr-amd.asi。", "Installs opensr-amd.asi and opensr-amd/ (RDNA 4 / RDNA 3 shaders and languages) and sets Dx12Upscaler=OpenSR. Automatically loads nvngx_dlss.dll from opensr-amd/ or the game directory at runtime (310.5.3+ for Preset K/L/M). Uncheck to remove opensr-amd.asi.");
-                SetLabel("CameraFiltersToggle", "CameraFilters " + BundledVersions.CameraFilters, "CameraFilters " + BundledVersions.CameraFilters);
+                SetLabel("CameraFiltersToggle", "CameraFilters " + CurrentBundledVersion("cameraFilters"), "CameraFilters " + CurrentBundledVersion("cameraFilters"));
                 RefreshCameraFiltersCard();
                 if (_cameraFiltersToggle != null) _cameraFiltersToggle.ToolTip = L("勾选时部署 OptiScaler\\plugins\\CameraFilters.asi（集成到 OptiScaler 菜单 Insert → PLUGINS → Camera Filters，支持调色、CAS 锐化、去色带、泛光、景深、LUT 与 HDR）并启用 LoadAsiPlugins=true。取消勾选时移除 CameraFilters.asi（保留用户 CameraFilters.ini 配置）。", "Installs OptiScaler\\plugins\\CameraFilters.asi (OptiScaler menu: Insert → PLUGINS → Camera Filters; color grading, CAS sharpen, deband, bloom, DoF, LUT & HDR) and enables LoadAsiPlugins=true. Uncheck to remove CameraFilters.asi (preserves CameraFilters.ini).");
                 if (_scanOnStartup != null) _scanOnStartup.Content = isZh ? "启动时自动扫描游戏库" : "Scan game library on startup";
@@ -754,7 +754,7 @@ namespace OptScalerNR.Launcher
                 SetLabel("LocalGamesHeading", "游戏库", "Library");
                 SetLabel("ProxyHeading", "注入代理", "Injection proxy");
                 SetLabel("BackendsHeading", "画质插件", "Quality plugins");
-                SetLabel("MochiCheck", "mochizuki " + BundledVersions.Dlssnr, "mochizuki " + BundledVersions.Dlssnr);
+                SetLabel("MochiCheck", "mochizuki " + CurrentBundledVersion("dlssnr"), "mochizuki " + CurrentBundledVersion("dlssnr"));
                 RefreshGpuHints();
                 SetLabel("DiagnosticsHeading", "安装选项", "Install options");
                 SetLabel("LogHeading", "安装日志", "Install log");

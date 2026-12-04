@@ -626,6 +626,73 @@ static class LauncherSmoke
                 rejectedBadSchema = tex.InnerException is InvalidDataException;
             }
             Check(rejectedBadSchema, "StageDlssnrZips rejects unsupported compat.json layoutSchema 2");
+
+            // Verify on-disk bundled-versions.json overrides compile-time BundledVersions (e.g. self-updated old package).
+            var bvType = asm.GetType("OptScalerNR.Launcher.BundledVersions", true);
+            var compiledDlssnr = (string)bvType.GetField("Dlssnr", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).GetValue(null);
+            var compiledCf = (string)bvType.GetField("CameraFilters", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).GetValue(null);
+            var setPkgMethod = updType.GetMethod("SetPackageRoot", BindingFlags.Instance | BindingFlags.Public);
+            var getBundledMethod = updType.GetMethod("GetBundledVersion", BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(string) }, null);
+            var getSnapMethod = updType.GetMethod("GetSnapshot", BindingFlags.Instance | BindingFlags.Public);
+            var stageCfMethod = updType.GetMethod("StageCameraFiltersZip", BindingFlags.Instance | BindingFlags.Public);
+            var resolveCfMethod = updType.GetMethod("ResolveActiveCameraFilters", BindingFlags.Instance | BindingFlags.Public);
+            var tmpBvRoot = Path.Combine(Path.GetTempPath(), "osnr-smoke-bv-" + Guid.NewGuid().ToString("N"));
+            object bvMgr = null;
+            try
+            {
+                var bvCfg = Path.Combine(tmpBvRoot, "cfg");
+                var bvUpdates = Path.Combine(bvCfg, "updates");
+                var pkgOld = Path.Combine(tmpBvRoot, "pkg-old");
+                var pkgEmpty = Path.Combine(tmpBvRoot, "pkg-empty");
+                Directory.CreateDirectory(bvUpdates);
+                Directory.CreateDirectory(pkgOld);
+                Directory.CreateDirectory(pkgEmpty);
+                File.WriteAllText(Path.Combine(pkgOld, "bundled-versions.json"),
+                    "{\"dlssnr\":\"0.1.0m8\",\"openrr\":\"0.1.7.1plus6\",\"opensr\":\"0.1.0plus1\",\"cameraFilters\":\"1.1.2m1\",\"rtxRemixMc\":\"0.1.1-amd.3\"}");
+                File.WriteAllText(Path.Combine(bvUpdates, "updates-state.json"),
+                    "{\"checkedAt\":1796348000,\"lastStatus\":\"ok\",\"manifest\":{\"schema\":1," +
+                    "\"dlssnr\":{\"version\":\"" + compiledDlssnr + "\",\"layoutSchema\":1,\"minLauncherVersion\":\"2.2.0-alpha2\"}," +
+                    "\"cameraFilters\":{\"version\":\"" + compiledCf + "\",\"layoutSchema\":1,\"minLauncherVersion\":\"2.2.0-alpha\"}}}");
+                bvMgr = Activator.CreateInstance(updType, new object[] { bvCfg, "2.2.0-alpha3" });
+                setPkgMethod.Invoke(bvMgr, new object[] { pkgOld });
+                Check((string)getBundledMethod.Invoke(bvMgr, new object[] { "dlssnr" }) == "0.1.0m8", "GetBundledVersion reads disk bundled-versions.json for dlssnr");
+                Check((string)getBundledMethod.Invoke(bvMgr, new object[] { "cameraFilters" }) == "1.1.2m1", "GetBundledVersion reads disk bundled-versions.json for cameraFilters");
+
+                var snapBefore = getSnapMethod.Invoke(bvMgr, new object[] { true, pkgOld, null });
+                Check((string)Member(snapBefore, "DlssnrBundledVersion") == "0.1.0m8", "GetSnapshot reports disk dlssnr bundled version");
+                Check((string)Member(snapBefore, "DlssnrActiveVersion") == "0.1.0m8", "GetSnapshot reports disk dlssnr active version before override");
+                Check((bool)Member(snapBefore, "DlssnrUpdateAvailable"), "GetSnapshot flags dlssnr update available on self-updated old package");
+                Check((string)Member(snapBefore, "CameraFiltersBundledVersion") == "1.1.2m1", "GetSnapshot reports disk CameraFilters bundled version");
+                Check((bool)Member(snapBefore, "CameraFiltersUpdateAvailable"), "GetSnapshot flags CameraFilters update available on self-updated old package");
+
+                var stagedOldDnr = (bool)stageDlssnrMethod.Invoke(bvMgr, new object[] { zip64, null, compiledDlssnr, sha64, "2026-12-04", pkgOld });
+                Check(stagedOldDnr, "StageDlssnrZips stages target matching compile-time bundled version");
+                var cfZip = BuildSmokeZip(new[] { "OptiScaler/plugins/CameraFilters.asi" }, new[] { pe64 });
+                var cfSha = (string)shaMethod.Invoke(null, new object[] { cfZip });
+                var stagedOldCf = (bool)stageCfMethod.Invoke(bvMgr, new object[] { cfZip, compiledCf, cfSha, "2026-12-03" });
+                Check(stagedOldCf, "StageCameraFiltersZip stages target matching compile-time bundled version");
+
+                var ovDnr = resolveDlssnrMethod.Invoke(bvMgr, null);
+                var ovCf = resolveCfMethod.Invoke(bvMgr, null);
+                Check(ovDnr != null && (string)Member(ovDnr, "Version") == compiledDlssnr, "ResolveActiveDlssnr activates hot-update against older disk bundled-versions.json");
+                Check(ovCf != null && (string)Member(ovCf, "Version") == compiledCf, "ResolveActiveCameraFilters activates hot-update against older disk bundled-versions.json");
+
+                var snapAfter = getSnapMethod.Invoke(bvMgr, new object[] { true, pkgOld, null });
+                Check((bool)Member(snapAfter, "DlssnrHasOverride") && !(bool)Member(snapAfter, "DlssnrUpdateAvailable") && (string)Member(snapAfter, "DlssnrActiveVersion") == compiledDlssnr,
+                    "GetSnapshot clears dlssnr update flag after hot-update on old package");
+                Check((bool)Member(snapAfter, "CameraFiltersHasOverride") && !(bool)Member(snapAfter, "CameraFiltersUpdateAvailable") && (string)Member(snapAfter, "CameraFiltersActiveVersion") == compiledCf,
+                    "GetSnapshot clears CameraFilters update flag after hot-update on old package");
+
+                setPkgMethod.Invoke(bvMgr, new object[] { pkgEmpty });
+                Check((string)getBundledMethod.Invoke(bvMgr, new object[] { "dlssnr" }) == compiledDlssnr, "GetBundledVersion falls back to compiled version without bundled-versions.json");
+                Check(resolveDlssnrMethod.Invoke(bvMgr, null) == null && resolveCfMethod.Invoke(bvMgr, null) == null,
+                    "ResolveActive* suppresses override equal to compiled bundled version when bundled-versions.json is absent");
+            }
+            finally
+            {
+                if (bvMgr is IDisposable) ((IDisposable)bvMgr).Dispose();
+                try { if (Directory.Exists(tmpBvRoot)) Directory.Delete(tmpBvRoot, true); } catch { }
+            }
         }
         finally
         {

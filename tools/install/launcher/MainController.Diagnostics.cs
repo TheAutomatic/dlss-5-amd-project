@@ -64,8 +64,14 @@ namespace OptScalerNR.Launcher
             _decisions.MochizukiNetworks = null;
             _decisions.MochizukiActiveModel = null;
             _lastInspectResult = null;
+            if (_updates != null)
+            {
+                _updates.SetPackageRoot(_packageRoot);
+                _lastUpdateSnapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
+            }
             RefreshPackageComparisons(_packageRoot, true);
             RefreshDiagnosticModeUI();
+            RefreshUpdatesUi();
             RefreshInspectionText();
             UpdatePrimaryButtonState();
             if (_selectedGame != null && _selectedGame.HasExecutable) InspectGame(_selectedGame);

@@ -78,6 +78,16 @@ namespace OptScalerNR.Launcher
     }
 
     [DataContract]
+    public sealed class BundledVersionsDoc
+    {
+        [DataMember(Name = "dlssnr", EmitDefaultValue = false)] public string Dlssnr;
+        [DataMember(Name = "openrr", EmitDefaultValue = false)] public string OpenRr;
+        [DataMember(Name = "opensr", EmitDefaultValue = false)] public string OpenSr;
+        [DataMember(Name = "cameraFilters", EmitDefaultValue = false)] public string CameraFilters;
+        [DataMember(Name = "rtxRemixMc", EmitDefaultValue = false)] public string RtxRemixMc;
+    }
+
+    [DataContract]
     public sealed class ComponentCompatMeta
     {
         [DataMember(Name = "component", EmitDefaultValue = false)] public string Component;
@@ -295,6 +305,10 @@ namespace OptScalerNR.Launcher
         readonly string _rtxMcRoot;
         readonly string _currentVersion;
         UpdatesStateCache _state;
+        string _packageRoot;
+        string _bundledCachePath;
+        DateTime _bundledCacheWriteUtc;
+        BundledVersionsDoc _bundledCacheDoc;
         HttpWebRequest _activeRequest;
         bool _disposed;
 
@@ -316,6 +330,83 @@ namespace OptScalerNR.Launcher
 
         public string OptiPatcherCachePath { get { return _optiPatcherPath; } }
         public string PresetsOverlayCachePath { get { return _presetsOverlayPath; } }
+
+        public void SetPackageRoot(string packageRoot)
+        {
+            var next = string.IsNullOrWhiteSpace(packageRoot) ? null : packageRoot.Trim();
+            lock (_gate)
+            {
+                if (string.Equals(_packageRoot, next, StringComparison.OrdinalIgnoreCase)) return;
+                _packageRoot = next;
+                _bundledCachePath = null;
+                _bundledCacheWriteUtc = DateTime.MinValue;
+                _bundledCacheDoc = null;
+            }
+        }
+
+        BundledVersionsDoc ReadBundledVersionsDoc(string packageRoot)
+        {
+            string root;
+            if (!string.IsNullOrWhiteSpace(packageRoot))
+                root = packageRoot.Trim();
+            else
+                lock (_gate) root = _packageRoot;
+            if (string.IsNullOrWhiteSpace(root)) return null;
+
+            try
+            {
+                var path = Path.Combine(root, "bundled-versions.json");
+                if (!File.Exists(path))
+                {
+                    var relPath = Path.Combine(root, "release", "bundled-versions.json");
+                    if (File.Exists(relPath)) path = relPath;
+                    else return null;
+                }
+                if (IsReparsePoint(path)) return null;
+                var fi = new FileInfo(path);
+                if (fi.Length <= 0 || fi.Length > 16384) return null;
+                var writeUtc = fi.LastWriteTimeUtc;
+                lock (_gate)
+                {
+                    if (string.Equals(_bundledCachePath, path, StringComparison.OrdinalIgnoreCase) && _bundledCacheWriteUtc == writeUtc)
+                        return _bundledCacheDoc;
+                }
+                var text = File.ReadAllText(path, Encoding.UTF8);
+                var doc = JsonUtil.Read<BundledVersionsDoc>(text);
+                lock (_gate)
+                {
+                    _bundledCachePath = path;
+                    _bundledCacheWriteUtc = writeUtc;
+                    _bundledCacheDoc = doc;
+                }
+                return doc;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public string GetBundledVersion(string component)
+        {
+            return GetBundledVersion(component, null);
+        }
+
+        public string GetBundledVersion(string component, string packageRoot)
+        {
+            var doc = ReadBundledVersionsDoc(packageRoot);
+            if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase))
+                return doc != null && !string.IsNullOrWhiteSpace(doc.Dlssnr) ? doc.Dlssnr.Trim() : BundledVersions.Dlssnr;
+            if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase))
+                return doc != null && !string.IsNullOrWhiteSpace(doc.OpenRr) ? doc.OpenRr.Trim() : BundledVersions.OpenRr;
+            if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase))
+                return doc != null && !string.IsNullOrWhiteSpace(doc.OpenSr) ? doc.OpenSr.Trim() : BundledVersions.OpenSr;
+            if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase))
+                return doc != null && !string.IsNullOrWhiteSpace(doc.CameraFilters) ? doc.CameraFilters.Trim() : BundledVersions.CameraFilters;
+            if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase))
+                return doc != null && !string.IsNullOrWhiteSpace(doc.RtxRemixMc) ? doc.RtxRemixMc.Trim() : BundledVersions.RtxRemixMc;
+            return "";
+        }
 
         public static bool IsNetworkDisabled()
         {
@@ -912,7 +1003,7 @@ namespace OptScalerNR.Launcher
         {
             var ptr = ReadActivePointer(_openRrRoot);
             if (ptr == null) return null;
-            var cmp = CompareComponentVersions(ptr.Version, BundledVersions.OpenRr);
+            var cmp = CompareComponentVersions(ptr.Version, GetBundledVersion("openrr"));
             if (cmp.HasValue && cmp.Value <= 0) return null;
             var root = Path.Combine(_openRrRoot, ptr.Dir);
             var asi = Path.Combine(root, "OptiScaler", "plugins", "openrr-amd.asi");
@@ -926,7 +1017,7 @@ namespace OptScalerNR.Launcher
         {
             var ptr = ReadActivePointer(_openSrRoot);
             if (ptr == null) return null;
-            var cmp = CompareComponentVersions(ptr.Version, BundledVersions.OpenSr);
+            var cmp = CompareComponentVersions(ptr.Version, GetBundledVersion("opensr"));
             if (cmp.HasValue && cmp.Value <= 0) return null;
             var root = Path.Combine(_openSrRoot, ptr.Dir);
             var asi = Path.Combine(root, "OptiScaler", "plugins", "opensr-amd.asi");
@@ -940,7 +1031,7 @@ namespace OptScalerNR.Launcher
         {
             var ptr = ReadActivePointer(_cameraFiltersRoot);
             if (ptr == null) return null;
-            var cmp = CompareComponentVersions(ptr.Version, BundledVersions.CameraFilters);
+            var cmp = CompareComponentVersions(ptr.Version, GetBundledVersion("cameraFilters"));
             if (cmp.HasValue && cmp.Value <= 0) return null;
             var root = Path.Combine(_cameraFiltersRoot, ptr.Dir);
             var asi = Path.Combine(root, "OptiScaler", "plugins", "CameraFilters.asi");
@@ -953,7 +1044,7 @@ namespace OptScalerNR.Launcher
         {
             var ptr = ReadActivePointer(_dlssnrRoot);
             if (ptr == null) return null;
-            var cmp = CompareComponentVersions(ptr.Version, BundledVersions.Dlssnr);
+            var cmp = CompareComponentVersions(ptr.Version, GetBundledVersion("dlssnr"));
             if (cmp.HasValue && cmp.Value <= 0) return null;
             var root = Path.Combine(_dlssnrRoot, ptr.Dir);
             var asi = Path.Combine(root, "OptiScaler", "plugins", "dlssnr-amd.asi");
@@ -969,7 +1060,7 @@ namespace OptScalerNR.Launcher
         {
             var ptr = ReadActivePointer(_rtxMcRoot);
             if (ptr == null) return null;
-            var cmp = CompareComponentVersions(ptr.Version, BundledVersions.RtxRemixMc);
+            var cmp = CompareComponentVersions(ptr.Version, GetBundledVersion("rtxRemixMc"));
             if (cmp.HasValue && cmp.Value <= 0) return null;
             var root = Path.Combine(_rtxMcRoot, ptr.Dir);
             var dll = Path.Combine(root, "remixbridge.dll");
@@ -1735,6 +1826,7 @@ namespace OptScalerNR.Launcher
 
         public UpdateStatusSnapshot GetSnapshot(bool includePrerelease, string packageRoot, ProxyRecommendations recommendations)
         {
+            if (!string.IsNullOrWhiteSpace(packageRoot)) SetPackageRoot(packageRoot);
             lock (_gate)
             {
                 var manifest = _state != null ? _state.Manifest : null;
@@ -1763,10 +1855,11 @@ namespace OptScalerNR.Launcher
                 }
 
                 // DLSSNR-AMD (mochizuki)
-                snap.DlssnrBundledVersion = BundledVersions.Dlssnr;
+                var dnrBundled = GetBundledVersion("dlssnr", packageRoot);
+                snap.DlssnrBundledVersion = dnrBundled;
                 var dnrOv = ResolveActiveDlssnr();
                 snap.DlssnrHasOverride = dnrOv != null;
-                snap.DlssnrActiveVersion = dnrOv != null ? dnrOv.Version : BundledVersions.Dlssnr;
+                snap.DlssnrActiveVersion = dnrOv != null ? dnrOv.Version : dnrBundled;
                 var remoteDnr = manifest != null ? manifest.Dlssnr : null;
                 snap.DlssnrCompatible = remoteDnr == null || (MeetsMinVersion(remoteDnr.MinLauncherVersion) && IsLayoutSchemaSupported("dlssnr", remoteDnr.LayoutSchema));
                 if (remoteDnr != null)
@@ -1777,10 +1870,11 @@ namespace OptScalerNR.Launcher
                 }
 
                 // OpenRR-ASI
-                snap.OpenRrBundledVersion = BundledVersions.OpenRr;
+                var orrBundled = GetBundledVersion("openrr", packageRoot);
+                snap.OpenRrBundledVersion = orrBundled;
                 var orrOv = ResolveActiveOpenRr();
                 snap.OpenRrHasOverride = orrOv != null;
-                snap.OpenRrActiveVersion = orrOv != null ? orrOv.Version : BundledVersions.OpenRr;
+                snap.OpenRrActiveVersion = orrOv != null ? orrOv.Version : orrBundled;
                 var remoteOrr = manifest != null ? manifest.OpenRr : null;
                 snap.OpenRrCompatible = remoteOrr == null || (MeetsMinVersion(remoteOrr.MinLauncherVersion) && IsLayoutSchemaSupported("openrr", remoteOrr.LayoutSchema));
                 if (remoteOrr != null)
@@ -1791,10 +1885,11 @@ namespace OptScalerNR.Launcher
                 }
 
                 // OpenSR-ASI
-                snap.OpenSrBundledVersion = BundledVersions.OpenSr;
+                var osrBundled = GetBundledVersion("opensr", packageRoot);
+                snap.OpenSrBundledVersion = osrBundled;
                 var osrOv = ResolveActiveOpenSr();
                 snap.OpenSrHasOverride = osrOv != null;
-                snap.OpenSrActiveVersion = osrOv != null ? osrOv.Version : BundledVersions.OpenSr;
+                snap.OpenSrActiveVersion = osrOv != null ? osrOv.Version : osrBundled;
                 var remoteOsr = manifest != null ? manifest.OpenSr : null;
                 snap.OpenSrCompatible = remoteOsr == null || (MeetsMinVersion(remoteOsr.MinLauncherVersion) && IsLayoutSchemaSupported("opensr", remoteOsr.LayoutSchema));
                 if (remoteOsr != null)
@@ -1805,10 +1900,11 @@ namespace OptScalerNR.Launcher
                 }
 
                 // CameraFilters-ASI
-                snap.CameraFiltersBundledVersion = BundledVersions.CameraFilters;
+                var cfBundled = GetBundledVersion("cameraFilters", packageRoot);
+                snap.CameraFiltersBundledVersion = cfBundled;
                 var cfOv = ResolveActiveCameraFilters();
                 snap.CameraFiltersHasOverride = cfOv != null;
-                snap.CameraFiltersActiveVersion = cfOv != null ? cfOv.Version : BundledVersions.CameraFilters;
+                snap.CameraFiltersActiveVersion = cfOv != null ? cfOv.Version : cfBundled;
                 var remoteCf = manifest != null ? manifest.CameraFilters : null;
                 snap.CameraFiltersCompatible = remoteCf == null || (MeetsMinVersion(remoteCf.MinLauncherVersion) && IsLayoutSchemaSupported("cameraFilters", remoteCf.LayoutSchema));
                 if (remoteCf != null)
@@ -1819,10 +1915,11 @@ namespace OptScalerNR.Launcher
                 }
 
                 // RTX Remix Minecraft AMD Patch
-                snap.RtxMcBundledVersion = BundledVersions.RtxRemixMc;
+                var rtxBundled = GetBundledVersion("rtxRemixMc", packageRoot);
+                snap.RtxMcBundledVersion = rtxBundled;
                 var rtxOv = ResolveActiveRtxRemixMc();
                 snap.RtxMcHasOverride = rtxOv != null;
-                snap.RtxMcActiveVersion = rtxOv != null ? rtxOv.Version : BundledVersions.RtxRemixMc;
+                snap.RtxMcActiveVersion = rtxOv != null ? rtxOv.Version : rtxBundled;
                 var remoteRtx = manifest != null ? manifest.RtxRemixMc : null;
                 snap.RtxMcCompatible = remoteRtx == null || (MeetsMinVersion(remoteRtx.MinLauncherVersion) && IsLayoutSchemaSupported("rtxRemixMc", remoteRtx.LayoutSchema));
                 if (remoteRtx != null)
@@ -2040,6 +2137,7 @@ namespace OptScalerNR.Launcher
             return Task.Run(delegate
             {
                 if (IsNetworkDisabled()) throw new InvalidOperationException("Network is disabled.");
+                if (!string.IsNullOrWhiteSpace(packageRoot)) SetPackageRoot(packageRoot);
                 var cleanMirror = SanitizeMirror(mirror);
                 var cleanProxy = proxy != null ? SanitizeProxy(proxy.Mode, proxy.Host, proxy.Port) : new UpdateProxyConfig { Mode = "system", Host = "", Port = 0 };
                 UpdateManifestDocument manifest;
@@ -2108,7 +2206,7 @@ namespace OptScalerNR.Launcher
                     if (!IsAllowedManifestTargetUrl("openrr", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid OpenRR manifest entry.");
                     var cur = ResolveActiveOpenRr();
-                    var curVer = cur != null ? cur.Version : BundledVersions.OpenRr;
+                    var curVer = cur != null ? cur.Version : GetBundledVersion("openrr", packageRoot);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
                     var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 90000, cleanMirror, cleanProxy);
@@ -2127,7 +2225,7 @@ namespace OptScalerNR.Launcher
                     if (!IsAllowedManifestTargetUrl("opensr", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid OpenSR manifest entry.");
                     var cur = ResolveActiveOpenSr();
-                    var curVer = cur != null ? cur.Version : BundledVersions.OpenSr;
+                    var curVer = cur != null ? cur.Version : GetBundledVersion("opensr", packageRoot);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
                     var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 90000, cleanMirror, cleanProxy);
@@ -2146,7 +2244,7 @@ namespace OptScalerNR.Launcher
                     if (!IsAllowedManifestTargetUrl("cameraFilters", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid CameraFilters manifest entry.");
                     var cur = ResolveActiveCameraFilters();
-                    var curVer = cur != null ? cur.Version : BundledVersions.CameraFilters;
+                    var curVer = cur != null ? cur.Version : GetBundledVersion("cameraFilters", packageRoot);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
                     var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, cleanMirror, cleanProxy);
@@ -2165,7 +2263,7 @@ namespace OptScalerNR.Launcher
                     if (!IsAllowedManifestTargetUrl("dlssnr", spec.Win64Url) || !Sha256Regex.IsMatch(spec.Win64Sha256))
                         throw new InvalidOperationException("Invalid DLSSNR-AMD manifest entry.");
                     var cur = ResolveActiveDlssnr();
-                    var curVer = cur != null ? cur.Version : BundledVersions.Dlssnr;
+                    var curVer = cur != null ? cur.Version : GetBundledVersion("dlssnr", packageRoot);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
                     var zip64 = DownloadWithFallback(spec.Win64Url, MaxDlssnrArchiveBytes, 300000, cleanMirror, cleanProxy);
@@ -2192,7 +2290,7 @@ namespace OptScalerNR.Launcher
                     if (!IsAllowedManifestTargetUrl("rtxRemixMc", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid RTX Remix Minecraft manifest entry.");
                     var cur = ResolveActiveRtxRemixMc();
-                    var curVer = cur != null ? cur.Version : BundledVersions.RtxRemixMc;
+                    var curVer = cur != null ? cur.Version : GetBundledVersion("rtxRemixMc", packageRoot);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
                     var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, cleanMirror, cleanProxy);

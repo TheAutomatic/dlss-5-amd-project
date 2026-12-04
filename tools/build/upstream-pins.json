@@ -65,7 +65,7 @@
   "optipatcher": {
     "fileName": "OptiPatcher.asi",
     "url": "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi",
-    "pinnedSha256": "6a97031f51de039dadf293cb63e0ccb30f120b9509b1f6cd62db717ab9457579",
+    "pinnedSha256": "6d91c45cd8cc82241652bbb65f5239807ffa8fd7d8b57588e96eae7cf1964f96",
     "allowRollingRefresh": true
   },
   "rtxRemixMc": {

@@ -10,22 +10,18 @@
       "summaryEn": "OptiScaler + DLSSNR-AMD + OpenRR stable release"
     },
     "prerelease": {
-      "version": "2.2.0-alpha2",
-      "tag": "v2.2.0-alpha2",
-      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0-alpha2",
-      "summaryZh": "升级 DLSSNR-AMD 0.1.0m9（Streamline 代理与 Vulkan 兼容修复）、CameraFilters v2.0.0（HDR/AutoHDR 与 UI/HUD 保护），并修复 DLSSNR 热更新包体上限与 Windows 解压路径映射",
-      "summaryEn": "Updated DLSSNR-AMD to 0.1.0m9 (Streamline proxy & Vulkan fixes), CameraFilters to v2.0.0 (HDR/AutoHDR + HUD protection), and fixed DLSSNR hot-update size caps & Windows archive path mapping",
-      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha2/OptiScalerNR-Launcher-Update-Windows.zip",
-      "winUpdateSha256": "d58f41e7b7595e72cbb90c53de87f09691e1bd2ffdf138182edb3c1b8e24af44",
-      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha2/OptiScalerNR-Launcher-Update-Linux.tar.gz",
-      "linuxUpdateSha256": "160c98e2252631969f704a67ad5b5eae103cf8c5093f9a77941333e1086909ab"
+      "version": "2.2.0-alpha3",
+      "tag": "v2.2.0-alpha3",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0-alpha3",
+      "summaryZh": "修复自更新后未读取解压包 bundled-versions.json 导致旧包组件无法检测/热更新及版本号显示失真的问题，并同步 OptiPatcher rolling 最新校验值",
+      "summaryEn": "Fixed Windows launcher ignoring on-disk bundled-versions.json after self-update (enabling accurate component update detection/hot-updates & version labels on upgraded packages), and synced latest OptiPatcher rolling SHA-256"
     }
   },
   "optipatcher": {
     "version": "v0.42-rolling",
-    "updated": "2026-12-02",
+    "updated": "2026-12-04",
     "url": "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi",
-    "sha256": "6a97031f51de039dadf293cb63e0ccb30f120b9509b1f6cd62db717ab9457579",
+    "sha256": "6d91c45cd8cc82241652bbb65f5239807ffa8fd7d8b57588e96eae7cf1964f96",
     "minLauncherVersion": "2.1.1-alpha4"
   },
   "launcherOverrides": {
