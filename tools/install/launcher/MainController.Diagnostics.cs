@@ -3,6 +3,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Media;
+using Microsoft.Win32;
 
 namespace OptScalerNR.Launcher
 {
@@ -13,9 +15,32 @@ namespace OptScalerNR.Launcher
         string _diagnosticPackageRoot = "";
         ComboBox _rtDiagModeCombo;
         bool _loadingRtDiag;
+        bool _rtDiagUnlocked;
+        Border _redRtLayerStatusBadge, _redRtDiagLockedBar;
+        System.Windows.Shapes.Ellipse _redRtLayerStatusDot;
+        TextBlock _redRtLayerStatusText, _redRtLayerDesc, _redRtDiagLockedText;
+        Button _redRtInstallButton, _redRtUninstallButton, _unlockRtDiagBtn, _relockRtDiagBtn;
+        StackPanel _redRtDiagUnlockedPanel;
 
         void InitDiagnostics()
         {
+            _redRtLayerStatusBadge = _window.FindName("RedRtLayerStatusBadge") as Border;
+            _redRtLayerStatusDot = _window.FindName("RedRtLayerStatusDot") as System.Windows.Shapes.Ellipse;
+            _redRtLayerStatusText = _window.FindName("RedRtLayerStatusText") as TextBlock;
+            _redRtLayerDesc = _window.FindName("RedRtLayerDesc") as TextBlock;
+            _redRtInstallButton = _window.FindName("RedRtInstallButton") as Button;
+            _redRtUninstallButton = _window.FindName("RedRtUninstallButton") as Button;
+            _redRtDiagLockedBar = _window.FindName("RedRtDiagLockedBar") as Border;
+            _redRtDiagLockedText = _window.FindName("RedRtDiagLockedText") as TextBlock;
+            _unlockRtDiagBtn = _window.FindName("UnlockRtDiagBtn") as Button;
+            _redRtDiagUnlockedPanel = _window.FindName("RedRtDiagUnlockedPanel") as StackPanel;
+            _relockRtDiagBtn = _window.FindName("RelockRtDiagBtn") as Button;
+
+            if (_redRtInstallButton != null) _redRtInstallButton.Click += delegate { InstallOrUpdateRedRtLayer(); };
+            if (_redRtUninstallButton != null) _redRtUninstallButton.Click += delegate { UninstallRedRtLayer(); };
+            if (_unlockRtDiagBtn != null) _unlockRtDiagBtn.Click += delegate { UnlockRtDiagnostics(); };
+            if (_relockRtDiagBtn != null) _relockRtDiagBtn.Click += delegate { RelockRtDiagnostics(); };
+
             _rtDiagModeCombo = _window.FindName("RtDiagModeCombo") as ComboBox;
             if (_rtDiagModeCombo != null)
             {
@@ -104,6 +129,7 @@ namespace OptScalerNR.Launcher
                 "轻量体检：<0.1% 帧率开销，记录 DX12/Vulkan 软硬光追、TLAS 构建与 RayQuery 状态；深度排错：额外挂载 Vulkan 规范校验（明显掉帧，仅排查画面发黑/缺失时单次使用）。",
                 "Lite: <0.1% FPS impact, records DX12/Vulkan HW vs SW RT & TLAS builds; Full: enables Vulkan validation layer (significant FPS drop, for troubleshooting rendering bugs).");
             RefreshRtDiagModeSelection();
+            RefreshRedRtCard();
             if (_packageBrowse != null) _packageBrowse.IsEnabled = _diagnosticMode && CanChangePackageSource();
             var indicator = (TextBlock)_window.FindName("DiagnosticModeIndicator");
             indicator.Text = L("诊断模式", "DIAGNOSTIC MODE");
@@ -179,7 +205,8 @@ namespace OptScalerNR.Launcher
 
             if (nextMode == "full")
             {
-                var valDir = RedRtDiagnostics.FindValidationLayerDir(_packageRoot);
+                var updateDir = ActiveRedRtUpdateDir();
+                var valDir = RedRtDiagnostics.FindValidationLayerDir(_packageRoot, updateDir);
                 var missingWarn = string.IsNullOrEmpty(valDir)
                     ? L("\n\n警告：当前未在安装包、%LOCALAPPDATA%\\RedRT\\validation 或 %VULKAN_SDK%\\Bin 找到 VkLayer_khronos_validation.dll/.json；启动游戏时将仅记录 RedRT 审计日志，无法捕获 Vulkan VUID 校验。",
                         "\n\nWarning: VkLayer_khronos_validation.dll/.json was not found under the package, %LOCALAPPDATA%\\RedRT\\validation, or %VULKAN_SDK%\\Bin. RedRT audit logs will still be recorded, but Vulkan VUID validation will not load.")
@@ -205,6 +232,25 @@ namespace OptScalerNR.Launcher
                 RedRtDiagnostics.SaveConfig(cfg);
                 AppendLog("rt-diag: mode=" + cfg.Mode + " output_dir=" + cfg.ResolvedOutputDir());
                 SetStatus("已更新光追诊断档位：" + nextMode, "RT diagnostics mode set to: " + nextMode);
+
+                if (nextMode != "off")
+                {
+                    var layerStatus = RedRtDiagnostics.InspectLayerStatus(_packageRoot, ActiveRedRtUpdateDir());
+                    if (!layerStatus.IsInstalledAndActive && layerStatus.SourceAvailable)
+                    {
+                        var installNow = DialogTheme.Show(_window,
+                            L("已将光追诊断档位设为 " + nextMode + "，但全局 RedRT Vulkan 层尚未安装/启用。\n是否立即安装并启用 RedRT Vulkan 层？",
+                              "RT diagnostics mode is now " + nextMode + ", but the RedRT Vulkan layer is not installed/enabled yet.\nInstall and enable RedRT Vulkan layer now?"),
+                            L("启用 RedRT Vulkan 层？", "Enable RedRT Vulkan layer?"),
+                            MessageBoxButton.YesNo, MessageBoxImage.Question);
+                        if (installNow == MessageBoxResult.Yes)
+                        {
+                            RedRtDiagnostics.InstallOrUpdateLayer(layerStatus.SourceDir);
+                            AppendLog("redrt: installed layer to " + RedRtDiagnostics.DefaultConfigDir());
+                        }
+                    }
+                }
+                RefreshRedRtCard();
             }
             catch (Exception ex)
             {
@@ -212,6 +258,259 @@ namespace OptScalerNR.Launcher
                     L("保存 RedRT diag.toml 失败：" + ex.Message, "Failed to save RedRT diag.toml: " + ex.Message),
                     L("光追诊断设置", "RT Diagnostics"), MessageBoxButton.OK, MessageBoxImage.Error);
                 RefreshRtDiagModeSelection();
+                RefreshRedRtCard();
+            }
+        }
+
+        string ActiveRedRtUpdateDir()
+        {
+            return _updates != null ? _updates.ResolveActiveRedRtDir() : null;
+        }
+
+        void RefreshRedRtCard()
+        {
+            if (_redRtLayerStatusBadge == null && _redRtDiagLockedBar == null) return;
+            var status = RedRtDiagnostics.InspectLayerStatus(_packageRoot, ActiveRedRtUpdateDir());
+            var cfg = RedRtDiagnostics.LoadConfig();
+
+            SetLabel("RedRtSectionHeading", "RedRT Vulkan 光追修复层", "RedRT Vulkan Ray-Tracing Layer");
+            SetLabel("RedRtLayerTitle", "RedRT Implicit Vulkan Layer", "RedRT Implicit Vulkan Layer");
+            if (_redRtLayerDesc != null)
+            {
+                _redRtLayerDesc.Text = L(
+                    "注册表级全局 Vulkan 隐式层（写入 HKCU，无需修改游戏目录；默认不启用诊断日志，零额外开销）。",
+                    "User-level Vulkan implicit layer registered under HKCU without modifying game files (diagnostics default to Off for 0 overhead).");
+            }
+
+            if (_redRtLayerStatusBadge != null && _redRtLayerStatusText != null)
+            {
+                if (status.IsInstalledAndActive && !status.NeedsUpdate)
+                {
+                    _redRtLayerStatusBadge.Background = LauncherTheme.Brush("ThemeSuccessBg");
+                    _redRtLayerStatusBadge.BorderBrush = LauncherTheme.Brush("ThemeSuccessBorder");
+                    _redRtLayerStatusText.Foreground = LauncherTheme.Brush("ThemeSuccess");
+                    var verTag = string.IsNullOrEmpty(status.InstalledVersion) ? "" : " " + status.InstalledVersion;
+                    _redRtLayerStatusText.Text = L("已启用" + verTag, "Active" + verTag);
+                    if (_redRtLayerStatusDot != null)
+                    {
+                        _redRtLayerStatusDot.Fill = LauncherTheme.Brush("ThemeSuccess");
+                        _redRtLayerStatusDot.Visibility = Visibility.Visible;
+                    }
+                }
+                else if (status.IsInstalledAndActive && status.NeedsUpdate)
+                {
+                    _redRtLayerStatusBadge.Background = LauncherTheme.Brush("ThemeSubtle");
+                    _redRtLayerStatusBadge.BorderBrush = LauncherTheme.Brush("ThemeBorder");
+                    _redRtLayerStatusText.Foreground = LauncherTheme.Brush("ThemeInk");
+                    _redRtLayerStatusText.Text = L("可更新 / 需同步", "Update ready");
+                    if (_redRtLayerStatusDot != null)
+                    {
+                        _redRtLayerStatusDot.Fill = LauncherTheme.Brush("ThemeUpdateDot");
+                        _redRtLayerStatusDot.Visibility = Visibility.Visible;
+                    }
+                }
+                else if (status.RegistryDisabled)
+                {
+                    _redRtLayerStatusBadge.Background = LauncherTheme.Brush("ThemeWarningBg");
+                    _redRtLayerStatusBadge.BorderBrush = Brushes.Transparent;
+                    _redRtLayerStatusText.Foreground = LauncherTheme.Brush("ThemeWarning");
+                    _redRtLayerStatusText.Text = L("注册表已禁用", "Disabled in registry");
+                    if (_redRtLayerStatusDot != null)
+                    {
+                        _redRtLayerStatusDot.Fill = LauncherTheme.Brush("ThemeWarning");
+                        _redRtLayerStatusDot.Visibility = Visibility.Visible;
+                    }
+                }
+                else if (status.LayerFilesPresent)
+                {
+                    _redRtLayerStatusBadge.Background = LauncherTheme.Brush("ThemeWarningBg");
+                    _redRtLayerStatusBadge.BorderBrush = Brushes.Transparent;
+                    _redRtLayerStatusText.Foreground = LauncherTheme.Brush("ThemeWarning");
+                    _redRtLayerStatusText.Text = L("未注册", "Not registered");
+                    if (_redRtLayerStatusDot != null)
+                    {
+                        _redRtLayerStatusDot.Fill = LauncherTheme.Brush("ThemeWarning");
+                        _redRtLayerStatusDot.Visibility = Visibility.Visible;
+                    }
+                }
+                else
+                {
+                    _redRtLayerStatusBadge.Background = LauncherTheme.Brush("ThemeSubtle");
+                    _redRtLayerStatusBadge.BorderBrush = Brushes.Transparent;
+                    _redRtLayerStatusText.Foreground = LauncherTheme.Brush("ThemeMuted");
+                    _redRtLayerStatusText.Text = L("未安装", "Not installed");
+                    if (_redRtLayerStatusDot != null)
+                    {
+                        _redRtLayerStatusDot.Fill = LauncherTheme.Brush("ThemeMuted");
+                        _redRtLayerStatusDot.Visibility = Visibility.Visible;
+                    }
+                }
+            }
+
+            if (_redRtInstallButton != null)
+            {
+                _redRtInstallButton.IsEnabled = !_writeBusy;
+                if (status.IsInstalledAndActive && status.NeedsUpdate)
+                    _redRtInstallButton.Content = status.SourceAvailable ? L("更新 / 同步", "Update / Sync") : L("从本地导入更新…", "Update from zip…");
+                else if (status.IsInstalledAndActive)
+                    _redRtInstallButton.Content = status.SourceAvailable ? L("重新安装 / 修复", "Reinstall / Repair") : L("从本地导入…", "Import .zip…");
+                else if (status.LayerFilesPresent || status.RegistryDisabled)
+                    _redRtInstallButton.Content = status.SourceAvailable ? L("修复并启用", "Repair & Enable") : L("导入并修复…", "Import & Repair…");
+                else
+                    _redRtInstallButton.Content = status.SourceAvailable ? L("安装并启用", "Install & Enable") : L("导入安装 (.zip)…", "Install from .zip…");
+                _redRtInstallButton.ToolTip = status.SourceAvailable
+                    ? L("来源：" + status.SourceDir + "\n安装目录：" + status.InstalledDir, "Source: " + status.SourceDir + "\nTarget: " + status.InstalledDir)
+                    : L("选择本地 RedRT-*-win64.zip 或 redrt_layer.dll 安装到 %LOCALAPPDATA%\\RedRT", "Pick local RedRT-*-win64.zip or redrt_layer.dll to install under %LOCALAPPDATA%\\RedRT");
+            }
+
+            if (_redRtUninstallButton != null)
+            {
+                bool canUninstall = status.LayerFilesPresent || status.RegistryEnabled || status.RegistryDisabled;
+                _redRtUninstallButton.Visibility = canUninstall ? Visibility.Visible : Visibility.Collapsed;
+                _redRtUninstallButton.IsEnabled = !_writeBusy && canUninstall;
+                _redRtUninstallButton.Content = L("卸载层", "Uninstall");
+                _redRtUninstallButton.ToolTip = L("移除 HKCU 注册表项并清理 %LOCALAPPDATA%\\RedRT\\（保留诊断配置与日志）",
+                    "Remove HKCU ImplicitLayers entry and layer files under %LOCALAPPDATA%\\RedRT\\ (keeps diag.toml & logs)");
+            }
+
+            if (_redRtDiagLockedBar != null)
+                _redRtDiagLockedBar.Visibility = _rtDiagUnlocked ? Visibility.Collapsed : Visibility.Visible;
+            if (_redRtDiagUnlockedPanel != null)
+                _redRtDiagUnlockedPanel.Visibility = _rtDiagUnlocked ? Visibility.Visible : Visibility.Collapsed;
+
+            if (_redRtDiagLockedText != null)
+            {
+                var modeNote = cfg.Mode != "off"
+                    ? L("（当前诊断档位：" + cfg.Mode + "）", " (active diag mode: " + cfg.Mode + ")")
+                    : "";
+                _redRtDiagLockedText.Text = L(
+                    "高级排错选项默认锁定（光追体检档位与 DX12 光追探针）；普通游玩无需开启。" + modeNote,
+                    "Advanced RT diagnostics (health telemetry & DX12 probe) are locked by default. Normal gameplay does not need them." + modeNote);
+            }
+            if (_unlockRtDiagBtn != null)
+                _unlockRtDiagBtn.Content = L("解锁高级诊断", "Unlock diagnostics");
+            if (_relockRtDiagBtn != null)
+                _relockRtDiagBtn.Content = L("重新锁定", "Lock");
+
+            RefreshRtProbeButtonLabel(CaptureIniGame());
+        }
+
+        void UnlockRtDiagnostics()
+        {
+            if (_rtDiagUnlocked) return;
+            var ans = DialogTheme.Show(_window,
+                L("光追体检档位与 DX12 光追探针用于排查 RDNA4 硬件光追失效、误走软件回退或黑屏/校验报错。正常游戏无需解锁操作。\n\n确定要解锁高级诊断选项吗？",
+                  "RT health diagnostics and the DX12 RT probe are intended for diagnosing RDNA4 HW ray-tracing issues, software fallback, or validation errors. Normal gameplay does not need them.\n\nUnlock advanced RT diagnostics?"),
+                L("解锁高级诊断选项？", "Unlock RT diagnostics?"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (ans != MessageBoxResult.Yes) return;
+            _rtDiagUnlocked = true;
+            RefreshUnlockerPlugin();
+            RefreshRedRtCard();
+        }
+
+        void RelockRtDiagnostics()
+        {
+            if (!_rtDiagUnlocked) return;
+            _rtDiagUnlocked = false;
+            RefreshRedRtCard();
+        }
+
+        void InstallOrUpdateRedRtLayer()
+        {
+            if (_writeBusy) return;
+            var sourceDir = RedRtDiagnostics.ResolveRedRtSourceDir(_packageRoot, ActiveRedRtUpdateDir());
+            if (string.IsNullOrEmpty(sourceDir))
+            {
+                var picker = new OpenFileDialog
+                {
+                    Title = L("选择 RedRT 安装包 (.zip) 或 redrt_layer.dll", "Select RedRT package (.zip) or redrt_layer.dll"),
+                    Filter = "RedRT Package or Layer (RedRT*.zip;*.zip;redrt_layer.dll)|*.zip;redrt_layer.dll",
+                    CheckFileExists = true,
+                    RestoreDirectory = true
+                };
+                if (picker.ShowDialog(_window) != true) return;
+                var picked = picker.FileName;
+                if (picked.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (_updates == null)
+                    {
+                        DialogTheme.Show(_window,
+                            L("更新管理器尚未就绪，无法导入 zip 压缩包。", "Update manager is not initialized; cannot stage .zip archive."),
+                            L("导入 RedRT 失败", "RedRT Import Failed"), MessageBoxButton.OK, MessageBoxImage.Error);
+                        return;
+                    }
+                    try
+                    {
+                        sourceDir = _updates.InstallLocalRedRtZip(picked);
+                    }
+                    catch (Exception ex)
+                    {
+                        DialogTheme.Show(_window,
+                            L("导入 RedRT 压缩包失败：" + ex.Message, "Failed to import RedRT archive: " + ex.Message),
+                            L("导入 RedRT 失败", "RedRT Import Failed"), MessageBoxButton.OK, MessageBoxImage.Error);
+                        return;
+                    }
+                }
+                else
+                {
+                    var dir = Path.GetDirectoryName(picked);
+                    if (!RedRtDiagnostics.HasLayerSourceFiles(dir))
+                    {
+                        DialogTheme.Show(_window,
+                            L("所选 redrt_layer.dll 同目录缺少 VK_LAYER_REDRT_unlock_autostart.json 或 VK_LAYER_REDRT_unlock.json。请选择完整的 RedRT 发布压缩包 (.zip) 或 dist-win64 目录。",
+                              "The selected redrt_layer.dll folder is missing VK_LAYER_REDRT_unlock_autostart.json / VK_LAYER_REDRT_unlock.json. Please select the full RedRT release .zip or extracted dist-win64 folder."),
+                            L("缺少层清单文件", "Missing Layer JSON"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    sourceDir = dir;
+                }
+            }
+
+            try
+            {
+                var installedDir = RedRtDiagnostics.InstallOrUpdateLayer(sourceDir);
+                AppendLog("redrt: installed/updated Vulkan layer -> " + installedDir);
+                SetStatus("RedRT Vulkan 光追层已安装并启用。", "RedRT Vulkan RT layer installed and enabled.");
+                if (_updates != null)
+                    _lastUpdateSnapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
+                RefreshRedRtCard();
+                RefreshUpdatesUi();
+            }
+            catch (Exception ex)
+            {
+                DialogTheme.Show(_window,
+                    L("安装或更新 RedRT Vulkan 层失败（如果游戏正在运行，请先关闭 Vulkan 游戏后再试）：\n\n" + ex.Message,
+                      "Failed to install/update RedRT Vulkan layer (if a Vulkan game is running, close it first and retry):\n\n" + ex.Message),
+                    L("RedRT 安装失败", "RedRT Install Failed"), MessageBoxButton.OK, MessageBoxImage.Error);
+                RefreshRedRtCard();
+            }
+        }
+
+        void UninstallRedRtLayer()
+        {
+            if (_writeBusy) return;
+            var confirm = DialogTheme.Show(_window,
+                L("确定卸载全局 RedRT Vulkan 隐式层吗？\n\n将删除 HKCU\\SOFTWARE\\Khronos\\Vulkan\\ImplicitLayers 注册表项，并移除 %LOCALAPPDATA%\\RedRT\\ 下的层文件（会保留 diag.toml 与历史诊断日志）。",
+                  "Uninstall the global RedRT Vulkan implicit layer?\n\nThis removes the HKCU\\SOFTWARE\\Khronos\\Vulkan\\ImplicitLayers entry and deletes layer binaries under %LOCALAPPDATA%\\RedRT\\ (diag.toml and diagnostic logs are preserved)."),
+                L("卸载 RedRT Vulkan 层", "Uninstall RedRT Layer"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes) return;
+
+            try
+            {
+                RedRtDiagnostics.UninstallLayer(true);
+                AppendLog("redrt: uninstalled Vulkan layer and cleaned HKCU ImplicitLayers");
+                SetStatus("已卸载 RedRT Vulkan 光追层。", "Uninstalled RedRT Vulkan RT layer.");
+                RefreshRedRtCard();
+            }
+            catch (Exception ex)
+            {
+                DialogTheme.Show(_window,
+                    L("卸载 RedRT Vulkan 层失败（如有 Vulkan 游戏正在加载 redrt_layer.dll，请先关闭游戏后重试）：\n\n" + ex.Message,
+                      "Failed to uninstall RedRT Vulkan layer (if a Vulkan game currently holds redrt_layer.dll loaded, close the game and retry):\n\n" + ex.Message),
+                    L("RedRT 卸载失败", "RedRT Uninstall Failed"), MessageBoxButton.OK, MessageBoxImage.Error);
+                RefreshRedRtCard();
             }
         }
 

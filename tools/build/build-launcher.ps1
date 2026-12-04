@@ -65,11 +65,13 @@ $openRrVersion = if ($pins -and $pins.openrr -and $pins.openrr.version) { ([stri
 $openSrVersion = if ($pins -and $pins.opensr -and $pins.opensr.version) { ([string]$pins.opensr.version).Trim() } else { '0.1.0plus1' }
 $cameraFiltersVersion = if ($pins -and $pins.cameraFilters -and $pins.cameraFilters.version) { ([string]$pins.cameraFilters.version).Trim() } else { '2.0.0' }
 $rtxMcVersion = if ($pins -and $pins.rtxRemixMc -and $pins.rtxRemixMc.version) { ([string]$pins.rtxRemixMc.version).Trim() } else { '0.1.1-amd.3' }
+$redRtVersion = if ($pins -and $pins.redrt -and $pins.redrt.version) { ([string]$pins.redrt.version).Trim() } else { '' }
 $escapedDlssnrVersion = $dlssnrVersion.Replace('\', '\\').Replace('"', '\"')
 $escapedOpenRrVersion = $openRrVersion.Replace('\', '\\').Replace('"', '\"')
 $escapedOpenSrVersion = $openSrVersion.Replace('\', '\\').Replace('"', '\"')
 $escapedCameraFiltersVersion = $cameraFiltersVersion.Replace('\', '\\').Replace('"', '\"')
 $escapedRtxMcVersion = $rtxMcVersion.Replace('\', '\\').Replace('"', '\"')
+$escapedRedRtVersion = $redRtVersion.Replace('\', '\\').Replace('"', '\"')
 $verInfoCs = Join-Path $obj 'AssemblyVersionInfo.cs'
 @(
     'using System.Reflection;'
@@ -86,6 +88,7 @@ $verInfoCs = Join-Path $obj 'AssemblyVersionInfo.cs'
     "        public const string OpenSr = `"$escapedOpenSrVersion`";"
     "        public const string CameraFilters = `"$escapedCameraFiltersVersion`";"
     "        public const string RtxRemixMc = `"$escapedRtxMcVersion`";"
+    "        public const string RedRt = `"$escapedRedRtVersion`";"
     '    }'
     '}'
 ) | Set-Content -LiteralPath $verInfoCs -Encoding UTF8

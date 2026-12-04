@@ -52,6 +52,7 @@ namespace OptScalerNR.Launcher
         Button _updatesOpenSrButton, _updatesOpenSrReset;
         Button _updatesCameraFiltersButton, _updatesCameraFiltersReset;
         Button _updatesRtxMcButton, _updatesRtxMcReset;
+        Button _updatesRedRtButton, _updatesRedRtReset;
         Button _updatesOptiPatcherButton, _updatesOptiPatcherReset;
         Button _updatesPresetsButton, _updatesPresetsReset;
         Button _updatesOverridesButton, _updatesOverridesReset;
@@ -63,12 +64,13 @@ namespace OptScalerNR.Launcher
         Border _updatesStatusBadge, _updatesMirrorBadgePill;
         Ellipse _updatesStatusDot, _updatesMirrorConnDot;
         TextBlock _updatesStatusText, _updatesCurrentVer, _updatesMetaText;
-        TextBlock _updatesDlssnrMeta, _updatesOpenRrMeta, _updatesOpenSrMeta, _updatesCameraFiltersMeta, _updatesRtxMcMeta, _updatesOptiPatcherMeta, _updatesPresetsMeta, _updatesOverridesMeta;
+        TextBlock _updatesDlssnrMeta, _updatesOpenRrMeta, _updatesOpenSrMeta, _updatesCameraFiltersMeta, _updatesRtxMcMeta, _updatesRedRtMeta, _updatesOptiPatcherMeta, _updatesPresetsMeta, _updatesOverridesMeta;
         TextBlock _updatesAlertsBadge, _updatesAlertsHint;
         TextBlock _updatesMirrorBadge, _updatesMirrorHint;
         TextBlock _updatesSourcesBadge, _updatesSourcesHint;
         TextBox _updatesProxyHostBox, _updatesProxyPortBox, _updatesMirrorBox, _updatesManifestUrlBox, _updatesDlssnrSourceBox, _updatesCfSourceBox;
         FrameworkElement _updatesAlertsPanel, _updatesMirrorPanel, _updatesProxyHostPanel, _updatesSourcesPanel, _updatesDlssnrSourceCustomRow, _updatesCfSourceCustomRow;
+        FrameworkElement _updatesRedRtRow, _updatesRedRtDivider;
         System.Windows.Shapes.Path _updatesAlertsChevron, _updatesMirrorChevron, _updatesSourcesChevron;
         ScrollViewer _settingsScrollViewer;
 
@@ -133,6 +135,10 @@ namespace OptScalerNR.Launcher
             _updatesCameraFiltersReset = _window.FindName("UpdatesCameraFiltersReset") as Button;
             _updatesRtxMcButton = _window.FindName("UpdatesRtxMcButton") as Button;
             _updatesRtxMcReset = _window.FindName("UpdatesRtxMcReset") as Button;
+            _updatesRedRtRow = _window.FindName("UpdatesRedRtRow") as FrameworkElement;
+            _updatesRedRtDivider = _window.FindName("UpdatesRedRtDivider") as FrameworkElement;
+            _updatesRedRtButton = _window.FindName("UpdatesRedRtButton") as Button;
+            _updatesRedRtReset = _window.FindName("UpdatesRedRtReset") as Button;
             _updatesOptiPatcherButton = _window.FindName("UpdatesOptiPatcherButton") as Button;
             _updatesOptiPatcherReset = _window.FindName("UpdatesOptiPatcherReset") as Button;
             _updatesPresetsButton = _window.FindName("UpdatesPresetsButton") as Button;
@@ -195,6 +201,7 @@ namespace OptScalerNR.Launcher
             _updatesOpenSrMeta = _window.FindName("UpdatesOpenSrMeta") as TextBlock;
             _updatesCameraFiltersMeta = _window.FindName("UpdatesCameraFiltersMeta") as TextBlock;
             _updatesRtxMcMeta = _window.FindName("UpdatesRtxMcMeta") as TextBlock;
+            _updatesRedRtMeta = _window.FindName("UpdatesRedRtMeta") as TextBlock;
             _updatesOptiPatcherMeta = _window.FindName("UpdatesOptiPatcherMeta") as TextBlock;
             _updatesPresetsMeta = _window.FindName("UpdatesPresetsMeta") as TextBlock;
             _updatesOverridesMeta = _window.FindName("UpdatesOverridesMeta") as TextBlock;
@@ -223,6 +230,8 @@ namespace OptScalerNR.Launcher
             if (_updatesCameraFiltersReset != null) _updatesCameraFiltersReset.Click += delegate { RunResetUpdateTarget("cameraFilters"); };
             if (_updatesRtxMcButton != null) _updatesRtxMcButton.Click += delegate { RunApplyUpdateAsync("rtxRemixMc"); };
             if (_updatesRtxMcReset != null) _updatesRtxMcReset.Click += delegate { RunResetUpdateTarget("rtxRemixMc"); };
+            if (_updatesRedRtButton != null) _updatesRedRtButton.Click += delegate { RunApplyUpdateAsync("redrt"); };
+            if (_updatesRedRtReset != null) _updatesRedRtReset.Click += delegate { RunResetUpdateTarget("redrt"); };
             if (_updatesOptiPatcherButton != null) _updatesOptiPatcherButton.Click += delegate { RunApplyUpdateAsync("optipatcher"); };
             if (_updatesOptiPatcherReset != null) _updatesOptiPatcherReset.Click += delegate { RunResetUpdateTarget("optipatcher"); };
             if (_updatesPresetsButton != null) _updatesPresetsButton.Click += delegate { RunApplyUpdateAsync("presetsOverlay"); };
@@ -803,7 +812,10 @@ namespace OptScalerNR.Launcher
 
                 if (target == "all")
                 {
-                    var targets = new[] { "dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "presetsOverlay", "launcherOverrides", "optipatcher" };
+                    var snapBefore = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
+                    var targetList = new System.Collections.Generic.List<string>(new[] { "dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "presetsOverlay", "launcherOverrides", "optipatcher" });
+                    if (!string.IsNullOrEmpty(snapBefore.RedRtRemoteVersion)) targetList.Add("redrt");
+                    var targets = targetList.ToArray();
                     var applied = 0;
                     string lastErr = "";
                     for (var i = 0; i < targets.Length; i++)
@@ -811,7 +823,10 @@ namespace OptScalerNR.Launcher
                         try
                         {
                             if (await _updates.ApplyTargetAsync(targets[i], _githubMirror, _packageRoot, _recommendations, proxy))
+                            {
                                 applied++;
+                                if (targets[i] == "redrt") TrySyncInstalledRedRtAfterUpdate();
+                            }
                         }
                         catch (Exception ex) { lastErr = ex.Message; }
                     }
@@ -830,6 +845,7 @@ namespace OptScalerNR.Launcher
                 else
                 {
                     var changed = await _updates.ApplyTargetAsync(target, _githubMirror, _packageRoot, _recommendations, proxy);
+                    if (target == "redrt" && changed) TrySyncInstalledRedRtAfterUpdate();
                     if (target == "launcherOverrides" && _recommendations != null)
                     {
                         try
@@ -873,6 +889,24 @@ namespace OptScalerNR.Launcher
             SetStatus("已还原为随包自带版本。", "Restored bundled version.");
         }
 
+        void TrySyncInstalledRedRtAfterUpdate()
+        {
+            if (_updates == null) return;
+            var activeDir = _updates.ResolveActiveRedRtDir();
+            if (string.IsNullOrEmpty(activeDir)) return;
+            var status = RedRtDiagnostics.InspectLayerStatus(_packageRoot, activeDir);
+            if (!status.LayerFilesPresent) return;
+            try
+            {
+                RedRtDiagnostics.InstallOrUpdateLayer(activeDir);
+                AppendLog("redrt: synced updated Vulkan layer to " + status.InstalledDir);
+            }
+            catch (Exception ex)
+            {
+                AppendLog("redrt: staged update; global layer sync skipped (" + ex.Message + ")");
+            }
+        }
+
         void OnHotUpdateStateChanged()
         {
             InvalidateOptiPatcherCache();
@@ -882,6 +916,7 @@ namespace OptScalerNR.Launcher
                 UpdatePresetLibraryButtonLabel(!IniBusy());
                 RefreshModelImportBar();
                 RefreshPackageComparisons(_packageRoot, true);
+                RefreshRedRtCard();
             }
         }
 
@@ -1044,6 +1079,7 @@ namespace OptScalerNR.Launcher
             if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase)) return BundledVersions.OpenSr;
             if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase)) return BundledVersions.CameraFilters;
             if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase)) return BundledVersions.RtxRemixMc;
+            if (string.Equals(component, "redrt", StringComparison.OrdinalIgnoreCase)) return BundledVersions.RedRt;
             return "";
         }
 
@@ -1103,6 +1139,7 @@ namespace OptScalerNR.Launcher
             SetLabel("UpdatesOpenSrTitle", "OpenSR", "OpenSR");
             SetLabel("UpdatesCameraFiltersTitle", "CameraFilters", "CameraFilters");
             SetLabel("UpdatesRtxMcTitle", "RTX Remix Minecraft", "RTX Remix Minecraft");
+            SetLabel("UpdatesRedRtTitle", "RedRT Vulkan 光追层", "RedRT Vulkan RT Layer");
             SetLabel("UpdatesPresetsTitle", "内置预设库 (Al菲比)", "Preset Library (Al菲比)");
             SetLabel("UpdatesOverridesTitle", "游戏代理与兼容规则", "Game Proxy & Compat Rules");
             SetLabel("UpdatesOptiPatcherTitle", "OptiPatcher", "OptiPatcher");
@@ -1139,6 +1176,7 @@ namespace OptScalerNR.Launcher
                 (snap.OpenSrUpdateAvailable ? 1 : 0) +
                 (snap.CameraFiltersUpdateAvailable ? 1 : 0) +
                 (snap.RtxMcUpdateAvailable ? 1 : 0) +
+                (snap.RedRtUpdateAvailable ? 1 : 0) +
                 (snap.PresetsUpdateAvailable ? 1 : 0) +
                 (snap.OverridesUpdateAvailable ? 1 : 0) +
                 (snap.OptiPatcherUpdateAvailable ? 1 : 0);
@@ -1424,6 +1462,38 @@ namespace OptScalerNR.Launcher
                 _updatesRtxMcReset.Content = L("还原", "Reset");
                 _updatesRtxMcReset.Visibility = snap.RtxMcHasOverride ? Visibility.Visible : Visibility.Collapsed;
                 _updatesRtxMcReset.IsEnabled = !disabled;
+            }
+
+            // Zone 3 Row 4b: RedRT (shown only when present in manifest or staged/bundled)
+            var redRtRowVis = snap.RedRtPresent ? Visibility.Visible : Visibility.Collapsed;
+            if (_updatesRedRtRow != null) _updatesRedRtRow.Visibility = redRtRowVis;
+            if (_updatesRedRtDivider != null) _updatesRedRtDivider.Visibility = redRtRowVis;
+            if (_updatesRedRtMeta != null)
+            {
+                var redCur = !string.IsNullOrEmpty(snap.RedRtActiveVersion) ? snap.RedRtActiveVersion : (!string.IsNullOrEmpty(snap.RedRtBundledVersion) ? snap.RedRtBundledVersion : "");
+                if (snap.RedRtUpdateAvailable && !string.IsNullOrEmpty(snap.RedRtRemoteVersion))
+                    SetTwoToneUpdateMeta(_updatesRedRtMeta, (string.IsNullOrEmpty(redCur) ? L("未下载", "Not downloaded") : redCur) + " →", snap.RedRtRemoteVersion);
+                else if (snap.RedRtHasOverride)
+                    SetPlainUpdateMeta(_updatesRedRtMeta, L("已热更新 " + snap.RedRtActiveVersion, "Hot-updated " + snap.RedRtActiveVersion));
+                else if (!string.IsNullOrEmpty(snap.RedRtBundledVersion))
+                    SetPlainUpdateMeta(_updatesRedRtMeta, L("内置 " + snap.RedRtBundledVersion, "Bundled " + snap.RedRtBundledVersion));
+                else if (!string.IsNullOrEmpty(snap.RedRtRemoteVersion))
+                    SetPlainUpdateMeta(_updatesRedRtMeta, L("可下载 " + snap.RedRtRemoteVersion, "Available " + snap.RedRtRemoteVersion));
+                else
+                    SetPlainUpdateMeta(_updatesRedRtMeta, L("未内置", "Not bundled"));
+            }
+            if (_updatesRedRtButton != null)
+            {
+                var busyRedRt = _updatesBusyTarget == "redrt" || _updatesBusyTarget == "all";
+                _updatesRedRtButton.Content = busyRedRt ? L("更新中…", "Updating…") : (snap.RedRtUpdateAvailable ? L("更新", "Update") : L("检查", "Check"));
+                _updatesRedRtButton.IsEnabled = !disabled;
+                ApplyRowUpdateButtonStyle(_updatesRedRtButton, snap.RedRtUpdateAvailable);
+            }
+            if (_updatesRedRtReset != null)
+            {
+                _updatesRedRtReset.Content = L("还原", "Reset");
+                _updatesRedRtReset.Visibility = snap.RedRtHasOverride ? Visibility.Visible : Visibility.Collapsed;
+                _updatesRedRtReset.IsEnabled = !disabled;
             }
 
             // Zone 3 Row 4: Built-in Preset Library

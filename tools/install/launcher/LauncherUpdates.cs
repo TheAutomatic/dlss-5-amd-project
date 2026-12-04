@@ -28,6 +28,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "opensr", EmitDefaultValue = false)] public UpdateManifestBinaryItem OpenSr;
         [DataMember(Name = "cameraFilters", EmitDefaultValue = false)] public UpdateManifestBinaryItem CameraFilters;
         [DataMember(Name = "rtxRemixMc", EmitDefaultValue = false)] public UpdateManifestBinaryItem RtxRemixMc;
+        [DataMember(Name = "redrt", EmitDefaultValue = false)] public UpdateManifestBinaryItem RedRt;
         [DataMember(Name = "optipatcher", EmitDefaultValue = false)] public UpdateManifestBinaryItem OptiPatcher;
         [DataMember(Name = "launcherOverrides", EmitDefaultValue = false)] public UpdateManifestDataItem LauncherOverrides;
         [DataMember(Name = "presetsOverlay", EmitDefaultValue = false)] public UpdateManifestDataItem PresetsOverlay;
@@ -143,6 +144,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "opensr", EmitDefaultValue = false)] public string OpenSr;
         [DataMember(Name = "cameraFilters", EmitDefaultValue = false)] public string CameraFilters;
         [DataMember(Name = "rtxRemixMc", EmitDefaultValue = false)] public string RtxRemixMc;
+        [DataMember(Name = "redrt", EmitDefaultValue = false)] public string RedRt;
     }
 
     [DataContract]
@@ -262,6 +264,14 @@ namespace OptScalerNR.Launcher
         public string RtxMcBundledVersion;
         public string RtxMcActiveVersion;
         public string RtxMcRemoteVersion;
+
+        public bool RedRtPresent;
+        public bool RedRtHasOverride;
+        public bool RedRtUpdateAvailable;
+        public bool RedRtCompatible;
+        public string RedRtBundledVersion;
+        public string RedRtActiveVersion;
+        public string RedRtRemoteVersion;
 
         public bool OptiPatcherHasOverride;
         public bool OptiPatcherUpdateAvailable;
@@ -392,6 +402,7 @@ namespace OptScalerNR.Launcher
         readonly string _cameraFiltersRoot;
         readonly string _dlssnrRoot;
         readonly string _rtxMcRoot;
+        readonly string _redRtRoot;
         readonly string _currentVersion;
         UpdatesStateCache _state;
         string _packageRoot;
@@ -418,6 +429,7 @@ namespace OptScalerNR.Launcher
             _cameraFiltersRoot = Path.Combine(_updatesDir, "camera-filters");
             _dlssnrRoot = Path.Combine(_updatesDir, "dlssnr");
             _rtxMcRoot = Path.Combine(_updatesDir, "rtx-remix-mc");
+            _redRtRoot = Path.Combine(_updatesDir, "redrt");
             _currentVersion = (currentVersion ?? "").Trim().TrimStart('v', 'V');
             _state = LoadState();
         }
@@ -537,6 +549,8 @@ namespace OptScalerNR.Launcher
                 return doc != null && !string.IsNullOrWhiteSpace(doc.CameraFilters) ? doc.CameraFilters.Trim() : BundledVersions.CameraFilters;
             if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase))
                 return doc != null && !string.IsNullOrWhiteSpace(doc.RtxRemixMc) ? doc.RtxRemixMc.Trim() : BundledVersions.RtxRemixMc;
+            if (string.Equals(component, "redrt", StringComparison.OrdinalIgnoreCase))
+                return doc != null && !string.IsNullOrWhiteSpace(doc.RedRt) ? doc.RedRt.Trim() : BundledVersions.RedRt;
             return "";
         }
 
@@ -1039,6 +1053,12 @@ namespace OptScalerNR.Launcher
                 return url.StartsWith("https://github.com/" + RepoOwner + "/rtx-remix-minecraft-amd-patch/releases/download/", StringComparison.OrdinalIgnoreCase)
                     || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
             }
+            if (kind == "redrt")
+            {
+                return url.StartsWith("https://github.com/" + RepoOwner + "/rdna4-rt-layer/releases/download/", StringComparison.OrdinalIgnoreCase)
+                    || url.StartsWith("https://github.com/" + RepoOwner + "/RedRT/releases/download/", StringComparison.OrdinalIgnoreCase)
+                    || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
+            }
             if (kind == "launcherArchive")
             {
                 return url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase)
@@ -1408,6 +1428,47 @@ namespace OptScalerNR.Launcher
             return ptr;
         }
 
+        static string FindStagedRedRtPayloadDir(string root)
+        {
+            if (string.IsNullOrWhiteSpace(root)) return "";
+            if (RedRtDiagnostics.HasLayerSourceFiles(root)) return root;
+            var dist = Path.Combine(root, "dist-win64");
+            if (RedRtDiagnostics.HasLayerSourceFiles(dist)) return dist;
+            var sub = Path.Combine(root, "redrt");
+            if (RedRtDiagnostics.HasLayerSourceFiles(sub)) return sub;
+            return "";
+        }
+
+        public ActiveComponentPointer ResolveActiveRedRt()
+        {
+            var ptr = ReadActivePointer(_redRtRoot);
+            if (ptr == null) return null;
+            var bundled = GetBundledVersion("redrt");
+            if (!string.IsNullOrWhiteSpace(bundled))
+            {
+                var cmp = CompareComponentVersions(ptr.Version, bundled);
+                if (cmp.HasValue && cmp.Value <= 0) return null;
+            }
+            var root = Path.Combine(_redRtRoot, ptr.Dir);
+            var payload = FindStagedRedRtPayloadDir(root);
+            if (string.IsNullOrEmpty(payload)) return null;
+            var dll = Path.Combine(payload, RedRtDiagnostics.LayerDllFileName);
+            if (!IsValidPeFile(dll, true, true, 32 * 1024 * 1024)) return null;
+            return ptr;
+        }
+
+        public string ResolveActiveRedRtDir()
+        {
+            try
+            {
+                var ptr = ResolveActiveRedRt();
+                if (ptr == null) return null;
+                var dir = FindStagedRedRtPayloadDir(Path.Combine(_redRtRoot, ptr.Dir));
+                return string.IsNullOrEmpty(dir) ? null : dir;
+            }
+            catch { return null; }
+        }
+
         public string ResolveActiveBinaryPath(string component)
         {
             try
@@ -1451,6 +1512,11 @@ namespace OptScalerNR.Launcher
                     var root = Path.Combine(_rtxMcRoot, ptr.Dir);
                     var dll = Path.Combine(root, "remixbridge.dll");
                     return File.Exists(dll) ? dll : Path.Combine(root, "rtx-remix-mc", "remixbridge.dll");
+                }
+                if (string.Equals(component, "redrt", StringComparison.OrdinalIgnoreCase))
+                {
+                    var dir = ResolveActiveRedRtDir();
+                    return string.IsNullOrEmpty(dir) ? null : Path.Combine(dir, RedRtDiagnostics.LayerDllFileName);
                 }
             }
             catch { }
@@ -2099,6 +2165,21 @@ namespace OptScalerNR.Launcher
                     MinLauncherVersion = doc.RtxRemixMc.MinLauncherVersion ?? ""
                 };
             }
+            if (doc.RedRt != null && !string.IsNullOrWhiteSpace(doc.RedRt.Version) &&
+                IsAllowedManifestTargetUrl("redrt", doc.RedRt.Url, manifestSourceUrl) &&
+                !string.IsNullOrEmpty(doc.RedRt.Sha256) &&
+                Sha256Regex.IsMatch(doc.RedRt.Sha256.ToLowerInvariant()))
+            {
+                clean.RedRt = new UpdateManifestBinaryItem
+                {
+                    Version = doc.RedRt.Version.Trim(),
+                    LayoutSchema = doc.RedRt.LayoutSchema > 0 ? doc.RedRt.LayoutSchema : 1,
+                    Updated = doc.RedRt.Updated ?? "",
+                    Url = doc.RedRt.Url,
+                    Sha256 = doc.RedRt.Sha256.ToLowerInvariant(),
+                    MinLauncherVersion = doc.RedRt.MinLauncherVersion ?? ""
+                };
+            }
             if (doc.OptiPatcher != null && IsAllowedManifestTargetUrl("optipatcher", doc.OptiPatcher.Url, manifestSourceUrl) &&
                 !string.IsNullOrEmpty(doc.OptiPatcher.Sha256) && Sha256Regex.IsMatch(doc.OptiPatcher.Sha256.ToLowerInvariant()))
             {
@@ -2331,6 +2412,26 @@ namespace OptScalerNR.Launcher
                     snap.RtxMcRemoteVersion = remoteRtx.Version ?? "";
                     var cmpR = CompareComponentVersions(remoteRtx.Version, snap.RtxMcActiveVersion);
                     snap.RtxMcUpdateAvailable = snap.RtxMcCompatible && cmpR.HasValue && cmpR.Value > 0;
+                }
+
+                var redRtBundled = GetBundledVersion("redrt", packageRoot);
+                snap.RedRtBundledVersion = redRtBundled ?? "";
+                var redRtOv = ResolveActiveRedRt();
+                snap.RedRtHasOverride = redRtOv != null;
+                snap.RedRtActiveVersion = redRtOv != null ? redRtOv.Version : snap.RedRtBundledVersion;
+                var remoteRedRt = manifest != null ? manifest.RedRt : null;
+                snap.RedRtPresent = remoteRedRt != null || redRtOv != null || !string.IsNullOrEmpty(snap.RedRtBundledVersion);
+                snap.RedRtCompatible = remoteRedRt == null || (MeetsMinVersion(remoteRedRt.MinLauncherVersion) && IsLayoutSchemaSupported("redrt", remoteRedRt.LayoutSchema));
+                if (remoteRedRt != null)
+                {
+                    snap.RedRtRemoteVersion = remoteRedRt.Version ?? "";
+                    if (string.IsNullOrWhiteSpace(snap.RedRtActiveVersion))
+                        snap.RedRtUpdateAvailable = snap.RedRtCompatible && !string.IsNullOrWhiteSpace(remoteRedRt.Version);
+                    else
+                    {
+                        var cmpRedRt = CompareComponentVersions(remoteRedRt.Version, snap.RedRtActiveVersion);
+                        snap.RedRtUpdateAvailable = snap.RedRtCompatible && cmpRedRt.HasValue && cmpRedRt.Value > 0;
+                    }
                 }
 
                 // OptiPatcher
@@ -2980,6 +3081,27 @@ namespace OptScalerNR.Launcher
                         throw new InvalidDataException("RTX Remix Minecraft archive SHA-256 mismatch.");
                     return StageRtxRemixMcZip(zip, spec.Version, actual, spec.Updated ?? "");
                 }
+                if (target == "redrt")
+                {
+                    var spec = manifest.RedRt;
+                    if (spec == null) throw new InvalidOperationException("No RedRT entry in manifest.");
+                    if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
+                    if (!IsLayoutSchemaSupported("redrt", spec.LayoutSchema)) throw new InvalidOperationException("RedRT layoutSchema " + spec.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
+                    if (!IsAllowedManifestTargetUrl("redrt", spec.Url, manifestUrl) || !Sha256Regex.IsMatch(spec.Sha256))
+                        throw new InvalidOperationException("Invalid RedRT manifest entry.");
+                    var cur = ResolveActiveRedRt();
+                    var curVer = cur != null ? cur.Version : GetBundledVersion("redrt", packageRoot);
+                    if (!string.IsNullOrWhiteSpace(curVer))
+                    {
+                        var cmp = CompareComponentVersions(spec.Version, curVer);
+                        if (cmp.HasValue && cmp.Value <= 0) return false;
+                    }
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, cleanMirror, cleanProxy, isCustomManifest);
+                    var actual = Sha256Hex(zip);
+                    if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("RedRT archive SHA-256 mismatch.");
+                    return StageRedRtZip(zip, spec.Version, actual, spec.Updated ?? "");
+                }
 
                 throw new ArgumentException("Unknown update target: " + target);
             });
@@ -2993,6 +3115,7 @@ namespace OptScalerNR.Launcher
             if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase)) return eff == 1;
+            if (string.Equals(component, "redrt", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             return true;
         }
 
@@ -3277,6 +3400,119 @@ namespace OptScalerNR.Launcher
             }
         }
 
+        public bool StageRedRtZip(byte[] zipBytes, string version, string sha256Hex, string updated)
+        {
+            var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
+            Directory.CreateDirectory(_redRtRoot);
+            var stage = Path.Combine(_redRtRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var outer = "";
+            var finalDir = Path.Combine(_redRtRoot, sha12);
+            try
+            {
+                SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
+                var payloadRoot = FindStagedRedRtPayloadDir(stage);
+                if (string.IsNullOrEmpty(payloadRoot))
+                {
+                    var topDirs = Directory.GetDirectories(stage);
+                    for (int i = 0; i < topDirs.Length; i++)
+                    {
+                        if (RedRtDiagnostics.HasLayerSourceFiles(topDirs[i]))
+                        {
+                            payloadRoot = topDirs[i];
+                            break;
+                        }
+                    }
+                }
+                if (string.IsNullOrEmpty(payloadRoot))
+                    throw new InvalidDataException("RedRT archive missing redrt_layer.dll and Vulkan layer JSON.");
+
+                if (File.Exists(Path.Combine(stage, "compat.json")))
+                    VerifyArchiveCompatJson(stage, "redrt");
+                if (!string.Equals(payloadRoot, stage, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (File.Exists(Path.Combine(payloadRoot, "compat.json")))
+                        VerifyArchiveCompatJson(payloadRoot, "redrt");
+                    var auxNames = new[] { "compat.json", "LICENSE", "NOTICE", "VERSION", "redrt_triage.py" };
+                    for (int i = 0; i < auxNames.Length; i++)
+                    {
+                        var srcAux = Path.Combine(stage, auxNames[i]);
+                        var dstAux = Path.Combine(payloadRoot, auxNames[i]);
+                        if (File.Exists(srcAux) && !File.Exists(dstAux) && !IsReparsePoint(srcAux))
+                            File.Copy(srcAux, dstAux, false);
+                    }
+                }
+
+                var dll = Path.Combine(payloadRoot, RedRtDiagnostics.LayerDllFileName);
+                if (!IsValidPeFile(dll, true, true, 32 * 1024 * 1024))
+                    throw new InvalidDataException("RedRT archive missing valid 64-bit redrt_layer.dll.");
+                var jsonAuto = Path.Combine(payloadRoot, RedRtDiagnostics.LayerJsonAutostartFileName);
+                var jsonDef = Path.Combine(payloadRoot, RedRtDiagnostics.LayerJsonInstallFileName);
+                var jsonManifest = File.Exists(jsonAuto) ? jsonAuto : (File.Exists(jsonDef) ? jsonDef : "");
+                if (string.IsNullOrEmpty(jsonManifest) || IsReparsePoint(jsonManifest))
+                    throw new InvalidDataException("RedRT archive missing valid Vulkan layer JSON manifest.");
+                var jsonInfo = new FileInfo(jsonManifest);
+                if (jsonInfo.Length <= 0 || jsonInfo.Length > 65536)
+                    throw new InvalidDataException("RedRT Vulkan layer JSON manifest size invalid.");
+                var jsonText = File.ReadAllText(jsonManifest, Encoding.UTF8);
+                if (jsonText.IndexOf(RedRtDiagnostics.LayerDllFileName, StringComparison.OrdinalIgnoreCase) < 0)
+                    throw new InvalidDataException("RedRT Vulkan layer JSON manifest does not reference " + RedRtDiagnostics.LayerDllFileName + ".");
+
+                var probe = Path.Combine(payloadRoot, RedRtDiagnostics.ProbeFileName);
+                if (File.Exists(probe) && !IsValidPeFile(probe, true, true, 32 * 1024 * 1024))
+                    throw new InvalidDataException("RedRT archive contains invalid 64-bit redrt_dx12_probe.asi.");
+
+                if (!string.Equals(payloadRoot, stage, StringComparison.OrdinalIgnoreCase))
+                {
+                    outer = Path.Combine(_redRtRoot, ".outer-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                    var movedRel = payloadRoot.Substring(stage.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    Directory.Move(stage, outer);
+                    Directory.Move(Path.Combine(outer, movedRel), stage);
+                    try { Directory.Delete(outer, true); outer = ""; } catch { }
+                }
+
+                lock (_gate)
+                {
+                    if (Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
+                    Directory.Move(stage, finalDir);
+                    var ptr = new ActiveComponentPointer
+                    {
+                        Dir = sha12,
+                        Version = !string.IsNullOrWhiteSpace(version) ? version.Trim() : "local",
+                        Sha256 = sha256Hex.ToLowerInvariant(),
+                        Updated = updated ?? "",
+                        InstalledAt = NowUnix()
+                    };
+                    AtomicWriteBytes(Path.Combine(_redRtRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
+                    PruneOldComponentDirs(_redRtRoot, sha12);
+                }
+                return true;
+            }
+            catch
+            {
+                try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
+                try { if (!string.IsNullOrEmpty(outer) && Directory.Exists(outer)) Directory.Delete(outer, true); } catch { }
+                throw;
+            }
+        }
+
+        public string InstallLocalRedRtZip(string zipPath)
+        {
+            if (string.IsNullOrWhiteSpace(zipPath) || !File.Exists(zipPath))
+                throw new FileNotFoundException("RedRT archive not found.", zipPath ?? "");
+            var info = new FileInfo(zipPath);
+            if (info.Length <= 0 || info.Length > MaxComponentArchiveBytes)
+                throw new InvalidDataException("RedRT archive size out of allowed range.");
+            var bytes = File.ReadAllBytes(zipPath);
+            var sha = Sha256Hex(bytes);
+            var version = "local";
+            var name = Path.GetFileNameWithoutExtension(zipPath) ?? "";
+            var m = Regex.Match(name, @"(?i)redrt[-_]?v?(\d+\.\d+\.\d+(?:[-+._a-z0-9]*)?)(?:-(?:win64|x86_64))?$");
+            if (m.Success && !string.IsNullOrWhiteSpace(m.Groups[1].Value))
+                version = m.Groups[1].Value;
+            StageRedRtZip(bytes, version, sha, "");
+            return ResolveActiveRedRtDir();
+        }
+
         // --- In-App Launcher Self-Update (AppUpdater.Swap pattern, MIT inspired by OpenNR-Installer) ---
 
         static bool IsDirWritable(string dir)
@@ -3505,6 +3741,10 @@ namespace OptScalerNR.Launcher
             else if (target == "rtxRemixMc")
             {
                 try { if (Directory.Exists(_rtxMcRoot)) Directory.Delete(_rtxMcRoot, true); } catch { }
+            }
+            else if (target == "redrt")
+            {
+                try { if (Directory.Exists(_redRtRoot)) Directory.Delete(_redRtRoot, true); } catch { }
             }
         }
 

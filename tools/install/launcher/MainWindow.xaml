@@ -1028,7 +1028,6 @@
                                 local:DialogTheme.Icon="M 8 2.5 V 10 M 5 7 L 8 10 L 11 7 M 3 8.5 V 13.5 H 13 V 8.5"/>
                         <Button x:Name="OpenPluginsFolderButton" Style="{DynamicResource CardAction}" Margin="4,0,8,0" Visibility="Collapsed" IsEnabled="False"
                                 local:DialogTheme.Icon="M 1.75 4.25 A 1 1 0 0 1 2.75 3.25 H 6 L 7.5 4.75 H 13.25 A 1 1 0 0 1 14.25 5.75 V 12 A 1 1 0 0 1 13.25 13 H 2.75 A 1 1 0 0 1 1.75 12 Z"/>
-                        <Button x:Name="RtProbeToggleButton" Style="{DynamicResource CardAction}" Margin="4,0,8,0" Visibility="Collapsed" IsEnabled="False"/>
                       </WrapPanel>
                     </DockPanel>
                   </StackPanel>
@@ -1254,17 +1253,68 @@
                   <TextBlock x:Name="PackageDesc" Style="{StaticResource Caption}" FontSize="11.5" Margin="0,8,0,0"/>
                 </StackPanel>
               </Grid>
-              <Border Background="{DynamicResource ThemeBorder}" Height="1" Margin="16,0"/>
-              <Border Padding="16,12">
-                <StackPanel>
-                  <DockPanel>
-                    <ComboBox x:Name="RtDiagModeCombo" DockPanel.Dock="Right" Width="220" Height="32"/>
-                    <TextBlock x:Name="RtDiagHeading" Foreground="{DynamicResource ThemeInk}" VerticalAlignment="Center"/>
-                  </DockPanel>
-                  <TextBlock x:Name="RtDiagDesc" Style="{StaticResource Caption}" FontSize="11.5" Margin="0,6,0,0"/>
-                </StackPanel>
-              </Border>
               </StackPanel>
+              </Border>
+
+              <!-- ===== RedRT Vulkan RT Layer & Diagnostics ===== -->
+              <TextBlock x:Name="RedRtSectionHeading" Style="{StaticResource SectionHeader}" FontSize="13" Margin="2,18,0,8"/>
+              <Border x:Name="RedRtCard" Style="{StaticResource Card}" Padding="0">
+                <StackPanel>
+                  <Border Padding="16,12">
+                    <StackPanel>
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                          <TextBlock x:Name="RedRtLayerTitle" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ThemeInk}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                          <Border x:Name="RedRtLayerStatusBadge" CornerRadius="10" Padding="8,2" BorderThickness="1" VerticalAlignment="Center"
+                                  Background="{DynamicResource ThemeSubtle}" BorderBrush="Transparent">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                              <Ellipse x:Name="RedRtLayerStatusDot" Width="5" Height="5" Fill="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                              <TextBlock x:Name="RedRtLayerStatusText" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource ThemeMuted}"/>
+                            </StackPanel>
+                          </Border>
+                        </WrapPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                          <Button x:Name="RedRtUninstallButton" Style="{DynamicResource SubtleButton}" Height="28" MinHeight="28" Padding="10,0" Margin="0,0,6,0" FontSize="12" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                          <Button x:Name="RedRtInstallButton" Style="{DynamicResource GhostButton}" Height="28" MinHeight="28" Padding="12,0" FontSize="12" FontWeight="Medium"/>
+                        </StackPanel>
+                      </Grid>
+                      <TextBlock x:Name="RedRtLayerDesc" Style="{StaticResource Caption}" FontSize="11.5" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Background="{DynamicResource ThemeBorder}" Height="1" Margin="16,0"/>
+
+                  <Border Padding="16,12">
+                    <StackPanel>
+                      <Border x:Name="RedRtDiagLockedBar" Style="{StaticResource InfoBar}" Visibility="Visible">
+                        <DockPanel>
+                          <Button x:Name="UnlockRtDiagBtn" DockPanel.Dock="Right" Style="{DynamicResource CardAction}" Margin="12,0,0,0"/>
+                          <Path Width="16" Height="16" Stretch="None" Stroke="{DynamicResource ThemeMuted}" StrokeThickness="1.2" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Data="M 3.75 7.25 H 12.25 V 13.75 H 3.75 Z M 5.5 7.25 V 5 A 2.5 2.5 0 0 1 10.5 5 V 7.25"/>
+                          <TextBlock x:Name="RedRtDiagLockedText" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </DockPanel>
+                      </Border>
+
+                      <StackPanel x:Name="RedRtDiagUnlockedPanel" Visibility="Collapsed">
+                        <DockPanel>
+                          <Button x:Name="RelockRtDiagBtn" DockPanel.Dock="Right" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="8,0" Margin="8,0,0,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}"/>
+                          <ComboBox x:Name="RtDiagModeCombo" DockPanel.Dock="Right" Width="210" Height="32" Margin="10,0,0,0"/>
+                          <TextBlock x:Name="RtDiagHeading" Foreground="{DynamicResource ThemeInk}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock x:Name="RtDiagDesc" Style="{StaticResource Caption}" FontSize="11.5" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                        <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="0,12,0,10"/>
+                        <DockPanel>
+                          <Button x:Name="RtProbeToggleButton" DockPanel.Dock="Right" Style="{DynamicResource CardAction}" Margin="12,0,0,0" IsEnabled="False"/>
+                          <TextBlock x:Name="RtProbeGameLabel" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </DockPanel>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
               </Border>
 
               <!-- ===== Updates & Online Data (Refined Option B) ===== -->
@@ -1403,6 +1453,22 @@
                     </Grid>
                   </Border>
                   <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
+
+                  <!-- Row 4b: RedRT (shown only when present in manifest or staged/bundled) -->
+                  <Border x:Name="UpdatesRedRtRow" Padding="16,6" Visibility="Collapsed">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="UpdatesRedRtTitle" Text="RedRT" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesRedRtMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UpdatesRedRtReset" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="6,0" Margin="0,0,6,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                        <Button x:Name="UpdatesRedRtButton" Style="{DynamicResource GhostButton}" Height="26" MinHeight="26" Padding="10,0" FontSize="11.5"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border x:Name="UpdatesRedRtDivider" Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0" Visibility="Collapsed"/>
 
                   <!-- Row 5: Built-in Preset Library -->
                   <Border Padding="16,6">

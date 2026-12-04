@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace OptScalerNR.Launcher
 {
@@ -29,9 +30,32 @@ namespace OptScalerNR.Launcher
         public int TotalCopied { get { return CopiedLogs + (CopiedConfig ? 1 : 0); } }
     }
 
+    public sealed class RedRtLayerInstallStatus
+    {
+        public bool LayerFilesPresent;
+        public bool RegistryEnabled;
+        public bool RegistryDisabled;
+        public bool ProbePresent;
+        public bool CompatPresent;
+        public bool NeedsUpdate;
+        public string InstalledDir = "";
+        public string InstalledDllPath = "";
+        public string InstalledJsonPath = "";
+        public string InstalledVersion = "";
+        public string SourceDir = "";
+        public string SourceVersion = "";
+
+        public bool SourceAvailable { get { return !string.IsNullOrEmpty(SourceDir); } }
+        public bool IsInstalledAndActive { get { return LayerFilesPresent && RegistryEnabled; } }
+    }
+
     internal static class RedRtDiagnostics
     {
         public const string ProbeFileName = "redrt_dx12_probe.asi";
+        public const string LayerDllFileName = "redrt_layer.dll";
+        public const string LayerJsonInstallFileName = "VK_LAYER_REDRT_unlock.json";
+        public const string LayerJsonAutostartFileName = "VK_LAYER_REDRT_unlock_autostart.json";
+        public const string ImplicitLayersRegSubKey = @"SOFTWARE\Khronos\Vulkan\ImplicitLayers";
 
         public static string DefaultConfigDir()
         {
@@ -346,7 +370,18 @@ namespace OptScalerNR.Launcher
 
         public static string FindProbeSourcePath(string packageRoot)
         {
+            return FindProbeSourcePath(packageRoot, null);
+        }
+
+        public static string FindProbeSourcePath(string packageRoot, string updateOverrideDir)
+        {
             var candidates = new List<string>();
+            if (!string.IsNullOrWhiteSpace(updateOverrideDir))
+            {
+                candidates.Add(Path.Combine(updateOverrideDir, ProbeFileName));
+                candidates.Add(Path.Combine(updateOverrideDir, "redrt", ProbeFileName));
+                candidates.Add(Path.Combine(updateOverrideDir, "dist-win64", ProbeFileName));
+            }
             if (!string.IsNullOrWhiteSpace(packageRoot))
             {
                 candidates.Add(Path.Combine(packageRoot, "redrt", ProbeFileName));
@@ -378,9 +413,314 @@ namespace OptScalerNR.Launcher
             return "";
         }
 
+        public static string ResolveRedRtSourceDir(string packageRoot, string updateOverrideDir)
+        {
+            var dirs = new List<string>();
+            if (!string.IsNullOrWhiteSpace(updateOverrideDir))
+            {
+                dirs.Add(updateOverrideDir);
+                dirs.Add(Path.Combine(updateOverrideDir, "redrt"));
+                dirs.Add(Path.Combine(updateOverrideDir, "dist-win64"));
+            }
+            if (!string.IsNullOrWhiteSpace(packageRoot))
+            {
+                dirs.Add(Path.Combine(packageRoot, "redrt"));
+                dirs.Add(packageRoot);
+            }
+            try
+            {
+                var selfDir = Path.GetDirectoryName(typeof(RedRtDiagnostics).Assembly.Location);
+                if (!string.IsNullOrEmpty(selfDir))
+                {
+                    dirs.Add(Path.Combine(selfDir, "redrt"));
+                    dirs.Add(selfDir);
+                }
+            }
+            catch { }
+
+            foreach (var dir in dirs)
+            {
+                if (HasLayerSourceFiles(dir))
+                {
+                    try { return Path.GetFullPath(dir); }
+                    catch { return dir; }
+                }
+            }
+            return "";
+        }
+
+        public static bool HasLayerSourceFiles(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return false;
+            try
+            {
+                if (!Directory.Exists(dir)) return false;
+                return File.Exists(Path.Combine(dir, LayerDllFileName)) &&
+                       !string.IsNullOrEmpty(FindSourceLayerJsonPath(dir));
+            }
+            catch { return false; }
+        }
+
+        static string FindSourceLayerJsonPath(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return "";
+            try
+            {
+                var auto = Path.Combine(dir, LayerJsonAutostartFileName);
+                if (File.Exists(auto)) return auto;
+                var def = Path.Combine(dir, LayerJsonInstallFileName);
+                if (File.Exists(def)) return def;
+            }
+            catch { }
+            return "";
+        }
+
+        static string ReadVersionFromDir(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return "";
+            try
+            {
+                var compat = Path.Combine(dir, "compat.json");
+                if (File.Exists(compat))
+                {
+                    var raw = File.ReadAllText(compat, Encoding.UTF8);
+                    var m = Regex.Match(raw, "\"version\"\\s*:\\s*\"([^\"]+)\"", RegexOptions.IgnoreCase);
+                    if (m.Success && !string.IsNullOrWhiteSpace(m.Groups[1].Value))
+                        return m.Groups[1].Value.Trim();
+                }
+                var verFile = Path.Combine(dir, "VERSION");
+                if (File.Exists(verFile))
+                {
+                    var v = File.ReadAllText(verFile, Encoding.UTF8).Trim();
+                    if (!string.IsNullOrEmpty(v)) return v;
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        public static RedRtLayerInstallStatus InspectLayerStatus(string packageRoot)
+        {
+            return InspectLayerStatus(packageRoot, null);
+        }
+
+        public static RedRtLayerInstallStatus InspectLayerStatus(string packageRoot, string updateOverrideDir)
+        {
+            var status = new RedRtLayerInstallStatus();
+            var installDir = DefaultConfigDir();
+            status.InstalledDir = installDir ?? "";
+            if (!string.IsNullOrEmpty(installDir))
+            {
+                status.InstalledDllPath = Path.Combine(installDir, LayerDllFileName);
+                status.InstalledJsonPath = Path.Combine(installDir, LayerJsonInstallFileName);
+                status.LayerFilesPresent = File.Exists(status.InstalledDllPath) && File.Exists(status.InstalledJsonPath);
+                status.ProbePresent = File.Exists(Path.Combine(installDir, ProbeFileName));
+                status.CompatPresent = File.Exists(Path.Combine(installDir, "compat.json"));
+                status.InstalledVersion = ReadVersionFromDir(installDir);
+                try
+                {
+                    using (var hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+                    using (var layers = hkcu.OpenSubKey(ImplicitLayersRegSubKey, false))
+                    {
+                        if (layers != null)
+                        {
+                            var names = layers.GetValueNames();
+                            for (int i = 0; i < names.Length; i++)
+                            {
+                                if (string.Equals(names[i], status.InstalledJsonPath, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    var val = layers.GetValue(names[i]);
+                                    if (val != null)
+                                    {
+                                        int disabledFlag = Convert.ToInt32(val, CultureInfo.InvariantCulture);
+                                        if (disabledFlag == 0)
+                                            status.RegistryEnabled = true;
+                                        else
+                                            status.RegistryDisabled = true;
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            status.SourceDir = ResolveRedRtSourceDir(packageRoot, updateOverrideDir);
+            if (status.SourceAvailable)
+            {
+                status.SourceVersion = ReadVersionFromDir(status.SourceDir);
+                if (!status.LayerFilesPresent || !status.RegistryEnabled)
+                {
+                    status.NeedsUpdate = true;
+                }
+                else
+                {
+                    try
+                    {
+                        var srcDll = Path.Combine(status.SourceDir, LayerDllFileName);
+                        var srcJson = FindSourceLayerJsonPath(status.SourceDir);
+                        var srcProbe = Path.Combine(status.SourceDir, ProbeFileName);
+                        var dstProbe = Path.Combine(installDir, ProbeFileName);
+                        status.NeedsUpdate =
+                            !UnlockerPlugin.Identical(srcDll, status.InstalledDllPath) ||
+                            !UnlockerPlugin.Identical(srcJson, status.InstalledJsonPath) ||
+                            (File.Exists(srcProbe) && (!File.Exists(dstProbe) || !UnlockerPlugin.Identical(srcProbe, dstProbe)));
+                    }
+                    catch { status.NeedsUpdate = true; }
+                }
+            }
+            return status;
+        }
+
+        static void CopyAuxiliaryFileIfValid(string srcPath, string dstPath, long maxBytes)
+        {
+            if (string.IsNullOrEmpty(srcPath) || !File.Exists(srcPath)) return;
+            var info = new FileInfo(srcPath);
+            if ((info.Attributes & FileAttributes.ReparsePoint) != 0) return;
+            if (info.Length <= 0 || info.Length > maxBytes) return;
+            if (File.Exists(dstPath) && UnlockerPlugin.Identical(srcPath, dstPath)) return;
+            UnlockerPlugin.CopyAtomic(srcPath, dstPath, File.Exists(dstPath));
+        }
+
+        public static string InstallOrUpdateLayer(string sourceDir)
+        {
+            if (!HasLayerSourceFiles(sourceDir))
+                throw new FileNotFoundException("RedRT source directory does not contain redrt_layer.dll and Vulkan layer JSON.", sourceDir ?? "");
+
+            var srcDll = Path.Combine(sourceDir, LayerDllFileName);
+            var srcJson = FindSourceLayerJsonPath(sourceDir);
+            UnlockerPlugin.ValidatePe(srcDll);
+
+            var jsonInfo = new FileInfo(srcJson);
+            if (jsonInfo.Length <= 0 || jsonInfo.Length > 65536)
+                throw new InvalidDataException("RedRT Vulkan layer manifest JSON has invalid size.");
+            var jsonText = File.ReadAllText(srcJson, Encoding.UTF8);
+            if (jsonText.IndexOf(LayerDllFileName, StringComparison.OrdinalIgnoreCase) < 0)
+                throw new InvalidDataException("RedRT Vulkan layer manifest JSON does not reference " + LayerDllFileName + ".");
+
+            var srcProbe = Path.Combine(sourceDir, ProbeFileName);
+            var hasProbe = File.Exists(srcProbe);
+            if (hasProbe) UnlockerPlugin.ValidatePe(srcProbe);
+
+            var installDir = DefaultConfigDir();
+            if (string.IsNullOrEmpty(installDir))
+                throw new InvalidOperationException("Unable to resolve LOCALAPPDATA\\RedRT directory.");
+            Directory.CreateDirectory(installDir);
+
+            var dstDll = Path.Combine(installDir, LayerDllFileName);
+            if (!File.Exists(dstDll) || !UnlockerPlugin.Identical(srcDll, dstDll))
+                UnlockerPlugin.CopyAtomic(srcDll, dstDll, File.Exists(dstDll));
+
+            var dstJson = Path.Combine(installDir, LayerJsonInstallFileName);
+            if (!File.Exists(dstJson) || !UnlockerPlugin.Identical(srcJson, dstJson))
+                UnlockerPlugin.CopyAtomic(srcJson, dstJson, File.Exists(dstJson));
+
+            if (hasProbe)
+            {
+                var dstProbe = Path.Combine(installDir, ProbeFileName);
+                if (!File.Exists(dstProbe) || !UnlockerPlugin.Identical(srcProbe, dstProbe))
+                    UnlockerPlugin.CopyAtomic(srcProbe, dstProbe, File.Exists(dstProbe));
+            }
+
+            CopyAuxiliaryFileIfValid(Path.Combine(sourceDir, "LICENSE"), Path.Combine(installDir, "LICENSE"), 1024 * 1024);
+            CopyAuxiliaryFileIfValid(Path.Combine(sourceDir, "NOTICE"), Path.Combine(installDir, "NOTICE"), 1024 * 1024);
+            CopyAuxiliaryFileIfValid(Path.Combine(sourceDir, "compat.json"), Path.Combine(installDir, "compat.json"), 64 * 1024);
+            CopyAuxiliaryFileIfValid(Path.Combine(sourceDir, "VERSION"), Path.Combine(installDir, "VERSION"), 4096);
+            var triageSrc = File.Exists(Path.Combine(sourceDir, "redrt_triage.py"))
+                ? Path.Combine(sourceDir, "redrt_triage.py")
+                : Path.Combine(sourceDir, "scripts", "redrt_triage.py");
+            CopyAuxiliaryFileIfValid(triageSrc, Path.Combine(installDir, "redrt_triage.py"), 2 * 1024 * 1024);
+
+            var srcProfiles = Path.Combine(sourceDir, "profiles");
+            if (Directory.Exists(srcProfiles))
+            {
+                var dstProfiles = Path.Combine(installDir, "profiles");
+                Directory.CreateDirectory(dstProfiles);
+                foreach (var profile in Directory.EnumerateFiles(srcProfiles, "*.toml", SearchOption.TopDirectoryOnly))
+                {
+                    var name = Path.GetFileName(profile);
+                    if (!string.IsNullOrEmpty(name))
+                        CopyAuxiliaryFileIfValid(profile, Path.Combine(dstProfiles, name), 256 * 1024);
+                }
+            }
+
+            using (var hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+            using (var layers = hkcu.CreateSubKey(ImplicitLayersRegSubKey))
+            {
+                if (layers == null) throw new IOException("Failed to open HKCU ImplicitLayers registry key.");
+                layers.SetValue(dstJson, 0, RegistryValueKind.DWord);
+            }
+            return installDir;
+        }
+
+        public static void UninstallLayer(bool keepDiagConfigAndLogs)
+        {
+            var installDir = DefaultConfigDir();
+            if (string.IsNullOrEmpty(installDir)) return;
+            var dstJson = Path.Combine(installDir, LayerJsonInstallFileName);
+
+            try
+            {
+                using (var hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+                using (var layers = hkcu.OpenSubKey(ImplicitLayersRegSubKey, true))
+                {
+                    if (layers != null)
+                    {
+                        var names = layers.GetValueNames();
+                        for (int i = 0; i < names.Length; i++)
+                        {
+                            if (string.Equals(names[i], dstJson, StringComparison.OrdinalIgnoreCase))
+                                layers.DeleteValue(names[i], false);
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            var files = new[]
+            {
+                LayerJsonInstallFileName,
+                LayerDllFileName,
+                ProbeFileName,
+                "compat.json",
+                "VERSION",
+                "LICENSE",
+                "NOTICE",
+                "redrt_triage.py"
+            };
+            for (int i = 0; i < files.Length; i++)
+            {
+                var p = Path.Combine(installDir, files[i]);
+                if (File.Exists(p)) File.Delete(p);
+            }
+            var profilesDir = Path.Combine(installDir, "profiles");
+            if (Directory.Exists(profilesDir))
+            {
+                try { Directory.Delete(profilesDir, true); } catch { }
+            }
+            if (!keepDiagConfigAndLogs)
+            {
+                var cfgPath = DefaultConfigPath();
+                if (!string.IsNullOrEmpty(cfgPath) && File.Exists(cfgPath))
+                    File.Delete(cfgPath);
+            }
+        }
+
         public static string FindValidationLayerDir(string packageRoot)
         {
+            return FindValidationLayerDir(packageRoot, null);
+        }
+
+        public static string FindValidationLayerDir(string packageRoot, string updateOverrideDir)
+        {
             var candidates = new List<string>();
+            if (!string.IsNullOrWhiteSpace(updateOverrideDir))
+            {
+                candidates.Add(Path.Combine(updateOverrideDir, "validation"));
+                candidates.Add(Path.Combine(updateOverrideDir, "redrt", "validation"));
+            }
             if (!string.IsNullOrWhiteSpace(packageRoot))
                 candidates.Add(Path.Combine(packageRoot, "redrt", "validation"));
             var defDir = DefaultConfigDir();

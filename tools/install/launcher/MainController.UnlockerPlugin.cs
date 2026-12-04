@@ -10,6 +10,7 @@ namespace OptScalerNR.Launcher
     public sealed partial class MainController
     {
         Button _unlockerImportButton, _openPluginsFolderButton, _rtProbeToggleButton;
+        TextBlock _rtProbeGameLabel;
 
         void InitUnlockerPlugin()
         {
@@ -19,6 +20,7 @@ namespace OptScalerNR.Launcher
             if (_openPluginsFolderButton != null) _openPluginsFolderButton.Click += delegate { OpenPluginsFolder(); };
             _rtProbeToggleButton = _window.FindName("RtProbeToggleButton") as Button;
             if (_rtProbeToggleButton != null) _rtProbeToggleButton.Click += delegate { ToggleRtProbe(); };
+            _rtProbeGameLabel = _window.FindName("RtProbeGameLabel") as TextBlock;
             if (_optiPatcherToggle != null)
             {
                 _optiPatcherToggle.Checked += delegate { RefreshUnlockerPlugin(); };
@@ -39,20 +41,41 @@ namespace OptScalerNR.Launcher
 
         void RefreshRtProbeButtonLabel(IniGameIdentity game)
         {
-            if (_rtProbeToggleButton == null) return;
+            if (_rtProbeToggleButton == null && _rtProbeGameLabel == null) return;
+            bool optiInstalled = game != null && Directory.Exists(Path.Combine(game.Directory, "OptiScaler"));
             string destDir;
             bool asiEnabled;
             bool probeInstalled = false;
-            if (game != null && TryGetCachedAsiInfo(game, out asiEnabled, out destDir) && !string.IsNullOrEmpty(destDir))
+            if (optiInstalled && TryGetCachedAsiInfo(game, out asiEnabled, out destDir) && !string.IsNullOrEmpty(destDir))
                 probeInstalled = File.Exists(Path.Combine(destDir, RedRtDiagnostics.ProbeFileName));
-            else
-                probeInstalled = game != null && RedRtDiagnostics.IsProbeInstalled(game.Directory);
-            _rtProbeToggleButton.Content = probeInstalled
-                ? L("移除 DX12 光追探针", "Remove DX12 RT probe")
-                : L("启用 DX12 光追探针", "Enable DX12 RT probe");
-            _rtProbeToggleButton.ToolTip = L(
-                "仅在游戏运行 DX12 时按需零开销统计硬件 TLAS / DispatchRays / RayQuery 状态，不修改任何渲染行为。",
-                "Counts DX12 HW TLAS / DispatchRays / RayQuery usage with near-zero overhead without altering rendering.");
+            else if (optiInstalled)
+                probeInstalled = RedRtDiagnostics.IsProbeInstalled(game.Directory);
+
+            if (_rtProbeGameLabel != null)
+            {
+                if (game == null)
+                    _rtProbeGameLabel.Text = L("DX12 光追探针：请先在首页选择一款已安装 OptiScaler 的游戏。",
+                        "DX12 RT probe: Select an OptiScaler-installed game on the main view first.");
+                else if (!optiInstalled)
+                    _rtProbeGameLabel.Text = L("DX12 光追探针（" + game.Name + "）：需先为该游戏安装 OptiScaler。",
+                        "DX12 RT probe (" + game.Name + "): Install OptiScaler for this game first.");
+                else if (probeInstalled)
+                    _rtProbeGameLabel.Text = L("当前游戏探针（" + game.Name + "）：已部署 redrt_dx12_probe.asi（只读统计 DX12 软硬光追，不改渲染）。",
+                        "Selected game probe (" + game.Name + "): redrt_dx12_probe.asi deployed (read-only DX12 RT telemetry).");
+                else
+                    _rtProbeGameLabel.Text = L("当前游戏探针（" + game.Name + "）：未部署，可用于区分 DX12 硬件光追与软件回退。",
+                        "Selected game probe (" + game.Name + "): Not deployed. Use to tell DX12 HW RT vs software fallback.");
+            }
+            if (_rtProbeToggleButton != null)
+            {
+                _rtProbeToggleButton.IsEnabled = optiInstalled && !IniBusy();
+                _rtProbeToggleButton.Content = probeInstalled
+                    ? L("移除 DX12 光追探针", "Remove DX12 RT probe")
+                    : L("启用 DX12 光追探针", "Enable DX12 RT probe");
+                _rtProbeToggleButton.ToolTip = L(
+                    "仅在游戏运行 DX12 时按需零开销统计硬件 TLAS / DispatchRays / RayQuery 状态，不修改任何渲染行为。",
+                    "Counts DX12 HW TLAS / DispatchRays / RayQuery usage with near-zero overhead without altering rendering.");
+            }
         }
 
         string _cachedAsiIniPath;
@@ -120,8 +143,12 @@ namespace OptScalerNR.Launcher
             if (_rtProbeToggleButton != null)
             {
                 bool installed = game != null && Directory.Exists(Path.Combine(game.Directory, "OptiScaler"));
-                _rtProbeToggleButton.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+                _rtProbeToggleButton.Visibility = Visibility.Visible;
                 _rtProbeToggleButton.IsEnabled = installed && !IniBusy();
+                RefreshRtProbeButtonLabel(game);
+            }
+            else if (_rtProbeGameLabel != null)
+            {
                 RefreshRtProbeButtonLabel(game);
             }
         }
@@ -287,7 +314,7 @@ namespace OptScalerNR.Launcher
             string sourcePath = "";
             if (!removing)
             {
-                sourcePath = RedRtDiagnostics.FindProbeSourcePath(_packageRoot);
+                sourcePath = RedRtDiagnostics.FindProbeSourcePath(_packageRoot, ActiveRedRtUpdateDir());
                 if (string.IsNullOrEmpty(sourcePath))
                 {
                     var picker = new OpenFileDialog
@@ -388,6 +415,8 @@ namespace OptScalerNR.Launcher
                 if (locked) ReleaseLock();
                 if (busy) { SetBusy(false, ""); UpdatePrimaryButtonState(); }
                 RefreshProfileActions();
+                RefreshUnlockerPlugin();
+                RefreshRedRtCard();
                 if (changed && comparisonGame != null) RecheckPackageComparison(comparisonGame);
             }
         }

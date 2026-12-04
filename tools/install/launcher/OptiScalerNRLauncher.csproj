@@ -75,11 +75,13 @@
       <_OpenSrVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"opensr"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_OpenSrVersion>
       <_CameraFiltersVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"cameraFilters"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_CameraFiltersVersion>
       <_RtxMcVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"rtxRemixMc"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_RtxMcVersion>
+      <_RedRtVersion Condition="'$(_PinsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_PinsText)', '"redrt"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_RedRtVersion>
       <_DlssnrVersion Condition="'$(_DlssnrVersion)' == ''">0.1.0m9</_DlssnrVersion>
       <_OpenRrVersion Condition="'$(_OpenRrVersion)' == ''">0.1.7.1plus6</_OpenRrVersion>
       <_OpenSrVersion Condition="'$(_OpenSrVersion)' == ''">0.1.0plus1</_OpenSrVersion>
       <_CameraFiltersVersion Condition="'$(_CameraFiltersVersion)' == ''">2.0.0</_CameraFiltersVersion>
       <_RtxMcVersion Condition="'$(_RtxMcVersion)' == ''">0.1.1-amd.3</_RtxMcVersion>
+      <_RedRtVersionEscaped Condition="'$(_RedRtVersion)' != ''">$(_RedRtVersion.Replace('\', '\\').Replace('"', '\"'))</_RedRtVersionEscaped>
       <_BundledVerFile>$(IntermediateOutputPath)AssemblyVersionInfo.g.cs</_BundledVerFile>
     </PropertyGroup>
     <ItemGroup>
@@ -96,6 +98,7 @@
       <_BundledVerLines Include="        public const string OpenSr = &quot;$(_OpenSrVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
       <_BundledVerLines Include="        public const string CameraFilters = &quot;$(_CameraFiltersVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
       <_BundledVerLines Include="        public const string RtxRemixMc = &quot;$(_RtxMcVersion.Replace('\', '\\').Replace('&quot;', '\&quot;'))&quot;%3B" />
+      <_BundledVerLines Include="        public const string RedRt = &quot;$(_RedRtVersionEscaped)&quot;%3B" />
       <_BundledVerLines Include="    }" />
       <_BundledVerLines Include="}" />
       <Compile Include="$(_BundledVerFile)" />
