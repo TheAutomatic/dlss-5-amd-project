@@ -2873,18 +2873,18 @@ namespace OptScalerNR.Launcher
             return DownloadWithFallback(url, maxBytes, timeoutMs, cleanMirror, cleanProxy, false);
         }
 
-        byte[] DownloadWithFallback(string url, int maxBytes, int timeoutMs, string cleanMirror, UpdateProxyConfig cleanProxy, bool allowCustomOrigin)
+        byte[] DownloadWithFallback(string url, int maxBytes, int timeoutMs, string cleanMirror, UpdateProxyConfig cleanProxy, bool allowCustomOrigin, bool sameHostOnly = false)
         {
             try
             {
-                var r = FetchHttps(url, "GET", maxBytes, timeoutMs, cleanMirror, "", cleanProxy, allowCustomOrigin);
+                var r = FetchHttps(url, "GET", maxBytes, timeoutMs, cleanMirror, "", cleanProxy, allowCustomOrigin, sameHostOnly);
                 if (r.StatusCode == 200 && r.Body != null) return r.Body;
                 throw new InvalidOperationException("HTTP " + r.StatusCode.ToString(CultureInfo.InvariantCulture));
             }
             catch
             {
                 if (string.IsNullOrEmpty(cleanMirror)) throw;
-                var r2 = FetchHttps(url, "GET", maxBytes, timeoutMs, "", "", cleanProxy, allowCustomOrigin);
+                var r2 = FetchHttps(url, "GET", maxBytes, timeoutMs, "", "", cleanProxy, allowCustomOrigin, sameHostOnly);
                 if (r2.StatusCode == 200 && r2.Body != null) return r2.Body;
                 throw;
             }
@@ -3071,7 +3071,7 @@ namespace OptScalerNR.Launcher
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (!srcChanged && cmp.HasValue && cmp.Value <= 0) return false;
                     EnsureUpdatesDirWritable();
-                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest);
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest, !hasSha);
                     var actual = Sha256Hex(zip);
                     if (hasSha && !string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("CameraFilters archive SHA-256 mismatch.");
@@ -3099,7 +3099,7 @@ namespace OptScalerNR.Launcher
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (!srcChanged && cmp.HasValue && cmp.Value <= 0) return false;
                     EnsureUpdatesDirWritable();
-                    var zip64 = DownloadWithFallback(spec.Win64Url, MaxDlssnrArchiveBytes, 300000, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest);
+                    var zip64 = DownloadWithFallback(spec.Win64Url, MaxDlssnrArchiveBytes, 300000, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest, !hasSha64);
                     var sha64 = Sha256Hex(zip64);
                     if (hasSha64 && !string.Equals(sha64, spec.Win64Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("DLSSNR-AMD x86_64 archive SHA-256 mismatch.");
@@ -3113,7 +3113,7 @@ namespace OptScalerNR.Launcher
                         {
                             if (!IsAllowedManifestTargetUrl("dlssnr", spec.Win32Url, urlRef))
                                 throw new InvalidOperationException("Invalid DLSSNR-AMD i686 asset URL.");
-                            zip32 = DownloadWithFallback(spec.Win32Url, MaxDlssnrArchiveBytes, 300000, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest);
+                            zip32 = DownloadWithFallback(spec.Win32Url, MaxDlssnrArchiveBytes, 300000, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest, !hasSha32);
                             var sha32 = Sha256Hex(zip32);
                             if (hasSha32 && !string.Equals(sha32, spec.Win32Sha256, StringComparison.OrdinalIgnoreCase))
                                 throw new InvalidDataException("DLSSNR-AMD i686 archive SHA-256 mismatch.");

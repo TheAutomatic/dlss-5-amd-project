@@ -2217,6 +2217,7 @@ class UpdateManager:
         clean_mirror: str,
         clean_proxy: dict,
         allow_custom_origin: bool = False,
+        same_host_only: bool = False,
     ) -> bytes:
         try:
             st, payload, _ = _http_get_bytes(
@@ -2226,6 +2227,7 @@ class UpdateManager:
                 mirror=clean_mirror,
                 proxy=clean_proxy,
                 allow_custom_origin=allow_custom_origin,
+                same_host_only=same_host_only,
             )
             if st == 200 and payload is not None:
                 return payload
@@ -2240,6 +2242,7 @@ class UpdateManager:
                 mirror="",
                 proxy=clean_proxy,
                 allow_custom_origin=allow_custom_origin,
+                same_host_only=same_host_only,
             )
             if st == 200 and payload is not None:
                 return payload
@@ -2460,7 +2463,7 @@ class UpdateManager:
                 raise ValueError("Invalid CameraFilters manifest entry.")
             data = self._download_with_fallback(
                 url, MAX_COMPONENT_ARCHIVE_BYTES, 60.0, "" if is_direct else clean_mirror, clean_proxy,
-                allow_custom_origin=is_direct or is_custom_manifest,
+                allow_custom_origin=is_direct or is_custom_manifest, same_host_only=not has_sha,
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if has_sha and actual_sha != expected_sha:
@@ -2514,7 +2517,7 @@ class UpdateManager:
                 raise ValueError("Invalid DLSSNR-AMD manifest entry for this architecture.")
             data = self._download_with_fallback(
                 url, MAX_DLSSNR_ARCHIVE_BYTES, 300.0, "" if is_direct else clean_mirror, clean_proxy,
-                allow_custom_origin=is_direct or is_custom_manifest,
+                allow_custom_origin=is_direct or is_custom_manifest, same_host_only=not has_sha,
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if has_sha and actual_sha != expected_sha:

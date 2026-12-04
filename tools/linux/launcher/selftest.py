@@ -636,6 +636,20 @@ class TestUpdates(unittest.TestCase):
             self.assertTrue(get.call_args.kwargs["same_host_only"])
             self.assertFalse(head.call_args.kwargs.get("mirror"))
 
+    def test_same_host_only_download_stops_before_cross_host_request(self):
+        first = "https://github.com/repo/file.zip"
+        for location, allowed in (("/repo/moved.zip", True), ("https://release-assets.githubusercontent.com/file.zip", False)):
+            with self.subTest(location=location), patch.object(updates, "_open_https_once", side_effect=[
+                (302, {"Location": location}, b""), (200, {}, b"verified separately"),
+            ]) as request:
+                if allowed:
+                    self.assertEqual(updates._http_get_bytes(first, 1024, same_host_only=True)[1], b"verified separately")
+                    self.assertEqual(request.call_count, 2)
+                else:
+                    with self.assertRaisesRegex(ValueError, "cross-host"):
+                        updates._http_get_bytes(first, 1024, same_host_only=True)
+                    self.assertEqual(request.call_count, 1)
+
     def test_mirror_sanitizer_blocks_ssrf_and_http(self):
         self.assertEqual(updates.sanitize_mirror(""), "")
         self.assertEqual(updates.sanitize_mirror("https://gh-proxy.com"), "https://gh-proxy.com/")
