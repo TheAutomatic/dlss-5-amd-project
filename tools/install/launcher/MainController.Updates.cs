@@ -1002,7 +1002,10 @@ namespace OptScalerNR.Launcher
 
         async Task TryRefreshOverridesAlongsideWikiAsync()
         {
-            if (_updates == null || _recommendations == null || LauncherUpdateManager.IsNetworkDisabled()) return;
+            if (_updates == null || _recommendations == null || LauncherUpdateManager.IsNetworkDisabled() ||
+                _updatesChecking || !string.IsNullOrEmpty(_updatesBusyTarget) || _writeBusy) return;
+            _updatesBusyTarget = "launcherOverrides";
+            RefreshUpdatesUi();
             try
             {
                 var proxy = CurrentUpdateProxy();
@@ -1013,6 +1016,11 @@ namespace OptScalerNR.Launcher
                 _lastUpdateSnapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
             }
             catch { }
+            finally
+            {
+                _updatesBusyTarget = "";
+                if (!_window.Dispatcher.HasShutdownStarted) RefreshUpdatesUi();
+            }
         }
 
         static string FormatRelativeChecked(long unixSec, bool zh)

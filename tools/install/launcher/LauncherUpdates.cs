@@ -420,6 +420,7 @@ namespace OptScalerNR.Launcher
         string _dlssnrSourceError = "";
         string _cameraFiltersSourceError = "";
         HttpWebRequest _activeRequest;
+        readonly HashSet<TcpClient> _activeTunnels = new HashSet<TcpClient>();
         bool _disposed;
 
         public LauncherUpdateManager(string settingsDir, string currentVersion)
@@ -1222,7 +1223,8 @@ namespace OptScalerNR.Launcher
             try
             {
                 File.WriteAllBytes(tmp, bytes);
-                File.Copy(tmp, destPath, true);
+                if (File.Exists(destPath)) File.Replace(tmp, destPath, null);
+                else File.Move(tmp, destPath);
             }
             finally
             {
@@ -1261,6 +1263,8 @@ namespace OptScalerNR.Launcher
                 var p = segs[i];
                 if (p.Length == 0 || p == ".") continue;
                 if (p == "..") throw new InvalidDataException("Path traversal in archive: " + raw);
+                if (p.EndsWith(".", StringComparison.Ordinal) || p.EndsWith(" ", StringComparison.Ordinal))
+                    throw new InvalidDataException("Archive path segment ends in a dot or space: " + raw);
                 for (var j = 0; j < p.Length; j++)
                     if (p[j] < 0x20 || p[j] == 0x7F) throw new InvalidDataException("Control character in archive path.");
                 parts.Add(p);
@@ -1786,43 +1790,50 @@ namespace OptScalerNR.Launcher
             string te;
             if (headers.TryGetValue("Transfer-Encoding", out te) && te.IndexOf("chunked", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                var buf = new List<byte>(leftover);
-                var output = new MemoryStream();
-                var tmp = new byte[16384];
-                while (true)
+                var buffer = new byte[16384];
+                Buffer.BlockCopy(leftover, 0, buffer, 0, leftover.Length);
+                int offset = 0, count = leftover.Length;
+                Action fill = delegate
                 {
-                    var crlf = FindCrlf(buf);
-                    while (crlf < 0)
+                    if (offset < count) return;
+                    count = s.Read(buffer, 0, buffer.Length);
+                    offset = 0;
+                    if (count == 0) throw new IOException("Truncated chunked HTTP response.");
+                };
+                Func<int> readByte = delegate { fill(); return buffer[offset++]; };
+                using (var output = new MemoryStream())
+                {
+                    while (true)
                     {
-                        if (buf.Count > 4096) throw new InvalidDataException("Chunk size line too long.");
-                        var n = s.Read(tmp, 0, tmp.Length);
-                        if (n <= 0) throw new IOException("Truncated chunked HTTP response.");
-                        for (var i = 0; i < n; i++) buf.Add(tmp[i]);
-                        crlf = FindCrlf(buf);
+                        var sizeLine = new StringBuilder();
+                        int ch;
+                        while ((ch = readByte()) != 13)
+                        {
+                            if (sizeLine.Length >= 4096) throw new InvalidDataException("Chunk size line too long.");
+                            sizeLine.Append((char)ch);
+                        }
+                        if (readByte() != 10) throw new InvalidDataException("Missing CRLF after chunk size.");
+                        var size = sizeLine.ToString();
+                        var semi = size.IndexOf(';');
+                        if (semi >= 0) size = size.Substring(0, semi);
+                        int remaining;
+                        if (!int.TryParse(size.Trim(), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out remaining) || remaining < 0)
+                            throw new InvalidDataException("Invalid chunk size.");
+                        if (output.Length + remaining > maxBytes)
+                            throw new InvalidDataException("Response stream exceeded maximum allowed size.");
+                        if (remaining == 0) return output.ToArray();
+                        while (remaining > 0)
+                        {
+                            fill();
+                            int n = Math.Min(remaining, count - offset);
+                            output.Write(buffer, offset, n);
+                            offset += n;
+                            remaining -= n;
+                        }
+                        if (readByte() != 13 || readByte() != 10)
+                            throw new InvalidDataException("Missing CRLF after HTTP chunk.");
                     }
-                    if (crlf > 4096) throw new InvalidDataException("Chunk size line too long.");
-                    var sizeLine = Encoding.ASCII.GetString(buf.GetRange(0, crlf).ToArray());
-                    buf.RemoveRange(0, crlf + 2);
-                    var semi = sizeLine.IndexOf(';');
-                    if (semi >= 0) sizeLine = sizeLine.Substring(0, semi);
-                    int chunkLen;
-                    if (!int.TryParse(sizeLine.Trim(), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out chunkLen) || chunkLen < 0)
-                        throw new InvalidDataException("Invalid chunk size.");
-                    if (output.Length + chunkLen > maxBytes)
-                        throw new InvalidDataException("Response stream exceeded maximum allowed size.");
-                    if (chunkLen == 0) break;
-                    while (buf.Count < chunkLen + 2)
-                    {
-                        var n = s.Read(tmp, 0, tmp.Length);
-                        if (n <= 0) throw new IOException("Truncated chunk payload.");
-                        for (var i = 0; i < n; i++) buf.Add(tmp[i]);
-                    }
-                    output.Write(buf.GetRange(0, chunkLen).ToArray(), 0, chunkLen);
-                    if (buf[chunkLen] != 13 || buf[chunkLen + 1] != 10)
-                        throw new InvalidDataException("Missing CRLF after HTTP chunk.");
-                    buf.RemoveRange(0, chunkLen + 2);
                 }
-                return output.ToArray();
             }
 
             string clStr;
@@ -1855,13 +1866,6 @@ namespace OptScalerNR.Launcher
             }
         }
 
-        static int FindCrlf(List<byte> buf)
-        {
-            for (var i = 0; i <= buf.Count - 2; i++)
-                if (buf[i] == 13 && buf[i + 1] == 10) return i;
-            return -1;
-        }
-
         HttpFetchResult ExecuteTunnelHttpOnce(Uri targetUri, string method, int maxBytes, int timeoutMs, string ifNoneMatch, UpdateProxyConfig proxy)
         {
             var targetHost = targetUri.Host;
@@ -1870,17 +1874,22 @@ namespace OptScalerNR.Launcher
             if (targetHost.IndexOf('\r') >= 0 || targetHost.IndexOf('\n') >= 0 || pathQ.IndexOf('\r') >= 0 || pathQ.IndexOf('\n') >= 0)
                 throw new InvalidDataException("Invalid characters in request URL.");
 
-            using (var tcp = new TcpClient())
+            var tcp = new TcpClient();
+            try
             {
+                lock (_gate)
+                {
+                    if (_disposed) throw new ObjectDisposedException("LauncherUpdateManager");
+                    _activeTunnels.Add(tcp);
+                }
                 tcp.ReceiveTimeout = timeoutMs;
                 tcp.SendTimeout = timeoutMs;
                 var ar = tcp.BeginConnect(proxy.Host, proxy.Port, null, null);
-                if (!ar.AsyncWaitHandle.WaitOne(timeoutMs))
+                using (var connected = ar.AsyncWaitHandle)
                 {
-                    try { tcp.Close(); } catch { }
-                    throw new TimeoutException("Proxy connection timed out.");
+                    if (!connected.WaitOne(timeoutMs)) throw new TimeoutException("Proxy connection timed out.");
+                    tcp.EndConnect(ar);
                 }
-                tcp.EndConnect(ar);
 
                 Stream baseStream = tcp.GetStream();
                 SslStream outerSsl = null;
@@ -1969,6 +1978,11 @@ namespace OptScalerNR.Launcher
                     if (innerSsl != null) try { innerSsl.Dispose(); } catch { }
                     if (outerSsl != null) try { outerSsl.Dispose(); } catch { }
                 }
+            }
+            finally
+            {
+                try { tcp.Close(); } catch { }
+                lock (_gate) _activeTunnels.Remove(tcp);
             }
         }
 
@@ -2796,6 +2810,7 @@ namespace OptScalerNR.Launcher
                         catch { }
                     }
 
+                    var manifestFetched = manifest != null;
                     UpdateManifestDlssnrItem directDnr = null;
                     UpdateManifestBinaryItem directCf = null;
                     var dnrErr = "";
@@ -2831,14 +2846,14 @@ namespace OptScalerNR.Launcher
                             if (!string.IsNullOrEmpty(cfSrc)) manifest.CameraFilters = directCf;
                         }
 
-                        if (manifest != null || !string.IsNullOrEmpty(fbTag))
+                        if (manifest != null)
                         {
-                            if (manifest != null)
-                            {
-                                _state.Manifest = manifest;
-                                _state.ManifestEtag = newEtag;
-                            }
-                            if (!string.IsNullOrEmpty(fbTag)) _state.FallbackStableTag = fbTag;
+                            _state.Manifest = manifest;
+                            _state.ManifestEtag = newEtag;
+                        }
+                        if (!string.IsNullOrEmpty(fbTag)) _state.FallbackStableTag = fbTag;
+                        if (manifestFetched)
+                        {
                             _state.CheckedAt = NowUnix();
                             _state.LastStatus = "ok";
                             _state.LastError = "";
@@ -3022,7 +3037,8 @@ namespace OptScalerNR.Launcher
                     var actual = Sha256Hex(data);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Launcher overrides SHA-256 mismatch.");
-                    recommendations.ApplyOverridesPayload(data);
+                    if (recommendations.ApplyOverridesPayload(data) == "busy")
+                        throw new InvalidOperationException("Another launcher is updating recommendations.");
                     return true;
                 }
 
@@ -4407,14 +4423,18 @@ namespace OptScalerNR.Launcher
 
         public void Dispose()
         {
-            _disposed = true;
             HttpWebRequest req;
+            TcpClient[] tunnels;
             lock (_gate)
             {
+                _disposed = true;
                 req = _activeRequest;
                 _activeRequest = null;
+                tunnels = new TcpClient[_activeTunnels.Count];
+                _activeTunnels.CopyTo(tunnels);
             }
             if (req != null) { try { req.Abort(); } catch { } }
+            foreach (var tunnel in tunnels) { try { tunnel.Close(); } catch { } }
         }
     }
 }
