@@ -815,20 +815,20 @@ class TestUpdates(unittest.TestCase):
             write(root / "launcher" / "__main__.py", "raise SystemExit(1)\n")
             write(root / "VERSION", "2.2.0\n")
             cmd = [sys.executable, "-m", "launcher"]
-            self.assertFalse(launcher_app._start_updated_launcher(cmd, root, backup.name, os.environ))
+            self.assertIsNone(launcher_app._run_updated_launcher(cmd, root, backup.name, os.environ))
             self.assertFalse(backup.exists())
             self.assertEqual((root / "VERSION").read_text(), "2.1.0\n")
             self.assertEqual(subprocess.check_output(cmd, cwd=root, text=True).strip(), "previous launcher")
 
-    def test_confirmed_launcher_restart_discards_backup(self):
+    def test_confirmed_launcher_restart_discards_backup_and_waits_for_child(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             backup = root / ".launcher-backup-deadbeef"
             write(backup / "launcher" / "__main__.py", "# previous launcher\n")
             write(root / "launcher" / "__main__.py",
-                  "import os\nos.write(int(os.environ['OPTISCALER_NR_READY_FD']), b'1')\n")
+                  "import os\nos.write(int(os.environ['OPTISCALER_NR_READY_FD']), b'1')\nraise SystemExit(7)\n")
             cmd = [sys.executable, "-m", "launcher"]
-            self.assertTrue(launcher_app._start_updated_launcher(cmd, root, backup.name, os.environ))
+            self.assertEqual(launcher_app._run_updated_launcher(cmd, root, backup.name, os.environ), 7)
             self.assertFalse(backup.exists())
             self.assertTrue((root / "launcher" / "__main__.py").is_file())
 

@@ -17,9 +17,10 @@ from .server import App, make_server, url_for
 from .state import State
 
 
-def _start_updated_launcher(cmd, root: Path, backup: str, env: dict) -> bool:
+def _run_updated_launcher(cmd, root: Path, backup: str, env: dict) -> int | None:
     reader, writer = os.pipe()
     child = None
+    ready = False
     try:
         try:
             child = subprocess.Popen(
@@ -28,19 +29,20 @@ def _start_updated_launcher(cmd, root: Path, backup: str, env: dict) -> bool:
             )
         finally:
             os.close(writer)
-        if select.select([reader], [], [], 30)[0] and os.read(reader, 1) == b"1":
-            shutil.rmtree(root / backup, ignore_errors=True)
-            return True
+        ready = bool(select.select([reader], [], [], 30)[0]) and os.read(reader, 1) == b"1"
     except OSError as e:
         print("Cannot restart the updated launcher: %s" % e, file=sys.stderr)
     finally:
         os.close(reader)
+    if ready:
+        shutil.rmtree(root / backup, ignore_errors=True)
+        return child.wait()
     if child is not None:
         if child.poll() is None:
             child.kill()
         child.wait()
     updates.UpdateManager.restore_launcher_backup(root, backup)
-    return False
+    return None
 
 
 def main(argv=None) -> int:
@@ -82,10 +84,6 @@ def main(argv=None) -> int:
     except OSError as e:
         print("Cannot listen on 127.0.0.1:%d: %s" % (args.port, e), file=sys.stderr)
         return 1
-    ready_fd = os.environ.pop("OPTISCALER_NR_READY_FD", "")
-    if ready_fd:
-        with os.fdopen(int(ready_fd), "wb") as ready:
-            ready.write(b"1")
     url = url_for(app)
     print("%s %s (%s) - %s" % (APP_NAME, pkg.version, pkg.arch, pkg.root or "no package"), flush=True)
     print("UI: %s" % url, flush=True)
@@ -94,6 +92,10 @@ def main(argv=None) -> int:
         app.shutdown()
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
+    ready_fd = os.environ.pop("OPTISCALER_NR_READY_FD", "")
+    if ready_fd:
+        with os.fdopen(int(ready_fd), "wb") as ready:
+            ready.write(b"1")
 
     threading.Thread(target=app.watchdog, name="watchdog", daemon=True).start()
     if not args.no_browser:
@@ -110,10 +112,12 @@ def main(argv=None) -> int:
     if getattr(app, "restart_requested", False) and pkg.root:
         cmd = [sys.executable, "-m", "launcher", "--no-browser", "--port", str(app.port), "--package", str(pkg.root)]
         env = dict(os.environ, OPTISCALER_NR_SESSION_TOKEN=app.token, OPTISCALER_NR_PACKAGE=str(pkg.root))
-        if not _start_updated_launcher(cmd, pkg.root, app.launcher_backup, env):
-            print("Updated launcher did not start; restored the previous version.", file=sys.stderr)
-            os.chdir(pkg.root)
-            os.execve(sys.executable, cmd, env)
+        status = _run_updated_launcher(cmd, pkg.root, app.launcher_backup, env)
+        if status is not None:
+            return 128 - status if status < 0 else status
+        print("Updated launcher did not start; restored the previous version.", file=sys.stderr)
+        os.chdir(pkg.root)
+        os.execve(sys.executable, cmd, env)
     return 0
 
 
