@@ -14,7 +14,11 @@
       "tag": "v2.2.0-alpha4",
       "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0-alpha4",
       "summaryZh": "新增自定义清单/仓库多更新源与 DLSSNR 精简包优先/完整包兜底，完善热更后游戏文件与 OptiPatcher 差异检测，精简 CameraFilters 卡片文案，并修复跨源缓存/ETag 切换等细节",
-      "summaryEn": "Added multi-source update channels (custom manifest & per-component repo sources with DLSSNR slim-first/full fallback), completed installed game diff checks for hot-updated files & OptiPatcher, simplified CameraFilters card copy, and fixed ETag/cache switching bugs"
+      "summaryEn": "Added multi-source update channels (custom manifest & per-component repo sources with DLSSNR slim-first/full fallback), completed installed game diff checks for hot-updated files & OptiPatcher, simplified CameraFilters card copy, and fixed ETag/cache switching bugs",
+      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha4/OptiScalerNR-Launcher-Update-Windows.zip",
+      "winUpdateSha256": "54576d61652e4f56ce73ec782ed31978d288b750d3202fa22329d31d36028c16",
+      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha4/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+      "linuxUpdateSha256": "5d02b79994f6950f66b004ac75782c72d878fc994b7c910a318344f8e450bd95"
     }
   },
   "optipatcher": {
