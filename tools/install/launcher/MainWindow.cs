@@ -106,6 +106,8 @@ namespace OptScalerNR.Launcher
         WorkerSession _session;
         Mutex _targetMutex;
         readonly string _settingsDir;
+        readonly bool _isCustomSettingsDir;
+        bool _suppressLocalDataWrites;
         readonly string _settingsPath;
         readonly string _legacySettingsPath;
         readonly string _libraryPath;
@@ -294,6 +296,7 @@ namespace OptScalerNR.Launcher
                 if (author != null) author.Click += (s, e) => OpenUrl((string)((Button)s).ToolTip);
             }
 
+            _isCustomSettingsDir = settingsDirectory != null;
             _settingsDir = settingsDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptScalerNR", "Launcher");
             _settingsPath = Path.Combine(_settingsDir, "settings.json");
             _legacySettingsPath = settingsDirectory == null ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.json") : Path.Combine(settingsDirectory, "legacy-launcher", "settings.json");
@@ -546,6 +549,7 @@ namespace OptScalerNR.Launcher
             if (_settingsPage != null) _settingsPage.Visibility = toSettings ? Visibility.Visible : Visibility.Collapsed;
             if (_settingsTab != null) _settingsTab.Content = L("设置", "Settings");
             if (_settingsTab != null) _settingsTab.ToolTip = L("设置", "Settings");
+            if (toSettings) RefreshStorageSizesAsync();
         }
 
         void ToggleLanguage()
@@ -611,11 +615,12 @@ namespace OptScalerNR.Launcher
             {
                 RunScan(_allGames.Count > 0);
             }
-            ScheduleStartupUpdateCheck();
+            StartStartupMaintenanceAndUpdateCheck();
         }
 
         void WriteStartupMeasure()
         {
+            if (_suppressLocalDataWrites) return;
             try
             {
                 Directory.CreateDirectory(_settingsDir);
@@ -1098,7 +1103,7 @@ namespace OptScalerNR.Launcher
 
         void SaveSettings()
         {
-            if (_loadingSettings) return;
+            if (_loadingSettings || _suppressLocalDataWrites) return;
             try
             {
                 Directory.CreateDirectory(_settingsDir);
@@ -1215,6 +1220,7 @@ namespace OptScalerNR.Launcher
 
         void SaveLibraryCache()
         {
+            if (_suppressLocalDataWrites) return;
             try
             {
                 Directory.CreateDirectory(_settingsDir);
@@ -1947,7 +1953,8 @@ namespace OptScalerNR.Launcher
             {
                 RequestId = Guid.NewGuid().ToString("N"),
                 Action = "scan",
-                PackageRoot = _packageRoot
+                PackageRoot = _packageRoot,
+                UpdatesDir = _updates != null ? _updates.UpdatesDir : null
             };
 
             var work = Path.Combine(Path.GetTempPath(), "OptScalerNR-launcher", req.RequestId);
@@ -2163,7 +2170,8 @@ namespace OptScalerNR.Launcher
                 ProxyChoice = "auto",
                 BackendChoice = "auto",
                 ExplicitDecisions = _decisions,
-                PackageRoot = _packageRoot
+                PackageRoot = _packageRoot,
+                UpdatesDir = _updates != null ? _updates.UpdatesDir : null
             };
 
             var work = Path.Combine(Path.GetTempPath(), "OptScalerNR-launcher", req.RequestId);
@@ -3108,6 +3116,7 @@ namespace OptScalerNR.Launcher
                 Backends = installing ? checkedBackends.ToArray() : null,
                 ActiveBackend = (installing && !checkedBackends.Contains("none")) ? "mochizuki" : null,
                 PackageRoot = _packageRoot,
+                UpdatesDir = _updates != null ? _updates.UpdatesDir : null,
                 ExplicitDecisions = _decisions,
                 InstallMode = installMode,
                 GameBitness = GameBitnessOverride(),

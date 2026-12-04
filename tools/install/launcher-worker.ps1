@@ -605,6 +605,9 @@ $ErrorActionPreference = 'Continue'
 $proxyForSetup = if ($isRtxRemixMc) { 'dxgi.dll' } elseif ($script:resolved) { $script:resolved } else { 'dxgi.dll' }
 $modeArgs = @('-InstallMode', $installMode)
 if ($gameBitness -eq 32) { $modeArgs += @('-GameBitness', '32') }
+if ($req.PSObject.Properties['updatesDir'] -and $req.updatesDir) {
+    $modeArgs += @('-UpdatesDir', [string]$req.updatesDir)
+}
 if ($dec -and $dec.PSObject.Properties['renoDX'] -and $dec.renoDX) {
     $modeArgs += @('-RenoDX', [string]$dec.renoDX)
 }

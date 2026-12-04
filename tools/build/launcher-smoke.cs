@@ -819,6 +819,80 @@ static class LauncherSmoke
                       string.IsNullOrEmpty((string)pState.GetType().GetField("ManifestEtag").GetValue(pState)),
                     "SetUpdateSources clears ETag and CheckedAt when switching component source back to Default");
                 if (persistMgr is IDisposable) ((IDisposable)persistMgr).Dispose();
+
+                // Verify portable updates migration, stale/orphan sweep, SafeDeleteDirectory, and LocalData isolation
+                var migRoot = Path.Combine(tmpBvRoot, "mig");
+                var legBase = Path.Combine(migRoot, "legacy");
+                var legUpd = Path.Combine(legBase, "updates");
+                var newBase = Path.Combine(migRoot, "portable");
+                Directory.CreateDirectory(legBase);
+                Directory.CreateDirectory(newBase);
+                var legMgr = Activator.CreateInstance(updType, new object[] { legBase, "2.2.0-alpha3" });
+                var stageOpenRrMethod = updType.GetMethod("StageOpenRrZip", BindingFlags.Instance | BindingFlags.Public);
+                var orrZip = BuildSmokeZip(new[] { "OptiScaler/plugins/openrr-amd.asi", "openrr-amd/shaders/s.spv" }, new[] { pe64, dummySpv });
+                var orrSha = (string)shaMethod.Invoke(null, new object[] { orrZip });
+                Check((bool)stageDlssnrMethod.Invoke(legMgr, new object[] { zip64, null, "0.1.0m99", sha64, "2026-12-04", pkgEmpty }),
+                    "legacy manager stages newer dlssnr for migration");
+                Check((bool)stageOpenRrMethod.Invoke(legMgr, new object[] { orrZip, "0.1.0", orrSha, "2026-12-01" }),
+                    "legacy manager stages obsolete openrr for skip verification");
+                Directory.CreateDirectory(Path.Combine(legUpd, ".stage-outer"));
+                Directory.CreateDirectory(Path.Combine(legUpd, "dlssnr", ".stage-deadbeef"));
+                if (legMgr is IDisposable) ((IDisposable)legMgr).Dispose();
+
+                var newMgr = Activator.CreateInstance(updType, new object[] { newBase, "2.2.0-alpha3", legUpd });
+                var migrateMethod = updType.GetMethod("MigrateLegacyUpdates", BindingFlags.Instance | BindingFlags.Public);
+                var sweepMethod = updType.GetMethod("SweepStaleUpdates", BindingFlags.Instance | BindingFlags.Public);
+                var migCount = (int)migrateMethod.Invoke(newMgr, new object[] { pkgEmpty });
+                var migPtr = resolveDlssnrMethod.Invoke(newMgr, null);
+                Check(migCount >= 1 && migPtr != null && (string)Member(migPtr, "Version") == "0.1.0m99",
+                    "MigrateLegacyUpdates moves newer dlssnr to launcher updates folder");
+                Check(!Directory.Exists(legUpd), "MigrateLegacyUpdates deletes legacy updates folder when complete");
+                Check(!Directory.Exists(Path.Combine(newBase, "updates", "openrr")),
+                    "MigrateLegacyUpdates skips obsolete openrr superseded by bundled version");
+
+                // SweepStaleUpdates removes orphan staging, stale non-active dirs, and superseded components while keeping custom-source active
+                Check((bool)stageDlssnrWithSrcMethod.Invoke(newMgr, new object[] { zip64, null, "0.1.0-hotfix", sha64, "2026-12-04", pkgEmpty, "gitlab" }),
+                    "stage custom-source dlssnr before SweepStaleUpdates");
+                var activeSrcPtr = resolveDlssnrMethod.Invoke(newMgr, null);
+                var activeSrcSha12 = (string)Member(activeSrcPtr, "Dir");
+                var orphanStage = Path.Combine(newBase, "updates", ".stage-orphan");
+                var staleDnrDir = Path.Combine(newBase, "updates", "dlssnr", "111111111111");
+                var obsOrrRoot = Path.Combine(newBase, "updates", "openrr");
+                Directory.CreateDirectory(orphanStage);
+                Directory.CreateDirectory(staleDnrDir);
+                Directory.CreateDirectory(Path.Combine(obsOrrRoot, "222222222222"));
+                File.WriteAllText(Path.Combine(obsOrrRoot, "active.json"),
+                    "{\"dir\":\"222222222222\",\"version\":\"0.1.0\",\"sha256\":\"" + new string('e', 64) + "\"}");
+                var swept = (int)sweepMethod.Invoke(newMgr, new object[] { pkgEmpty });
+                Check(swept >= 3 && !Directory.Exists(orphanStage) && !Directory.Exists(staleDnrDir) && !Directory.Exists(obsOrrRoot),
+                    "SweepStaleUpdates removes orphan, stale, and superseded directories");
+                var afterSweepPtr = resolveDlssnrMethod.Invoke(newMgr, null);
+                Check(afterSweepPtr != null && (string)Member(afterSweepPtr, "Dir") == activeSrcSha12 &&
+                      (string)Member(afterSweepPtr, "Source") == "gitlab",
+                    "SweepStaleUpdates preserves active custom-source component");
+                if (newMgr is IDisposable) ((IDisposable)newMgr).Dispose();
+
+                var measureMethod = updType.GetMethod("MeasureDirectoryBytes", BindingFlags.Static | BindingFlags.Public);
+                var safeDelMethod = updType.GetMethod("SafeDeleteDirectory", BindingFlags.Static | BindingFlags.Public);
+                var delTestDir = Path.Combine(migRoot, "del-test");
+                var roFile = Path.Combine(delTestDir, "sub", "ro.txt");
+                Directory.CreateDirectory(Path.GetDirectoryName(roFile));
+                File.WriteAllText(roFile, "readonly-payload");
+                File.SetAttributes(roFile, FileAttributes.ReadOnly);
+                Check((long)measureMethod.Invoke(null, new object[] { delTestDir }) > 0L, "MeasureDirectoryBytes counts files");
+                var delArgs = new object[] { delTestDir, null };
+                var delOk = (bool)safeDelMethod.Invoke(null, delArgs);
+                Check(delOk && !Directory.Exists(delTestDir), "SafeDeleteDirectory clears ReadOnly and deletes tree");
+
+                var fakeCustomDir = Path.Combine(migRoot, "custom-settings");
+                var fakeLocalDir = Path.Combine(migRoot, "fake-local");
+                Directory.CreateDirectory(fakeCustomDir);
+                Directory.CreateDirectory(Path.Combine(fakeLocalDir, "OptScalerNR"));
+                var collectMethod = _controller.GetType().GetMethod("CollectLocalDataTargets", BindingFlags.Static | BindingFlags.NonPublic);
+                var customTargets = (Array)collectMethod.Invoke(null, new object[] { true, fakeCustomDir, fakeLocalDir });
+                Check(customTargets.Length == 1 &&
+                      string.Equals((string)Member(customTargets.GetValue(0), "Path"), fakeCustomDir, StringComparison.OrdinalIgnoreCase),
+                    "CollectLocalDataTargets isolates custom settings directory from real LocalAppData");
             }
             finally
             {
@@ -906,6 +980,23 @@ static class LauncherSmoke
         Invoke("SetLanguage", "en");
         if (sv != null && mirrorPanel != null) { mirrorPanel.BringIntoView(); Pump(250); }
         Shot("win-updates-mirror-light-en", false);
+
+        Invoke("SetTheme", "dark");
+        Invoke("SetLanguage", "zh");
+        var localDataCard = (FrameworkElement)Find("LocalDataCard");
+        var storageRow = (FrameworkElement)Find("UpdatesStorageRow");
+        var openUpdBtn = (Button)Find("UpdatesStorageOpenButton");
+        var clearLocalBtn = (Button)Find("ClearLocalDataButton");
+        var storageMeta = (TextBlock)Find("UpdatesStorageMeta");
+        var localSummary = (TextBlock)Find("LocalDataSummary");
+        if (sv != null && localDataCard != null) { localDataCard.BringIntoView(); Pump(250); }
+        Check(storageRow != null && storageRow.IsVisible && storageRow.ActualHeight > 0 &&
+              openUpdBtn != null && openUpdBtn.IsVisible && !string.IsNullOrEmpty(storageMeta.Text),
+            "UpdatesStorageRow visible and populated in Settings");
+        Check(localDataCard != null && localDataCard.IsVisible && localDataCard.ActualHeight > 0 &&
+              clearLocalBtn != null && clearLocalBtn.IsVisible && !string.IsNullOrEmpty(localSummary.Text),
+            "LocalDataCard visible and populated in Settings");
+        Shot("win-localdata-dark-zh", false);
 
         ((Button)Find("SettingsCloseButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Pump(150);

@@ -1303,6 +1303,10 @@ class UpdateManager:
         self._dlssnr_source_error = ""
         self._camera_filters_source_error = ""
         self._state = self._load_state()
+        try:
+            self.sweep_stale_updates()
+        except Exception:
+            pass
 
     def set_sources(self, manifest_url: str = "", component_sources: Optional[dict] = None) -> None:
         next_manifest = sanitize_manifest_url(manifest_url or "")
@@ -2263,6 +2267,44 @@ class UpdateManager:
                 continue
             if child.is_dir() and not child.is_symlink():
                 shutil.rmtree(child, ignore_errors=True)
+
+    def sweep_stale_updates(self) -> int:
+        """Remove orphan staging dirs, invalid/unreferenced cache dirs, and caches superseded by bundled versions."""
+        removed = 0
+        with self._lock:
+            roots = (
+                (self._openrr_root, getattr(self.pkg, "openrr_version", "") or ""),
+                (self._camera_filters_root, getattr(self.pkg, "camera_filters_version", "") or ""),
+                (self._dlssnr_root, getattr(self.pkg, "upstream_version", "") or ""),
+                (self._rtx_mc_root, getattr(self.pkg, "rtx_remix_mc_version", "") or ""),
+            )
+            for comp_root, bundled_ver in roots:
+                if not comp_root.is_dir() or comp_root.is_symlink():
+                    continue
+                for child in list(comp_root.iterdir()):
+                    if child.is_dir() and not child.is_symlink() and child.name.startswith((".stage-", ".stage32-", ".outer-")):
+                        shutil.rmtree(child, ignore_errors=True)
+                        if not child.exists():
+                            removed += 1
+                ptr = self._read_active_pointer(comp_root)
+                if ptr is None:
+                    shutil.rmtree(comp_root, ignore_errors=True)
+                    if not comp_root.exists():
+                        removed += 1
+                    continue
+                if not str(ptr.get("source") or "").strip() and bundled_ver:
+                    cmp_val = compare_component_versions(ptr["version"], bundled_ver)
+                    if cmp_val is not None and cmp_val <= 0:
+                        shutil.rmtree(comp_root, ignore_errors=True)
+                        if not comp_root.exists():
+                            removed += 1
+                        continue
+                before = [c for c in comp_root.iterdir() if c.is_dir() and not c.is_symlink() and c.name != ptr["dir"]]
+                self._prune_old_dirs(comp_root, ptr["dir"])
+                for c in before:
+                    if not c.exists():
+                        removed += 1
+        return removed
 
     def apply(
         self,

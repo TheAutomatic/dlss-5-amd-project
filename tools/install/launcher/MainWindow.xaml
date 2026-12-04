@@ -1667,6 +1667,40 @@
                     </StackPanel>
                     <TextBlock x:Name="UpdatesSourcesHint" FontSize="11" Foreground="{DynamicResource ThemeFaint}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
+
+                  <!-- Zone 4d: Update cache storage location & size -->
+                  <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
+                  <Border x:Name="UpdatesStorageRow" Padding="16,10">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="UpdatesStorageTitle" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                        <TextBlock x:Name="UpdatesStorageMeta" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <Button x:Name="UpdatesStorageOpenButton" Grid.Column="1" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="8,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"/>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+
+              <TextBlock x:Name="LocalDataSectionHeading" Style="{StaticResource SectionHeader}" FontSize="13" Margin="2,18,0,8"/>
+              <Border x:Name="LocalDataCard" Style="{StaticResource Card}" Padding="16,12">
+                <StackPanel>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                      <TextBlock x:Name="LocalDataTitle" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource ThemeInk}"/>
+                      <TextBlock x:Name="LocalDataSummary" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <Button x:Name="ClearLocalDataButton" Grid.Column="1" Style="{DynamicResource GhostButton}" Height="28" MinHeight="28" Padding="10,0" FontSize="11.5" VerticalAlignment="Center"/>
+                  </Grid>
+                  <TextBlock x:Name="LocalDataDesc" Style="{StaticResource Caption}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
               </Border>
 

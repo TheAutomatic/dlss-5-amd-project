@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
@@ -7,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Path = System.IO.Path;
 
 namespace OptScalerNR.Launcher
 {
@@ -58,6 +62,7 @@ namespace OptScalerNR.Launcher
         Button _updatesOverridesButton, _updatesOverridesReset;
         Button _updatesAlertsToggle, _updatesMirrorToggle, _updatesSourcesToggle;
         Button _updatesProxySave, _updatesMirrorSave, _updatesMirrorClear, _updatesSourcesSave, _updatesSourcesReset;
+        Button _updatesStorageOpenButton, _clearLocalDataButton;
         CheckBox _autoCheckUpdatesToggle, _includePrereleaseToggle;
         CheckBox _notifyLauncherCheck, _notifyDataCheck, _notifyDlssnrCheck, _notifyOpenRrCheck, _notifyOpenSrCheck, _notifyCameraFiltersCheck;
         ComboBox _updatesProxyModeCombo, _updatesDlssnrSourceCombo, _updatesCfSourceCombo;
@@ -68,11 +73,20 @@ namespace OptScalerNR.Launcher
         TextBlock _updatesAlertsBadge, _updatesAlertsHint;
         TextBlock _updatesMirrorBadge, _updatesMirrorHint;
         TextBlock _updatesSourcesBadge, _updatesSourcesHint;
+        TextBlock _updatesStorageMeta, _localDataSummary, _localDataDesc;
         TextBox _updatesProxyHostBox, _updatesProxyPortBox, _updatesMirrorBox, _updatesManifestUrlBox, _updatesDlssnrSourceBox, _updatesCfSourceBox;
         FrameworkElement _updatesAlertsPanel, _updatesMirrorPanel, _updatesProxyHostPanel, _updatesSourcesPanel, _updatesDlssnrSourceCustomRow, _updatesCfSourceCustomRow;
         FrameworkElement _updatesRedRtRow, _updatesRedRtDivider;
         System.Windows.Shapes.Path _updatesAlertsChevron, _updatesMirrorChevron, _updatesSourcesChevron;
         ScrollViewer _settingsScrollViewer;
+
+        bool _storageSizesLoaded;
+        long _updatesDirBytes;
+        bool _updatesDirWritableCached = true;
+        long _localOptScalerBytes, _localDlssnrBytes, _localRedRtBytes;
+        bool _hasLocalOptScaler, _hasLocalDlssnr, _hasLocalRedRt;
+        int _storageSizeGen;
+        bool _localDataCleaning;
 
         static readonly Regex PrereleasePrefixRegex = new Regex(@"^(?:预览版[：:]\s*|Pre-release:\s*)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
@@ -109,8 +123,12 @@ namespace OptScalerNR.Launcher
 
         void InitUpdates()
         {
-            _updates = new LauncherUpdateManager(_settingsDir, GetLauncherProductVersion());
+            _updates = _isCustomSettingsDir
+                ? new LauncherUpdateManager(_settingsDir, GetLauncherProductVersion(), null)
+                : new LauncherUpdateManager(NormalPackageRoot, GetLauncherProductVersion(), Path.Combine(_settingsDir, "updates"));
             _updates.SetPackageRoot(_packageRoot);
+            var startupOverlay = _updates.ResolveActivePresetsOverlayPath();
+            if (!string.IsNullOrEmpty(startupOverlay)) BuiltInAsiPresets.LoadOverlay(startupOverlay);
 
             _updateAvailablePill = _window.FindName("UpdateAvailablePill") as Button;
             _mochiUpdatePill = _window.FindName("MochiUpdatePill") as Button;
@@ -205,6 +223,11 @@ namespace OptScalerNR.Launcher
             _updatesOptiPatcherMeta = _window.FindName("UpdatesOptiPatcherMeta") as TextBlock;
             _updatesPresetsMeta = _window.FindName("UpdatesPresetsMeta") as TextBlock;
             _updatesOverridesMeta = _window.FindName("UpdatesOverridesMeta") as TextBlock;
+            _updatesStorageMeta = _window.FindName("UpdatesStorageMeta") as TextBlock;
+            _updatesStorageOpenButton = _window.FindName("UpdatesStorageOpenButton") as Button;
+            _localDataSummary = _window.FindName("LocalDataSummary") as TextBlock;
+            _localDataDesc = _window.FindName("LocalDataDesc") as TextBlock;
+            _clearLocalDataButton = _window.FindName("ClearLocalDataButton") as Button;
             _settingsScrollViewer = _window.FindName("SettingsScrollViewer") as ScrollViewer;
 
             if (_updateAvailablePill != null) _updateAvailablePill.Click += delegate { OpenUpdatesInSettings(); };
@@ -247,6 +270,8 @@ namespace OptScalerNR.Launcher
             if (_updatesMirrorClear != null) _updatesMirrorClear.Click += delegate { ClearUpdatesMirror(); };
             if (_updatesSourcesSave != null) _updatesSourcesSave.Click += delegate { SaveUpdatesSources(); };
             if (_updatesSourcesReset != null) _updatesSourcesReset.Click += delegate { ResetUpdatesSources(); };
+            if (_updatesStorageOpenButton != null) _updatesStorageOpenButton.Click += delegate { OpenUpdatesStorageFolder(); };
+            if (_clearLocalDataButton != null) _clearLocalDataButton.Click += delegate { RunClearLocalData(); };
 
             if (_updatesProxyModeCombo != null)
                 _updatesProxyModeCombo.SelectionChanged += delegate { OnProxyModeComboChanged(); };
@@ -743,7 +768,7 @@ namespace OptScalerNR.Launcher
             {
                 if (!_window.Dispatcher.HasShutdownStarted)
                 {
-                    SetStatus("当前目录无写入权限，已为你打开下载页面。", "Install folder is read-only; opened release download page.");
+                    SetStatus("当前目录无写入权限（建议将启动器文件夹移动到其他位置），已为你打开下载页面。", "Install folder is read-only (move launcher folder to a writable location); opened release download page.");
                     OpenLatestReleasePage();
                 }
             }
@@ -757,6 +782,35 @@ namespace OptScalerNR.Launcher
                 _updatesBusyTarget = "";
                 if (!_window.Dispatcher.HasShutdownStarted) RefreshUpdatesUi();
             }
+        }
+
+        async void StartStartupMaintenanceAndUpdateCheck()
+        {
+            if (_updates != null)
+            {
+                try
+                {
+                    var root = _packageRoot;
+                    var changed = await Task.Run(delegate
+                    {
+                        var m = _updates.MigrateLegacyUpdates(root);
+                        var s = _updates.SweepStaleUpdates(root);
+                        return m + s;
+                    });
+                    if (_closed || _window.Dispatcher.HasShutdownStarted) return;
+                    if (changed > 0)
+                    {
+                        var ovPath = _updates.ResolveActivePresetsOverlayPath();
+                        if (!string.IsNullOrEmpty(ovPath)) BuiltInAsiPresets.LoadOverlay(ovPath);
+                        OnHotUpdateStateChanged();
+                        _lastUpdateSnapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
+                        RefreshUpdatesUi();
+                    }
+                }
+                catch { }
+            }
+            RefreshStorageSizesAsync();
+            ScheduleStartupUpdateCheck();
         }
 
         void ScheduleStartupUpdateCheck()
@@ -799,6 +853,17 @@ namespace OptScalerNR.Launcher
             }
         }
 
+        void ShowUpdatesDirReadOnlyDialog()
+        {
+            var dir = _updates != null ? Path.GetDirectoryName(_updates.UpdatesDir) : NormalPackageRoot;
+            if (string.IsNullOrEmpty(dir)) dir = NormalPackageRoot;
+            var msg = L(
+                "当前启动器所在目录不可写入：\n" + dir + "\n\n无法在此保存组件更新。建议将整个启动器文件夹移动到其他可写位置（例如 D 盘或非系统受保护目录）后再尝试更新组件。",
+                "The launcher folder is not writable:\n" + dir + "\n\nComponent updates cannot be saved here. Move the launcher folder to a writable location (for example, another drive outside Program Files) and try again.");
+            DialogTheme.Show(_window, msg, L("目录不可写入", "Folder Not Writable"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            SetStatus("当前启动器目录不可写入，请将启动器文件夹移动到其他位置后再试。", "Launcher folder is read-only. Move it to a writable location and retry.");
+        }
+
         async void RunApplyUpdateAsync(string target)
         {
             if (_updates == null || _updatesChecking || !string.IsNullOrEmpty(_updatesBusyTarget) || _writeBusy) return;
@@ -813,11 +878,12 @@ namespace OptScalerNR.Launcher
                 if (target == "all")
                 {
                     var snapBefore = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
-                    var targetList = new System.Collections.Generic.List<string>(new[] { "dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "presetsOverlay", "launcherOverrides", "optipatcher" });
+                    var targetList = new List<string>(new[] { "dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "presetsOverlay", "launcherOverrides", "optipatcher" });
                     if (!string.IsNullOrEmpty(snapBefore.RedRtRemoteVersion)) targetList.Add("redrt");
                     var targets = targetList.ToArray();
                     var applied = 0;
                     string lastErr = "";
+                    bool hitReadOnly = false;
                     for (var i = 0; i < targets.Length; i++)
                     {
                         try
@@ -828,14 +894,21 @@ namespace OptScalerNR.Launcher
                                 if (targets[i] == "redrt") TrySyncInstalledRedRtAfterUpdate();
                             }
                         }
+                        catch (UnauthorizedAccessException)
+                        {
+                            hitReadOnly = true;
+                            break;
+                        }
                         catch (Exception ex) { lastErr = ex.Message; }
                     }
-                    if (_recommendations != null)
+                    if (_recommendations != null && !hitReadOnly)
                     {
                         try { await _recommendations.RefreshAsync(); } catch { }
                     }
-                    OnHotUpdateStateChanged();
-                    if (applied > 0)
+                    if (applied > 0 || !hitReadOnly) OnHotUpdateStateChanged();
+                    if (hitReadOnly && !_window.Dispatcher.HasShutdownStarted)
+                        ShowUpdatesDirReadOnlyDialog();
+                    else if (applied > 0)
                         SetStatus("更新完成（已更新 " + applied.ToString(CultureInfo.InvariantCulture) + " 项）。", "Updated " + applied.ToString(CultureInfo.InvariantCulture) + " item(s).");
                     else if (!string.IsNullOrEmpty(lastErr))
                         SetStatus("更新失败：" + lastErr, "Update failed: " + lastErr);
@@ -863,6 +936,11 @@ namespace OptScalerNR.Launcher
                         SetStatus("当前已是最新版本。", "Already up to date.");
                 }
             }
+            catch (UnauthorizedAccessException)
+            {
+                if (!_window.Dispatcher.HasShutdownStarted)
+                    ShowUpdatesDirReadOnlyDialog();
+            }
             catch (Exception ex)
             {
                 if (!_window.Dispatcher.HasShutdownStarted)
@@ -875,6 +953,7 @@ namespace OptScalerNR.Launcher
                 {
                     _lastUpdateSnapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
                     RefreshUpdatesUi();
+                    RefreshStorageSizesAsync();
                 }
             }
         }
@@ -886,6 +965,7 @@ namespace OptScalerNR.Launcher
             OnHotUpdateStateChanged();
             _lastUpdateSnapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
             RefreshUpdatesUi();
+            RefreshStorageSizesAsync();
             SetStatus("已还原为随包自带版本。", "Restored bundled version.");
         }
 
@@ -1576,6 +1656,301 @@ namespace OptScalerNR.Launcher
 
             RefreshUpdatesMirrorControls();
             RefreshUpdatesSourcesControls();
+            RefreshStorageLabels();
+        }
+
+        internal sealed class LocalDataTarget
+        {
+            public string Label;
+            public string Path;
+            public bool IsRedRt;
+        }
+
+        internal static LocalDataTarget[] CollectLocalDataTargets(bool isCustomSettingsDir, string settingsDir, string localAppDataRoot)
+        {
+            var list = new List<LocalDataTarget>();
+            if (isCustomSettingsDir)
+            {
+                if (!string.IsNullOrWhiteSpace(settingsDir) && Directory.Exists(settingsDir))
+                {
+                    var name = Path.GetFileName(settingsDir.TrimEnd('\\', '/'));
+                    list.Add(new LocalDataTarget { Label = string.IsNullOrEmpty(name) ? "Settings" : name, Path = settingsDir, IsRedRt = false });
+                }
+                return list.ToArray();
+            }
+            if (string.IsNullOrWhiteSpace(localAppDataRoot)) return list.ToArray();
+            var candidates = new[]
+            {
+                new LocalDataTarget { Label = "OptScalerNR", Path = Path.Combine(localAppDataRoot, "OptScalerNR"), IsRedRt = false },
+                new LocalDataTarget { Label = "DLSSNR-AMD", Path = Path.Combine(localAppDataRoot, "DLSSNR-AMD"), IsRedRt = false },
+                new LocalDataTarget { Label = "RedRT", Path = Path.Combine(localAppDataRoot, "RedRT"), IsRedRt = true }
+            };
+            for (var i = 0; i < candidates.Length; i++)
+            {
+                try
+                {
+                    if (Directory.Exists(candidates[i].Path)) list.Add(candidates[i]);
+                }
+                catch { }
+            }
+            return list.ToArray();
+        }
+
+        static string FormatByteSize(long bytes)
+        {
+            if (bytes < 1024L) return bytes.ToString(CultureInfo.InvariantCulture) + " B";
+            if (bytes < 1024L * 1024L) return (bytes / 1024.0).ToString("0.#", CultureInfo.InvariantCulture) + " KB";
+            if (bytes < 1024L * 1024L * 1024L) return (bytes / (1024.0 * 1024.0)).ToString("0.#", CultureInfo.InvariantCulture) + " MB";
+            return (bytes / (1024.0 * 1024.0 * 1024.0)).ToString("0.##", CultureInfo.InvariantCulture) + " GB";
+        }
+
+        void RefreshStorageLabels()
+        {
+            SetLabel("UpdatesStorageTitle", "更新缓存位置", "Update cache folder");
+            SetLabel("LocalDataSectionHeading", "本地数据与卸载清理", "Local Data & Cleanup");
+            SetLabel("LocalDataTitle", "C 盘本地数据（%LOCALAPPDATA%）", "Local AppData (C: drive)");
+
+            var updatesDir = _updates != null ? _updates.UpdatesDir : "";
+            if (_updatesStorageOpenButton != null)
+            {
+                _updatesStorageOpenButton.Content = L("打开目录", "Open folder");
+                var parent = string.IsNullOrEmpty(updatesDir) ? "" : Path.GetDirectoryName(updatesDir);
+                _updatesStorageOpenButton.IsEnabled = _updates != null && (Directory.Exists(updatesDir) || (!string.IsNullOrEmpty(parent) && Directory.Exists(parent)));
+            }
+            if (_updatesStorageMeta != null)
+            {
+                if (!_updatesDirWritableCached)
+                {
+                    _updatesStorageMeta.Text = L("不可写（请将启动器文件夹移至可写目录）· " + updatesDir, "Read-only (move launcher to a writable folder) · " + updatesDir);
+                    _updatesStorageMeta.Foreground = LauncherTheme.Brush("ThemeWarning");
+                }
+                else
+                {
+                    var sizeStr = _storageSizesLoaded ? (" · " + FormatByteSize(_updatesDirBytes)) : "";
+                    _updatesStorageMeta.Text = updatesDir + sizeStr;
+                    _updatesStorageMeta.Foreground = LauncherTheme.Brush("ThemeMuted");
+                }
+                _updatesStorageMeta.ToolTip = updatesDir;
+            }
+            if (_localDataSummary != null)
+            {
+                if (!_storageSizesLoaded)
+                {
+                    _localDataSummary.Text = L("正在统计占用空间…", "Calculating size…");
+                }
+                else
+                {
+                    var parts = new List<string>();
+                    long total = 0;
+                    if (_isCustomSettingsDir)
+                    {
+                        if (_hasLocalOptScaler)
+                        {
+                            parts.Add("Settings (" + FormatByteSize(_localOptScalerBytes) + ")");
+                            total += _localOptScalerBytes;
+                        }
+                    }
+                    else
+                    {
+                        if (_hasLocalOptScaler) { parts.Add("OptScalerNR (" + FormatByteSize(_localOptScalerBytes) + ")"); total += _localOptScalerBytes; }
+                        if (_hasLocalDlssnr) { parts.Add("DLSSNR-AMD (" + FormatByteSize(_localDlssnrBytes) + ")"); total += _localDlssnrBytes; }
+                        if (_hasLocalRedRt) { parts.Add("RedRT (" + FormatByteSize(_localRedRtBytes) + ")"); total += _localRedRtBytes; }
+                    }
+                    if (parts.Count == 0)
+                        _localDataSummary.Text = L("未检测到 C 盘本地数据", "No LocalAppData found");
+                    else
+                        _localDataSummary.Text = string.Join(" · ", parts.ToArray()) + " · " + L("共 ", "Total ") + FormatByteSize(total);
+                }
+            }
+            if (_localDataDesc != null)
+            {
+                _localDataDesc.Text = L(
+                    "组件热更新现已默认保存在启动器目录的 updates 文件夹内。%LOCALAPPDATA% 仅保留设置、游戏库、INI 预设与运行时数据；如需彻底卸载，可点击右侧按钮清理后直接删除启动器文件夹。",
+                    "Component updates are stored in the launcher's updates folder. %LOCALAPPDATA% only keeps settings, library, profiles, and runtime data. Clean it here before deleting the launcher folder for a full uninstall.");
+            }
+            if (_clearLocalDataButton != null)
+            {
+                _clearLocalDataButton.Content = _localDataCleaning ? L("清理中…", "Cleaning…") : L("清理全部本地数据…", "Clean all LocalAppData…");
+                var anyLocal = _hasLocalOptScaler || _hasLocalDlssnr || _hasLocalRedRt;
+                _clearLocalDataButton.IsEnabled = !_localDataCleaning && !_updatesChecking && string.IsNullOrEmpty(_updatesBusyTarget) && !_writeBusy && (!_storageSizesLoaded || anyLocal);
+            }
+        }
+
+        void RefreshStorageSizesAsync()
+        {
+            if (_closed || _window.Dispatcher.HasShutdownStarted) return;
+            var gen = ++_storageSizeGen;
+            var updMgr = _updates;
+            var updatesDir = updMgr != null ? updMgr.UpdatesDir : "";
+            var isCustom = _isCustomSettingsDir;
+            var settingsDir = _settingsDir;
+            var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            Task.Run(delegate
+            {
+                var writable = updMgr != null && updMgr.IsUpdatesDirWritable();
+                var updBytes = LauncherUpdateManager.MeasureDirectoryBytes(updatesDir);
+                bool hasOpt = false, hasDnr = false, hasRed = false;
+                long optBytes = 0, dnrBytes = 0, redBytes = 0;
+                if (isCustom)
+                {
+                    hasOpt = !string.IsNullOrWhiteSpace(settingsDir) && Directory.Exists(settingsDir);
+                    if (hasOpt) optBytes = LauncherUpdateManager.MeasureDirectoryBytes(settingsDir);
+                }
+                else if (!string.IsNullOrWhiteSpace(localApp))
+                {
+                    var pOpt = Path.Combine(localApp, "OptScalerNR");
+                    var pDnr = Path.Combine(localApp, "DLSSNR-AMD");
+                    var pRed = Path.Combine(localApp, "RedRT");
+                    hasOpt = Directory.Exists(pOpt);
+                    hasDnr = Directory.Exists(pDnr);
+                    hasRed = Directory.Exists(pRed);
+                    if (hasOpt) optBytes = LauncherUpdateManager.MeasureDirectoryBytes(pOpt);
+                    if (hasDnr) dnrBytes = LauncherUpdateManager.MeasureDirectoryBytes(pDnr);
+                    if (hasRed) redBytes = LauncherUpdateManager.MeasureDirectoryBytes(pRed);
+                }
+                try
+                {
+                    _window.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        if (_closed || _window.Dispatcher.HasShutdownStarted || gen != _storageSizeGen) return;
+                        _updatesDirWritableCached = writable;
+                        _updatesDirBytes = updBytes;
+                        _hasLocalOptScaler = hasOpt;
+                        _hasLocalDlssnr = hasDnr;
+                        _hasLocalRedRt = hasRed;
+                        _localOptScalerBytes = optBytes;
+                        _localDlssnrBytes = dnrBytes;
+                        _localRedRtBytes = redBytes;
+                        _storageSizesLoaded = true;
+                        RefreshStorageLabels();
+                    }));
+                }
+                catch { }
+            });
+        }
+
+        void OpenUpdatesStorageFolder()
+        {
+            if (_updates == null) return;
+            var dir = _updates.UpdatesDir;
+            var target = Directory.Exists(dir) ? dir : Path.GetDirectoryName(dir);
+            if (string.IsNullOrEmpty(target) || !Directory.Exists(target)) return;
+            try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+            catch { }
+        }
+
+        async void RunClearLocalData()
+        {
+            if (_localDataCleaning || _writeBusy || _updatesChecking || !string.IsNullOrEmpty(_updatesBusyTarget)) return;
+            var isCustom = _isCustomSettingsDir;
+            var settingsDir = _settingsDir;
+            var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var targets = CollectLocalDataTargets(isCustom, settingsDir, localApp);
+            if (targets.Length == 0)
+            {
+                RefreshStorageSizesAsync();
+                DialogTheme.Show(_window,
+                    L("未检测到任何 %LOCALAPPDATA% 本地数据。", "No LocalAppData folders were found."),
+                    L("无需清理", "Nothing to Clean"),
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            _localDataCleaning = true;
+            RefreshStorageLabels();
+            try
+            {
+                var sized = await Task.Run(delegate
+                {
+                    var items = new Tuple<LocalDataTarget, long>[targets.Length];
+                    for (var i = 0; i < targets.Length; i++)
+                        items[i] = Tuple.Create(targets[i], LauncherUpdateManager.MeasureDirectoryBytes(targets[i].Path));
+                    return items;
+                });
+                if (_closed || _window.Dispatcher.HasShutdownStarted) return;
+
+                var lines = new List<string>();
+                for (var i = 0; i < sized.Length; i++)
+                    lines.Add("• " + sized[i].Item1.Path + " (" + FormatByteSize(sized[i].Item2) + ")");
+
+                var confirmMsg = L(
+                    "将永久删除以下 %LOCALAPPDATA% 本地目录（包含设置、游戏库、配置文件与运行时数据；若存在 RedRT 全局层也会注销相关注册表项）：\n\n" +
+                    string.Join("\n", lines.ToArray()) +
+                    "\n\n已安装到各游戏目录中的文件不会被修改。\n\n清理完成后启动器将立即退出，避免退出时重新写入配置；之后直接删除启动器文件夹即可完成彻底卸载。\n\n确定继续吗？",
+                    "This will permanently delete the %LOCALAPPDATA% folders below (settings, library, profiles, and runtime data; if RedRT is present, its global Vulkan layer registry entry will also be removed):\n\n" +
+                    string.Join("\n", lines.ToArray()) +
+                    "\n\nFiles already installed in game folders will NOT be touched.\n\nThe launcher will exit immediately afterward so settings are not recreated; then delete the launcher folder to finish uninstalling.\n\nContinue?");
+
+                var confirm = DialogTheme.Show(_window, confirmMsg, L("确认清理全部本地数据", "Confirm Clean LocalAppData"), MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+                if (confirm != MessageBoxResult.OK) return;
+
+                _suppressLocalDataWrites = true;
+                if (_folderScan != null)
+                {
+                    try { _folderScan.Cancel(); } catch { }
+                    _folderScan = null;
+                }
+                if (_session != null && _session.IsRunning && _session.CanKill)
+                {
+                    try
+                    {
+                        _session.CancelInspect();
+                        Detach(_session);
+                        _session = null;
+                    }
+                    catch { }
+                }
+                if (_recommendations != null) { try { _recommendations.Dispose(); } catch { } }
+                if (_updates != null) { try { _updates.Dispose(); } catch { } }
+
+                var failures = await Task.Run(delegate
+                {
+                    var errs = new List<string>();
+                    if (!isCustom)
+                    {
+                        for (var i = 0; i < targets.Length; i++)
+                        {
+                            if (targets[i].IsRedRt)
+                            {
+                                try { RedRtDiagnostics.UninstallLayer(false); } catch { }
+                                break;
+                            }
+                        }
+                    }
+                    for (var i = 0; i < targets.Length; i++)
+                    {
+                        string err;
+                        if (!LauncherUpdateManager.SafeDeleteDirectory(targets[i].Path, out err))
+                            errs.Add(targets[i].Label + ": " + err);
+                    }
+                    return errs;
+                });
+
+                if (_closed || _window.Dispatcher.HasShutdownStarted) return;
+
+                if (failures.Count > 0)
+                {
+                    DialogTheme.Show(_window,
+                        L("部分目录清理失败（可能正被运行中的游戏或程序占用）：\n\n" + string.Join("\n", failures.ToArray()) + "\n\n请先关闭相关游戏并重启启动器后重试，或手动删除上述目录。",
+                          "Some folders could not be deleted (files may be in use by a running game or app):\n\n" + string.Join("\n", failures.ToArray()) + "\n\nClose any running games and restart the launcher to retry, or delete the remaining folders manually."),
+                        L("清理未完全完成", "Partial Cleanup"),
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    RefreshStorageSizesAsync();
+                    return;
+                }
+
+                DialogTheme.Show(_window,
+                    L("已清理全部 %LOCALAPPDATA% 本地数据。点击确定后将关闭启动器，之后可直接删除启动器文件夹完成彻底卸载。",
+                      "All LocalAppData has been cleaned. Click OK to close the launcher, then delete the launcher folder to finish a clean uninstall."),
+                    L("清理完成", "Cleanup Complete"),
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                Application.Current.Shutdown();
+            }
+            finally
+            {
+                _localDataCleaning = false;
+                if (!_closed && !_window.Dispatcher.HasShutdownStarted) RefreshStorageLabels();
+            }
         }
 
         // Used exclusively by launcher-smoke.exe for offline UI preview screenshots.

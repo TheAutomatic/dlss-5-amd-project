@@ -393,6 +393,7 @@ namespace OptScalerNR.Launcher
         readonly object _gate = new object();
         readonly object _checkGate = new object();
         readonly string _updatesDir;
+        readonly string _legacyUpdatesDir;
         readonly string _statePath;
         readonly string _optiPatcherPath;
         readonly string _optiPatcherMetaPath;
@@ -418,8 +419,14 @@ namespace OptScalerNR.Launcher
         bool _disposed;
 
         public LauncherUpdateManager(string settingsDir, string currentVersion)
+            : this(settingsDir, currentVersion, null)
         {
-            _updatesDir = Path.Combine(settingsDir, "updates");
+        }
+
+        public LauncherUpdateManager(string updatesBaseDir, string currentVersion, string legacyUpdatesDir)
+        {
+            _updatesDir = Path.Combine(updatesBaseDir, "updates");
+            _legacyUpdatesDir = string.IsNullOrWhiteSpace(legacyUpdatesDir) ? null : legacyUpdatesDir.Trim();
             _statePath = Path.Combine(_updatesDir, "updates-state.json");
             _optiPatcherPath = Path.Combine(_updatesDir, "OptiPatcher.asi");
             _optiPatcherMetaPath = Path.Combine(_updatesDir, "OptiPatcher.meta.json");
@@ -434,8 +441,29 @@ namespace OptScalerNR.Launcher
             _state = LoadState();
         }
 
+        public string UpdatesDir { get { return _updatesDir; } }
+        public string LegacyUpdatesDir { get { return _legacyUpdatesDir; } }
         public string OptiPatcherCachePath { get { return _optiPatcherPath; } }
         public string PresetsOverlayCachePath { get { return _presetsOverlayPath; } }
+
+        public bool IsUpdatesDirWritable()
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(_updatesDir)) return false;
+                if (Directory.Exists(_updatesDir))
+                    return !IsReparsePoint(_updatesDir) && IsDirWritable(_updatesDir);
+                var parent = Path.GetDirectoryName(_updatesDir);
+                return !string.IsNullOrEmpty(parent) && Directory.Exists(parent) && !IsReparsePoint(parent) && IsDirWritable(parent);
+            }
+            catch { return false; }
+        }
+
+        void EnsureUpdatesDirWritable()
+        {
+            if (!IsUpdatesDirWritable())
+                throw new UnauthorizedAccessException("UPDATES_DIR_READONLY");
+        }
 
         public void SetUpdateSources(string manifestUrl, string dlssnrSource, string cameraFiltersSource)
         {
@@ -567,25 +595,60 @@ namespace OptScalerNR.Launcher
             return v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
         }
 
-        // Remove ONLY currentExe + ".old" left behind after a launcher self-update swap.
+        // Remove currentExe + ".old" and orphan self-update temp dirs left behind after a swap.
         public static void SweepOldExe()
         {
+            string exe = null;
             try
             {
-                var exe = Process.GetCurrentProcess().MainModule.FileName;
+                exe = Process.GetCurrentProcess().MainModule.FileName;
                 if (string.IsNullOrEmpty(exe)) return;
                 var oldPath = exe + ".old";
-                if (!File.Exists(oldPath)) return;
-                for (var i = 0; i < 10; i++)
+                if (File.Exists(oldPath))
                 {
+                    for (var i = 0; i < 10; i++)
+                    {
+                        try
+                        {
+                            File.Delete(oldPath);
+                            break;
+                        }
+                        catch
+                        {
+                            Thread.Sleep(200);
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                if (string.IsNullOrEmpty(exe)) return;
+                var installDir = Path.GetDirectoryName(exe);
+                if (string.IsNullOrEmpty(installDir) || !Directory.Exists(installDir) || IsReparsePoint(installDir)) return;
+                var dirHash = Sha256Hex(Encoding.UTF8.GetBytes(Path.GetFullPath(installDir).ToLowerInvariant())).Substring(0, 8);
+                bool createdNew;
+                using (var mutex = new Mutex(true, @"Local\OptiScalerNRLauncher_Update_" + dirHash, out createdNew))
+                {
+                    if (!createdNew) return;
                     try
                     {
-                        File.Delete(oldPath);
-                        return;
+                        foreach (var sub in Directory.GetDirectories(installDir))
+                        {
+                            var name = Path.GetFileName(sub);
+                            if (string.IsNullOrEmpty(name)) continue;
+                            if (name.StartsWith(".update-stage-", StringComparison.OrdinalIgnoreCase) ||
+                                name.StartsWith(".update-backup-", StringComparison.OrdinalIgnoreCase))
+                            {
+                                string unusedErr;
+                                SafeDeleteDirectory(sub, out unusedErr);
+                            }
+                        }
                     }
-                    catch
+                    finally
                     {
-                        Thread.Sleep(200);
+                        try { mutex.ReleaseMutex(); } catch { }
                     }
                 }
             }
@@ -2909,6 +2972,12 @@ namespace OptScalerNR.Launcher
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
                     if (!IsAllowedManifestTargetUrl("optipatcher", spec.Url, manifestUrl) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid OptiPatcher manifest entry.");
+                    var cachedOp = ResolveActiveOptiPatcherPath(packageRoot);
+                    var activeOp = cachedOp ?? ResolveBundledOptiPatcherPath(packageRoot);
+                    var activeOpSha = Sha256File(activeOp);
+                    if (!string.IsNullOrEmpty(activeOpSha) && string.Equals(activeOpSha, spec.Sha256, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    EnsureUpdatesDirWritable();
                     var data = DownloadWithFallback(spec.Url, MaxBinaryBytes, 25000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(data);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -2928,6 +2997,9 @@ namespace OptScalerNR.Launcher
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
                     if (!IsAllowedManifestTargetUrl("presetsOverlay", spec.Url, manifestUrl) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid presetsOverlay manifest entry.");
+                    if (spec.Revision <= BuiltInAsiPresets.ActiveRevision)
+                        return false;
+                    EnsureUpdatesDirWritable();
                     var data = DownloadWithFallback(spec.Url, MaxJsonBytes, 15000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(data);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -2967,6 +3039,7 @@ namespace OptScalerNR.Launcher
                     var curVer = cur != null ? cur.Version : GetBundledVersion("openrr", packageRoot);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
+                    EnsureUpdatesDirWritable();
                     var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 90000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(zip);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -2986,6 +3059,7 @@ namespace OptScalerNR.Launcher
                     var curVer = cur != null ? cur.Version : GetBundledVersion("opensr", packageRoot);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
+                    EnsureUpdatesDirWritable();
                     var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 90000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(zip);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -3013,6 +3087,7 @@ namespace OptScalerNR.Launcher
                     var srcChanged = !string.Equals(spec.Source ?? "", cur != null ? (cur.Source ?? "") : "", StringComparison.OrdinalIgnoreCase);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (!srcChanged && cmp.HasValue && cmp.Value <= 0) return false;
+                    EnsureUpdatesDirWritable();
                     var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, cleanMirror, cleanProxy, isDirect || isCustomManifest);
                     var actual = Sha256Hex(zip);
                     if (hasSha && !string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -3040,6 +3115,7 @@ namespace OptScalerNR.Launcher
                     var srcChanged = !string.Equals(spec.Source ?? "", cur != null ? (cur.Source ?? "") : "", StringComparison.OrdinalIgnoreCase);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (!srcChanged && cmp.HasValue && cmp.Value <= 0) return false;
+                    EnsureUpdatesDirWritable();
                     var zip64 = DownloadWithFallback(spec.Win64Url, MaxDlssnrArchiveBytes, 300000, cleanMirror, cleanProxy, isDirect || isCustomManifest);
                     var sha64 = Sha256Hex(zip64);
                     if (hasSha64 && !string.Equals(sha64, spec.Win64Sha256, StringComparison.OrdinalIgnoreCase))
@@ -3075,6 +3151,7 @@ namespace OptScalerNR.Launcher
                     var curVer = cur != null ? cur.Version : GetBundledVersion("rtxRemixMc", packageRoot);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
+                    EnsureUpdatesDirWritable();
                     var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(zip);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -3096,6 +3173,7 @@ namespace OptScalerNR.Launcher
                         var cmp = CompareComponentVersions(spec.Version, curVer);
                         if (cmp.HasValue && cmp.Value <= 0) return false;
                     }
+                    EnsureUpdatesDirWritable();
                     var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(zip);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -3499,6 +3577,7 @@ namespace OptScalerNR.Launcher
         {
             if (string.IsNullOrWhiteSpace(zipPath) || !File.Exists(zipPath))
                 throw new FileNotFoundException("RedRT archive not found.", zipPath ?? "");
+            EnsureUpdatesDirWritable();
             var info = new FileInfo(zipPath);
             if (info.Length <= 0 || info.Length > MaxComponentArchiveBytes)
                 throw new InvalidDataException("RedRT archive size out of allowed range.");
@@ -3850,6 +3929,504 @@ namespace OptScalerNR.Launcher
                     }
                 };
             }
+        }
+
+        struct ComponentRootSpec
+        {
+            public string Name;
+            public string SubDir;
+            public string Root;
+        }
+
+        ComponentRootSpec[] GetComponentRootSpecs()
+        {
+            return new[]
+            {
+                new ComponentRootSpec { Name = "dlssnr", SubDir = "dlssnr", Root = _dlssnrRoot },
+                new ComponentRootSpec { Name = "openrr", SubDir = "openrr", Root = _openRrRoot },
+                new ComponentRootSpec { Name = "opensr", SubDir = "opensr", Root = _openSrRoot },
+                new ComponentRootSpec { Name = "cameraFilters", SubDir = "camera-filters", Root = _cameraFiltersRoot },
+                new ComponentRootSpec { Name = "rtxRemixMc", SubDir = "rtx-remix-mc", Root = _rtxMcRoot },
+                new ComponentRootSpec { Name = "redrt", SubDir = "redrt", Root = _redRtRoot }
+            };
+        }
+
+        static bool IsStagingTempDirName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return name.StartsWith(".stage-", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith(".stage32-", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith(".outer-", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith(".migrate-", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static void CopyDirectorySafe(string srcDir, string dstDir)
+        {
+            if (string.IsNullOrEmpty(srcDir) || !Directory.Exists(srcDir) || IsReparsePoint(srcDir))
+                throw new DirectoryNotFoundException("Source directory is unavailable: " + (srcDir ?? ""));
+            Directory.CreateDirectory(dstDir);
+            foreach (var file in Directory.GetFiles(srcDir))
+            {
+                if (IsReparsePoint(file)) continue;
+                var dst = Path.Combine(dstDir, Path.GetFileName(file));
+                File.Copy(file, dst, true);
+            }
+            foreach (var sub in Directory.GetDirectories(srcDir))
+            {
+                if (IsReparsePoint(sub)) continue;
+                CopyDirectorySafe(sub, Path.Combine(dstDir, Path.GetFileName(sub)));
+            }
+        }
+
+        public static long MeasureDirectoryBytes(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return 0;
+            try
+            {
+                if (!Directory.Exists(dir) || IsReparsePoint(dir)) return 0;
+                long total = 0;
+                var stack = new Stack<string>();
+                stack.Push(dir);
+                while (stack.Count > 0)
+                {
+                    var cur = stack.Pop();
+                    try
+                    {
+                        foreach (var file in Directory.GetFiles(cur))
+                        {
+                            try
+                            {
+                                if (IsReparsePoint(file)) continue;
+                                total += new FileInfo(file).Length;
+                            }
+                            catch { }
+                        }
+                        foreach (var sub in Directory.GetDirectories(cur))
+                        {
+                            try
+                            {
+                                if (!IsReparsePoint(sub)) stack.Push(sub);
+                            }
+                            catch { }
+                        }
+                    }
+                    catch { }
+                }
+                return total;
+            }
+            catch { return 0; }
+        }
+
+        static bool DeleteTreeCore(string path, ref string blockingPath)
+        {
+            try
+            {
+                if (IsReparsePoint(path))
+                {
+                    blockingPath = path;
+                    return false;
+                }
+                foreach (var file in Directory.GetFiles(path))
+                {
+                    if (IsReparsePoint(file))
+                    {
+                        blockingPath = file;
+                        return false;
+                    }
+                    try
+                    {
+                        var attr = File.GetAttributes(file);
+                        if ((attr & FileAttributes.ReadOnly) != 0)
+                            File.SetAttributes(file, attr & ~FileAttributes.ReadOnly);
+                        File.Delete(file);
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        blockingPath = file;
+                        return false;
+                    }
+                    catch (IOException)
+                    {
+                        blockingPath = file;
+                        return false;
+                    }
+                }
+                foreach (var sub in Directory.GetDirectories(path))
+                {
+                    if (!DeleteTreeCore(sub, ref blockingPath)) return false;
+                }
+                try
+                {
+                    var dirAttr = File.GetAttributes(path);
+                    if ((dirAttr & FileAttributes.ReadOnly) != 0)
+                        File.SetAttributes(path, dirAttr & ~FileAttributes.ReadOnly);
+                    Directory.Delete(path, false);
+                    return true;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    blockingPath = path;
+                    return false;
+                }
+                catch (IOException)
+                {
+                    blockingPath = path;
+                    return false;
+                }
+            }
+            catch (Exception)
+            {
+                blockingPath = path;
+                return false;
+            }
+        }
+
+        public static bool SafeDeleteDirectory(string dir, out string error)
+        {
+            error = "";
+            if (string.IsNullOrWhiteSpace(dir)) return true;
+            try
+            {
+                var full = Path.GetFullPath(dir).TrimEnd('\\', '/');
+                var root = (Path.GetPathRoot(full) ?? "").TrimEnd('\\', '/');
+                if (string.IsNullOrEmpty(full) || string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
+                {
+                    error = "Refusing to delete drive root.";
+                    return false;
+                }
+                if (!Directory.Exists(full)) return true;
+                if (IsReparsePoint(full))
+                {
+                    error = full;
+                    return false;
+                }
+                string blocking = null;
+                if (DeleteTreeCore(full, ref blocking)) return true;
+                error = string.IsNullOrEmpty(blocking) ? full : blocking;
+                return false;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        static bool SafeDeleteFile(string path)
+        {
+            try
+            {
+                if (!File.Exists(path) || IsReparsePoint(path)) return true;
+                var attr = File.GetAttributes(path);
+                if ((attr & FileAttributes.ReadOnly) != 0)
+                    File.SetAttributes(path, attr & ~FileAttributes.ReadOnly);
+                File.Delete(path);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        bool IsSupersededByBundled(string compName, string version, string source, string packageRoot)
+        {
+            if (!string.IsNullOrWhiteSpace(source)) return false;
+            var bundled = GetBundledVersion(compName, packageRoot);
+            if (string.IsNullOrWhiteSpace(bundled)) return false;
+            var cmp = CompareComponentVersions(version, bundled);
+            return cmp.HasValue && cmp.Value <= 0;
+        }
+
+        bool IsOptiPatcherCacheSuperseded(string asiPath, string metaPath, string packageRoot)
+        {
+            var bundled = ResolveBundledOptiPatcherPath(packageRoot);
+            if (string.IsNullOrEmpty(bundled)) return false;
+            try
+            {
+                var bundledUnix = (long)(File.GetLastWriteTimeUtc(bundled) - UnixEpoch).TotalSeconds;
+                var cachedUnix = (long)(File.GetLastWriteTimeUtc(asiPath) - UnixEpoch).TotalSeconds;
+                if (!string.IsNullOrEmpty(metaPath) && File.Exists(metaPath) && !IsReparsePoint(metaPath))
+                {
+                    var meta = JsonUtil.Read<CachedBinaryMeta>(File.ReadAllText(metaPath, Encoding.UTF8));
+                    if (meta != null)
+                        cachedUnix = Math.Max(cachedUnix, Math.Max(meta.DownloadedAt, ParseIsoDateUnix(meta.Updated)));
+                }
+                return cachedUnix + 60 < bundledUnix;
+            }
+            catch { return false; }
+        }
+
+        public int MigrateLegacyUpdates(string packageRoot)
+        {
+            if (!string.IsNullOrWhiteSpace(packageRoot)) SetPackageRoot(packageRoot);
+            if (string.IsNullOrWhiteSpace(_legacyUpdatesDir)) return 0;
+            try
+            {
+                if (!Directory.Exists(_legacyUpdatesDir) || IsReparsePoint(_legacyUpdatesDir)) return 0;
+                var legFull = Path.GetFullPath(_legacyUpdatesDir).TrimEnd('\\', '/');
+                var curFull = Path.GetFullPath(_updatesDir).TrimEnd('\\', '/');
+                if (string.Equals(legFull, curFull, StringComparison.OrdinalIgnoreCase)) return 0;
+                if (!IsUpdatesDirWritable()) return 0;
+
+                var dirHash = Sha256Hex(Encoding.UTF8.GetBytes(curFull.ToLowerInvariant())).Substring(0, 8);
+                using (var mutex = new Mutex(false, @"Local\OptiScalerNRLauncher_UpdatesMigrate_" + dirHash))
+                {
+                    bool acquired;
+                    try { acquired = mutex.WaitOne(0); }
+                    catch (AbandonedMutexException) { acquired = true; }
+                    if (!acquired) return 0;
+                    try
+                    {
+                        lock (_gate)
+                        {
+                            Directory.CreateDirectory(_updatesDir);
+                            var allSafeToDeleteLegacy = true;
+                            var migrated = 0;
+                            var specs = GetComponentRootSpecs();
+                            for (var i = 0; i < specs.Length; i++)
+                            {
+                                var spec = specs[i];
+                                var legacyCompRoot = Path.Combine(_legacyUpdatesDir, spec.SubDir);
+                                if (!Directory.Exists(legacyCompRoot)) continue;
+                                if (IsReparsePoint(legacyCompRoot))
+                                {
+                                    allSafeToDeleteLegacy = false;
+                                    continue;
+                                }
+                                var legacyPtr = ReadActivePointer(legacyCompRoot);
+                                string unusedErr;
+                                if (legacyPtr == null)
+                                {
+                                    SafeDeleteDirectory(legacyCompRoot, out unusedErr);
+                                    continue;
+                                }
+                                if (IsSupersededByBundled(spec.Name, legacyPtr.Version, legacyPtr.Source, packageRoot))
+                                {
+                                    SafeDeleteDirectory(legacyCompRoot, out unusedErr);
+                                    continue;
+                                }
+                                var dstPtr = ReadActivePointer(spec.Root);
+                                var targetAlreadyCurrent = false;
+                                if (dstPtr != null)
+                                {
+                                    if (string.Equals(dstPtr.Sha256, legacyPtr.Sha256, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        targetAlreadyCurrent = true;
+                                    }
+                                    else if (string.Equals(dstPtr.Source ?? "", legacyPtr.Source ?? "", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        var cmpDst = CompareComponentVersions(dstPtr.Version, legacyPtr.Version);
+                                        if (cmpDst.HasValue && cmpDst.Value >= 0) targetAlreadyCurrent = true;
+                                    }
+                                }
+                                if (targetAlreadyCurrent)
+                                {
+                                    SafeDeleteDirectory(legacyCompRoot, out unusedErr);
+                                    continue;
+                                }
+
+                                var tok = Guid.NewGuid().ToString("N").Substring(0, 8);
+                                var srcDir = Path.Combine(legacyCompRoot, legacyPtr.Dir);
+                                var stage = Path.Combine(spec.Root, ".migrate-" + legacyPtr.Dir + "-" + tok);
+                                var finalDir = Path.Combine(spec.Root, legacyPtr.Dir);
+                                try
+                                {
+                                    Directory.CreateDirectory(spec.Root);
+                                    CopyDirectorySafe(srcDir, stage);
+                                    if (Directory.Exists(finalDir))
+                                    {
+                                        string delErr;
+                                        if (!SafeDeleteDirectory(finalDir, out delErr))
+                                            throw new IOException("Unable to replace existing target directory: " + delErr);
+                                    }
+                                    Directory.Move(stage, finalDir);
+                                    AtomicWriteBytes(Path.Combine(spec.Root, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(legacyPtr)));
+                                    PruneOldComponentDirs(spec.Root, legacyPtr.Dir);
+                                    var verified = ReadActivePointer(spec.Root);
+                                    if (verified == null || !string.Equals(verified.Dir, legacyPtr.Dir, StringComparison.OrdinalIgnoreCase))
+                                        throw new IOException("Migrated component verification failed.");
+                                    migrated++;
+                                    SafeDeleteDirectory(legacyCompRoot, out unusedErr);
+                                }
+                                catch
+                                {
+                                    allSafeToDeleteLegacy = false;
+                                    SafeDeleteDirectory(stage, out unusedErr);
+                                }
+                            }
+
+                            var legOp = Path.Combine(_legacyUpdatesDir, "OptiPatcher.asi");
+                            var legOpMeta = Path.Combine(_legacyUpdatesDir, "OptiPatcher.meta.json");
+                            if (File.Exists(legOp) && !IsReparsePoint(legOp))
+                            {
+                                try
+                                {
+                                    var bytes = File.ReadAllBytes(legOp);
+                                    var valid = IsValidAsiPe64(bytes) && !IsOptiPatcherCacheSuperseded(legOp, legOpMeta, packageRoot);
+                                    var legUtc = File.GetLastWriteTimeUtc(legOp);
+                                    var shouldCopy = valid && (!File.Exists(_optiPatcherPath) || legUtc > File.GetLastWriteTimeUtc(_optiPatcherPath).AddSeconds(1));
+                                    if (shouldCopy)
+                                    {
+                                        AtomicWriteBytes(_optiPatcherPath, bytes);
+                                        if (File.Exists(legOpMeta) && !IsReparsePoint(legOpMeta))
+                                            AtomicWriteBytes(_optiPatcherMetaPath, File.ReadAllBytes(legOpMeta));
+                                        migrated++;
+                                    }
+                                    SafeDeleteFile(legOp);
+                                    SafeDeleteFile(legOpMeta);
+                                }
+                                catch
+                                {
+                                    allSafeToDeleteLegacy = false;
+                                }
+                            }
+                            else if (File.Exists(legOpMeta) && !IsReparsePoint(legOpMeta))
+                            {
+                                SafeDeleteFile(legOpMeta);
+                            }
+
+                            var legPr = Path.Combine(_legacyUpdatesDir, "presets-overlay.json");
+                            if (File.Exists(legPr) && !IsReparsePoint(legPr))
+                            {
+                                try
+                                {
+                                    var raw = File.ReadAllBytes(legPr);
+                                    var doc = BuiltInAsiPresets.ValidateOverlayBytes(raw);
+                                    var valid = doc != null && doc.Revision > BuiltInAsiPresets.BaseRevision;
+                                    if (valid && !File.Exists(_presetsOverlayPath))
+                                    {
+                                        AtomicWriteBytes(_presetsOverlayPath, raw);
+                                        BuiltInAsiPresets.LoadOverlay(_presetsOverlayPath);
+                                        migrated++;
+                                    }
+                                    SafeDeleteFile(legPr);
+                                }
+                                catch
+                                {
+                                    allSafeToDeleteLegacy = false;
+                                }
+                            }
+
+                            var legSt = Path.Combine(_legacyUpdatesDir, "updates-state.json");
+                            if (File.Exists(legSt) && !IsReparsePoint(legSt))
+                            {
+                                try
+                                {
+                                    if (!File.Exists(_statePath))
+                                    {
+                                        var raw = File.ReadAllBytes(legSt);
+                                        var parsed = JsonUtil.Read<UpdatesStateCache>(Encoding.UTF8.GetString(raw));
+                                        if (parsed != null)
+                                        {
+                                            AtomicWriteBytes(_statePath, raw);
+                                            _state = parsed;
+                                        }
+                                    }
+                                    SafeDeleteFile(legSt);
+                                }
+                                catch
+                                {
+                                    allSafeToDeleteLegacy = false;
+                                }
+                            }
+
+                            if (allSafeToDeleteLegacy)
+                            {
+                                string unusedErr;
+                                SafeDeleteDirectory(_legacyUpdatesDir, out unusedErr);
+                            }
+                            return migrated;
+                        }
+                    }
+                    finally
+                    {
+                        try { mutex.ReleaseMutex(); } catch { }
+                    }
+                }
+            }
+            catch { return 0; }
+        }
+
+        public int SweepStaleUpdates(string packageRoot)
+        {
+            if (!string.IsNullOrWhiteSpace(packageRoot)) SetPackageRoot(packageRoot);
+            if (string.IsNullOrWhiteSpace(_updatesDir)) return 0;
+            try
+            {
+                if (!Directory.Exists(_updatesDir) || IsReparsePoint(_updatesDir) || !IsUpdatesDirWritable()) return 0;
+                lock (_gate)
+                {
+                    var removed = 0;
+                    string unusedErr;
+                    foreach (var sub in Directory.GetDirectories(_updatesDir))
+                    {
+                        var name = Path.GetFileName(sub);
+                        if (IsStagingTempDirName(name) && !IsReparsePoint(sub))
+                        {
+                            if (SafeDeleteDirectory(sub, out unusedErr)) removed++;
+                        }
+                    }
+
+                    var specs = GetComponentRootSpecs();
+                    for (var i = 0; i < specs.Length; i++)
+                    {
+                        var spec = specs[i];
+                        if (!Directory.Exists(spec.Root) || IsReparsePoint(spec.Root)) continue;
+                        foreach (var sub in Directory.GetDirectories(spec.Root))
+                        {
+                            var name = Path.GetFileName(sub);
+                            if (IsStagingTempDirName(name) && !IsReparsePoint(sub))
+                            {
+                                if (SafeDeleteDirectory(sub, out unusedErr)) removed++;
+                            }
+                        }
+
+                        var ptr = ReadActivePointer(spec.Root);
+                        if (ptr == null || IsSupersededByBundled(spec.Name, ptr.Version, ptr.Source, packageRoot))
+                        {
+                            if (SafeDeleteDirectory(spec.Root, out unusedErr)) removed++;
+                            continue;
+                        }
+
+                        foreach (var sub in Directory.GetDirectories(spec.Root))
+                        {
+                            var name = Path.GetFileName(sub);
+                            if (string.Equals(name, ptr.Dir, StringComparison.OrdinalIgnoreCase)) continue;
+                            if (!IsReparsePoint(sub) && SafeDeleteDirectory(sub, out unusedErr)) removed++;
+                        }
+                    }
+
+                    if (File.Exists(_optiPatcherPath) && ResolveActiveOptiPatcherPath(packageRoot) == null)
+                    {
+                        if (SafeDeleteFile(_optiPatcherPath)) removed++;
+                        SafeDeleteFile(_optiPatcherMetaPath);
+                    }
+                    else if (!File.Exists(_optiPatcherPath) && File.Exists(_optiPatcherMetaPath))
+                    {
+                        SafeDeleteFile(_optiPatcherMetaPath);
+                    }
+
+                    if (File.Exists(_presetsOverlayPath) && !IsReparsePoint(_presetsOverlayPath))
+                    {
+                        try
+                        {
+                            var fi = new FileInfo(_presetsOverlayPath);
+                            var removeOverlay = fi.Length <= 0 || fi.Length > MaxJsonBytes;
+                            if (!removeOverlay)
+                            {
+                                var doc = BuiltInAsiPresets.ValidateOverlayBytes(File.ReadAllBytes(_presetsOverlayPath));
+                                if (doc == null || doc.Revision <= BuiltInAsiPresets.BaseRevision) removeOverlay = true;
+                            }
+                            if (removeOverlay && SafeDeleteFile(_presetsOverlayPath))
+                            {
+                                BuiltInAsiPresets.ResetOverlay();
+                                removed++;
+                            }
+                        }
+                        catch { }
+                    }
+                    return removed;
+                }
+            }
+            catch { return 0; }
         }
 
         public void Dispose()

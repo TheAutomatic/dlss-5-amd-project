@@ -32,7 +32,8 @@ param(
     [string]$LumeniteZip = '',
     [string]$DecisionJson,
     [ValidateSet('32', '64')]
-    [int]$GameBitness = 64
+    [int]$GameBitness = 64,
+    [string]$UpdatesDir = ''
 )
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -1060,37 +1061,54 @@ try {
         }
     }
 } catch { }
+function Get-LauncherUpdatesRoots {
+    $roots = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrWhiteSpace($UpdatesDir)) {
+        $roots.Add($UpdatesDir)
+        return $roots
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Root)) {
+        $roots.Add((Join-Path $Root 'updates'))
+    }
+    if ($env:LOCALAPPDATA) {
+        $roots.Add((Join-Path $env:LOCALAPPDATA 'OptScalerNR\Launcher\updates'))
+    }
+    return $roots
+}
 function Resolve-LauncherHotUpdateDir([string]$Component, [string]$RequiredSubDir, [string[]]$AsiCandidates, [string]$BundledVersion) {
     try {
-        if (-not $env:LOCALAPPDATA) { return $null }
-        $base = Join-Path $env:LOCALAPPDATA "OptScalerNR\Launcher\updates\$Component"
-        $ptrPath = Join-Path $base 'active.json'
-        if (-not (Test-Path -LiteralPath $ptrPath -PathType Leaf)) { return $null }
-        $ptrItem = Get-Item -LiteralPath $ptrPath -Force -ErrorAction SilentlyContinue
-        if ($ptrItem -and ($ptrItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $null }
-        $ptr = Get-Content -LiteralPath $ptrPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        if (-not $ptr -or ([string]$ptr.dir) -notmatch '^[0-9a-f]{12}$' -or ([string]$ptr.sha256) -notmatch '^[0-9a-f]{64}$') { return $null }
-        $hasExplicitSource = ($ptr.PSObject.Properties['source'] -and -not [string]::IsNullOrWhiteSpace([string]$ptr.source))
-        if ($BundledVersion -and -not $hasExplicitSource) {
-            $pv = [string]$ptr.version
-            if (-not $pv) { return $null }
-            $cmp = Compare-ComponentVersion $pv $BundledVersion
-            if ($null -ne $cmp -and $cmp -le 0) { return $null }
-        }
-        $dir = Join-Path $base ([string]$ptr.dir)
-        if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return $null }
-        $dirItem = Get-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue
-        if ($dirItem -and ($dirItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $null }
-        if ($RequiredSubDir -and -not (Test-Path -LiteralPath (Join-Path $dir $RequiredSubDir) -PathType Container)) { return $null }
-        if ($AsiCandidates -and $AsiCandidates.Count -gt 0) {
-            $okAsi = $false
-            foreach ($rel in $AsiCandidates) {
-                $cand = Join-Path $dir $rel
-                if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Test-ValidPePlugin $cand)) { $okAsi = $true; break }
+        foreach ($updRoot in @(Get-LauncherUpdatesRoots)) {
+            if ([string]::IsNullOrWhiteSpace($updRoot)) { continue }
+            $base = Join-Path $updRoot $Component
+            $ptrPath = Join-Path $base 'active.json'
+            if (-not (Test-Path -LiteralPath $ptrPath -PathType Leaf)) { continue }
+            $ptrItem = Get-Item -LiteralPath $ptrPath -Force -ErrorAction SilentlyContinue
+            if ($ptrItem -and ($ptrItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+            $ptr = Get-Content -LiteralPath $ptrPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if (-not $ptr -or ([string]$ptr.dir) -notmatch '^[0-9a-f]{12}$' -or ([string]$ptr.sha256) -notmatch '^[0-9a-f]{64}$') { continue }
+            $hasExplicitSource = ($ptr.PSObject.Properties['source'] -and -not [string]::IsNullOrWhiteSpace([string]$ptr.source))
+            if ($BundledVersion -and -not $hasExplicitSource) {
+                $pv = [string]$ptr.version
+                if (-not $pv) { continue }
+                $cmp = Compare-ComponentVersion $pv $BundledVersion
+                if ($null -ne $cmp -and $cmp -le 0) { continue }
             }
-            if (-not $okAsi) { return $null }
+            $dir = Join-Path $base ([string]$ptr.dir)
+            if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+            $dirItem = Get-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue
+            if ($dirItem -and ($dirItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+            if ($RequiredSubDir -and -not (Test-Path -LiteralPath (Join-Path $dir $RequiredSubDir) -PathType Container)) { continue }
+            if ($AsiCandidates -and $AsiCandidates.Count -gt 0) {
+                $okAsi = $false
+                foreach ($rel in $AsiCandidates) {
+                    $cand = Join-Path $dir $rel
+                    if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Test-ValidPePlugin $cand)) { $okAsi = $true; break }
+                }
+                if (-not $okAsi) { continue }
+            }
+            return $dir
         }
-        return $dir
+        return $null
     } catch { return $null }
 }
 $hotDlssnrRoot = Resolve-LauncherHotUpdateDir 'dlssnr' 'dlssnr-amd\aco' @('OptiScaler\plugins\dlssnr-amd.asi', 'dlssnr-amd.asi') $bundledDlssnrVer
@@ -3493,8 +3511,9 @@ function Install-OptiPatcherPlugin {
             }
         }
         $cachedPlugin = $bundledPlugin
-        if ($env:LOCALAPPDATA) {
-            $launcherCached = Join-Path $env:LOCALAPPDATA 'OptScalerNR\Launcher\updates\OptiPatcher.asi'
+        foreach ($updRoot in @(Get-LauncherUpdatesRoots)) {
+            if ([string]::IsNullOrWhiteSpace($updRoot)) { continue }
+            $launcherCached = Join-Path $updRoot 'OptiPatcher.asi'
             if ((Test-Path -LiteralPath $launcherCached -PathType Leaf) -and (Test-ValidPePlugin $launcherCached)) {
                 $useLauncherCache = $true
                 if ($bundledPlugin) {
@@ -3504,7 +3523,10 @@ function Install-OptiPatcherPlugin {
                         if ($cachedMtime.AddSeconds(60) -lt $bundledMtime) { $useLauncherCache = $false }
                     } catch { }
                 }
-                if ($useLauncherCache) { $cachedPlugin = $launcherCached }
+                if ($useLauncherCache) {
+                    $cachedPlugin = $launcherCached
+                    break
+                }
             }
         }
         if ($cachedPlugin) {

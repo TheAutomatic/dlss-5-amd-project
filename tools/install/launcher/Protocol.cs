@@ -25,6 +25,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "compatibilityFingerprint")] public string CompatibilityFingerprint;
         [DataMember(Name = "installMode", EmitDefaultValue = false)] public string InstallMode;
         [DataMember(Name = "gameBitness", EmitDefaultValue = false)] public int GameBitness;
+        [DataMember(Name = "updatesDir", EmitDefaultValue = false)] public string UpdatesDir;
     }
 
     [DataContract]

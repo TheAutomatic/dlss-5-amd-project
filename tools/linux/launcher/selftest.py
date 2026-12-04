@@ -1140,6 +1140,38 @@ class TestUpdates(unittest.TestCase):
             self.assertEqual(mgr2._state["checkedAt"], 0)
             self.assertEqual(mgr2._state["manifestEtag"], "")
 
+            # sweep_stale_updates removes orphan staging, non-active old dirs, and superseded <= bundled dirs,
+            # while preserving active custom-source dirs
+            sweep_cache = d / "sweep-cache"
+            keep_sha = "1" * 12
+            stale_sha = "2" * 12
+            obs_sha = "3" * 12
+            dnr_root = sweep_cache / "updates" / "dlssnr"
+            (dnr_root / ".stage-deadbeef").mkdir(parents=True)
+            (dnr_root / stale_sha).mkdir(parents=True)
+            (dnr_root / keep_sha).mkdir(parents=True)
+            (dnr_root / "active.json").write_text(json.dumps({
+                "dir": keep_sha,
+                "version": "0.1.0-hotfix",
+                "sha256": "a" * 64,
+                "source": "gitlab",
+            }), encoding="utf-8")
+            orr_root = sweep_cache / "updates" / "openrr"
+            (orr_root / obs_sha).mkdir(parents=True)
+            (orr_root / "active.json").write_text(json.dumps({
+                "dir": obs_sha,
+                "version": "0.1.0",
+                "sha256": "b" * 64,
+            }), encoding="utf-8")
+            pkg.meta["openrrVersion"] = "0.1.7.1plus6"
+            mgr3 = updates.UpdateManager(sweep_cache, pkg)
+            self.assertFalse((dnr_root / ".stage-deadbeef").exists())
+            self.assertFalse((dnr_root / stale_sha).exists())
+            self.assertTrue((dnr_root / keep_sha).exists())
+            self.assertFalse(orr_root.exists())
+            # Also verify idempotent re-run returns 0
+            self.assertEqual(mgr3.sweep_stale_updates(), 0)
+
 
 class TestDesktopEntry(unittest.TestCase):
     def test_install_remove(self):
