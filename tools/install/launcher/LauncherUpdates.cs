@@ -64,6 +64,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "win32Sha256", EmitDefaultValue = false)] public string Win32Sha256;
         [DataMember(Name = "releaseUrl", EmitDefaultValue = false)] public string ReleaseUrl;
         [DataMember(Name = "minLauncherVersion", EmitDefaultValue = false)] public string MinLauncherVersion;
+        [DataMember(Name = "source", EmitDefaultValue = false)] public string Source;
     }
 
     [DataContract]
@@ -75,6 +76,63 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "url", EmitDefaultValue = false)] public string Url;
         [DataMember(Name = "sha256", EmitDefaultValue = false)] public string Sha256;
         [DataMember(Name = "minLauncherVersion", EmitDefaultValue = false)] public string MinLauncherVersion;
+        [DataMember(Name = "source", EmitDefaultValue = false)] public string Source;
+    }
+
+    [DataContract]
+    sealed class GitHubReleaseDto
+    {
+        [DataMember(Name = "tag_name")] public string TagName = null;
+        [DataMember(Name = "draft")] public bool Draft = false;
+        [DataMember(Name = "prerelease")] public bool Prerelease = false;
+        [DataMember(Name = "published_at")] public string PublishedAt = null;
+        [DataMember(Name = "assets")] public GitHubAssetDto[] Assets = null;
+    }
+
+    [DataContract]
+    sealed class GitHubAssetDto
+    {
+        [DataMember(Name = "name")] public string Name = null;
+        [DataMember(Name = "browser_download_url")] public string BrowserDownloadUrl = null;
+        [DataMember(Name = "digest")] public string Digest = null;
+    }
+
+    [DataContract]
+    sealed class GitLabReleaseDto
+    {
+        [DataMember(Name = "tag_name")] public string TagName = null;
+        [DataMember(Name = "released_at")] public string ReleasedAt = null;
+        [DataMember(Name = "assets")] public GitLabAssetsDto Assets = null;
+    }
+
+    [DataContract]
+    sealed class GitLabAssetsDto
+    {
+        [DataMember(Name = "links")] public GitLabLinkDto[] Links = null;
+    }
+
+    [DataContract]
+    sealed class GitLabLinkDto
+    {
+        [DataMember(Name = "name")] public string Name = null;
+        [DataMember(Name = "url")] public string Url = null;
+        [DataMember(Name = "direct_asset_url")] public string DirectAssetUrl = null;
+    }
+
+    public sealed class DirectAssetCandidate
+    {
+        public string Name;
+        public string Url;
+        public string Sha256;
+    }
+
+    public sealed class SelectedDlssnrWinAssets
+    {
+        public string Url64;
+        public string Sha64;
+        public string Url32;
+        public string Sha32;
+        public bool IsSlim;
     }
 
     [DataContract]
@@ -114,6 +172,9 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "lastError", EmitDefaultValue = false)] public string LastError;
         [DataMember(Name = "manifestEtag", EmitDefaultValue = false)] public string ManifestEtag;
         [DataMember(Name = "fallbackStableTag", EmitDefaultValue = false)] public string FallbackStableTag;
+        [DataMember(Name = "sourceManifestUrl", EmitDefaultValue = false)] public string SourceManifestUrl;
+        [DataMember(Name = "sourceDlssnr", EmitDefaultValue = false)] public string SourceDlssnr;
+        [DataMember(Name = "sourceCameraFilters", EmitDefaultValue = false)] public string SourceCameraFilters;
         [DataMember(Name = "manifest", EmitDefaultValue = false)] public UpdateManifestDocument Manifest;
     }
 
@@ -134,6 +195,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "sha256", EmitDefaultValue = false)] public string Sha256;
         [DataMember(Name = "updated", EmitDefaultValue = false)] public string Updated;
         [DataMember(Name = "installedAt", EmitDefaultValue = false)] public long InstalledAt;
+        [DataMember(Name = "source", EmitDefaultValue = false)] public string Source;
     }
 
     public sealed class UpdateProxyConfig
@@ -149,6 +211,7 @@ namespace OptScalerNR.Launcher
         public long CheckedAt;
         public string State; // idle, ok, offline, error
         public string Error;
+        public string ConfiguredManifestUrl;
 
         public bool LauncherUpdateAvailable;
         public bool LauncherIsPrerelease;
@@ -165,6 +228,9 @@ namespace OptScalerNR.Launcher
         public string DlssnrBundledVersion;
         public string DlssnrActiveVersion;
         public string DlssnrRemoteVersion;
+        public string DlssnrConfiguredSource;
+        public string DlssnrActiveSource;
+        public string DlssnrSourceError;
 
         public bool OpenRrHasOverride;
         public bool OpenRrUpdateAvailable;
@@ -186,6 +252,9 @@ namespace OptScalerNR.Launcher
         public string CameraFiltersBundledVersion;
         public string CameraFiltersActiveVersion;
         public string CameraFiltersRemoteVersion;
+        public string CameraFiltersConfiguredSource;
+        public string CameraFiltersActiveSource;
+        public string CameraFiltersSourceError;
 
         public bool RtxMcHasOverride;
         public bool RtxMcUpdateAvailable;
@@ -226,6 +295,9 @@ namespace OptScalerNR.Launcher
         public const string ManifestUrl = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/" + ManifestBranch + "/assets/updates/manifest.json";
         public const string ReleasesLatestUrl = "https://github.com/" + RepoOwner + "/" + RepoName + "/releases/latest";
         public const string ReleasesPageUrl = "https://github.com/" + RepoOwner + "/" + RepoName + "/releases";
+        public const string DlssnrGitLabPresetUrl = "https://gitlab.com/mochizuki0323/DLSSNR-AMD";
+        public const string CameraFiltersUpstreamUrl = "https://github.com/D-PhoebeFOX/CameraFilters";
+        public const string CameraFiltersForkUrl = "https://github.com/TheAutomatic/CameraFilters";
 
         const long CooldownSeconds = 6 * 3600;
         const int MaxRedirects = 5;
@@ -282,6 +354,23 @@ namespace OptScalerNR.Launcher
             "codeload.github.com"
         };
 
+        static readonly HashSet<string> TrustedForgeHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "github.com",
+            "api.github.com",
+            "raw.githubusercontent.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com",
+            "github-releases.githubusercontent.com",
+            "codeload.github.com",
+            "gitlab.com",
+            "codeberg.org"
+        };
+
+        static readonly Regex ForgeRepoUrlRegex = new Regex(
+            @"^https://(github\.com|gitlab\.com)/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+?)(?:\.git)?/?$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
         static readonly string[] BlockedHostSuffixes = new[] { ".local", ".internal", ".lan", ".home", ".arpa", ".localhost" };
         static readonly DateTime UnixEpoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
@@ -309,6 +398,11 @@ namespace OptScalerNR.Launcher
         string _bundledCachePath;
         DateTime _bundledCacheWriteUtc;
         BundledVersionsDoc _bundledCacheDoc;
+        string _customManifestUrl = "";
+        string _dlssnrSource = "";
+        string _cameraFiltersSource = "";
+        string _dlssnrSourceError = "";
+        string _cameraFiltersSourceError = "";
         HttpWebRequest _activeRequest;
         bool _disposed;
 
@@ -330,6 +424,44 @@ namespace OptScalerNR.Launcher
 
         public string OptiPatcherCachePath { get { return _optiPatcherPath; } }
         public string PresetsOverlayCachePath { get { return _presetsOverlayPath; } }
+
+        public void SetUpdateSources(string manifestUrl, string dlssnrSource, string cameraFiltersSource)
+        {
+            var nextManifest = SanitizeManifestUrl(manifestUrl);
+            var nextDlssnr = SanitizeComponentSource("dlssnr", dlssnrSource);
+            var nextCf = SanitizeComponentSource("cameraFilters", cameraFiltersSource);
+            lock (_gate)
+            {
+                if (_state == null) _state = new UpdatesStateCache();
+                var prevManifest = _state.SourceManifestUrl ?? "";
+                var prevDnr = _state.SourceDlssnr ?? "";
+                var prevCf = _state.SourceCameraFilters ?? "";
+                var manifestChanged = !string.Equals(prevManifest, nextManifest, StringComparison.OrdinalIgnoreCase);
+                var dnrChanged = !string.Equals(prevDnr, nextDlssnr, StringComparison.OrdinalIgnoreCase);
+                var cfChanged = !string.Equals(prevCf, nextCf, StringComparison.OrdinalIgnoreCase);
+                _customManifestUrl = nextManifest;
+                _dlssnrSource = nextDlssnr;
+                _cameraFiltersSource = nextCf;
+                if (manifestChanged)
+                {
+                    _state.Manifest = null;
+                    _state.FallbackStableTag = "";
+                    _dlssnrSourceError = "";
+                    _cameraFiltersSourceError = "";
+                }
+                if (dnrChanged) _dlssnrSourceError = "";
+                if (cfChanged) _cameraFiltersSourceError = "";
+                if (manifestChanged || dnrChanged || cfChanged)
+                {
+                    _state.ManifestEtag = "";
+                    _state.CheckedAt = 0;
+                    _state.SourceManifestUrl = nextManifest;
+                    _state.SourceDlssnr = nextDlssnr;
+                    _state.SourceCameraFilters = nextCf;
+                    SaveState();
+                }
+            }
+        }
 
         public void SetPackageRoot(string packageRoot)
         {
@@ -598,6 +730,20 @@ namespace OptScalerNR.Launcher
             return new UpdateProxyConfig { Mode = m, Host = h, Port = port };
         }
 
+        static bool HasDotDotPathSegment(string rawUrl)
+        {
+            if (string.IsNullOrEmpty(rawUrl)) return false;
+            var schemeEnd = rawUrl.IndexOf("://", StringComparison.Ordinal);
+            var start = schemeEnd >= 0 ? rawUrl.IndexOf('/', schemeEnd + 3) : 0;
+            if (start < 0) return false;
+            var end = rawUrl.IndexOfAny(new[] { '?', '#' }, start);
+            var path = end >= 0 ? rawUrl.Substring(start, end - start) : rawUrl.Substring(start);
+            var segs = path.Split('/');
+            for (var i = 0; i < segs.Length; i++)
+                if (segs[i] == "..") return true;
+            return false;
+        }
+
         public static string SanitizeMirror(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw)) return "";
@@ -618,11 +764,181 @@ namespace OptScalerNR.Launcher
                 throw new ArgumentException("Mirror prefix must not contain credentials.");
             if (IsBlockedHost(uri.Host, false))
                 throw new ArgumentException("Mirror host cannot be localhost or a private/internal IP.");
-            if (uri.AbsolutePath.IndexOf("/..", StringComparison.Ordinal) >= 0 || uri.AbsolutePath.IndexOf("../", StringComparison.Ordinal) >= 0)
+            if (HasDotDotPathSegment(s) || uri.AbsolutePath.IndexOf("/..", StringComparison.Ordinal) >= 0 || uri.AbsolutePath.IndexOf("../", StringComparison.Ordinal) >= 0)
                 throw new ArgumentException("Mirror path cannot contain '..'.");
             var normalized = uri.GetLeftPart(UriPartial.Path);
             if (!normalized.EndsWith("/", StringComparison.Ordinal)) normalized += "/";
             return normalized;
+        }
+
+        public static string SanitizeManifestUrl(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            var s = raw.Trim();
+            if (s.Length > 512) throw new ArgumentException("Manifest URL is too long (max 512 chars).");
+            for (var i = 0; i < s.Length; i++)
+            {
+                var ch = s[i];
+                if (ch <= 0x20 || ch == 0x7F || ch == '\\')
+                    throw new ArgumentException("Manifest URL contains invalid characters.");
+            }
+            Uri uri;
+            if (!Uri.TryCreate(s, UriKind.Absolute, out uri))
+                throw new ArgumentException("Manifest URL is not valid.");
+            if (!string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Manifest URL must use https://.");
+            if (!string.IsNullOrEmpty(uri.UserInfo))
+                throw new ArgumentException("Manifest URL must not contain credentials.");
+            if (IsBlockedHost(uri.Host, false))
+                throw new ArgumentException("Manifest host cannot be localhost or a private/internal IP.");
+            if (HasDotDotPathSegment(s) || uri.AbsolutePath.IndexOf("/..", StringComparison.Ordinal) >= 0 || uri.AbsolutePath.IndexOf("../", StringComparison.Ordinal) >= 0)
+                throw new ArgumentException("Manifest path cannot contain '..'.");
+            return uri.AbsoluteUri;
+        }
+
+        public static string SanitizeComponentSource(string component, string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            var s = raw.Trim();
+            if (string.Equals(s, "default", StringComparison.OrdinalIgnoreCase)) return "";
+            if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(s, "gitlab", StringComparison.OrdinalIgnoreCase)) return "gitlab";
+            }
+            else if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(s, "upstream", StringComparison.OrdinalIgnoreCase)) return "upstream";
+                if (string.Equals(s, "theautomatic", StringComparison.OrdinalIgnoreCase)) return "theautomatic";
+            }
+            else
+            {
+                throw new ArgumentException("Component does not support custom update sources: " + component);
+            }
+
+            if (s.Length > 200) throw new ArgumentException("Repository URL is too long (max 200 chars).");
+            for (var i = 0; i < s.Length; i++)
+            {
+                var ch = s[i];
+                if (ch <= 0x20 || ch == 0x7F || ch == '?' || ch == '#' || ch == '@' || ch == '\\')
+                    throw new ArgumentException("Repository URL contains invalid characters.");
+            }
+            var m = ForgeRepoUrlRegex.Match(s);
+            if (!m.Success)
+                throw new ArgumentException("Source must be a GitHub or GitLab repository https:// URL.");
+            var host = m.Groups[1].Value.ToLowerInvariant();
+            var repoPath = m.Groups[2].Value.Trim('/');
+            if (repoPath.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
+                repoPath = repoPath.Substring(0, repoPath.Length - 4).Trim('/');
+            if (repoPath.IndexOf("..", StringComparison.Ordinal) >= 0 || repoPath.IndexOf("//", StringComparison.Ordinal) >= 0)
+                throw new ArgumentException("Repository path is invalid.");
+            var segs = repoPath.Split('/');
+            if (host == "github.com" && segs.Length != 2)
+                throw new ArgumentException("GitHub source URL must be https://github.com/<owner>/<repo>.");
+            if (segs.Length < 2)
+                throw new ArgumentException("Repository URL must include owner and project.");
+            for (var i = 0; i < segs.Length; i++)
+            {
+                if (segs[i].Length == 0 || segs[i][0] == '.' || segs[i] == "-")
+                    throw new ArgumentException("Repository path segment is invalid.");
+            }
+            var canonical = "https://" + host + "/" + repoPath;
+            if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(canonical, DlssnrGitLabPresetUrl, StringComparison.OrdinalIgnoreCase))
+                return "gitlab";
+            if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(canonical, CameraFiltersUpstreamUrl, StringComparison.OrdinalIgnoreCase)) return "upstream";
+                if (string.Equals(canonical, CameraFiltersForkUrl, StringComparison.OrdinalIgnoreCase)) return "theautomatic";
+            }
+            return canonical;
+        }
+
+        public static string ResolveComponentRepoUrl(string component, string configuredSource)
+        {
+            if (string.IsNullOrWhiteSpace(configuredSource)) return "";
+            if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(configuredSource, "gitlab", StringComparison.OrdinalIgnoreCase))
+                return DlssnrGitLabPresetUrl;
+            if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(configuredSource, "upstream", StringComparison.OrdinalIgnoreCase)) return CameraFiltersUpstreamUrl;
+                if (string.Equals(configuredSource, "theautomatic", StringComparison.OrdinalIgnoreCase)) return CameraFiltersForkUrl;
+            }
+            return configuredSource;
+        }
+
+        public static SelectedDlssnrWinAssets SelectDlssnrWinAssets(DirectAssetCandidate[] assets)
+        {
+            if (assets == null || assets.Length == 0) return null;
+            DirectAssetCandidate slim64 = null, full64 = null, fallback32 = null;
+            for (var i = 0; i < assets.Length; i++)
+            {
+                var a = assets[i];
+                if (a == null || string.IsNullOrWhiteSpace(a.Name) || string.IsNullOrWhiteSpace(a.Url)) continue;
+                var n = a.Name.Trim().ToLowerInvariant();
+                if (!n.EndsWith(".zip", StringComparison.Ordinal)) continue;
+                if (n.IndexOf("lang-cjk", StringComparison.Ordinal) >= 0 || n.IndexOf("linux", StringComparison.Ordinal) >= 0 || n.IndexOf("optiscaler", StringComparison.Ordinal) >= 0) continue;
+
+                var has64 = n.IndexOf("x86_64", StringComparison.Ordinal) >= 0 || n.IndexOf("win64", StringComparison.Ordinal) >= 0 || n.IndexOf("amd64", StringComparison.Ordinal) >= 0;
+                var has32 = n.IndexOf("i686", StringComparison.Ordinal) >= 0 || n.IndexOf("win32", StringComparison.Ordinal) >= 0;
+                if (has64 && !has32)
+                {
+                    if (n.IndexOf("launcher", StringComparison.Ordinal) >= 0)
+                    {
+                        if (slim64 == null) slim64 = a;
+                    }
+                    else if (n.IndexOf("windows", StringComparison.Ordinal) >= 0 || n.IndexOf("dlssnr", StringComparison.Ordinal) >= 0)
+                    {
+                        if (full64 == null) full64 = a;
+                    }
+                    else if (full64 == null)
+                    {
+                        full64 = a;
+                    }
+                }
+                else if (has32 && !has64)
+                {
+                    if (fallback32 == null) fallback32 = a;
+                }
+            }
+            var chosen64 = slim64 ?? full64;
+            if (chosen64 == null) return null;
+            return new SelectedDlssnrWinAssets
+            {
+                Url64 = chosen64.Url,
+                Sha64 = !string.IsNullOrEmpty(chosen64.Sha256) ? chosen64.Sha256.ToLowerInvariant() : "",
+                Url32 = fallback32 != null ? fallback32.Url : null,
+                Sha32 = fallback32 != null && !string.IsNullOrEmpty(fallback32.Sha256) ? fallback32.Sha256.ToLowerInvariant() : "",
+                IsSlim = slim64 != null
+            };
+        }
+
+        public static DirectAssetCandidate SelectCameraFiltersWinAsset(DirectAssetCandidate[] assets)
+        {
+            if (assets == null || assets.Length == 0) return null;
+            DirectAssetCandidate preferred = null, named = null, soleZip = null;
+            var zipCount = 0;
+            for (var i = 0; i < assets.Length; i++)
+            {
+                var a = assets[i];
+                if (a == null || string.IsNullOrWhiteSpace(a.Name) || string.IsNullOrWhiteSpace(a.Url)) continue;
+                var n = a.Name.Trim().ToLowerInvariant();
+                if (!n.EndsWith(".zip", StringComparison.Ordinal)) continue;
+                if (n.IndexOf("linux", StringComparison.Ordinal) >= 0 || n.IndexOf("source", StringComparison.Ordinal) >= 0) continue;
+                zipCount++;
+                soleZip = a;
+                if (n.IndexOf("camerafilters", StringComparison.Ordinal) >= 0)
+                {
+                    if (named == null) named = a;
+                    if (n.IndexOf("win64", StringComparison.Ordinal) >= 0 || n.IndexOf("x64", StringComparison.Ordinal) >= 0 || n.IndexOf("optiscaler", StringComparison.Ordinal) >= 0)
+                    {
+                        if (preferred == null) preferred = a;
+                    }
+                }
+            }
+            if (preferred != null) return preferred;
+            if (named != null) return named;
+            return zipCount == 1 ? soleZip : null;
         }
 
         static bool IsBlockedHost(string host, bool resolveDns)
@@ -674,7 +990,24 @@ namespace OptScalerNR.Launcher
 
         static bool IsAllowedManifestTargetUrl(string kind, string url)
         {
+            return IsAllowedManifestTargetUrl(kind, url, null);
+        }
+
+        static bool IsAllowedManifestTargetUrl(string kind, string url, string manifestSourceUrl)
+        {
             if (string.IsNullOrWhiteSpace(url) || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return false;
+            if (!string.IsNullOrWhiteSpace(manifestSourceUrl))
+            {
+                Uri targetUri, mfUri;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out targetUri) || !Uri.TryCreate(manifestSourceUrl, UriKind.Absolute, out mfUri))
+                    return false;
+                if (!string.Equals(targetUri.Scheme, "https", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(targetUri.UserInfo))
+                    return false;
+                if (IsBlockedHost(targetUri.Host, false)) return false;
+                if (HasDotDotPathSegment(url) || targetUri.AbsolutePath.IndexOf("/..", StringComparison.Ordinal) >= 0 || targetUri.AbsolutePath.IndexOf("../", StringComparison.Ordinal) >= 0)
+                    return false;
+                return TrustedForgeHosts.Contains(targetUri.Host) || string.Equals(targetUri.Host, mfUri.Host, StringComparison.OrdinalIgnoreCase);
+            }
             if (kind == "optipatcher")
             {
                 return url.StartsWith("https://github.com/optiscaler/OptiPatcher/releases/", StringComparison.OrdinalIgnoreCase)
@@ -1031,8 +1364,11 @@ namespace OptScalerNR.Launcher
         {
             var ptr = ReadActivePointer(_cameraFiltersRoot);
             if (ptr == null) return null;
-            var cmp = CompareComponentVersions(ptr.Version, GetBundledVersion("cameraFilters"));
-            if (cmp.HasValue && cmp.Value <= 0) return null;
+            if (string.IsNullOrWhiteSpace(ptr.Source))
+            {
+                var cmp = CompareComponentVersions(ptr.Version, GetBundledVersion("cameraFilters"));
+                if (cmp.HasValue && cmp.Value <= 0) return null;
+            }
             var root = Path.Combine(_cameraFiltersRoot, ptr.Dir);
             var asi = Path.Combine(root, "OptiScaler", "plugins", "CameraFilters.asi");
             if (!File.Exists(asi)) asi = Path.Combine(root, "CameraFilters.asi");
@@ -1044,8 +1380,11 @@ namespace OptScalerNR.Launcher
         {
             var ptr = ReadActivePointer(_dlssnrRoot);
             if (ptr == null) return null;
-            var cmp = CompareComponentVersions(ptr.Version, GetBundledVersion("dlssnr"));
-            if (cmp.HasValue && cmp.Value <= 0) return null;
+            if (string.IsNullOrWhiteSpace(ptr.Source))
+            {
+                var cmp = CompareComponentVersions(ptr.Version, GetBundledVersion("dlssnr"));
+                if (cmp.HasValue && cmp.Value <= 0) return null;
+            }
             var root = Path.Combine(_dlssnrRoot, ptr.Dir);
             var asi = Path.Combine(root, "OptiScaler", "plugins", "dlssnr-amd.asi");
             if (!File.Exists(asi)) asi = Path.Combine(root, "dlssnr-amd.asi");
@@ -1116,6 +1455,28 @@ namespace OptScalerNR.Launcher
             }
             catch { }
             return null;
+        }
+
+        public string ResolveActiveDlssnrFile(string relativePath)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(relativePath)) return null;
+                var norm = relativePath.Trim().Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+                if (Path.IsPathRooted(norm)) return null;
+                var segs = norm.Split(new[] { Path.DirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+                if (segs.Length == 0) return null;
+                for (var i = 0; i < segs.Length; i++)
+                    if (segs[i] == "." || segs[i] == "..") return null;
+
+                var ptr = ResolveActiveDlssnr();
+                if (ptr == null) return null;
+                var baseDir = Path.GetFullPath(Path.Combine(_dlssnrRoot, ptr.Dir)).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                var full = Path.GetFullPath(Path.Combine(baseDir, string.Join(Path.DirectorySeparatorChar.ToString(), segs)));
+                if (!full.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase)) return null;
+                return File.Exists(full) && !IsReparsePoint(full) ? full : null;
+            }
+            catch { return null; }
         }
 
         public string ResolveBundledOptiPatcherPath(string packageRoot)
@@ -1495,6 +1856,11 @@ namespace OptScalerNR.Launcher
 
         HttpFetchResult FetchHttps(string url, string method, int maxBytes, int timeoutMs, string cleanMirror, string ifNoneMatch, UpdateProxyConfig proxy)
         {
+            return FetchHttps(url, method, maxBytes, timeoutMs, cleanMirror, ifNoneMatch, proxy, false);
+        }
+
+        HttpFetchResult FetchHttps(string url, string method, int maxBytes, int timeoutMs, string cleanMirror, string ifNoneMatch, UpdateProxyConfig proxy, bool allowCustomOrigin)
+        {
             if (_disposed) throw new ObjectDisposedException("LauncherUpdateManager");
             var cleanProxy = proxy != null ? SanitizeProxy(proxy.Mode, proxy.Host, proxy.Port) : new UpdateProxyConfig { Mode = "system", Host = "", Port = 0 };
             string mirrorHost = "";
@@ -1503,6 +1869,9 @@ namespace OptScalerNR.Launcher
                 Uri mu;
                 if (Uri.TryCreate(cleanMirror, UriKind.Absolute, out mu)) mirrorHost = mu.Host;
             }
+            string initialHost = "";
+            Uri iu;
+            if (Uri.TryCreate(url, UriKind.Absolute, out iu)) initialHost = iu.Host;
             var curUrl = RewriteWithMirror(url, cleanMirror);
             var etag = ifNoneMatch;
 
@@ -1513,10 +1882,6 @@ namespace OptScalerNR.Launcher
                     throw new InvalidOperationException("Invalid URL.");
                 if (!string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Refusing non-HTTPS URL.");
-                var allowed = GitHubOriginHosts.Contains(uri.Host) || (!string.IsNullOrEmpty(mirrorHost) && string.Equals(uri.Host, mirrorHost, StringComparison.OrdinalIgnoreCase));
-                if (!allowed)
-                    throw new InvalidOperationException("Host not allowlisted: " + uri.Host);
-
                 var isGitHubOrigin = GitHubOriginHosts.Contains(uri.Host);
                 var useTunnel = cleanProxy.Mode == "https" || cleanProxy.Mode == "socks4" || cleanProxy.Mode == "socks5";
                 var hasSystemProxy = false;
@@ -1532,6 +1897,12 @@ namespace OptScalerNR.Launcher
                 var resolveDns = !isGitHubOrigin && !useTunnel && cleanProxy.Mode != "http" && !hasSystemProxy;
                 if (IsBlockedHost(uri.Host, resolveDns))
                     throw new InvalidOperationException("Refusing private/internal host: " + uri.Host);
+
+                var allowed = isGitHubOrigin
+                    || (!string.IsNullOrEmpty(mirrorHost) && string.Equals(uri.Host, mirrorHost, StringComparison.OrdinalIgnoreCase))
+                    || (allowCustomOrigin && (TrustedForgeHosts.Contains(uri.Host) || string.Equals(uri.Host, initialHost, StringComparison.OrdinalIgnoreCase) || hop > 0));
+                if (!allowed)
+                    throw new InvalidOperationException("Host not allowlisted: " + uri.Host);
 
                 HttpFetchResult step;
                 if (useTunnel)
@@ -1626,7 +1997,13 @@ namespace OptScalerNR.Launcher
 
         UpdateManifestDocument ValidateManifest(UpdateManifestDocument doc)
         {
+            return ValidateManifest(doc, null);
+        }
+
+        UpdateManifestDocument ValidateManifest(UpdateManifestDocument doc, string manifestSourceUrl)
+        {
             if (doc == null || doc.Schema != 1) throw new InvalidDataException("Unsupported manifest schema.");
+            var isCustom = !string.IsNullOrWhiteSpace(manifestSourceUrl);
             var clean = new UpdateManifestDocument
             {
                 Schema = 1,
@@ -1635,11 +2012,11 @@ namespace OptScalerNR.Launcher
             };
             if (doc.Launcher != null)
             {
-                clean.Launcher.Stable = ValidateRelease(doc.Launcher.Stable);
-                clean.Launcher.Prerelease = ValidateRelease(doc.Launcher.Prerelease);
+                clean.Launcher.Stable = ValidateRelease(doc.Launcher.Stable, manifestSourceUrl);
+                clean.Launcher.Prerelease = ValidateRelease(doc.Launcher.Prerelease, manifestSourceUrl);
             }
             if (doc.Dlssnr != null && !string.IsNullOrWhiteSpace(doc.Dlssnr.Version) &&
-                IsAllowedManifestTargetUrl("dlssnr", doc.Dlssnr.Win64Url) &&
+                IsAllowedManifestTargetUrl("dlssnr", doc.Dlssnr.Win64Url, manifestSourceUrl) &&
                 !string.IsNullOrEmpty(doc.Dlssnr.Win64Sha256) &&
                 Sha256Regex.IsMatch(doc.Dlssnr.Win64Sha256.ToLowerInvariant()))
             {
@@ -1650,9 +2027,10 @@ namespace OptScalerNR.Launcher
                     Updated = doc.Dlssnr.Updated ?? "",
                     Win64Url = doc.Dlssnr.Win64Url,
                     Win64Sha256 = doc.Dlssnr.Win64Sha256.ToLowerInvariant(),
-                    MinLauncherVersion = doc.Dlssnr.MinLauncherVersion ?? ""
+                    MinLauncherVersion = doc.Dlssnr.MinLauncherVersion ?? "",
+                    Source = ""
                 };
-                if (IsAllowedManifestTargetUrl("dlssnr", doc.Dlssnr.Win32Url) &&
+                if (IsAllowedManifestTargetUrl("dlssnr", doc.Dlssnr.Win32Url, manifestSourceUrl) &&
                     !string.IsNullOrEmpty(doc.Dlssnr.Win32Sha256) &&
                     Sha256Regex.IsMatch(doc.Dlssnr.Win32Sha256.ToLowerInvariant()))
                 {
@@ -1662,7 +2040,7 @@ namespace OptScalerNR.Launcher
                 clean.Dlssnr = d;
             }
             if (doc.OpenRr != null && !string.IsNullOrWhiteSpace(doc.OpenRr.Version) &&
-                IsAllowedManifestTargetUrl("openrr", doc.OpenRr.Url) &&
+                IsAllowedManifestTargetUrl("openrr", doc.OpenRr.Url, manifestSourceUrl) &&
                 !string.IsNullOrEmpty(doc.OpenRr.Sha256) &&
                 Sha256Regex.IsMatch(doc.OpenRr.Sha256.ToLowerInvariant()))
             {
@@ -1677,7 +2055,7 @@ namespace OptScalerNR.Launcher
                 };
             }
             if (doc.OpenSr != null && !string.IsNullOrWhiteSpace(doc.OpenSr.Version) &&
-                IsAllowedManifestTargetUrl("opensr", doc.OpenSr.Url) &&
+                IsAllowedManifestTargetUrl("opensr", doc.OpenSr.Url, manifestSourceUrl) &&
                 !string.IsNullOrEmpty(doc.OpenSr.Sha256) &&
                 Sha256Regex.IsMatch(doc.OpenSr.Sha256.ToLowerInvariant()))
             {
@@ -1692,7 +2070,7 @@ namespace OptScalerNR.Launcher
                 };
             }
             if (doc.CameraFilters != null && !string.IsNullOrWhiteSpace(doc.CameraFilters.Version) &&
-                IsAllowedManifestTargetUrl("cameraFilters", doc.CameraFilters.Url) &&
+                IsAllowedManifestTargetUrl("cameraFilters", doc.CameraFilters.Url, manifestSourceUrl) &&
                 !string.IsNullOrEmpty(doc.CameraFilters.Sha256) &&
                 Sha256Regex.IsMatch(doc.CameraFilters.Sha256.ToLowerInvariant()))
             {
@@ -1707,7 +2085,7 @@ namespace OptScalerNR.Launcher
                 };
             }
             if (doc.RtxRemixMc != null && !string.IsNullOrWhiteSpace(doc.RtxRemixMc.Version) &&
-                IsAllowedManifestTargetUrl("rtxRemixMc", doc.RtxRemixMc.Url) &&
+                IsAllowedManifestTargetUrl("rtxRemixMc", doc.RtxRemixMc.Url, manifestSourceUrl) &&
                 !string.IsNullOrEmpty(doc.RtxRemixMc.Sha256) &&
                 Sha256Regex.IsMatch(doc.RtxRemixMc.Sha256.ToLowerInvariant()))
             {
@@ -1721,7 +2099,7 @@ namespace OptScalerNR.Launcher
                     MinLauncherVersion = doc.RtxRemixMc.MinLauncherVersion ?? ""
                 };
             }
-            if (doc.OptiPatcher != null && IsAllowedManifestTargetUrl("optipatcher", doc.OptiPatcher.Url) &&
+            if (doc.OptiPatcher != null && IsAllowedManifestTargetUrl("optipatcher", doc.OptiPatcher.Url, manifestSourceUrl) &&
                 !string.IsNullOrEmpty(doc.OptiPatcher.Sha256) && Sha256Regex.IsMatch(doc.OptiPatcher.Sha256.ToLowerInvariant()))
             {
                 clean.OptiPatcher = new UpdateManifestBinaryItem
@@ -1733,7 +2111,7 @@ namespace OptScalerNR.Launcher
                     MinLauncherVersion = doc.OptiPatcher.MinLauncherVersion ?? ""
                 };
             }
-            if (doc.LauncherOverrides != null && IsAllowedManifestTargetUrl("launcherOverrides", doc.LauncherOverrides.Url) &&
+            if (doc.LauncherOverrides != null && IsAllowedManifestTargetUrl("launcherOverrides", doc.LauncherOverrides.Url, manifestSourceUrl) &&
                 !string.IsNullOrEmpty(doc.LauncherOverrides.Sha256) && Sha256Regex.IsMatch(doc.LauncherOverrides.Sha256.ToLowerInvariant()))
             {
                 clean.LauncherOverrides = new UpdateManifestDataItem
@@ -1745,7 +2123,7 @@ namespace OptScalerNR.Launcher
                     MinLauncherVersion = doc.LauncherOverrides.MinLauncherVersion ?? ""
                 };
             }
-            if (doc.PresetsOverlay != null && IsAllowedManifestTargetUrl("presetsOverlay", doc.PresetsOverlay.Url) &&
+            if (doc.PresetsOverlay != null && IsAllowedManifestTargetUrl("presetsOverlay", doc.PresetsOverlay.Url, manifestSourceUrl) &&
                 !string.IsNullOrEmpty(doc.PresetsOverlay.Sha256) && Sha256Regex.IsMatch(doc.PresetsOverlay.Sha256.ToLowerInvariant()))
             {
                 clean.PresetsOverlay = new UpdateManifestDataItem
@@ -1761,22 +2139,27 @@ namespace OptScalerNR.Launcher
             return clean;
         }
 
-        static UpdateManifestRelease ValidateRelease(UpdateManifestRelease r)
+        static UpdateManifestRelease ValidateRelease(UpdateManifestRelease r, string manifestSourceUrl)
         {
             if (r == null) return null;
             ParsedVersion pv;
             if (!TryParseVersion(r.Version, out pv)) return null;
             var ver = r.Version.Trim().TrimStart('v', 'V');
             var tag = string.IsNullOrWhiteSpace(r.Tag) ? ("v" + ver) : r.Tag.Trim();
+            var isCustom = !string.IsNullOrWhiteSpace(manifestSourceUrl);
+            var url = CanonicalReleaseUrl(tag);
+            if (isCustom && !string.IsNullOrWhiteSpace(r.Url) && IsAllowedManifestTargetUrl("launcher", r.Url, manifestSourceUrl))
+                url = r.Url.Trim();
             var outRel = new UpdateManifestRelease
             {
                 Version = ver,
                 Tag = tag,
-                Url = CanonicalReleaseUrl(tag),
+                Url = url,
                 SummaryZh = TrimCap(r.SummaryZh, 240),
                 SummaryEn = TrimCap(r.SummaryEn, 240)
             };
-            if (IsAllowedManifestTargetUrl("launcherArchive", r.WinUpdateUrl) &&
+            if (!isCustom &&
+                IsAllowedManifestTargetUrl("launcherArchive", r.WinUpdateUrl) &&
                 !string.IsNullOrEmpty(r.WinUpdateSha256) &&
                 Sha256Regex.IsMatch(r.WinUpdateSha256.ToLowerInvariant()))
             {
@@ -1830,12 +2213,14 @@ namespace OptScalerNR.Launcher
             lock (_gate)
             {
                 var manifest = _state != null ? _state.Manifest : null;
+                var isCustomManifest = !string.IsNullOrWhiteSpace(_customManifestUrl);
                 var snap = new UpdateStatusSnapshot
                 {
                     CurrentVersion = _currentVersion,
                     CheckedAt = _state != null ? _state.CheckedAt : 0,
                     State = _state != null && !string.IsNullOrEmpty(_state.LastStatus) ? _state.LastStatus : "idle",
-                    Error = _state != null ? (_state.LastError ?? "") : ""
+                    Error = _state != null ? (_state.LastError ?? "") : "",
+                    ConfiguredManifestUrl = _customManifestUrl ?? ""
                 };
 
                 var best = ResolveBestLauncherRelease(manifest, _state != null ? _state.FallbackStableTag : null, includePrerelease);
@@ -1846,10 +2231,11 @@ namespace OptScalerNR.Launcher
                     snap.LauncherIsPrerelease = IsPrerelease(best.Version);
                     snap.LauncherLatestVersion = best.Version;
                     snap.LauncherLatestTag = best.Tag;
-                    snap.LauncherDownloadUrl = CanonicalReleaseUrl(best.Tag);
+                    snap.LauncherDownloadUrl = !string.IsNullOrEmpty(best.Url) ? best.Url : CanonicalReleaseUrl(best.Tag);
                     snap.LauncherSummaryZh = best.SummaryZh ?? "";
                     snap.LauncherSummaryEn = best.SummaryEn ?? "";
-                    snap.LauncherCanSelfUpdate = snap.LauncherUpdateAvailable &&
+                    snap.LauncherCanSelfUpdate = !isCustomManifest &&
+                        snap.LauncherUpdateAvailable &&
                         !string.IsNullOrEmpty(best.WinUpdateUrl) &&
                         !string.IsNullOrEmpty(best.WinUpdateSha256);
                 }
@@ -1860,13 +2246,22 @@ namespace OptScalerNR.Launcher
                 var dnrOv = ResolveActiveDlssnr();
                 snap.DlssnrHasOverride = dnrOv != null;
                 snap.DlssnrActiveVersion = dnrOv != null ? dnrOv.Version : dnrBundled;
+                snap.DlssnrConfiguredSource = _dlssnrSource ?? "";
+                snap.DlssnrActiveSource = dnrOv != null ? (dnrOv.Source ?? "") : "";
+                snap.DlssnrSourceError = _dlssnrSourceError ?? "";
                 var remoteDnr = manifest != null ? manifest.Dlssnr : null;
-                snap.DlssnrCompatible = remoteDnr == null || (MeetsMinVersion(remoteDnr.MinLauncherVersion) && IsLayoutSchemaSupported("dlssnr", remoteDnr.LayoutSchema));
-                if (remoteDnr != null)
+                if (remoteDnr != null && !string.Equals(remoteDnr.Source ?? "", snap.DlssnrConfiguredSource, StringComparison.OrdinalIgnoreCase))
+                    remoteDnr = null;
+                if (!string.IsNullOrEmpty(snap.DlssnrSourceError) && !string.IsNullOrEmpty(snap.DlssnrConfiguredSource))
+                    snap.DlssnrCompatible = false;
+                else
+                    snap.DlssnrCompatible = remoteDnr == null || (MeetsMinVersion(remoteDnr.MinLauncherVersion) && IsLayoutSchemaSupported("dlssnr", remoteDnr.LayoutSchema));
+                if (remoteDnr != null && string.IsNullOrEmpty(snap.DlssnrSourceError))
                 {
                     snap.DlssnrRemoteVersion = remoteDnr.Version ?? "";
+                    var srcChangedD = !string.Equals(snap.DlssnrConfiguredSource, snap.DlssnrActiveSource, StringComparison.OrdinalIgnoreCase);
                     var cmpD = CompareComponentVersions(remoteDnr.Version, snap.DlssnrActiveVersion);
-                    snap.DlssnrUpdateAvailable = snap.DlssnrCompatible && cmpD.HasValue && cmpD.Value > 0;
+                    snap.DlssnrUpdateAvailable = snap.DlssnrCompatible && (srcChangedD || (cmpD.HasValue && cmpD.Value > 0));
                 }
 
                 // OpenRR-ASI
@@ -1905,13 +2300,22 @@ namespace OptScalerNR.Launcher
                 var cfOv = ResolveActiveCameraFilters();
                 snap.CameraFiltersHasOverride = cfOv != null;
                 snap.CameraFiltersActiveVersion = cfOv != null ? cfOv.Version : cfBundled;
+                snap.CameraFiltersConfiguredSource = _cameraFiltersSource ?? "";
+                snap.CameraFiltersActiveSource = cfOv != null ? (cfOv.Source ?? "") : "";
+                snap.CameraFiltersSourceError = _cameraFiltersSourceError ?? "";
                 var remoteCf = manifest != null ? manifest.CameraFilters : null;
-                snap.CameraFiltersCompatible = remoteCf == null || (MeetsMinVersion(remoteCf.MinLauncherVersion) && IsLayoutSchemaSupported("cameraFilters", remoteCf.LayoutSchema));
-                if (remoteCf != null)
+                if (remoteCf != null && !string.Equals(remoteCf.Source ?? "", snap.CameraFiltersConfiguredSource, StringComparison.OrdinalIgnoreCase))
+                    remoteCf = null;
+                if (!string.IsNullOrEmpty(snap.CameraFiltersSourceError) && !string.IsNullOrEmpty(snap.CameraFiltersConfiguredSource))
+                    snap.CameraFiltersCompatible = false;
+                else
+                    snap.CameraFiltersCompatible = remoteCf == null || (MeetsMinVersion(remoteCf.MinLauncherVersion) && IsLayoutSchemaSupported("cameraFilters", remoteCf.LayoutSchema));
+                if (remoteCf != null && string.IsNullOrEmpty(snap.CameraFiltersSourceError))
                 {
                     snap.CameraFiltersRemoteVersion = remoteCf.Version ?? "";
+                    var srcChangedCf = !string.Equals(snap.CameraFiltersConfiguredSource, snap.CameraFiltersActiveSource, StringComparison.OrdinalIgnoreCase);
                     var cmpCf = CompareComponentVersions(remoteCf.Version, snap.CameraFiltersActiveVersion);
-                    snap.CameraFiltersUpdateAvailable = snap.CameraFiltersCompatible && cmpCf.HasValue && cmpCf.Value > 0;
+                    snap.CameraFiltersUpdateAvailable = snap.CameraFiltersCompatible && (srcChangedCf || (cmpCf.HasValue && cmpCf.Value > 0));
                 }
 
                 // RTX Remix Minecraft AMD Patch
@@ -1990,6 +2394,193 @@ namespace OptScalerNR.Launcher
 
         // --- Async Check & Hot-Updates ---
 
+        void ResolveDirectComponentSource(
+            string component,
+            string configuredSource,
+            bool includePrerelease,
+            string cleanMirror,
+            UpdateProxyConfig cleanProxy,
+            out UpdateManifestDlssnrItem dnrOut,
+            out UpdateManifestBinaryItem cfOut,
+            out string errorOut)
+        {
+            dnrOut = null;
+            cfOut = null;
+            errorOut = "";
+            try
+            {
+                var repoUrl = ResolveComponentRepoUrl(component, configuredSource);
+                var m = ForgeRepoUrlRegex.Match(repoUrl ?? "");
+                if (!m.Success)
+                {
+                    errorOut = "Invalid component source repository.";
+                    return;
+                }
+                var host = m.Groups[1].Value.ToLowerInvariant();
+                var repoPath = m.Groups[2].Value.Trim('/');
+                if (repoPath.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
+                    repoPath = repoPath.Substring(0, repoPath.Length - 4).Trim('/');
+                var isGitHub = host == "github.com";
+
+                if (isGitHub)
+                {
+                    var apiUrl = "https://api.github.com/repos/" + repoPath + "/releases?per_page=8";
+                    var body = DownloadWithFallback(apiUrl, MaxJsonBytes, 15000, cleanMirror, cleanProxy, true);
+                    var rels = JsonUtil.Read<GitHubReleaseDto[]>(Encoding.UTF8.GetString(body));
+                    if (rels == null || rels.Length == 0)
+                    {
+                        errorOut = "No releases found on GitHub repository.";
+                        return;
+                    }
+                    var passLimit = includePrerelease ? 1 : 2;
+                    for (var pass = 0; pass < passLimit; pass++)
+                    {
+                        for (var i = 0; i < rels.Length; i++)
+                        {
+                            var rel = rels[i];
+                            if (rel == null || rel.Draft) continue;
+                            if (pass == 0 && !includePrerelease && rel.Prerelease) continue;
+                            var tag = (rel.TagName ?? "").Trim();
+                            if (tag.Length == 0 || tag.Length > 64 || tag.IndexOf('/') >= 0 || tag.IndexOf('\\') >= 0 || tag.IndexOf("..", StringComparison.Ordinal) >= 0) continue;
+                            var ver = tag.TrimStart('v', 'V');
+                            if (ver.Length == 0) continue;
+                            var updated = !string.IsNullOrEmpty(rel.PublishedAt) && rel.PublishedAt.Length >= 10 ? rel.PublishedAt.Substring(0, 10) : "";
+                            var rawAssets = rel.Assets ?? new GitHubAssetDto[0];
+                            var cands = new DirectAssetCandidate[rawAssets.Length];
+                            for (var j = 0; j < rawAssets.Length; j++)
+                            {
+                                var a = rawAssets[j];
+                                if (a == null) continue;
+                                var sha = "";
+                                if (!string.IsNullOrEmpty(a.Digest) && a.Digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    var h = a.Digest.Substring(7).Trim().ToLowerInvariant();
+                                    if (Sha256Regex.IsMatch(h)) sha = h;
+                                }
+                                cands[j] = new DirectAssetCandidate { Name = a.Name ?? "", Url = a.BrowserDownloadUrl ?? "", Sha256 = sha };
+                            }
+                            if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var selD = SelectDlssnrWinAssets(cands);
+                                if (selD != null && IsAllowedManifestTargetUrl("dlssnr", selD.Url64, repoUrl))
+                                {
+                                    var allow32 = !string.IsNullOrEmpty(selD.Url32) && IsAllowedManifestTargetUrl("dlssnr", selD.Url32, repoUrl);
+                                    dnrOut = new UpdateManifestDlssnrItem
+                                    {
+                                        Version = ver,
+                                        LayoutSchema = 1,
+                                        Updated = updated,
+                                        Win64Url = selD.Url64,
+                                        Win64Sha256 = selD.Sha64 ?? "",
+                                        Win32Url = allow32 ? selD.Url32 : "",
+                                        Win32Sha256 = allow32 ? (selD.Sha32 ?? "") : "",
+                                        Source = configuredSource
+                                    };
+                                    return;
+                                }
+                            }
+                            else
+                            {
+                                var selC = SelectCameraFiltersWinAsset(cands);
+                                if (selC != null && IsAllowedManifestTargetUrl("cameraFilters", selC.Url, repoUrl))
+                                {
+                                    cfOut = new UpdateManifestBinaryItem
+                                    {
+                                        Version = ver,
+                                        LayoutSchema = 1,
+                                        Updated = updated,
+                                        Url = selC.Url,
+                                        Sha256 = selC.Sha256 ?? "",
+                                        Source = configuredSource
+                                    };
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                    errorOut = "No compatible Windows zip archive found in repository releases.";
+                    return;
+                }
+
+                // GitLab releases API
+                var glUrl = "https://gitlab.com/api/v4/projects/" + Uri.EscapeDataString(repoPath) + "/releases?per_page=8";
+                var glBody = DownloadWithFallback(glUrl, MaxJsonBytes, 15000, cleanMirror, cleanProxy, true);
+                var glRels = JsonUtil.Read<GitLabReleaseDto[]>(Encoding.UTF8.GetString(glBody));
+                if (glRels == null || glRels.Length == 0)
+                {
+                    errorOut = "No releases found on GitLab repository.";
+                    return;
+                }
+                for (var i = 0; i < glRels.Length; i++)
+                {
+                    var rel = glRels[i];
+                    if (rel == null) continue;
+                    var tag = (rel.TagName ?? "").Trim();
+                    if (tag.Length == 0 || tag.Length > 64 || tag.IndexOf('/') >= 0 || tag.IndexOf('\\') >= 0 || tag.IndexOf("..", StringComparison.Ordinal) >= 0) continue;
+                    var ver = tag.TrimStart('v', 'V');
+                    if (ver.Length == 0) continue;
+                    var updated = !string.IsNullOrEmpty(rel.ReleasedAt) && rel.ReleasedAt.Length >= 10 ? rel.ReleasedAt.Substring(0, 10) : "";
+                    var links = rel.Assets != null && rel.Assets.Links != null ? rel.Assets.Links : new GitLabLinkDto[0];
+                    var cands = new DirectAssetCandidate[links.Length];
+                    for (var j = 0; j < links.Length; j++)
+                    {
+                        var l = links[j];
+                        if (l == null) continue;
+                        var u = !string.IsNullOrEmpty(l.Url) ? l.Url : (l.DirectAssetUrl ?? "");
+                        var nm = !string.IsNullOrEmpty(l.Name) ? l.Name : "";
+                        if (string.IsNullOrEmpty(nm) && !string.IsNullOrEmpty(u))
+                        {
+                            Uri lu;
+                            if (Uri.TryCreate(u, UriKind.Absolute, out lu)) nm = Path.GetFileName(lu.AbsolutePath);
+                        }
+                        cands[j] = new DirectAssetCandidate { Name = nm, Url = u, Sha256 = "" };
+                    }
+                    if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var selD = SelectDlssnrWinAssets(cands);
+                        if (selD != null && IsAllowedManifestTargetUrl("dlssnr", selD.Url64, repoUrl))
+                        {
+                            var allow32 = !string.IsNullOrEmpty(selD.Url32) && IsAllowedManifestTargetUrl("dlssnr", selD.Url32, repoUrl);
+                            dnrOut = new UpdateManifestDlssnrItem
+                            {
+                                Version = ver,
+                                LayoutSchema = 1,
+                                Updated = updated,
+                                Win64Url = selD.Url64,
+                                Win64Sha256 = "",
+                                Win32Url = allow32 ? selD.Url32 : "",
+                                Win32Sha256 = "",
+                                Source = configuredSource
+                            };
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        var selC = SelectCameraFiltersWinAsset(cands);
+                        if (selC != null && IsAllowedManifestTargetUrl("cameraFilters", selC.Url, repoUrl))
+                        {
+                            cfOut = new UpdateManifestBinaryItem
+                            {
+                                Version = ver,
+                                LayoutSchema = 1,
+                                Updated = updated,
+                                Url = selC.Url,
+                                Sha256 = "",
+                                Source = configuredSource
+                            };
+                            return;
+                        }
+                    }
+                }
+                errorOut = "No compatible Windows zip archive found in GitLab releases.";
+            }
+            catch (Exception ex)
+            {
+                errorOut = ex.Message;
+            }
+        }
+
         public Task<UpdateStatusSnapshot> CheckAsync(bool force, bool includePrerelease, string mirror, string packageRoot, ProxyRecommendations recommendations, UpdateProxyConfig proxy)
         {
             return Task.Run(delegate
@@ -1998,8 +2589,14 @@ namespace OptScalerNR.Launcher
                 var cleanProxy = proxy != null ? SanitizeProxy(proxy.Mode, proxy.Host, proxy.Port) : new UpdateProxyConfig { Mode = "system", Host = "", Port = 0 };
                 lock (_checkGate)
                 {
+                    string customManifest;
+                    string dnrSrc;
+                    string cfSrc;
                     lock (_gate)
                     {
+                        customManifest = _customManifestUrl ?? "";
+                        dnrSrc = _dlssnrSource ?? "";
+                        cfSrc = _cameraFiltersSource ?? "";
                         var now = NowUnix();
                         if (!force && _state.CheckedAt > 0 && (now - _state.CheckedAt) < CooldownSeconds && _state.LastStatus == "ok")
                             return GetSnapshot(includePrerelease, packageRoot, recommendations);
@@ -2017,6 +2614,8 @@ namespace OptScalerNR.Launcher
                     UpdateManifestDocument manifest = null;
                     string newEtag = _state.ManifestEtag ?? "";
                     string err = "";
+                    var isCustomManifest = !string.IsNullOrEmpty(customManifest);
+                    var fetchManifestUrl = isCustomManifest ? customManifest : ManifestUrl;
                     var attempts = string.IsNullOrEmpty(cleanMirror)
                         ? new[] { Tuple.Create("", 12000) }
                         : new[] { Tuple.Create("", 4500), Tuple.Create(cleanMirror, 12000) };
@@ -2027,7 +2626,7 @@ namespace OptScalerNR.Launcher
                         var tout = attempts[i].Item2;
                         try
                         {
-                            var res = FetchHttps(ManifestUrl, "GET", MaxJsonBytes, tout, useMirror, string.IsNullOrEmpty(useMirror) ? (_state.ManifestEtag ?? "") : "", cleanProxy);
+                            var res = FetchHttps(fetchManifestUrl, "GET", MaxJsonBytes, tout, useMirror, string.IsNullOrEmpty(useMirror) ? (_state.ManifestEtag ?? "") : "", cleanProxy, isCustomManifest);
                             if (res.StatusCode == 304 && _state.Manifest != null)
                             {
                                 manifest = _state.Manifest;
@@ -2037,7 +2636,7 @@ namespace OptScalerNR.Launcher
                             if (res.StatusCode == 200 && res.Body != null)
                             {
                                 var json = Encoding.UTF8.GetString(res.Body);
-                                manifest = ValidateManifest(JsonUtil.Read<UpdateManifestDocument>(json));
+                                manifest = ValidateManifest(JsonUtil.Read<UpdateManifestDocument>(json), customManifest);
                                 if (!string.IsNullOrEmpty(res.ETag)) newEtag = res.ETag;
                                 err = "";
                                 break;
@@ -2047,18 +2646,54 @@ namespace OptScalerNR.Launcher
                     }
 
                     string fbTag = null;
-                    for (var i = 0; i < attempts.Length; i++)
+                    if (!isCustomManifest)
                     {
-                        try
+                        for (var i = 0; i < attempts.Length; i++)
                         {
-                            fbTag = FetchReleasesLatestTag(attempts[i].Item1, attempts[i].Item2, cleanProxy);
-                            if (!string.IsNullOrEmpty(fbTag)) break;
+                            try
+                            {
+                                fbTag = FetchReleasesLatestTag(attempts[i].Item1, attempts[i].Item2, cleanProxy);
+                                if (!string.IsNullOrEmpty(fbTag)) break;
+                            }
+                            catch { }
                         }
-                        catch { }
+                    }
+
+                    UpdateManifestDlssnrItem directDnr = null;
+                    UpdateManifestBinaryItem directCf = null;
+                    var dnrErr = "";
+                    var cfErr = "";
+                    if (!string.IsNullOrEmpty(dnrSrc))
+                    {
+                        UpdateManifestBinaryItem unusedCf;
+                        ResolveDirectComponentSource("dlssnr", dnrSrc, includePrerelease, cleanMirror, cleanProxy, out directDnr, out unusedCf, out dnrErr);
+                    }
+                    if (!string.IsNullOrEmpty(cfSrc))
+                    {
+                        UpdateManifestDlssnrItem unusedDnr;
+                        ResolveDirectComponentSource("cameraFilters", cfSrc, includePrerelease, cleanMirror, cleanProxy, out unusedDnr, out directCf, out cfErr);
                     }
 
                     lock (_gate)
                     {
+                        if (!string.Equals(_customManifestUrl ?? "", customManifest, StringComparison.OrdinalIgnoreCase) ||
+                            !string.Equals(_dlssnrSource ?? "", dnrSrc, StringComparison.OrdinalIgnoreCase) ||
+                            !string.Equals(_cameraFiltersSource ?? "", cfSrc, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return GetSnapshot(includePrerelease, packageRoot, recommendations);
+                        }
+                        _dlssnrSourceError = dnrErr;
+                        _cameraFiltersSourceError = cfErr;
+                        if (manifest == null && (directDnr != null || directCf != null) && _state.Manifest != null)
+                            manifest = _state.Manifest;
+                        if (manifest == null && (directDnr != null || directCf != null))
+                            manifest = new UpdateManifestDocument { Schema = 1, Launcher = new UpdateManifestLauncher() };
+                        if (manifest != null)
+                        {
+                            if (!string.IsNullOrEmpty(dnrSrc)) manifest.Dlssnr = directDnr;
+                            if (!string.IsNullOrEmpty(cfSrc)) manifest.CameraFilters = directCf;
+                        }
+
                         if (manifest != null || !string.IsNullOrEmpty(fbTag))
                         {
                             if (manifest != null)
@@ -2076,6 +2711,9 @@ namespace OptScalerNR.Launcher
                             _state.LastStatus = "offline";
                             _state.LastError = string.IsNullOrEmpty(err) ? "Unable to reach GitHub." : err;
                         }
+                        _state.SourceManifestUrl = customManifest;
+                        _state.SourceDlssnr = dnrSrc;
+                        _state.SourceCameraFilters = cfSrc;
                         SaveState();
                         return GetSnapshot(includePrerelease, packageRoot, recommendations);
                     }
@@ -2085,16 +2723,21 @@ namespace OptScalerNR.Launcher
 
         byte[] DownloadWithFallback(string url, int maxBytes, int timeoutMs, string cleanMirror, UpdateProxyConfig cleanProxy)
         {
+            return DownloadWithFallback(url, maxBytes, timeoutMs, cleanMirror, cleanProxy, false);
+        }
+
+        byte[] DownloadWithFallback(string url, int maxBytes, int timeoutMs, string cleanMirror, UpdateProxyConfig cleanProxy, bool allowCustomOrigin)
+        {
             try
             {
-                var r = FetchHttps(url, "GET", maxBytes, timeoutMs, cleanMirror, "", cleanProxy);
+                var r = FetchHttps(url, "GET", maxBytes, timeoutMs, cleanMirror, "", cleanProxy, allowCustomOrigin);
                 if (r.StatusCode == 200 && r.Body != null) return r.Body;
                 throw new InvalidOperationException("HTTP " + r.StatusCode.ToString(CultureInfo.InvariantCulture));
             }
             catch
             {
                 if (string.IsNullOrEmpty(cleanMirror)) throw;
-                var r2 = FetchHttps(url, "GET", maxBytes, timeoutMs, "", "", cleanProxy);
+                var r2 = FetchHttps(url, "GET", maxBytes, timeoutMs, "", "", cleanProxy, allowCustomOrigin);
                 if (r2.StatusCode == 200 && r2.Body != null) return r2.Body;
                 throw;
             }
@@ -2141,17 +2784,31 @@ namespace OptScalerNR.Launcher
                 var cleanMirror = SanitizeMirror(mirror);
                 var cleanProxy = proxy != null ? SanitizeProxy(proxy.Mode, proxy.Host, proxy.Port) : new UpdateProxyConfig { Mode = "system", Host = "", Port = 0 };
                 UpdateManifestDocument manifest;
-                lock (_gate) manifest = _state != null ? _state.Manifest : null;
+                string manifestUrl;
+                string dnrConfiguredSource;
+                string cfConfiguredSource;
+                string dnrSourceError;
+                string cfSourceError;
+                lock (_gate)
+                {
+                    manifest = _state != null ? _state.Manifest : null;
+                    manifestUrl = _customManifestUrl ?? "";
+                    dnrConfiguredSource = _dlssnrSource ?? "";
+                    cfConfiguredSource = _cameraFiltersSource ?? "";
+                    dnrSourceError = _dlssnrSourceError ?? "";
+                    cfSourceError = _cameraFiltersSourceError ?? "";
+                }
                 if (manifest == null) throw new InvalidOperationException("Check for updates first.");
+                var isCustomManifest = !string.IsNullOrEmpty(manifestUrl);
 
                 if (target == "optipatcher")
                 {
                     var spec = manifest.OptiPatcher;
                     if (spec == null) throw new InvalidOperationException("No OptiPatcher entry in manifest.");
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
-                    if (!IsAllowedManifestTargetUrl("optipatcher", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
+                    if (!IsAllowedManifestTargetUrl("optipatcher", spec.Url, manifestUrl) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid OptiPatcher manifest entry.");
-                    var data = DownloadWithFallback(spec.Url, MaxBinaryBytes, 25000, cleanMirror, cleanProxy);
+                    var data = DownloadWithFallback(spec.Url, MaxBinaryBytes, 25000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(data);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("OptiPatcher.asi SHA-256 mismatch (rolling build may have updated).");
@@ -2168,9 +2825,9 @@ namespace OptScalerNR.Launcher
                     var spec = manifest.PresetsOverlay;
                     if (spec == null) throw new InvalidOperationException("No presetsOverlay entry in manifest.");
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
-                    if (!IsAllowedManifestTargetUrl("presetsOverlay", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
+                    if (!IsAllowedManifestTargetUrl("presetsOverlay", spec.Url, manifestUrl) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid presetsOverlay manifest entry.");
-                    var data = DownloadWithFallback(spec.Url, MaxJsonBytes, 15000, cleanMirror, cleanProxy);
+                    var data = DownloadWithFallback(spec.Url, MaxJsonBytes, 15000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(data);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Presets overlay SHA-256 mismatch.");
@@ -2186,10 +2843,10 @@ namespace OptScalerNR.Launcher
                     var spec = manifest.LauncherOverrides;
                     if (spec == null) throw new InvalidOperationException("No launcherOverrides entry in manifest.");
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
-                    if (!IsAllowedManifestTargetUrl("launcherOverrides", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
+                    if (!IsAllowedManifestTargetUrl("launcherOverrides", spec.Url, manifestUrl) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid launcherOverrides manifest entry.");
                     if (recommendations == null) throw new InvalidOperationException("Recommendation catalog unavailable.");
-                    var data = DownloadWithFallback(spec.Url, MaxJsonBytes, 15000, cleanMirror, cleanProxy);
+                    var data = DownloadWithFallback(spec.Url, MaxJsonBytes, 15000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(data);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Launcher overrides SHA-256 mismatch.");
@@ -2203,13 +2860,13 @@ namespace OptScalerNR.Launcher
                     if (spec == null) throw new InvalidOperationException("No OpenRR entry in manifest.");
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
                     if (!IsLayoutSchemaSupported("openrr", spec.LayoutSchema)) throw new InvalidOperationException("OpenRR layoutSchema " + spec.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
-                    if (!IsAllowedManifestTargetUrl("openrr", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
+                    if (!IsAllowedManifestTargetUrl("openrr", spec.Url, manifestUrl) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid OpenRR manifest entry.");
                     var cur = ResolveActiveOpenRr();
                     var curVer = cur != null ? cur.Version : GetBundledVersion("openrr", packageRoot);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
-                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 90000, cleanMirror, cleanProxy);
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 90000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(zip);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("OpenRR archive SHA-256 mismatch.");
@@ -2222,13 +2879,13 @@ namespace OptScalerNR.Launcher
                     if (spec == null) throw new InvalidOperationException("No OpenSR entry in manifest.");
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
                     if (!IsLayoutSchemaSupported("opensr", spec.LayoutSchema)) throw new InvalidOperationException("OpenSR layoutSchema " + spec.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
-                    if (!IsAllowedManifestTargetUrl("opensr", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
+                    if (!IsAllowedManifestTargetUrl("opensr", spec.Url, manifestUrl) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid OpenSR manifest entry.");
                     var cur = ResolveActiveOpenSr();
                     var curVer = cur != null ? cur.Version : GetBundledVersion("opensr", packageRoot);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
-                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 90000, cleanMirror, cleanProxy);
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 90000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(zip);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("OpenSR archive SHA-256 mismatch.");
@@ -2237,48 +2894,72 @@ namespace OptScalerNR.Launcher
 
                 if (target == "cameraFilters")
                 {
+                    if (!string.IsNullOrEmpty(cfSourceError) && !string.IsNullOrEmpty(cfConfiguredSource))
+                        throw new InvalidOperationException(cfSourceError);
                     var spec = manifest.CameraFilters;
                     if (spec == null) throw new InvalidOperationException("No CameraFilters entry in manifest.");
+                    if (!string.Equals(spec.Source ?? "", cfConfiguredSource, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("CameraFilters update source changed; check for updates first.");
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
                     if (!IsLayoutSchemaSupported("cameraFilters", spec.LayoutSchema)) throw new InvalidOperationException("CameraFilters layoutSchema " + spec.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
-                    if (!IsAllowedManifestTargetUrl("cameraFilters", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
+                    var isDirect = !string.IsNullOrEmpty(spec.Source);
+                    var hasSha = !string.IsNullOrEmpty(spec.Sha256);
+                    var urlRef = isDirect ? ResolveComponentRepoUrl("cameraFilters", spec.Source) : manifestUrl;
+                    if (!IsAllowedManifestTargetUrl("cameraFilters", spec.Url, urlRef) || (hasSha ? !Sha256Regex.IsMatch(spec.Sha256) : !isDirect))
                         throw new InvalidOperationException("Invalid CameraFilters manifest entry.");
                     var cur = ResolveActiveCameraFilters();
                     var curVer = cur != null ? cur.Version : GetBundledVersion("cameraFilters", packageRoot);
+                    var srcChanged = !string.Equals(spec.Source ?? "", cur != null ? (cur.Source ?? "") : "", StringComparison.OrdinalIgnoreCase);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
-                    if (cmp.HasValue && cmp.Value <= 0) return false;
-                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, cleanMirror, cleanProxy);
+                    if (!srcChanged && cmp.HasValue && cmp.Value <= 0) return false;
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, cleanMirror, cleanProxy, isDirect || isCustomManifest);
                     var actual = Sha256Hex(zip);
-                    if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
+                    if (hasSha && !string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("CameraFilters archive SHA-256 mismatch.");
-                    return StageCameraFiltersZip(zip, spec.Version, actual, spec.Updated ?? "");
+                    return StageCameraFiltersZip(zip, spec.Version, actual, spec.Updated ?? "", spec.Source ?? "");
                 }
 
                 if (target == "dlssnr")
                 {
+                    if (!string.IsNullOrEmpty(dnrSourceError) && !string.IsNullOrEmpty(dnrConfiguredSource))
+                        throw new InvalidOperationException(dnrSourceError);
                     var spec = manifest.Dlssnr;
                     if (spec == null) throw new InvalidOperationException("No DLSSNR-AMD entry in manifest.");
+                    if (!string.Equals(spec.Source ?? "", dnrConfiguredSource, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("DLSSNR-AMD update source changed; check for updates first.");
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
                     if (!IsLayoutSchemaSupported("dlssnr", spec.LayoutSchema)) throw new InvalidOperationException("DLSSNR-AMD layoutSchema " + spec.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
-                    if (!IsAllowedManifestTargetUrl("dlssnr", spec.Win64Url) || !Sha256Regex.IsMatch(spec.Win64Sha256))
+                    var isDirect = !string.IsNullOrEmpty(spec.Source);
+                    var hasSha64 = !string.IsNullOrEmpty(spec.Win64Sha256);
+                    var urlRef = isDirect ? ResolveComponentRepoUrl("dlssnr", spec.Source) : manifestUrl;
+                    if (!IsAllowedManifestTargetUrl("dlssnr", spec.Win64Url, urlRef) || (hasSha64 ? !Sha256Regex.IsMatch(spec.Win64Sha256) : !isDirect))
                         throw new InvalidOperationException("Invalid DLSSNR-AMD manifest entry.");
                     var cur = ResolveActiveDlssnr();
                     var curVer = cur != null ? cur.Version : GetBundledVersion("dlssnr", packageRoot);
+                    var srcChanged = !string.Equals(spec.Source ?? "", cur != null ? (cur.Source ?? "") : "", StringComparison.OrdinalIgnoreCase);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
-                    if (cmp.HasValue && cmp.Value <= 0) return false;
-                    var zip64 = DownloadWithFallback(spec.Win64Url, MaxDlssnrArchiveBytes, 300000, cleanMirror, cleanProxy);
+                    if (!srcChanged && cmp.HasValue && cmp.Value <= 0) return false;
+                    var zip64 = DownloadWithFallback(spec.Win64Url, MaxDlssnrArchiveBytes, 300000, cleanMirror, cleanProxy, isDirect || isCustomManifest);
                     var sha64 = Sha256Hex(zip64);
-                    if (!string.Equals(sha64, spec.Win64Sha256, StringComparison.OrdinalIgnoreCase))
+                    if (hasSha64 && !string.Equals(sha64, spec.Win64Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("DLSSNR-AMD x86_64 archive SHA-256 mismatch.");
                     byte[] zip32 = null;
-                    if (!string.IsNullOrEmpty(spec.Win32Url) && !string.IsNullOrEmpty(spec.Win32Sha256))
+                    if (!string.IsNullOrEmpty(spec.Win32Url))
                     {
-                        zip32 = DownloadWithFallback(spec.Win32Url, MaxDlssnrArchiveBytes, 300000, cleanMirror, cleanProxy);
-                        var sha32 = Sha256Hex(zip32);
-                        if (!string.Equals(sha32, spec.Win32Sha256, StringComparison.OrdinalIgnoreCase))
-                            throw new InvalidDataException("DLSSNR-AMD i686 archive SHA-256 mismatch.");
+                        var hasSha32 = !string.IsNullOrEmpty(spec.Win32Sha256);
+                        if (hasSha32 && !Sha256Regex.IsMatch(spec.Win32Sha256))
+                            throw new InvalidOperationException("Invalid DLSSNR-AMD i686 SHA-256 metadata.");
+                        if (isDirect || hasSha32)
+                        {
+                            if (!IsAllowedManifestTargetUrl("dlssnr", spec.Win32Url, urlRef))
+                                throw new InvalidOperationException("Invalid DLSSNR-AMD i686 asset URL.");
+                            zip32 = DownloadWithFallback(spec.Win32Url, MaxDlssnrArchiveBytes, 300000, cleanMirror, cleanProxy, isDirect || isCustomManifest);
+                            var sha32 = Sha256Hex(zip32);
+                            if (hasSha32 && !string.Equals(sha32, spec.Win32Sha256, StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidDataException("DLSSNR-AMD i686 archive SHA-256 mismatch.");
+                        }
                     }
-                    return StageDlssnrZips(zip64, zip32, spec.Version, sha64, spec.Updated ?? "", packageRoot);
+                    return StageDlssnrZips(zip64, zip32, spec.Version, sha64, spec.Updated ?? "", packageRoot, spec.Source ?? "");
                 }
 
                 if (target == "rtxRemixMc")
@@ -2287,13 +2968,13 @@ namespace OptScalerNR.Launcher
                     if (spec == null) throw new InvalidOperationException("No RTX Remix Minecraft entry in manifest.");
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
                     if (!IsLayoutSchemaSupported("rtxRemixMc", spec.LayoutSchema)) throw new InvalidOperationException("RTX Remix Minecraft layoutSchema " + spec.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
-                    if (!IsAllowedManifestTargetUrl("rtxRemixMc", spec.Url) || !Sha256Regex.IsMatch(spec.Sha256))
+                    if (!IsAllowedManifestTargetUrl("rtxRemixMc", spec.Url, manifestUrl) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid RTX Remix Minecraft manifest entry.");
                     var cur = ResolveActiveRtxRemixMc();
                     var curVer = cur != null ? cur.Version : GetBundledVersion("rtxRemixMc", packageRoot);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
-                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, cleanMirror, cleanProxy);
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(zip);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("RTX Remix Minecraft archive SHA-256 mismatch.");
@@ -2418,6 +3099,11 @@ namespace OptScalerNR.Launcher
 
         public bool StageCameraFiltersZip(byte[] zipBytes, string version, string sha256Hex, string updated)
         {
+            return StageCameraFiltersZip(zipBytes, version, sha256Hex, updated, "");
+        }
+
+        public bool StageCameraFiltersZip(byte[] zipBytes, string version, string sha256Hex, string updated, string source)
+        {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_cameraFiltersRoot);
             var stage = Path.Combine(_cameraFiltersRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -2426,8 +3112,8 @@ namespace OptScalerNR.Launcher
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
                 VerifyArchiveCompatJson(stage, "cameraFilters");
+                CopyNormalizedFirst(stage, stage, new[] { "OptiScaler/plugins/CameraFilters.asi", "plugins/CameraFilters.asi", "CameraFilters.asi" }, "OptiScaler/plugins/CameraFilters.asi", false);
                 var asi = Path.Combine(stage, "OptiScaler", "plugins", "CameraFilters.asi");
-                if (!File.Exists(asi)) asi = Path.Combine(stage, "CameraFilters.asi");
                 if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024))
                     throw new InvalidDataException("CameraFilters archive missing valid 64-bit CameraFilters.asi.");
                 lock (_gate)
@@ -2440,7 +3126,8 @@ namespace OptScalerNR.Launcher
                         Version = version,
                         Sha256 = sha256Hex.ToLowerInvariant(),
                         Updated = updated ?? "",
-                        InstalledAt = NowUnix()
+                        InstalledAt = NowUnix(),
+                        Source = source ?? ""
                     };
                     AtomicWriteBytes(Path.Combine(_cameraFiltersRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
                     PruneOldComponentDirs(_cameraFiltersRoot, sha12);
@@ -2472,6 +3159,11 @@ namespace OptScalerNR.Launcher
         }
 
         public bool StageDlssnrZips(byte[] zip64Bytes, byte[] zip32Bytes, string version, string sha256Hex, string updated, string packageRoot)
+        {
+            return StageDlssnrZips(zip64Bytes, zip32Bytes, version, sha256Hex, updated, packageRoot, "");
+        }
+
+        public bool StageDlssnrZips(byte[] zip64Bytes, byte[] zip32Bytes, string version, string sha256Hex, string updated, string packageRoot, string source)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_dlssnrRoot);
@@ -2532,7 +3224,8 @@ namespace OptScalerNR.Launcher
                         Version = version,
                         Sha256 = sha256Hex.ToLowerInvariant(),
                         Updated = updated ?? "",
-                        InstalledAt = NowUnix()
+                        InstalledAt = NowUnix(),
+                        Source = source ?? ""
                     };
                     AtomicWriteBytes(Path.Combine(_dlssnrRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
                     PruneOldComponentDirs(_dlssnrRoot, sha12);
@@ -2639,7 +3332,11 @@ namespace OptScalerNR.Launcher
                 var cleanProxy = proxy != null ? SanitizeProxy(proxy.Mode, proxy.Host, proxy.Port) : new UpdateProxyConfig { Mode = "system", Host = "", Port = 0 };
                 UpdateManifestRelease best;
                 lock (_gate)
+                {
+                    if (!string.IsNullOrWhiteSpace(_customManifestUrl))
+                        throw new InvalidOperationException("In-app launcher self-update is disabled when using a custom update manifest.");
                     best = ResolveBestLauncherRelease(_state != null ? _state.Manifest : null, _state != null ? _state.FallbackStableTag : null, includePrerelease);
+                }
                 if (best == null || string.IsNullOrEmpty(best.WinUpdateUrl) || string.IsNullOrEmpty(best.WinUpdateSha256))
                     throw new InvalidOperationException("No in-app launcher update archive is published for this version.");
                 if (!IsAllowedManifestTargetUrl("launcherArchive", best.WinUpdateUrl) || !Sha256Regex.IsMatch(best.WinUpdateSha256))

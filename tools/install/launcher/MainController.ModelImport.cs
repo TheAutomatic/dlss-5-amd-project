@@ -471,7 +471,7 @@ namespace OptScalerNR.Launcher
                 catch { }
                 if (hasAsi)
                 {
-                    _cameraFiltersStatusText.Text = L("就绪 · 调色 / 锐化 / 泛光 / 景深 / LUT / HDR（D3D11 / D3D12 / Vulkan）", "Ready · Grading / Sharpen / Bloom / DoF / LUT / HDR (D3D11 / D3D12 / Vulkan)");
+                    _cameraFiltersStatusText.Text = L("就绪", "Ready");
                     _cameraFiltersStatusText.ToolTip = L("安装 OptiScaler\\plugins\\CameraFilters.asi 并启用 [Plugins] LoadAsiPlugins=true；游戏中按 Insert 打开 OptiScaler 菜单 → PLUGINS → Camera Filters。", "Installs OptiScaler\\plugins\\CameraFilters.asi and enables [Plugins] LoadAsiPlugins=true. Press Insert in-game → PLUGINS → Camera Filters.");
                     _cameraFiltersStatusText.Foreground = ReadyBrush;
                 }

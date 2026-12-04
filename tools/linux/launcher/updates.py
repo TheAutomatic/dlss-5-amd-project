@@ -62,6 +62,10 @@ MAX_REDIRECTS = 5
 PROXY_MODES = ("system", "direct", "http", "https", "socks4", "socks5")
 NOTIFY_KEYS = ("launcher", "data", "dlssnr", "openrr", "cameraFilters")
 
+DLSSNR_GITLAB_PRESET_URL = "https://gitlab.com/mochizuki0323/DLSSNR-AMD"
+CAMERA_FILTERS_UPSTREAM_URL = "https://github.com/D-PhoebeFOX/CameraFilters"
+CAMERA_FILTERS_FORK_URL = "https://github.com/TheAutomatic/CameraFilters"
+
 _GITHUB_ORIGIN_HOSTS = frozenset({
     "github.com",
     "raw.githubusercontent.com",
@@ -69,6 +73,23 @@ _GITHUB_ORIGIN_HOSTS = frozenset({
     "release-assets.githubusercontent.com",
     "github-releases.githubusercontent.com",
 })
+
+_TRUSTED_FORGE_HOSTS = frozenset({
+    "github.com",
+    "api.github.com",
+    "raw.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "github-releases.githubusercontent.com",
+    "codeload.github.com",
+    "gitlab.com",
+    "codeberg.org",
+})
+
+_FORGE_REPO_RE = re.compile(
+    r"^https://(github\.com|gitlab\.com)/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+?)(?:\.git)?/?$",
+    re.I,
+)
 
 _FORBIDDEN_RE = re.compile(
     r"^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|"
@@ -304,9 +325,181 @@ def sanitize_mirror(raw: Optional[str]) -> str:
     return norm
 
 
-def _is_allowed_manifest_target_url(target: str, url: str) -> bool:
+def sanitize_manifest_url(raw: Optional[str]) -> str:
+    """Validate and normalize an optional custom HTTPS manifest.json URL."""
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise ValueError("Manifest URL must be a string.")
+    s = raw.strip()
+    if not s:
+        return ""
+    if len(s) > 512:
+        raise ValueError("Manifest URL is too long (max 512 characters).")
+    if any(ord(ch) < 0x21 or ord(ch) == 0x7F or ch == "\\" for ch in s):
+        raise ValueError("Manifest URL contains invalid characters.")
+    parsed = urllib.parse.urlsplit(s)
+    if parsed.scheme.lower() != "https" or not parsed.netloc or parsed.username or parsed.password:
+        raise ValueError("Manifest URL must be an https:// URL without credentials.")
+    host = parsed.hostname or ""
+    if _host_is_private_or_internal(host, resolve_dns=False):
+        raise ValueError("Manifest host cannot be localhost or a private/internal IP address.")
+    if ".." in parsed.path.split("/"):
+        raise ValueError("Manifest URL path must not contain '..' segments.")
+    return urllib.parse.urlunsplit(parsed)
+
+
+def sanitize_component_source(component: str, raw: Optional[str]) -> str:
+    """Validate and normalize an optional component update source preset key or GitHub/GitLab HTTPS URL."""
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise ValueError("Component source must be a string.")
+    s = raw.strip()
+    if not s or s.lower() == "default":
+        return ""
+    comp = (component or "").strip()
+    if comp.lower() == "dlssnr":
+        if s.lower() == "gitlab":
+            return "gitlab"
+    elif comp.lower() == "camerafilters":
+        if s.lower() == "upstream":
+            return "upstream"
+        if s.lower() == "theautomatic":
+            return "theautomatic"
+    else:
+        raise ValueError(f"Component does not support custom update sources: {component}")
+
+    if len(s) > 200:
+        raise ValueError("Repository URL is too long (max 200 characters).")
+    if any(ord(ch) < 0x21 or ord(ch) == 0x7F for ch in s) or any(ch in s for ch in ("?", "#", "@", "\\")):
+        raise ValueError("Repository URL contains invalid characters.")
+    m = _FORGE_REPO_RE.match(s)
+    if not m:
+        raise ValueError("Source must be a GitHub or GitLab repository https:// URL.")
+    host = m.group(1).lower()
+    repo_path = m.group(2).strip("/")
+    if repo_path.lower().endswith(".git"):
+        repo_path = repo_path[:-4].strip("/")
+    if ".." in repo_path or "//" in repo_path:
+        raise ValueError("Repository path is invalid.")
+    segs = repo_path.split("/")
+    if host == "github.com" and len(segs) != 2:
+        raise ValueError("GitHub source URL must be https://github.com/<owner>/<repo>.")
+    if len(segs) < 2 or any(not seg or seg.startswith(".") or seg == "-" for seg in segs):
+        raise ValueError("Repository path segment is invalid.")
+    canonical = f"https://{host}/{repo_path}"
+    if comp.lower() == "dlssnr" and canonical.lower() == DLSSNR_GITLAB_PRESET_URL.lower():
+        return "gitlab"
+    if comp.lower() == "camerafilters":
+        if canonical.lower() == CAMERA_FILTERS_UPSTREAM_URL.lower():
+            return "upstream"
+        if canonical.lower() == CAMERA_FILTERS_FORK_URL.lower():
+            return "theautomatic"
+    return canonical
+
+
+def resolve_component_repo_url(component: str, configured_source: Optional[str]) -> str:
+    s = (configured_source or "").strip()
+    if not s:
+        return ""
+    comp = (component or "").strip().lower()
+    if comp == "dlssnr" and s.lower() == "gitlab":
+        return DLSSNR_GITLAB_PRESET_URL
+    if comp == "camerafilters":
+        if s.lower() == "upstream":
+            return CAMERA_FILTERS_UPSTREAM_URL
+        if s.lower() == "theautomatic":
+            return CAMERA_FILTERS_FORK_URL
+    return s
+
+
+def _select_dlssnr_linux_asset(assets: list, arch: str = "x86_64") -> Optional[dict]:
+    """Select slim -launcher-<arch>.tar.gz first, falling back to full Linux archive for the same arch."""
+    slim = None
+    full = None
+    want_i686 = (arch or "").lower() == "i686"
+    for item in assets or ():
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
+        url = str(item.get("url") or "").strip()
+        if not name or not url:
+            continue
+        n = name.lower()
+        if not (n.endswith(".tar.gz") or n.endswith(".tgz")):
+            continue
+        if "lang-cjk" in n or "windows" in n or "optiscaler-nr" in n or "optiscalernr" in n:
+            continue
+        has64 = "x86_64" in n or "amd64" in n
+        has32 = "i686" in n or ("x86" in n and not has64)
+        if want_i686:
+            if not has32 or has64:
+                continue
+        else:
+            if has32 or (not has64 and "linux" not in n):
+                continue
+        if "-launcher-" in n or ("launcher" in n and "optiscaler" not in n):
+            if slim is None:
+                slim = item
+        elif "dlssnr" in n or "linux" in n:
+            if full is None:
+                full = item
+        elif full is None:
+            full = item
+    chosen = slim or full
+    if chosen is None:
+        return None
+    out = dict(chosen)
+    out["isSlim"] = slim is not None
+    return out
+
+
+def _select_camera_filters_asset(assets: list) -> Optional[dict]:
+    preferred = None
+    named = None
+    sole_zip = None
+    zip_count = 0
+    for item in assets or ():
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
+        url = str(item.get("url") or "").strip()
+        if not name or not url:
+            continue
+        n = name.lower()
+        if not n.endswith(".zip"):
+            continue
+        if "linux" in n or "source" in n:
+            continue
+        zip_count += 1
+        sole_zip = item
+        if "camerafilters" in n:
+            if named is None:
+                named = item
+            if "win64" in n or "x64" in n or "optiscaler" in n:
+                if preferred is None:
+                    preferred = item
+    return preferred or named or (sole_zip if zip_count == 1 else None)
+
+
+def _is_allowed_manifest_target_url(target: str, url: str, manifest_source_url: str = "") -> bool:
     if not isinstance(url, str) or not url.startswith("https://"):
         return False
+    if manifest_source_url:
+        try:
+            u = urllib.parse.urlsplit(url)
+            mf = urllib.parse.urlsplit(manifest_source_url)
+        except ValueError:
+            return False
+        if u.scheme.lower() != "https" or not u.netloc or u.username or u.password:
+            return False
+        host = (u.hostname or "").lower()
+        if _host_is_private_or_internal(host, resolve_dns=False):
+            return False
+        if ".." in u.path.split("/"):
+            return False
+        return host in _TRUSTED_FORGE_HOSTS or host == (mf.hostname or "").lower()
     if target == "launcher":
         return url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/")
     if target == "launcherArchive":
@@ -699,7 +892,16 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _open_https_once(
-    url: str, method: str, headers: dict, max_bytes: int, timeout: float, allowed_mirror_host: str, proxy: dict
+    url: str,
+    method: str,
+    headers: dict,
+    max_bytes: int,
+    timeout: float,
+    allowed_mirror_host: str,
+    proxy: dict,
+    allow_custom_origin: bool = False,
+    initial_host: str = "",
+    hop: int = 0,
 ):
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme.lower() != "https":
@@ -708,10 +910,12 @@ def _open_https_once(
     allowed_hosts = set(_GITHUB_ORIGIN_HOSTS)
     if allowed_mirror_host:
         allowed_hosts.add(allowed_mirror_host.lower())
-    if host not in allowed_hosts:
-        raise ValueError(f"Host not allowlisted: {host}")
-
     is_github_origin = host in _GITHUB_ORIGIN_HOSTS
+    custom_ok = allow_custom_origin and (
+        host in _TRUSTED_FORGE_HOSTS or (bool(initial_host) and host == initial_host.lower()) or hop > 0
+    )
+    if host not in allowed_hosts and not custom_ok:
+        raise ValueError(f"Host not allowlisted: {host}")
     eff_proxy = proxy
     if proxy["mode"] == "system":
         sys_p = _resolve_system_proxy()
@@ -769,19 +973,30 @@ def _http_get_bytes(
     mirror: str = "",
     etag: str = "",
     proxy: Optional[dict] = None,
+    allow_custom_origin: bool = False,
 ):
     """Fetch HTTPS resource with manual redirect validation and strict byte limit."""
     clean_mirror = sanitize_mirror(mirror)
     clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
     mirror_host = (urllib.parse.urlsplit(clean_mirror).hostname or "").lower() if clean_mirror else ""
+    initial_host = (urllib.parse.urlsplit(url).hostname or "").lower()
     cur_url = rewrite_github_url(url, clean_mirror)
     req_headers = {"User-Agent": "OptiScalerNR-Launcher-Linux"}
     if etag:
         req_headers["If-None-Match"] = etag
 
-    for _ in range(MAX_REDIRECTS + 1):
+    for hop in range(MAX_REDIRECTS + 1):
         status, resp_headers, body = _open_https_once(
-            cur_url, "GET", req_headers, max_bytes, timeout, mirror_host, clean_proxy
+            cur_url,
+            "GET",
+            req_headers,
+            max_bytes,
+            timeout,
+            mirror_host,
+            clean_proxy,
+            allow_custom_origin=allow_custom_origin,
+            initial_host=initial_host,
+            hop=hop,
         )
         if status in (301, 302, 303, 307, 308):
             loc = resp_headers.get("Location") or resp_headers.get("location") or ""
@@ -1082,7 +1297,47 @@ class UpdateManager:
         self._camera_filters_root = self.cache_dir / "updates" / "camera-filters"
         self._dlssnr_root = self.cache_dir / "updates" / "dlssnr"
         self._rtx_mc_root = self.cache_dir / "updates" / "rtx-remix-mc"
+        self._manifest_url = ""
+        self._dlssnr_source = ""
+        self._camera_filters_source = ""
+        self._dlssnr_source_error = ""
+        self._camera_filters_source_error = ""
         self._state = self._load_state()
+
+    def set_sources(self, manifest_url: str = "", component_sources: Optional[dict] = None) -> None:
+        next_manifest = sanitize_manifest_url(manifest_url or "")
+        comp = component_sources if isinstance(component_sources, dict) else {}
+        next_dnr = sanitize_component_source("dlssnr", comp.get("dlssnr") or "")
+        next_cf = sanitize_component_source("cameraFilters", comp.get("cameraFilters") or "")
+        with self._lock:
+            prev_manifest = str(self._state.get("sourceManifestUrl") or "")
+            prev_dnr = str(self._state.get("sourceDlssnr") or "")
+            prev_cf = str(self._state.get("sourceCameraFilters") or "")
+            manifest_changed = next_manifest.lower() != prev_manifest.lower()
+            dnr_changed = next_dnr.lower() != prev_dnr.lower()
+            cf_changed = next_cf.lower() != prev_cf.lower()
+            self._manifest_url = next_manifest
+            self._dlssnr_source = next_dnr
+            self._camera_filters_source = next_cf
+            if manifest_changed:
+                self._state["manifest"] = None
+                self._state["fallbackStableTag"] = ""
+                self._dlssnr_source_error = ""
+                self._camera_filters_source_error = ""
+            if dnr_changed:
+                self._dlssnr_source_error = ""
+            if cf_changed:
+                self._camera_filters_source_error = ""
+            if manifest_changed or dnr_changed or cf_changed:
+                self._state["manifestEtag"] = ""
+                self._state["checkedAt"] = 0
+                self._state["sourceManifestUrl"] = next_manifest
+                self._state["sourceDlssnr"] = next_dnr
+                self._state["sourceCameraFilters"] = next_cf
+                try:
+                    self._save_state()
+                except OSError:
+                    pass
 
     def _load_state(self) -> dict:
         try:
@@ -1159,7 +1414,7 @@ class UpdateManager:
         if not ptr:
             return None
         bundled_ver = self.pkg.camera_filters_version or ""
-        if bundled_ver:
+        if bundled_ver and not str(ptr.get("source") or "").strip():
             cmp_val = compare_component_versions(ptr["version"], bundled_ver)
             if cmp_val is not None and cmp_val <= 0:
                 return None
@@ -1205,7 +1460,7 @@ class UpdateManager:
         if str(ptr.get("arch") or "") != self.pkg.arch:
             return None
         bundled_ver = self.pkg.upstream_version or ""
-        if bundled_ver:
+        if bundled_ver and not str(ptr.get("source") or "").strip():
             cmp_val = compare_component_versions(ptr["version"], bundled_ver)
             if cmp_val is not None and cmp_val <= 0:
                 return None
@@ -1267,9 +1522,10 @@ class UpdateManager:
             return None
         return None
 
-    def _validate_manifest(self, doc: dict) -> dict:
+    def _validate_manifest(self, doc: dict, manifest_source_url: str = "") -> dict:
         if not isinstance(doc, dict) or doc.get("schema") != 1:
             raise ValueError("Unsupported update manifest schema.")
+        is_custom = bool(manifest_source_url)
         out = {
             "schema": 1,
             "generated": str(doc.get("generated") or ""),
@@ -1281,18 +1537,20 @@ class UpdateManager:
                 item = launcher.get(ch)
                 if isinstance(item, dict) and parse_version(item.get("version")):
                     tag = str(item.get("tag") or ("v" + str(item["version"]).lstrip("v")))
+                    raw_url = str(item.get("url") or "")
                     entry = {
                         "version": str(item["version"]).lstrip("v"),
                         "tag": tag,
-                        "url": canonical_release_url(tag),
+                        "url": raw_url if (is_custom and _is_allowed_manifest_target_url("launcher", raw_url, manifest_source_url)) else canonical_release_url(tag),
                         "summaryZh": str(item.get("summaryZh") or "")[:240],
                         "summaryEn": str(item.get("summaryEn") or "")[:240],
                     }
-                    lu_url = str(item.get("linuxUpdateUrl") or "")
-                    lu_sha = str(item.get("linuxUpdateSha256") or "").lower()
-                    if _is_allowed_manifest_target_url("launcherArchive", lu_url) and _SHA256_RE.match(lu_sha):
-                        entry["linuxUpdateUrl"] = lu_url
-                        entry["linuxUpdateSha256"] = lu_sha
+                    if not is_custom:
+                        lu_url = str(item.get("linuxUpdateUrl") or "")
+                        lu_sha = str(item.get("linuxUpdateSha256") or "").lower()
+                        if _is_allowed_manifest_target_url("launcherArchive", lu_url) and _SHA256_RE.match(lu_sha):
+                            entry["linuxUpdateUrl"] = lu_url
+                            entry["linuxUpdateSha256"] = lu_sha
                     out["launcher"][ch] = entry
 
         for key in ("optipatcher", "presetsOverlay"):
@@ -1301,7 +1559,7 @@ class UpdateManager:
                 continue
             url = str(item.get("url") or "")
             sha = str(item.get("sha256") or "").lower()
-            if not _is_allowed_manifest_target_url(key, url) or not _SHA256_RE.match(sha):
+            if not _is_allowed_manifest_target_url(key, url, manifest_source_url) or not _SHA256_RE.match(sha):
                 continue
             entry = {
                 "url": url,
@@ -1326,7 +1584,7 @@ class UpdateManager:
                 ls = int(orr.get("layoutSchema") or 1)
             except (TypeError, ValueError):
                 ls = 0
-            if ver and _is_allowed_manifest_target_url("openrr", url) and _SHA256_RE.match(sha):
+            if ver and _is_allowed_manifest_target_url("openrr", url, manifest_source_url) and _SHA256_RE.match(sha):
                 out["openrr"] = {
                     "version": ver,
                     "layoutSchema": ls,
@@ -1346,7 +1604,7 @@ class UpdateManager:
                 ls = int(cf.get("layoutSchema") or 1)
             except (TypeError, ValueError):
                 ls = 0
-            if ver and _is_allowed_manifest_target_url("cameraFilters", url) and _SHA256_RE.match(sha):
+            if ver and _is_allowed_manifest_target_url("cameraFilters", url, manifest_source_url) and _SHA256_RE.match(sha):
                 out["cameraFilters"] = {
                     "version": ver,
                     "layoutSchema": ls,
@@ -1366,7 +1624,7 @@ class UpdateManager:
                 ls = int(rtx.get("layoutSchema") or 1)
             except (TypeError, ValueError):
                 ls = 0
-            if ver and _is_allowed_manifest_target_url("rtxRemixMc", url) and _SHA256_RE.match(sha):
+            if ver and _is_allowed_manifest_target_url("rtxRemixMc", url, manifest_source_url) and _SHA256_RE.match(sha):
                 out["rtxRemixMc"] = {
                     "version": ver,
                     "layoutSchema": ls,
@@ -1395,11 +1653,11 @@ class UpdateManager:
                 "minLauncherVersion": str(dnr.get("minLauncherVersion") or ""),
             }
             has_any = False
-            if ver and _is_allowed_manifest_target_url("dlssnr", u64) and _SHA256_RE.match(s64):
+            if ver and _is_allowed_manifest_target_url("dlssnr", u64, manifest_source_url) and _SHA256_RE.match(s64):
                 entry["linux64Url"] = u64
                 entry["linux64Sha256"] = s64
                 has_any = True
-            if ver and _is_allowed_manifest_target_url("dlssnr", u32) and _SHA256_RE.match(s32):
+            if ver and _is_allowed_manifest_target_url("dlssnr", u32, manifest_source_url) and _SHA256_RE.match(s32):
                 entry["linux32Url"] = u32
                 entry["linux32Sha256"] = s32
                 has_any = True
@@ -1457,6 +1715,7 @@ class UpdateManager:
         avail = bool(cmp_val is not None and cmp_val > 0)
         can_self = bool(
             avail
+            and not self._manifest_url
             and best.get("linuxUpdateUrl")
             and best.get("linuxUpdateSha256")
             and self.pkg
@@ -1467,7 +1726,7 @@ class UpdateManager:
             "available": avail,
             "latest": best["version"],
             "tag": best["tag"],
-            "url": canonical_release_url(best["tag"]),
+            "url": best.get("url") or canonical_release_url(best["tag"]),
             "isPrerelease": is_prerelease(best["version"]),
             "summaryZh": best.get("summaryZh") or "",
             "summaryEn": best.get("summaryEn") or "",
@@ -1486,7 +1745,12 @@ class UpdateManager:
             dnr_bundled = (self.pkg.upstream_version if self.pkg else "") or "0.1.0m9"
             dnr_ov = self.active_dlssnr_override()
             dnr_active_ver = dnr_ov["version"] if dnr_ov else dnr_bundled
+            dnr_cfg_src = self._dlssnr_source or ""
+            dnr_active_src = str((dnr_ov or {}).get("source") or "")
+            dnr_src_err = (self._dlssnr_source_error or "") if dnr_cfg_src else ""
             remote_dnr = manifest.get("dlssnr") if isinstance(manifest, dict) else None
+            if remote_dnr and str(remote_dnr.get("source") or "").lower() != dnr_cfg_src.lower():
+                remote_dnr = None
             dnr_arch_ok = bool(
                 remote_dnr
                 and (
@@ -1494,11 +1758,21 @@ class UpdateManager:
                     or (self.pkg and self.pkg.bits == 32 and remote_dnr.get("linux32Url"))
                 )
             )
-            dnr_compat = self._min_version_ok((remote_dnr or {}).get("minLauncherVersion") or "") and self.is_layout_schema_supported("dlssnr", (remote_dnr or {}).get("layoutSchema", 1))
+            dnr_compat = False if dnr_src_err else (
+                self._min_version_ok((remote_dnr or {}).get("minLauncherVersion") or "")
+                and self.is_layout_schema_supported("dlssnr", (remote_dnr or {}).get("layoutSchema", 1))
+            )
             dnr_cmp = compare_component_versions(
                 (remote_dnr or {}).get("version") or "", dnr_active_ver
             ) if remote_dnr else None
-            dnr_avail = bool(dnr_supported and dnr_arch_ok and dnr_compat and dnr_cmp is not None and dnr_cmp > 0)
+            dnr_src_changed = bool(remote_dnr) and (dnr_cfg_src.lower() != dnr_active_src.lower())
+            dnr_avail = bool(
+                dnr_supported
+                and dnr_arch_ok
+                and dnr_compat
+                and not dnr_src_err
+                and (dnr_src_changed or (dnr_cmp is not None and dnr_cmp > 0))
+            )
 
             # OpenRR-ASI (64-bit only)
             orr_supported = bool(self.pkg and self.pkg.bits == 64 and self.pkg.has_openrr)
@@ -1517,12 +1791,27 @@ class UpdateManager:
             cf_bundled = (self.pkg.camera_filters_version if self.pkg else "") or ""
             cf_ov = self.active_camera_filters_override()
             cf_active_ver = cf_ov["version"] if cf_ov else cf_bundled
+            cf_cfg_src = self._camera_filters_source or ""
+            cf_active_src = str((cf_ov or {}).get("source") or "")
+            cf_src_err = (self._camera_filters_source_error or "") if cf_cfg_src else ""
             remote_cf = manifest.get("cameraFilters") if isinstance(manifest, dict) else None
-            cf_compat = self._min_version_ok((remote_cf or {}).get("minLauncherVersion") or "") and self.is_layout_schema_supported("cameraFilters", (remote_cf or {}).get("layoutSchema", 1))
+            if remote_cf and str(remote_cf.get("source") or "").lower() != cf_cfg_src.lower():
+                remote_cf = None
+            cf_compat = False if cf_src_err else (
+                self._min_version_ok((remote_cf or {}).get("minLauncherVersion") or "")
+                and self.is_layout_schema_supported("cameraFilters", (remote_cf or {}).get("layoutSchema", 1))
+            )
             cf_cmp = compare_component_versions(
                 (remote_cf or {}).get("version") or "", cf_active_ver
             ) if (remote_cf and cf_active_ver) else None
-            cf_avail = bool(cf_supported and remote_cf and cf_compat and cf_cmp is not None and cf_cmp > 0)
+            cf_src_changed = bool(remote_cf) and (cf_cfg_src.lower() != cf_active_src.lower())
+            cf_avail = bool(
+                cf_supported
+                and remote_cf
+                and cf_compat
+                and not cf_src_err
+                and (cf_src_changed or (cf_cmp is not None and cf_cmp > 0))
+            )
 
             # RTX Remix Minecraft AMD Patch (64-bit only; experimental Wine/Proton)
             rtx_supported = bool(self.pkg and self.pkg.bits == 64 and self.pkg.has_rtx_remix_mc)
@@ -1583,6 +1872,7 @@ class UpdateManager:
                 "checkedAt": self._state.get("checkedAt") or 0,
                 "state": self._state.get("lastStatus") or "idle",
                 "error": self._state.get("lastError") or "",
+                "configuredManifestUrl": self._manifest_url or "",
                 "launcher": launcher_info,
                 "items": {
                     "dlssnr": {
@@ -1590,8 +1880,11 @@ class UpdateManager:
                         "hasOverride": bool(dnr_ov),
                         "bundledVersion": dnr_bundled,
                         "activeVersion": dnr_active_ver,
-                        "remoteVersion": (remote_dnr.get("version") or "") if remote_dnr else "",
-                        "remoteUpdated": (remote_dnr.get("updated") or "") if remote_dnr else "",
+                        "remoteVersion": (remote_dnr.get("version") or "") if (remote_dnr and not dnr_src_err) else "",
+                        "remoteUpdated": (remote_dnr.get("updated") or "") if (remote_dnr and not dnr_src_err) else "",
+                        "configuredSource": dnr_cfg_src,
+                        "activeSource": dnr_active_src,
+                        "sourceError": dnr_src_err,
                         "compatible": dnr_compat,
                         "updateAvailable": dnr_avail,
                     },
@@ -1610,8 +1903,11 @@ class UpdateManager:
                         "hasOverride": bool(cf_ov),
                         "bundledVersion": cf_bundled,
                         "activeVersion": cf_active_ver,
-                        "remoteVersion": (remote_cf.get("version") or "") if remote_cf else "",
-                        "remoteUpdated": (remote_cf.get("updated") or "") if remote_cf else "",
+                        "remoteVersion": (remote_cf.get("version") or "") if (remote_cf and not cf_src_err) else "",
+                        "remoteUpdated": (remote_cf.get("updated") or "") if (remote_cf and not cf_src_err) else "",
+                        "configuredSource": cf_cfg_src,
+                        "activeSource": cf_active_src,
+                        "sourceError": cf_src_err,
                         "compatible": cf_compat,
                         "updateAvailable": cf_avail,
                     },
@@ -1650,6 +1946,154 @@ class UpdateManager:
                 },
             }
 
+    def _resolve_direct_component_source(
+        self,
+        component: str,
+        configured_source: str,
+        include_prerelease: bool,
+        clean_mirror: str,
+        clean_proxy: dict,
+    ) -> tuple[Optional[dict], str]:
+        repo_url = resolve_component_repo_url(component, configured_source)
+        m = _FORGE_REPO_RE.match(repo_url or "")
+        if not m:
+            return None, "Invalid component source repository."
+        host = m.group(1).lower()
+        repo_path = m.group(2).strip("/")
+        if repo_path.lower().endswith(".git"):
+            repo_path = repo_path[:-4].strip("/")
+        arch = (self.pkg.arch if self.pkg else "x86_64") or "x86_64"
+        want_i686 = arch == "i686"
+
+        try:
+            if host == "github.com":
+                api_url = f"https://api.github.com/repos/{repo_path}/releases?per_page=8"
+                raw = self._download_with_fallback(
+                    api_url, MAX_JSON_BYTES, 15.0, clean_mirror, clean_proxy, allow_custom_origin=True
+                )
+                rels = json.loads(raw.decode("utf-8"))
+                if not isinstance(rels, list) or not rels:
+                    return None, "No releases found on GitHub repository."
+                passes = (0,) if include_prerelease else (0, 1)
+                for p in passes:
+                    for rel in rels:
+                        if not isinstance(rel, dict) or rel.get("draft"):
+                            continue
+                        if p == 0 and not include_prerelease and rel.get("prerelease"):
+                            continue
+                        tag = str(rel.get("tag_name") or "").strip()
+                        if not tag or len(tag) > 64 or "/" in tag or "\\" in tag or ".." in tag:
+                            continue
+                        ver = tag.lstrip("vV")
+                        if not ver:
+                            continue
+                        updated = str(rel.get("published_at") or "")[:10]
+                        cands = []
+                        for a in rel.get("assets") or ():
+                            if not isinstance(a, dict):
+                                continue
+                            sha = ""
+                            dig = str(a.get("digest") or "")
+                            if dig.lower().startswith("sha256:"):
+                                h = dig[7:].strip().lower()
+                                if _SHA256_RE.match(h):
+                                    sha = h
+                            cands.append({
+                                "name": str(a.get("name") or ""),
+                                "url": str(a.get("browser_download_url") or ""),
+                                "sha256": sha,
+                            })
+                        if component == "dlssnr":
+                            sel = _select_dlssnr_linux_asset(cands, arch)
+                            if sel and _is_allowed_manifest_target_url("dlssnr", sel["url"], repo_url):
+                                entry = {
+                                    "version": ver,
+                                    "layoutSchema": 1,
+                                    "updated": updated,
+                                    "minLauncherVersion": "",
+                                    "source": configured_source,
+                                }
+                                if want_i686:
+                                    entry["linux32Url"] = sel["url"]
+                                    entry["linux32Sha256"] = sel.get("sha256") or ""
+                                else:
+                                    entry["linux64Url"] = sel["url"]
+                                    entry["linux64Sha256"] = sel.get("sha256") or ""
+                                return entry, ""
+                        else:
+                            sel = _select_camera_filters_asset(cands)
+                            if sel and _is_allowed_manifest_target_url("cameraFilters", sel["url"], repo_url):
+                                return {
+                                    "version": ver,
+                                    "layoutSchema": 1,
+                                    "updated": updated,
+                                    "url": sel["url"],
+                                    "sha256": sel.get("sha256") or "",
+                                    "minLauncherVersion": "",
+                                    "source": configured_source,
+                                }, ""
+                return None, "No compatible archive found in GitHub releases."
+
+            gl_url = f"https://gitlab.com/api/v4/projects/{urllib.parse.quote(repo_path, safe='')}/releases?per_page=8"
+            raw = self._download_with_fallback(
+                gl_url, MAX_JSON_BYTES, 15.0, clean_mirror, clean_proxy, allow_custom_origin=True
+            )
+            rels = json.loads(raw.decode("utf-8"))
+            if not isinstance(rels, list) or not rels:
+                return None, "No releases found on GitLab repository."
+            for rel in rels:
+                if not isinstance(rel, dict):
+                    continue
+                tag = str(rel.get("tag_name") or "").strip()
+                if not tag or len(tag) > 64 or "/" in tag or "\\" in tag or ".." in tag:
+                    continue
+                ver = tag.lstrip("vV")
+                if not ver:
+                    continue
+                updated = str(rel.get("released_at") or "")[:10]
+                links = ((rel.get("assets") or {}).get("links") or ()) if isinstance(rel.get("assets"), dict) else ()
+                cands = []
+                for l in links:
+                    if not isinstance(l, dict):
+                        continue
+                    u = str(l.get("url") or l.get("direct_asset_url") or "")
+                    nm = str(l.get("name") or "").strip()
+                    if not nm and u:
+                        nm = Path(urllib.parse.urlsplit(u).path).name
+                    cands.append({"name": nm, "url": u, "sha256": ""})
+                if component == "dlssnr":
+                    sel = _select_dlssnr_linux_asset(cands, arch)
+                    if sel and _is_allowed_manifest_target_url("dlssnr", sel["url"], repo_url):
+                        entry = {
+                            "version": ver,
+                            "layoutSchema": 1,
+                            "updated": updated,
+                            "minLauncherVersion": "",
+                            "source": configured_source,
+                        }
+                        if want_i686:
+                            entry["linux32Url"] = sel["url"]
+                            entry["linux32Sha256"] = ""
+                        else:
+                            entry["linux64Url"] = sel["url"]
+                            entry["linux64Sha256"] = ""
+                        return entry, ""
+                else:
+                    sel = _select_camera_filters_asset(cands)
+                    if sel and _is_allowed_manifest_target_url("cameraFilters", sel["url"], repo_url):
+                        return {
+                            "version": ver,
+                            "layoutSchema": 1,
+                            "updated": updated,
+                            "url": sel["url"],
+                            "sha256": "",
+                            "minLauncherVersion": "",
+                            "source": configured_source,
+                        }, ""
+            return None, "No compatible archive found in GitLab releases."
+        except Exception as e:
+            return None, str(e)
+
     def check(
         self,
         force: bool = False,
@@ -1657,12 +2101,15 @@ class UpdateManager:
         mirror: str = "",
         proxy: Optional[dict] = None,
     ) -> dict:
-        """Check GitHub for launcher & component hot-update metadata."""
+        """Check GitHub / custom sources for launcher & component hot-update metadata."""
         clean_mirror = sanitize_mirror(mirror)
         clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
         with self._lock:
             now = int(time.time())
             last = int(self._state.get("checkedAt") or 0)
+            custom_manifest = self._manifest_url
+            dnr_src = self._dlssnr_source
+            cf_src = self._camera_filters_source
             if not force and last > 0 and (now - last) < COOLDOWN_SECONDS and self._state.get("lastStatus") == "ok":
                 return self.status(include_prerelease=include_prerelease)
 
@@ -1676,6 +2123,8 @@ class UpdateManager:
         etag_used = self._state.get("manifestEtag") or ""
         new_etag = etag_used
         err_msg = ""
+        is_custom_manifest = bool(custom_manifest)
+        fetch_manifest_url = custom_manifest or MANIFEST_URL
 
         attempts = [("", 4.5 if clean_mirror else 12.0)]
         if clean_mirror:
@@ -1683,12 +2132,13 @@ class UpdateManager:
         for use_mirror, tout in attempts:
             try:
                 st, raw, hdrs = _http_get_bytes(
-                    MANIFEST_URL,
+                    fetch_manifest_url,
                     MAX_JSON_BYTES,
                     timeout=tout,
                     mirror=use_mirror,
                     etag="" if use_mirror else etag_used,
                     proxy=clean_proxy,
+                    allow_custom_origin=is_custom_manifest,
                 )
                 if st == 304 and self._state.get("manifest"):
                     manifest = self._state["manifest"]
@@ -1696,7 +2146,7 @@ class UpdateManager:
                     break
                 if st == 200 and raw is not None:
                     doc = json.loads(raw.decode("utf-8"))
-                    manifest = self._validate_manifest(doc)
+                    manifest = self._validate_manifest(doc, custom_manifest)
                     new_etag = hdrs.get("ETag") or hdrs.get("etag") or ""
                     err_msg = ""
                     break
@@ -1704,15 +2154,52 @@ class UpdateManager:
                 err_msg = str(e)
 
         fb_tag = None
-        for use_mirror, tout in attempts:
-            try:
-                fb_tag = _head_releases_latest_tag(timeout=tout, mirror=use_mirror, proxy=clean_proxy)
-                if fb_tag:
-                    break
-            except Exception:
-                pass
+        if not is_custom_manifest:
+            for use_mirror, tout in attempts:
+                try:
+                    fb_tag = _head_releases_latest_tag(timeout=tout, mirror=use_mirror, proxy=clean_proxy)
+                    if fb_tag:
+                        break
+                except Exception:
+                    pass
+
+        direct_dnr = None
+        direct_cf = None
+        dnr_err = ""
+        cf_err = ""
+        if dnr_src:
+            direct_dnr, dnr_err = self._resolve_direct_component_source(
+                "dlssnr", dnr_src, include_prerelease, clean_mirror, clean_proxy
+            )
+        if cf_src:
+            direct_cf, cf_err = self._resolve_direct_component_source(
+                "cameraFilters", cf_src, include_prerelease, clean_mirror, clean_proxy
+            )
 
         with self._lock:
+            if (
+                self._manifest_url.lower() != custom_manifest.lower()
+                or self._dlssnr_source.lower() != dnr_src.lower()
+                or self._camera_filters_source.lower() != cf_src.lower()
+            ):
+                return self.status(include_prerelease=include_prerelease)
+            self._dlssnr_source_error = dnr_err
+            self._camera_filters_source_error = cf_err
+            if manifest is None and (direct_dnr is not None or direct_cf is not None):
+                manifest = dict(self._state.get("manifest") or {"schema": 1, "launcher": {}})
+            if manifest is not None:
+                manifest = dict(manifest)
+                if dnr_src:
+                    if direct_dnr is not None:
+                        manifest["dlssnr"] = direct_dnr
+                    else:
+                        manifest.pop("dlssnr", None)
+                if cf_src:
+                    if direct_cf is not None:
+                        manifest["cameraFilters"] = direct_cf
+                    else:
+                        manifest.pop("cameraFilters", None)
+
             if manifest is not None or fb_tag is not None:
                 if manifest is not None:
                     self._state["manifest"] = manifest
@@ -1726,21 +2213,44 @@ class UpdateManager:
             else:
                 self._state["lastStatus"] = "offline" if err_msg else "error"
                 self._state["lastError"] = err_msg or "Unable to reach GitHub."
+            self._state["sourceManifestUrl"] = custom_manifest
+            self._state["sourceDlssnr"] = dnr_src
+            self._state["sourceCameraFilters"] = cf_src
             self._save_state()
             return self.status(include_prerelease=include_prerelease)
 
     def _download_with_fallback(
-        self, url: str, max_bytes: int, timeout: float, clean_mirror: str, clean_proxy: dict
+        self,
+        url: str,
+        max_bytes: int,
+        timeout: float,
+        clean_mirror: str,
+        clean_proxy: dict,
+        allow_custom_origin: bool = False,
     ) -> bytes:
         try:
-            st, payload, _ = _http_get_bytes(url, max_bytes, timeout=timeout, mirror=clean_mirror, proxy=clean_proxy)
+            st, payload, _ = _http_get_bytes(
+                url,
+                max_bytes,
+                timeout=timeout,
+                mirror=clean_mirror,
+                proxy=clean_proxy,
+                allow_custom_origin=allow_custom_origin,
+            )
             if st == 200 and payload is not None:
                 return payload
             raise RuntimeError(f"HTTP {st}")
         except Exception:
             if not clean_mirror:
                 raise
-            st, payload, _ = _http_get_bytes(url, max_bytes, timeout=timeout, mirror="", proxy=clean_proxy)
+            st, payload, _ = _http_get_bytes(
+                url,
+                max_bytes,
+                timeout=timeout,
+                mirror="",
+                proxy=clean_proxy,
+                allow_custom_origin=allow_custom_origin,
+            )
             if st == 200 and payload is not None:
                 return payload
             raise RuntimeError(f"HTTP {st}")
@@ -1769,7 +2279,7 @@ class UpdateManager:
         if _network_disabled():
             raise RuntimeError("Network is disabled.")
 
-        if not self._state.get("manifest"):
+        if not self._state.get("manifest") or not self._state.get("checkedAt"):
             self.check(force=True, include_prerelease=include_prerelease, mirror=clean_mirror, proxy=clean_proxy)
 
         if target == "all":
@@ -1803,6 +2313,16 @@ class UpdateManager:
         with self._lock:
             manifest = self._state.get("manifest") or {}
             spec = manifest.get(item_key)
+            manifest_url = self._manifest_url
+            dnr_cfg_src = self._dlssnr_source
+            cf_cfg_src = self._camera_filters_source
+            dnr_src_err = self._dlssnr_source_error
+            cf_src_err = self._camera_filters_source_error
+        is_custom_manifest = bool(manifest_url)
+        if item_key == "dlssnr" and dnr_src_err and dnr_cfg_src:
+            raise ValueError(dnr_src_err)
+        if item_key == "cameraFilters" and cf_src_err and cf_cfg_src:
+            raise ValueError(cf_src_err)
         if not isinstance(spec, dict):
             raise ValueError(f"No manifest entry for {item_key}. Check for updates first.")
         if not self._min_version_ok(spec.get("minLauncherVersion") or ""):
@@ -1818,12 +2338,14 @@ class UpdateManager:
                 raise ValueError("OptiPatcher is only supported on 64-bit (x86_64) packages.")
             url = spec["url"]
             expected_sha = spec["sha256"].lower()
-            if not _is_allowed_manifest_target_url("optipatcher", url) or not _SHA256_RE.match(expected_sha):
+            if not _is_allowed_manifest_target_url("optipatcher", url, manifest_url) or not _SHA256_RE.match(expected_sha):
                 raise ValueError("Invalid OptiPatcher manifest entry.")
             active_op = self.active_optipatcher_path() or self._bundled_optipatcher_path()
             if active_op and _sha256_file(active_op).lower() == expected_sha:
                 return False
-            data = self._download_with_fallback(url, MAX_ASI_BYTES, 25.0, clean_mirror, clean_proxy)
+            data = self._download_with_fallback(
+                url, MAX_ASI_BYTES, 25.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+            )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
                 raise ValueError("OptiPatcher.asi SHA-256 mismatch (upstream rolling build may have updated).")
@@ -1847,12 +2369,14 @@ class UpdateManager:
         if item_key == "presetsOverlay":
             url = spec["url"]
             expected_sha = spec["sha256"].lower()
-            if not _is_allowed_manifest_target_url("presetsOverlay", url) or not _SHA256_RE.match(expected_sha):
+            if not _is_allowed_manifest_target_url("presetsOverlay", url, manifest_url) or not _SHA256_RE.match(expected_sha):
                 raise ValueError("Invalid presetsOverlay manifest entry.")
             cur_path = self.active_presets_overlay_path()
             if cur_path and _sha256_file(cur_path).lower() == expected_sha:
                 return False
-            data = self._download_with_fallback(url, MAX_JSON_BYTES, 15.0, clean_mirror, clean_proxy)
+            data = self._download_with_fallback(
+                url, MAX_JSON_BYTES, 15.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+            )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
                 raise ValueError("Presets overlay SHA-256 mismatch.")
@@ -1875,9 +2399,11 @@ class UpdateManager:
                 return False
             url = str(spec.get("url") or "")
             expected_sha = str(spec.get("sha256") or "").lower()
-            if not _is_allowed_manifest_target_url("openrr", url) or not _SHA256_RE.match(expected_sha):
+            if not _is_allowed_manifest_target_url("openrr", url, manifest_url) or not _SHA256_RE.match(expected_sha):
                 raise ValueError("Invalid OpenRR manifest entry.")
-            data = self._download_with_fallback(url, MAX_COMPONENT_ARCHIVE_BYTES, 90.0, clean_mirror, clean_proxy)
+            data = self._download_with_fallback(
+                url, MAX_COMPONENT_ARCHIVE_BYTES, 90.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+            )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
                 raise ValueError("OpenRR archive SHA-256 mismatch.")
@@ -1886,20 +2412,31 @@ class UpdateManager:
         if item_key == "cameraFilters":
             if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_camera_filters):
                 return False
+            spec_source = str(spec.get("source") or "")
+            if spec_source.lower() != cf_cfg_src.lower():
+                raise ValueError("CameraFilters update source changed; check for updates first.")
             remote_ver = str(spec.get("version") or "").strip()
             cur_ov = self.active_camera_filters_override()
             cur_ver = cur_ov["version"] if cur_ov else (self.pkg.camera_filters_version or "")
-            if cur_ver and (compare_component_versions(remote_ver, cur_ver) or 0) <= 0:
+            src_changed = spec_source.lower() != str((cur_ov or {}).get("source") or "").lower()
+            if not src_changed and cur_ver and (compare_component_versions(remote_ver, cur_ver) or 0) <= 0:
                 return False
             url = str(spec.get("url") or "")
             expected_sha = str(spec.get("sha256") or "").lower()
-            if not _is_allowed_manifest_target_url("cameraFilters", url) or not _SHA256_RE.match(expected_sha):
+            is_direct = bool(spec_source)
+            url_ref = resolve_component_repo_url("cameraFilters", spec_source) if is_direct else manifest_url
+            has_sha = bool(expected_sha)
+            if not _is_allowed_manifest_target_url("cameraFilters", url, url_ref) or (
+                not _SHA256_RE.match(expected_sha) if has_sha else not is_direct
+            ):
                 raise ValueError("Invalid CameraFilters manifest entry.")
-            data = self._download_with_fallback(url, MAX_COMPONENT_ARCHIVE_BYTES, 60.0, clean_mirror, clean_proxy)
+            data = self._download_with_fallback(
+                url, MAX_COMPONENT_ARCHIVE_BYTES, 60.0, clean_mirror, clean_proxy, allow_custom_origin=bool(is_direct or is_custom_manifest)
+            )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
-            if actual_sha != expected_sha:
+            if has_sha and actual_sha != expected_sha:
                 raise ValueError("CameraFilters archive SHA-256 mismatch.")
-            return self._stage_camera_filters_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""))
+            return self._stage_camera_filters_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source)
 
         if item_key == "rtxRemixMc":
             if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_rtx_remix_mc):
@@ -1911,9 +2448,11 @@ class UpdateManager:
                 return False
             url = str(spec.get("url") or "")
             expected_sha = str(spec.get("sha256") or "").lower()
-            if not _is_allowed_manifest_target_url("rtxRemixMc", url) or not _SHA256_RE.match(expected_sha):
+            if not _is_allowed_manifest_target_url("rtxRemixMc", url, manifest_url) or not _SHA256_RE.match(expected_sha):
                 raise ValueError("Invalid RTX Remix Minecraft manifest entry.")
-            data = self._download_with_fallback(url, MAX_COMPONENT_ARCHIVE_BYTES, 60.0, clean_mirror, clean_proxy)
+            data = self._download_with_fallback(
+                url, MAX_COMPONENT_ARCHIVE_BYTES, 60.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+            )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
                 raise ValueError("RTX Remix Minecraft archive SHA-256 mismatch.")
@@ -1922,10 +2461,14 @@ class UpdateManager:
         if item_key == "dlssnr":
             if not (self.pkg and self.pkg.ok):
                 raise ValueError("Package root not found.")
+            spec_source = str(spec.get("source") or "")
+            if spec_source.lower() != dnr_cfg_src.lower():
+                raise ValueError("DLSSNR-AMD update source changed; check for updates first.")
             remote_ver = str(spec.get("version") or "").strip()
             cur_ov = self.active_dlssnr_override()
             cur_ver = cur_ov["version"] if cur_ov else (self.pkg.upstream_version or "")
-            if cur_ver and (compare_component_versions(remote_ver, cur_ver) or 0) <= 0:
+            src_changed = spec_source.lower() != str((cur_ov or {}).get("source") or "").lower()
+            if not src_changed and cur_ver and (compare_component_versions(remote_ver, cur_ver) or 0) <= 0:
                 return False
             if self.pkg.bits == 64:
                 url = str(spec.get("linux64Url") or "")
@@ -1933,13 +2476,20 @@ class UpdateManager:
             else:
                 url = str(spec.get("linux32Url") or "")
                 expected_sha = str(spec.get("linux32Sha256") or "").lower()
-            if not _is_allowed_manifest_target_url("dlssnr", url) or not _SHA256_RE.match(expected_sha):
+            is_direct = bool(spec_source)
+            url_ref = resolve_component_repo_url("dlssnr", spec_source) if is_direct else manifest_url
+            has_sha = bool(expected_sha)
+            if not _is_allowed_manifest_target_url("dlssnr", url, url_ref) or (
+                not _SHA256_RE.match(expected_sha) if has_sha else not is_direct
+            ):
                 raise ValueError("Invalid DLSSNR-AMD manifest entry for this architecture.")
-            data = self._download_with_fallback(url, MAX_DLSSNR_ARCHIVE_BYTES, 300.0, clean_mirror, clean_proxy)
+            data = self._download_with_fallback(
+                url, MAX_DLSSNR_ARCHIVE_BYTES, 300.0, clean_mirror, clean_proxy, allow_custom_origin=bool(is_direct or is_custom_manifest)
+            )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
-            if actual_sha != expected_sha:
+            if has_sha and actual_sha != expected_sha:
                 raise ValueError("DLSSNR-AMD archive SHA-256 mismatch.")
-            return self._stage_dlssnr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""))
+            return self._stage_dlssnr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source)
 
         raise ValueError(f"Unknown target: {item_key}")
 
@@ -2054,7 +2604,7 @@ class UpdateManager:
             shutil.rmtree(stage, ignore_errors=True)
             raise
 
-    def _stage_camera_filters_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str) -> bool:
+    def _stage_camera_filters_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "") -> bool:
         sha12 = sha256_hex[:12]
         self._camera_filters_root.mkdir(parents=True, exist_ok=True)
         stage = self._camera_filters_root / f".stage-{sha12}-{secrets.token_hex(4)}"
@@ -2079,6 +2629,7 @@ class UpdateManager:
                     "sha256": sha256_hex,
                     "updated": updated,
                     "installedAt": int(time.time()),
+                    "source": source or "",
                 }
                 _atomic_write_bytes(
                     self._camera_filters_root / "active.json",
@@ -2090,7 +2641,7 @@ class UpdateManager:
             shutil.rmtree(stage, ignore_errors=True)
             raise
 
-    def _stage_dlssnr_archive(self, tgz_bytes: bytes, version: str, sha256_hex: str, updated: str) -> bool:
+    def _stage_dlssnr_archive(self, tgz_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "") -> bool:
         sha12 = sha256_hex[:12]
         self._dlssnr_root.mkdir(parents=True, exist_ok=True)
         stage = self._dlssnr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
@@ -2150,6 +2701,7 @@ class UpdateManager:
                     "sha256": sha256_hex,
                     "updated": updated,
                     "installedAt": int(time.time()),
+                    "source": source or "",
                 }
                 _atomic_write_bytes(
                     self._dlssnr_root / "active.json",
@@ -2215,6 +2767,8 @@ class UpdateManager:
             raise RuntimeError("Network is disabled.")
 
         with self._lock:
+            if self._manifest_url:
+                raise ValueError("In-app launcher self-update is disabled when using a custom update manifest.")
             manifest = self._state.get("manifest") or {}
             fb_tag = self._state.get("fallbackStableTag")
         launcher_info = self._resolve_launcher_candidate(manifest, fb_tag, include_prerelease)

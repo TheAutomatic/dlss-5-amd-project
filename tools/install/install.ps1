@@ -1070,7 +1070,8 @@ function Resolve-LauncherHotUpdateDir([string]$Component, [string]$RequiredSubDi
         if ($ptrItem -and ($ptrItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $null }
         $ptr = Get-Content -LiteralPath $ptrPath -Raw -Encoding UTF8 | ConvertFrom-Json
         if (-not $ptr -or ([string]$ptr.dir) -notmatch '^[0-9a-f]{12}$' -or ([string]$ptr.sha256) -notmatch '^[0-9a-f]{64}$') { return $null }
-        if ($BundledVersion) {
+        $hasExplicitSource = ($ptr.PSObject.Properties['source'] -and -not [string]::IsNullOrWhiteSpace([string]$ptr.source))
+        if ($BundledVersion -and -not $hasExplicitSource) {
             $pv = [string]$ptr.version
             if (-not $pv) { return $null }
             $cmp = Compare-ComponentVersion $pv $BundledVersion

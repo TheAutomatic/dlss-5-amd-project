@@ -17,6 +17,9 @@ namespace OptScalerNR.Launcher
         bool _autoCheckUpdates = true;
         bool? _includePrereleaseSetting;
         string _githubMirror = "";
+        string _updateManifestUrl = "";
+        string _dlssnrUpdateSource = "";
+        string _cameraFiltersUpdateSource = "";
         string _proxyMode = "system";
         string _proxyHost = "";
         int _proxyPort;
@@ -31,10 +34,15 @@ namespace OptScalerNR.Launcher
         string _updatesBusyTarget = "";
         bool _updatesAlertsOpen;
         bool _updatesMirrorOpen;
+        bool _updatesSourcesOpen;
         bool _updatingUpdateToggles;
         string _updatesMirrorHintKind = "default";
+        string _updatesSourcesHintKind = "default";
+        string _updatesSourcesLastError = "";
 
         static readonly string[] ProxyModeKeys = new[] { "system", "direct", "http", "https", "socks4", "socks5" };
+        static readonly string[] DlssnrSourceKeys = new[] { "", "gitlab", "custom" };
+        static readonly string[] CfSourceKeys = new[] { "", "upstream", "theautomatic", "custom" };
 
         Button _updateAvailablePill;
         Button _mochiUpdatePill, _openRrUpdatePill, _openSrUpdatePill, _cameraFiltersUpdatePill, _rtxMcUpdatePill, _optiPatcherUpdatePill, _presetUpdatePill;
@@ -47,20 +55,21 @@ namespace OptScalerNR.Launcher
         Button _updatesOptiPatcherButton, _updatesOptiPatcherReset;
         Button _updatesPresetsButton, _updatesPresetsReset;
         Button _updatesOverridesButton, _updatesOverridesReset;
-        Button _updatesAlertsToggle, _updatesMirrorToggle;
-        Button _updatesProxySave, _updatesMirrorSave, _updatesMirrorClear;
+        Button _updatesAlertsToggle, _updatesMirrorToggle, _updatesSourcesToggle;
+        Button _updatesProxySave, _updatesMirrorSave, _updatesMirrorClear, _updatesSourcesSave, _updatesSourcesReset;
         CheckBox _autoCheckUpdatesToggle, _includePrereleaseToggle;
         CheckBox _notifyLauncherCheck, _notifyDataCheck, _notifyDlssnrCheck, _notifyOpenRrCheck, _notifyOpenSrCheck, _notifyCameraFiltersCheck;
-        ComboBox _updatesProxyModeCombo;
+        ComboBox _updatesProxyModeCombo, _updatesDlssnrSourceCombo, _updatesCfSourceCombo;
         Border _updatesStatusBadge, _updatesMirrorBadgePill;
         Ellipse _updatesStatusDot, _updatesMirrorConnDot;
         TextBlock _updatesStatusText, _updatesCurrentVer, _updatesMetaText;
         TextBlock _updatesDlssnrMeta, _updatesOpenRrMeta, _updatesOpenSrMeta, _updatesCameraFiltersMeta, _updatesRtxMcMeta, _updatesOptiPatcherMeta, _updatesPresetsMeta, _updatesOverridesMeta;
         TextBlock _updatesAlertsBadge, _updatesAlertsHint;
         TextBlock _updatesMirrorBadge, _updatesMirrorHint;
-        TextBox _updatesProxyHostBox, _updatesProxyPortBox, _updatesMirrorBox;
-        FrameworkElement _updatesAlertsPanel, _updatesMirrorPanel, _updatesProxyHostPanel;
-        System.Windows.Shapes.Path _updatesAlertsChevron, _updatesMirrorChevron;
+        TextBlock _updatesSourcesBadge, _updatesSourcesHint;
+        TextBox _updatesProxyHostBox, _updatesProxyPortBox, _updatesMirrorBox, _updatesManifestUrlBox, _updatesDlssnrSourceBox, _updatesCfSourceBox;
+        FrameworkElement _updatesAlertsPanel, _updatesMirrorPanel, _updatesProxyHostPanel, _updatesSourcesPanel, _updatesDlssnrSourceCustomRow, _updatesCfSourceCustomRow;
+        System.Windows.Shapes.Path _updatesAlertsChevron, _updatesMirrorChevron, _updatesSourcesChevron;
         ScrollViewer _settingsScrollViewer;
 
         static readonly Regex PrereleasePrefixRegex = new Regex(@"^(?:预览版[：:]\s*|Pre-release:\s*)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -159,6 +168,21 @@ namespace OptScalerNR.Launcher
             _updatesMirrorSave = _window.FindName("UpdatesMirrorSave") as Button;
             _updatesMirrorClear = _window.FindName("UpdatesMirrorClear") as Button;
 
+            _updatesSourcesToggle = _window.FindName("UpdatesSourcesToggle") as Button;
+            _updatesSourcesPanel = _window.FindName("UpdatesSourcesPanel") as FrameworkElement;
+            _updatesSourcesChevron = _window.FindName("UpdatesSourcesChevron") as System.Windows.Shapes.Path;
+            _updatesSourcesBadge = _window.FindName("UpdatesSourcesBadge") as TextBlock;
+            _updatesSourcesHint = _window.FindName("UpdatesSourcesHint") as TextBlock;
+            _updatesManifestUrlBox = _window.FindName("UpdatesManifestUrlBox") as TextBox;
+            _updatesDlssnrSourceCombo = _window.FindName("UpdatesDlssnrSourceCombo") as ComboBox;
+            _updatesDlssnrSourceCustomRow = _window.FindName("UpdatesDlssnrSourceCustomRow") as FrameworkElement;
+            _updatesDlssnrSourceBox = _window.FindName("UpdatesDlssnrSourceBox") as TextBox;
+            _updatesCfSourceCombo = _window.FindName("UpdatesCfSourceCombo") as ComboBox;
+            _updatesCfSourceCustomRow = _window.FindName("UpdatesCfSourceCustomRow") as FrameworkElement;
+            _updatesCfSourceBox = _window.FindName("UpdatesCfSourceBox") as TextBox;
+            _updatesSourcesSave = _window.FindName("UpdatesSourcesSave") as Button;
+            _updatesSourcesReset = _window.FindName("UpdatesSourcesReset") as Button;
+
             _autoCheckUpdatesToggle = _window.FindName("AutoCheckUpdatesToggle") as CheckBox;
             _includePrereleaseToggle = _window.FindName("IncludePrereleaseToggle") as CheckBox;
             _updatesStatusBadge = _window.FindName("UpdatesStatusBadge") as Border;
@@ -208,12 +232,19 @@ namespace OptScalerNR.Launcher
 
             if (_updatesAlertsToggle != null) _updatesAlertsToggle.Click += delegate { ToggleUpdatesAlertsPanel(); };
             if (_updatesMirrorToggle != null) _updatesMirrorToggle.Click += delegate { ToggleUpdatesMirrorPanel(); };
+            if (_updatesSourcesToggle != null) _updatesSourcesToggle.Click += delegate { ToggleUpdatesSourcesPanel(); };
             if (_updatesProxySave != null) _updatesProxySave.Click += delegate { SaveUpdatesProxy(); };
             if (_updatesMirrorSave != null) _updatesMirrorSave.Click += delegate { SaveUpdatesMirror(); };
             if (_updatesMirrorClear != null) _updatesMirrorClear.Click += delegate { ClearUpdatesMirror(); };
+            if (_updatesSourcesSave != null) _updatesSourcesSave.Click += delegate { SaveUpdatesSources(); };
+            if (_updatesSourcesReset != null) _updatesSourcesReset.Click += delegate { ResetUpdatesSources(); };
 
             if (_updatesProxyModeCombo != null)
                 _updatesProxyModeCombo.SelectionChanged += delegate { OnProxyModeComboChanged(); };
+            if (_updatesDlssnrSourceCombo != null)
+                _updatesDlssnrSourceCombo.SelectionChanged += delegate { OnDlssnrSourceComboChanged(); };
+            if (_updatesCfSourceCombo != null)
+                _updatesCfSourceCombo.SelectionChanged += delegate { OnCfSourceComboChanged(); };
 
             BindNotifyCheck(_notifyLauncherCheck);
             BindNotifyCheck(_notifyDataCheck);
@@ -317,11 +348,113 @@ namespace OptScalerNR.Launcher
                 if (_updatesProxyPortBox != null) _updatesProxyPortBox.Text = _proxyPort > 0 ? _proxyPort.ToString(CultureInfo.InvariantCulture) : "";
                 UpdateProxyHostPanelVisibility(_proxyMode);
                 if (_updatesMirrorBox != null) _updatesMirrorBox.Text = _githubMirror ?? "";
+                SyncUpdatesSourcesInputs();
             }
             finally { _updatingUpdateToggles = false; }
             if (_updates != null)
+            {
+                _updates.SetUpdateSources(_updateManifestUrl, _dlssnrUpdateSource, _cameraFiltersUpdateSource);
                 _lastUpdateSnapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
+            }
             RefreshUpdatesUi();
+        }
+
+        void PopulateDlssnrSourceCombo(string selectedKey)
+        {
+            if (_updatesDlssnrSourceCombo == null) return;
+            var prev = _updatingUpdateToggles;
+            _updatingUpdateToggles = true;
+            try
+            {
+                var labels = new[]
+                {
+                    L("默认（随清单 / OptiScaler-NR）", "Default (Manifest / OptiScaler-NR)"),
+                    L("上游 GitLab (mochizuki0323)", "Upstream GitLab (mochizuki0323)"),
+                    L("自定义仓库 URL", "Custom repo URL")
+                };
+                _updatesDlssnrSourceCombo.Items.Clear();
+                var selIdx = 0;
+                for (var i = 0; i < DlssnrSourceKeys.Length; i++)
+                {
+                    _updatesDlssnrSourceCombo.Items.Add(labels[i]);
+                    if (string.Equals(DlssnrSourceKeys[i], selectedKey, StringComparison.OrdinalIgnoreCase)) selIdx = i;
+                }
+                _updatesDlssnrSourceCombo.SelectedIndex = selIdx;
+            }
+            finally { _updatingUpdateToggles = prev; }
+        }
+
+        void PopulateCfSourceCombo(string selectedKey)
+        {
+            if (_updatesCfSourceCombo == null) return;
+            var prev = _updatingUpdateToggles;
+            _updatingUpdateToggles = true;
+            try
+            {
+                var labels = new[]
+                {
+                    L("默认（随清单）", "Default (Manifest)"),
+                    L("上游 D-PhoebeFOX", "Upstream D-PhoebeFOX"),
+                    L("TheAutomatic 分支", "TheAutomatic fork"),
+                    L("自定义仓库 URL", "Custom repo URL")
+                };
+                _updatesCfSourceCombo.Items.Clear();
+                var selIdx = 0;
+                for (var i = 0; i < CfSourceKeys.Length; i++)
+                {
+                    _updatesCfSourceCombo.Items.Add(labels[i]);
+                    if (string.Equals(CfSourceKeys[i], selectedKey, StringComparison.OrdinalIgnoreCase)) selIdx = i;
+                }
+                _updatesCfSourceCombo.SelectedIndex = selIdx;
+            }
+            finally { _updatingUpdateToggles = prev; }
+        }
+
+        static string ComboSourceKey(ComboBox combo, string[] keys, string customValue)
+        {
+            if (combo == null)
+            {
+                if (string.IsNullOrEmpty(customValue)) return "";
+                for (var i = 0; i < keys.Length; i++)
+                    if (keys[i] != "custom" && string.Equals(keys[i], customValue, StringComparison.OrdinalIgnoreCase)) return keys[i];
+                return "custom";
+            }
+            var idx = combo.SelectedIndex;
+            if (idx < 0 || idx >= keys.Length) return "";
+            return keys[idx];
+        }
+
+        void SyncUpdatesSourcesInputs()
+        {
+            if (_updatesManifestUrlBox != null) _updatesManifestUrlBox.Text = _updateManifestUrl ?? "";
+            var dnrKey = string.IsNullOrEmpty(_dlssnrUpdateSource) ? "" : (string.Equals(_dlssnrUpdateSource, "gitlab", StringComparison.OrdinalIgnoreCase) ? "gitlab" : "custom");
+            PopulateDlssnrSourceCombo(dnrKey);
+            if (_updatesDlssnrSourceBox != null) _updatesDlssnrSourceBox.Text = dnrKey == "custom" ? (_dlssnrUpdateSource ?? "") : "";
+            if (_updatesDlssnrSourceCustomRow != null) _updatesDlssnrSourceCustomRow.Visibility = dnrKey == "custom" ? Visibility.Visible : Visibility.Collapsed;
+
+            var cfKey = "";
+            if (string.Equals(_cameraFiltersUpdateSource, "upstream", StringComparison.OrdinalIgnoreCase)) cfKey = "upstream";
+            else if (string.Equals(_cameraFiltersUpdateSource, "theautomatic", StringComparison.OrdinalIgnoreCase)) cfKey = "theautomatic";
+            else if (!string.IsNullOrEmpty(_cameraFiltersUpdateSource)) cfKey = "custom";
+            PopulateCfSourceCombo(cfKey);
+            if (_updatesCfSourceBox != null) _updatesCfSourceBox.Text = cfKey == "custom" ? (_cameraFiltersUpdateSource ?? "") : "";
+            if (_updatesCfSourceCustomRow != null) _updatesCfSourceCustomRow.Visibility = cfKey == "custom" ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void OnDlssnrSourceComboChanged()
+        {
+            if (_updatingUpdateToggles) return;
+            var key = ComboSourceKey(_updatesDlssnrSourceCombo, DlssnrSourceKeys, _dlssnrUpdateSource);
+            if (_updatesDlssnrSourceCustomRow != null)
+                _updatesDlssnrSourceCustomRow.Visibility = key == "custom" ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void OnCfSourceComboChanged()
+        {
+            if (_updatingUpdateToggles) return;
+            var key = ComboSourceKey(_updatesCfSourceCombo, CfSourceKeys, _cameraFiltersUpdateSource);
+            if (_updatesCfSourceCustomRow != null)
+                _updatesCfSourceCustomRow.Visibility = key == "custom" ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void OnUpdatesToggleChanged()
@@ -441,6 +574,89 @@ namespace OptScalerNR.Launcher
             RefreshUpdatesMirrorControls();
         }
 
+        void ToggleUpdatesSourcesPanel()
+        {
+            _updatesSourcesOpen = !_updatesSourcesOpen;
+            if (_updatesSourcesPanel != null)
+                _updatesSourcesPanel.Visibility = _updatesSourcesOpen ? Visibility.Visible : Visibility.Collapsed;
+            if (_updatesSourcesChevron != null)
+                _updatesSourcesChevron.RenderTransform = _updatesSourcesOpen ? new RotateTransform(90) : null;
+            if (_updatesSourcesOpen)
+            {
+                var prev = _updatingUpdateToggles;
+                _updatingUpdateToggles = true;
+                try { SyncUpdatesSourcesInputs(); }
+                finally { _updatingUpdateToggles = prev; }
+            }
+            RefreshUpdatesSourcesControls();
+        }
+
+        void SaveUpdatesSources()
+        {
+            var rawManifest = _updatesManifestUrlBox != null ? (_updatesManifestUrlBox.Text ?? "").Trim() : "";
+            var dnrKey = ComboSourceKey(_updatesDlssnrSourceCombo, DlssnrSourceKeys, _dlssnrUpdateSource);
+            var rawDnr = dnrKey == "custom" ? (_updatesDlssnrSourceBox != null ? (_updatesDlssnrSourceBox.Text ?? "").Trim() : "") : dnrKey;
+            var cfKey = ComboSourceKey(_updatesCfSourceCombo, CfSourceKeys, _cameraFiltersUpdateSource);
+            var rawCf = cfKey == "custom" ? (_updatesCfSourceBox != null ? (_updatesCfSourceBox.Text ?? "").Trim() : "") : cfKey;
+
+            if ((dnrKey == "custom" && string.IsNullOrEmpty(rawDnr)) || (cfKey == "custom" && string.IsNullOrEmpty(rawCf)))
+            {
+                _updatesSourcesHintKind = "invalid";
+                _updatesSourcesLastError = L("请输入有效的 GitHub 或 GitLab 仓库 https:// 地址。", "Enter a valid GitHub or GitLab repository https:// URL.");
+                RefreshUpdatesSourcesControls();
+                return;
+            }
+
+            string nextManifest, nextDnr, nextCf;
+            try
+            {
+                nextManifest = LauncherUpdateManager.SanitizeManifestUrl(rawManifest);
+                nextDnr = LauncherUpdateManager.SanitizeComponentSource("dlssnr", rawDnr);
+                nextCf = LauncherUpdateManager.SanitizeComponentSource("cameraFilters", rawCf);
+            }
+            catch (Exception ex)
+            {
+                _updatesSourcesHintKind = "invalid";
+                _updatesSourcesLastError = ex.Message;
+                RefreshUpdatesSourcesControls();
+                return;
+            }
+
+            var needConfirm =
+                (!string.IsNullOrEmpty(nextManifest) && !string.Equals(nextManifest, _updateManifestUrl, StringComparison.OrdinalIgnoreCase)) ||
+                (nextDnr.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !string.Equals(nextDnr, _dlssnrUpdateSource, StringComparison.OrdinalIgnoreCase)) ||
+                (nextCf.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !string.Equals(nextCf, _cameraFiltersUpdateSource, StringComparison.OrdinalIgnoreCase));
+            if (needConfirm)
+            {
+                var msg = L(
+                    "你正在配置第三方自定义更新源。请仅使用你信任的仓库或清单地址；配置自定义 manifest.json 后，将禁用启动器本体的一键自更新。\n\n确定保存并立即检查更新吗？",
+                    "You are configuring a third-party custom update source. Only use repositories or manifests you trust. Setting a custom manifest.json disables in-app launcher self-updates.\n\nSave and check for updates now?");
+                if (MessageBox.Show(_window, msg, L("确认第三方更新源", "Confirm Third-Party Source"), MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK)
+                    return;
+            }
+
+            _updateManifestUrl = nextManifest;
+            _dlssnrUpdateSource = nextDnr;
+            _cameraFiltersUpdateSource = nextCf;
+            _updatesSourcesLastError = "";
+            _updatesSourcesHintKind = (!string.IsNullOrEmpty(nextManifest) || !string.IsNullOrEmpty(nextDnr) || !string.IsNullOrEmpty(nextCf)) ? "saved" : "reset";
+            SaveSettings();
+            SyncUpdatesControlsFromSettings();
+            RunUpdateCheckAsync(true, false);
+        }
+
+        void ResetUpdatesSources()
+        {
+            _updateManifestUrl = "";
+            _dlssnrUpdateSource = "";
+            _cameraFiltersUpdateSource = "";
+            _updatesSourcesLastError = "";
+            _updatesSourcesHintKind = "reset";
+            SaveSettings();
+            SyncUpdatesControlsFromSettings();
+            RunUpdateCheckAsync(true, false);
+        }
+
         void OpenUpdatesInSettings()
         {
             if (_settingsPage != null && _settingsPage.Visibility != Visibility.Visible)
@@ -465,9 +681,12 @@ namespace OptScalerNR.Launcher
 
         void OpenLatestReleasePage()
         {
-            var url = _lastUpdateSnapshot != null && !string.IsNullOrEmpty(_lastUpdateSnapshot.LauncherLatestTag)
-                ? LauncherUpdateManager.CanonicalReleaseUrl(_lastUpdateSnapshot.LauncherLatestTag)
-                : LauncherUpdateManager.ReleasesPageUrl;
+            var url = _lastUpdateSnapshot != null && !string.IsNullOrEmpty(_lastUpdateSnapshot.LauncherDownloadUrl)
+                && _lastUpdateSnapshot.LauncherDownloadUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                ? _lastUpdateSnapshot.LauncherDownloadUrl
+                : (_lastUpdateSnapshot != null && !string.IsNullOrEmpty(_lastUpdateSnapshot.LauncherLatestTag)
+                    ? LauncherUpdateManager.CanonicalReleaseUrl(_lastUpdateSnapshot.LauncherLatestTag)
+                    : LauncherUpdateManager.ReleasesPageUrl);
             OpenUrl(url);
         }
 
@@ -551,6 +770,8 @@ namespace OptScalerNR.Launcher
                 {
                     if (snap.State == "offline" || snap.State == "error")
                         SetStatus("检查更新失败（网络不可达），可稍后重试或配置代理/加速。", "Update check failed (offline). Retry later or configure proxy/mirror.");
+                    else if (!string.IsNullOrEmpty(snap.DlssnrSourceError) || !string.IsNullOrEmpty(snap.CameraFiltersSourceError))
+                        SetStatus("自定义组件更新源检查失败，请检查设置中的更新源配置。", "Custom component source check failed; review update sources in Settings.");
                     else if (snap.LauncherUpdateAvailable && !string.IsNullOrEmpty(snap.LauncherLatestVersion))
                         SetStatus("发现新版 v" + snap.LauncherLatestVersion + "，可在设置中一键更新。", "New version v" + snap.LauncherLatestVersion + " available in Settings.");
                     else
@@ -826,6 +1047,47 @@ namespace OptScalerNR.Launcher
             return "";
         }
 
+        static string FormatSourceTag(string src)
+        {
+            if (string.IsNullOrEmpty(src)) return "";
+            if (string.Equals(src, "gitlab", StringComparison.OrdinalIgnoreCase)) return "GitLab";
+            if (string.Equals(src, "upstream", StringComparison.OrdinalIgnoreCase)) return "D-PhoebeFOX";
+            if (string.Equals(src, "theautomatic", StringComparison.OrdinalIgnoreCase)) return "TheAutomatic";
+            Uri u;
+            if (Uri.TryCreate(src, UriKind.Absolute, out u)) return u.Host;
+            return src;
+        }
+
+        void RefreshUpdatesSourcesControls()
+        {
+            var hasManifest = !string.IsNullOrEmpty(_updateManifestUrl);
+            var hasDnr = !string.IsNullOrEmpty(_dlssnrUpdateSource);
+            var hasCf = !string.IsNullOrEmpty(_cameraFiltersUpdateSource);
+            var nCustom = (hasManifest ? 1 : 0) + (hasDnr ? 1 : 0) + (hasCf ? 1 : 0);
+
+            if (_updatesSourcesBadge != null)
+            {
+                _updatesSourcesBadge.Text = nCustom == 0 ? L("默认源", "Default") : L("已自定义 (" + nCustom.ToString(CultureInfo.InvariantCulture) + ")", "Custom (" + nCustom.ToString(CultureInfo.InvariantCulture) + ")");
+                _updatesSourcesBadge.Foreground = LauncherTheme.Brush(nCustom > 0 ? "ThemeInk" : "ThemeFaint");
+                _updatesSourcesBadge.FontWeight = nCustom > 0 ? FontWeights.Medium : FontWeights.Normal;
+            }
+            if (_updatesSourcesReset != null)
+                _updatesSourcesReset.Visibility = nCustom > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_updatesSourcesSave != null) _updatesSourcesSave.Content = L("保存并检查", "Save & check");
+            if (_updatesSourcesReset != null) _updatesSourcesReset.Content = L("恢复默认", "Reset default");
+            if (_updatesSourcesHint != null)
+            {
+                if (_updatesSourcesHintKind == "invalid")
+                    _updatesSourcesHint.Text = L("无效的更新源地址：" + _updatesSourcesLastError, "Invalid update source URL: " + _updatesSourcesLastError);
+                else if (_updatesSourcesHintKind == "saved")
+                    _updatesSourcesHint.Text = L("已保存更新源配置并重新检查；自定义 manifest 将禁用启动器一键自更新。", "Update sources saved and checked. Custom manifests disable in-app launcher self-updates.");
+                else if (_updatesSourcesHintKind == "reset")
+                    _updatesSourcesHint.Text = L("已恢复默认官方更新源。", "Restored default official update sources.");
+                else
+                    _updatesSourcesHint.Text = L("可为 mochizuki / CameraFilters 指定 GitHub 或 GitLab 分支（dlssnr 自动优先极速精简包并兜底完整包），或填写社区托管的 manifest.json。", "Override mochizuki / CameraFilters with any GitHub or GitLab repo (dlssnr prefers slim packages and falls back to full), or set a community manifest.json.");
+            }
+        }
+
         void RefreshUpdatesUi()
         {
             if (_updates == null) return;
@@ -848,6 +1110,12 @@ namespace OptScalerNR.Launcher
             SetLabel("UpdatesMirrorLabel", "网络代理与加速（可选）", "Proxy & mirror (optional)");
             SetLabel("UpdatesProxyLabel", "代理协议", "Proxy protocol");
             SetLabel("UpdatesMirrorSubLabel", "GitHub 加速前缀（可选）", "GitHub mirror (optional)");
+            SetLabel("UpdatesSourcesLabel", "更新源与自定义清单（高级）", "Update sources (advanced)");
+            SetLabel("UpdatesManifestLabel", "自定义 manifest.json URL（留空使用官方清单）", "Custom manifest.json URL (blank for official)");
+            SetLabel("UpdatesDlssnrSourceLabel", "mochizuki 更新源（优先精简包，兜底完整包）", "mochizuki source (prefers slim, falls back to full)");
+            SetLabel("UpdatesCfSourceLabel", "CameraFilters 更新源", "CameraFilters source");
+            PopulateDlssnrSourceCombo(ComboSourceKey(_updatesDlssnrSourceCombo, DlssnrSourceKeys, _dlssnrUpdateSource));
+            PopulateCfSourceCombo(ComboSourceKey(_updatesCfSourceCombo, CfSourceKeys, _cameraFiltersUpdateSource));
 
             if (_autoCheckUpdatesToggle != null) _autoCheckUpdatesToggle.Content = L("启动时检查更新", "Check for updates on startup");
             if (_includePrereleaseToggle != null) _includePrereleaseToggle.Content = L("包含预览版", "Include pre-releases");
@@ -1019,12 +1287,23 @@ namespace OptScalerNR.Launcher
             // Zone 3 Row 1: mochizuki
             if (_updatesDlssnrMeta != null)
             {
-                if (snap.DlssnrUpdateAvailable && !string.IsNullOrEmpty(snap.DlssnrRemoteVersion))
-                    SetTwoToneUpdateMeta(_updatesDlssnrMeta, snap.DlssnrActiveVersion + " →", snap.DlssnrRemoteVersion);
-                else if (snap.DlssnrHasOverride)
-                    SetPlainUpdateMeta(_updatesDlssnrMeta, L("已热更新 " + snap.DlssnrActiveVersion, "Hot-updated " + snap.DlssnrActiveVersion));
+                var dnrSrcTag = FormatSourceTag(!string.IsNullOrEmpty(snap.DlssnrConfiguredSource) ? snap.DlssnrConfiguredSource : snap.DlssnrActiveSource);
+                var dnrSuffix = string.IsNullOrEmpty(dnrSrcTag) ? "" : " · " + dnrSrcTag;
+                if (!string.IsNullOrEmpty(snap.DlssnrSourceError) && !string.IsNullOrEmpty(snap.DlssnrConfiguredSource))
+                {
+                    SetPlainUpdateMeta(_updatesDlssnrMeta, L("更新源错误" + dnrSuffix, "Source error" + dnrSuffix));
+                    _updatesDlssnrMeta.ToolTip = snap.DlssnrSourceError;
+                }
                 else
-                    SetPlainUpdateMeta(_updatesDlssnrMeta, L("内置 " + snap.DlssnrBundledVersion, "Bundled " + snap.DlssnrBundledVersion));
+                {
+                    _updatesDlssnrMeta.ToolTip = string.IsNullOrEmpty(dnrSrcTag) ? null : LauncherUpdateManager.ResolveComponentRepoUrl("dlssnr", !string.IsNullOrEmpty(snap.DlssnrConfiguredSource) ? snap.DlssnrConfiguredSource : snap.DlssnrActiveSource);
+                    if (snap.DlssnrUpdateAvailable && !string.IsNullOrEmpty(snap.DlssnrRemoteVersion))
+                        SetTwoToneUpdateMeta(_updatesDlssnrMeta, snap.DlssnrActiveVersion + " →", snap.DlssnrRemoteVersion + dnrSuffix);
+                    else if (snap.DlssnrHasOverride)
+                        SetPlainUpdateMeta(_updatesDlssnrMeta, L("已热更新 " + snap.DlssnrActiveVersion + dnrSuffix, "Hot-updated " + snap.DlssnrActiveVersion + dnrSuffix));
+                    else
+                        SetPlainUpdateMeta(_updatesDlssnrMeta, L("内置 " + snap.DlssnrBundledVersion + dnrSuffix, "Bundled " + snap.DlssnrBundledVersion + dnrSuffix));
+                }
             }
             if (_updatesDlssnrButton != null)
             {
@@ -1091,12 +1370,23 @@ namespace OptScalerNR.Launcher
             // Zone 3 Row 3b: CameraFilters
             if (_updatesCameraFiltersMeta != null)
             {
-                if (snap.CameraFiltersUpdateAvailable && !string.IsNullOrEmpty(snap.CameraFiltersRemoteVersion))
-                    SetTwoToneUpdateMeta(_updatesCameraFiltersMeta, snap.CameraFiltersActiveVersion + " →", snap.CameraFiltersRemoteVersion);
-                else if (snap.CameraFiltersHasOverride)
-                    SetPlainUpdateMeta(_updatesCameraFiltersMeta, L("已热更新 " + snap.CameraFiltersActiveVersion, "Hot-updated " + snap.CameraFiltersActiveVersion));
+                var cfSrcTag = FormatSourceTag(!string.IsNullOrEmpty(snap.CameraFiltersConfiguredSource) ? snap.CameraFiltersConfiguredSource : snap.CameraFiltersActiveSource);
+                var cfSuffix = string.IsNullOrEmpty(cfSrcTag) ? "" : " · " + cfSrcTag;
+                if (!string.IsNullOrEmpty(snap.CameraFiltersSourceError) && !string.IsNullOrEmpty(snap.CameraFiltersConfiguredSource))
+                {
+                    SetPlainUpdateMeta(_updatesCameraFiltersMeta, L("更新源错误" + cfSuffix, "Source error" + cfSuffix));
+                    _updatesCameraFiltersMeta.ToolTip = snap.CameraFiltersSourceError;
+                }
                 else
-                    SetPlainUpdateMeta(_updatesCameraFiltersMeta, L("内置 " + snap.CameraFiltersBundledVersion, "Bundled " + snap.CameraFiltersBundledVersion));
+                {
+                    _updatesCameraFiltersMeta.ToolTip = string.IsNullOrEmpty(cfSrcTag) ? null : LauncherUpdateManager.ResolveComponentRepoUrl("cameraFilters", !string.IsNullOrEmpty(snap.CameraFiltersConfiguredSource) ? snap.CameraFiltersConfiguredSource : snap.CameraFiltersActiveSource);
+                    if (snap.CameraFiltersUpdateAvailable && !string.IsNullOrEmpty(snap.CameraFiltersRemoteVersion))
+                        SetTwoToneUpdateMeta(_updatesCameraFiltersMeta, snap.CameraFiltersActiveVersion + " →", snap.CameraFiltersRemoteVersion + cfSuffix);
+                    else if (snap.CameraFiltersHasOverride)
+                        SetPlainUpdateMeta(_updatesCameraFiltersMeta, L("已热更新 " + snap.CameraFiltersActiveVersion + cfSuffix, "Hot-updated " + snap.CameraFiltersActiveVersion + cfSuffix));
+                    else
+                        SetPlainUpdateMeta(_updatesCameraFiltersMeta, L("内置 " + snap.CameraFiltersBundledVersion + cfSuffix, "Bundled " + snap.CameraFiltersBundledVersion + cfSuffix));
+                }
             }
             if (_updatesCameraFiltersButton != null)
             {
@@ -1215,6 +1505,7 @@ namespace OptScalerNR.Launcher
             }
 
             RefreshUpdatesMirrorControls();
+            RefreshUpdatesSourcesControls();
         }
 
         // Used exclusively by launcher-smoke.exe for offline UI preview screenshots.

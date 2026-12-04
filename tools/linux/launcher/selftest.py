@@ -986,6 +986,160 @@ class TestUpdates(unittest.TestCase):
             self.assertEqual(meta["upstreamVersion"], "0.1.0m8")
             self.assertIn("bundled", (pkg_root / "install.sh").read_text(encoding="utf-8"))
 
+    def test_multi_source_sanitizers_selection_and_isolation(self):
+        import io as _io
+        import tarfile as _tf
+        self.assertEqual(updates.sanitize_manifest_url(""), "")
+        self.assertEqual(updates.sanitize_manifest_url("https://example.org/upd/manifest.json"), "https://example.org/upd/manifest.json")
+        for bad_mf in (
+            "http://example.org/manifest.json",
+            "https://127.0.0.1/manifest.json",
+            "https://user:pass@example.org/manifest.json",
+            "https://example.org/../manifest.json",
+        ):
+            with self.assertRaises(ValueError):
+                updates.sanitize_manifest_url(bad_mf)
+
+        self.assertEqual(updates.sanitize_component_source("dlssnr", "gitlab"), "gitlab")
+        self.assertEqual(updates.sanitize_component_source("dlssnr", "https://gitlab.com/mochizuki0323/DLSSNR-AMD.git"), "gitlab")
+        self.assertEqual(updates.sanitize_component_source("dlssnr", "https://github.com/SomeFork/DLSSNR-AMD/"), "https://github.com/SomeFork/DLSSNR-AMD")
+        self.assertEqual(updates.sanitize_component_source("cameraFilters", "upstream"), "upstream")
+        self.assertEqual(updates.sanitize_component_source("cameraFilters", "https://github.com/D-PhoebeFOX/CameraFilters"), "upstream")
+        self.assertEqual(updates.sanitize_component_source("cameraFilters", "theautomatic"), "theautomatic")
+        with self.assertRaises(ValueError):
+            updates.sanitize_component_source("openrr", "https://github.com/foo/bar")
+        with self.assertRaises(ValueError):
+            updates.sanitize_component_source("dlssnr", "https://example.com/foo/bar")
+
+        # Slim -launcher-x86_64 preferred; fallback to full upstream Linux archive; skip CJK & Windows
+        slim = {"name": "DLSSNR-AMD-Vulkan-Linux-0.1.0-launcher-x86_64.tar.gz", "url": "https://example.org/slim.tar.gz", "sha256": ""}
+        full = {"name": "DLSSNR-AMD-Vulkan-Linux-0.1.0-x86_64.tar.gz", "url": "https://example.org/full.tar.gz", "sha256": ""}
+        cjk = {"name": "DLSSNR-AMD-lang-CJK-0.1.0.zip", "url": "https://example.org/cjk.zip", "sha256": ""}
+        win = {"name": "DLSSNR-AMD-Vulkan-Windows-0.1.0-x86_64.zip", "url": "https://example.org/win.zip", "sha256": ""}
+        i686 = {"name": "DLSSNR-AMD-Vulkan-Linux-0.1.0-i686.tar.gz", "url": "https://example.org/i686.tar.gz", "sha256": ""}
+        sel_slim = updates._select_dlssnr_linux_asset([cjk, win, full, slim, i686], "x86_64")
+        self.assertIsNotNone(sel_slim)
+        self.assertEqual(sel_slim["url"], slim["url"])
+        self.assertTrue(sel_slim["isSlim"])
+        sel_fallback = updates._select_dlssnr_linux_asset([cjk, win, full, i686], "x86_64")
+        self.assertIsNotNone(sel_fallback)
+        self.assertEqual(sel_fallback["url"], full["url"])
+        self.assertFalse(sel_fallback["isSlim"])
+        sel_32 = updates._select_dlssnr_linux_asset([cjk, win, full, slim, i686], "i686")
+        self.assertIsNotNone(sel_32)
+        self.assertEqual(sel_32["url"], i686["url"])
+
+        # CameraFilters selector prefers win64/x64 zip and ignores linux/source archives
+        cf_sel = updates._select_camera_filters_asset([
+            {"name": "CameraFilters-v2.0.2-linux.tar.gz", "url": "https://github.com/a/b/c.tar.gz"},
+            {"name": "CameraFilters-v2.0.2-win64.zip", "url": "https://github.com/a/b/cf-win64.zip"},
+            {"name": "CameraFilters-source.zip", "url": "https://github.com/a/b/src.zip"},
+        ])
+        self.assertIsNotNone(cf_sel)
+        self.assertEqual(cf_sel["url"], "https://github.com/a/b/cf-win64.zip")
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            pkg_root = d / "pkg"
+            (pkg_root / "launcher" / "web").mkdir(parents=True)
+            (pkg_root / "dlssnr-amd").mkdir(parents=True)
+            (pkg_root / "optiscaler" / "asi").mkdir(parents=True)
+            (pkg_root / "reshade").mkdir(parents=True)
+            (pkg_root / "install.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+            (pkg_root / "VERSION").write_text("2.2.0\n", encoding="utf-8")
+            (pkg_root / "OptiScaler-NR-package.json").write_text(json.dumps({
+                "version": "2.2.0", "arch": "x86_64", "bits": 64,
+                "upstreamVersion": "0.1.0m9", "cameraFiltersVersion": "1.1.2m1",
+            }), encoding="utf-8")
+            (pkg_root / "launcher" / "__main__.py").write_text("# x\n", encoding="utf-8")
+            (pkg_root / "launcher" / "updates.py").write_text("# x\n", encoding="utf-8")
+            (pkg_root / "launcher" / "web" / "app.js").write_text("// x\n", encoding="utf-8")
+
+            pe_buf = bytearray(4096)
+            pe_buf[0:2] = b"MZ"
+            struct.pack_into("<I", pe_buf, 0x3C, 0x80)
+            pe_buf[0x80:0x84] = b"PE\x00\x00"
+            struct.pack_into("<HHIIIHH", pe_buf, 0x84, 0x8664, 1, 0, 0, 0, 240, 0x2002)
+            struct.pack_into("<H", pe_buf, 0x98, 0x020B)
+            pe64 = bytes(pe_buf)
+
+            pkg = Package(pkg_root)
+            mgr = updates.UpdateManager(d / "cache", pkg)
+            tgz_buf = _io.BytesIO()
+            with _tf.open(fileobj=tgz_buf, mode="w:gz") as tf:
+                for rel, data in [
+                    ("install.sh", b"#!/bin/sh\n"),
+                    ("dlssnr-amd/shaders/a.spv", b"SPV"),
+                    ("reshade/dlssnr_amd.addon64", pe64),
+                    ("optiscaler/asi/dlssnr-amd.asi", pe64),
+                ]:
+                    ti = _tf.TarInfo(rel)
+                    ti.size = len(data)
+                    tf.addfile(ti, _io.BytesIO(data))
+            tgz_bytes = tgz_buf.getvalue()
+            tgz_sha = hashlib.sha256(tgz_bytes).hexdigest()
+            self.assertTrue(mgr._stage_dlssnr_archive(tgz_bytes, "0.1.0-hotfix", tgz_sha, "2026-12-04", source="gitlab"))
+            ov = mgr.active_dlssnr_override()
+            self.assertIsNotNone(ov)
+            self.assertEqual(ov["version"], "0.1.0-hotfix")
+            self.assertEqual(ov["source"], "gitlab")
+
+            # Custom manifest disables in-app launcher self-update even if linuxUpdateUrl is present
+            mgr.set_sources("https://community.example.org/manifest.json", {"dlssnr": "gitlab"})
+            custom_doc = mgr._validate_manifest({
+                "schema": 1,
+                "launcher": {
+                    "stable": {
+                        "version": "9.9.9",
+                        "tag": "v9.9.9",
+                        "url": "https://community.example.org/releases/v9.9.9",
+                        "linuxUpdateUrl": "https://community.example.org/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+                        "linuxUpdateSha256": "a" * 64,
+                    }
+                },
+            }, "https://community.example.org/manifest.json")
+            self.assertNotIn("linuxUpdateUrl", custom_doc["launcher"]["stable"])
+            mgr._state["manifest"] = custom_doc
+            mgr._state["checkedAt"] = 1796350000
+            st = mgr.status(include_prerelease=True)
+            self.assertFalse(st["launcher"]["canSelfUpdate"])
+            self.assertEqual(st["configuredManifestUrl"], "https://community.example.org/manifest.json")
+            self.assertEqual(st["items"]["dlssnr"]["activeSource"], "gitlab")
+            with self.assertRaises(ValueError):
+                mgr.self_update_launcher(include_prerelease=True)
+
+            # Custom manifest never leaks dlssnr.source from remote JSON
+            no_leak_doc = mgr._validate_manifest({
+                "schema": 1,
+                "dlssnr": {
+                    "version": "0.1.0-hotfix",
+                    "source": "arbitrary-remote-tag",
+                    "linux64Url": "https://community.example.org/dlssnr.tar.gz",
+                    "linux64Sha256": "b" * 64,
+                },
+            }, "https://community.example.org/manifest.json")
+            self.assertNotIn("source", no_leak_doc["dlssnr"])
+
+            # Restart preserves cache & ETag when sources match; switching back to default clears ETag/checkedAt
+            persist_cache = d / "persist-cache"
+            (persist_cache).mkdir(parents=True)
+            (persist_cache / "updates-state.json").write_text(json.dumps({
+                "checkedAt": 1796350000,
+                "lastStatus": "ok",
+                "manifestEtag": 'W/"etag-1"',
+                "sourceManifestUrl": "",
+                "sourceDlssnr": "gitlab",
+                "sourceCameraFilters": "",
+                "manifest": {"schema": 1, "launcher": {}},
+            }), encoding="utf-8")
+            mgr2 = updates.UpdateManager(persist_cache, pkg)
+            mgr2.set_sources("", {"dlssnr": "gitlab", "cameraFilters": ""})
+            self.assertEqual(mgr2._state["checkedAt"], 1796350000)
+            self.assertEqual(mgr2._state["manifestEtag"], 'W/"etag-1"')
+            mgr2.set_sources("", {"dlssnr": "", "cameraFilters": ""})
+            self.assertEqual(mgr2._state["checkedAt"], 0)
+            self.assertEqual(mgr2._state["manifestEtag"], "")
+
 
 class TestDesktopEntry(unittest.TestCase):
     def test_install_remove(self):

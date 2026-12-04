@@ -1072,6 +1072,12 @@ namespace OptScalerNR.Launcher
                 _includePrereleaseSetting = rec.IncludePrerelease;
                 try { _githubMirror = LauncherUpdateManager.SanitizeMirror(rec.GithubMirror); }
                 catch { _githubMirror = ""; }
+                try { _updateManifestUrl = LauncherUpdateManager.SanitizeManifestUrl(rec.UpdateManifestUrl); }
+                catch { _updateManifestUrl = ""; }
+                try { _dlssnrUpdateSource = LauncherUpdateManager.SanitizeComponentSource("dlssnr", rec.DlssnrUpdateSource); }
+                catch { _dlssnrUpdateSource = ""; }
+                try { _cameraFiltersUpdateSource = LauncherUpdateManager.SanitizeComponentSource("cameraFilters", rec.CameraFiltersUpdateSource); }
+                catch { _cameraFiltersUpdateSource = ""; }
                 try
                 {
                     var p = LauncherUpdateManager.SanitizeProxy(rec.ProxyMode, rec.ProxyHost, rec.ProxyPort);
@@ -1123,6 +1129,9 @@ namespace OptScalerNR.Launcher
                     AutoCheckUpdates = _autoCheckUpdates,
                     IncludePrerelease = _includePrereleaseSetting,
                     GithubMirror = string.IsNullOrEmpty(_githubMirror) ? null : _githubMirror,
+                    UpdateManifestUrl = string.IsNullOrEmpty(_updateManifestUrl) ? null : _updateManifestUrl,
+                    DlssnrUpdateSource = string.IsNullOrEmpty(_dlssnrUpdateSource) ? null : _dlssnrUpdateSource,
+                    CameraFiltersUpdateSource = string.IsNullOrEmpty(_cameraFiltersUpdateSource) ? null : _cameraFiltersUpdateSource,
                     ProxyMode = string.IsNullOrEmpty(_proxyMode) || _proxyMode == "system" ? null : _proxyMode,
                     ProxyHost = string.IsNullOrEmpty(_proxyHost) ? null : _proxyHost,
                     ProxyPort = _proxyPort,
@@ -1246,6 +1255,9 @@ namespace OptScalerNR.Launcher
             [System.Runtime.Serialization.DataMember(Name = "autoCheckUpdates", EmitDefaultValue = false)] public bool? AutoCheckUpdates;
             [System.Runtime.Serialization.DataMember(Name = "includePrerelease", EmitDefaultValue = false)] public bool? IncludePrerelease;
             [System.Runtime.Serialization.DataMember(Name = "githubMirror", EmitDefaultValue = false)] public string GithubMirror;
+            [System.Runtime.Serialization.DataMember(Name = "updateManifestUrl", EmitDefaultValue = false)] public string UpdateManifestUrl;
+            [System.Runtime.Serialization.DataMember(Name = "dlssnrUpdateSource", EmitDefaultValue = false)] public string DlssnrUpdateSource;
+            [System.Runtime.Serialization.DataMember(Name = "cameraFiltersUpdateSource", EmitDefaultValue = false)] public string CameraFiltersUpdateSource;
             [System.Runtime.Serialization.DataMember(Name = "proxyMode", EmitDefaultValue = false)] public string ProxyMode;
             [System.Runtime.Serialization.DataMember(Name = "proxyHost", EmitDefaultValue = false)] public string ProxyHost;
             [System.Runtime.Serialization.DataMember(Name = "proxyPort", EmitDefaultValue = false)] public int ProxyPort;

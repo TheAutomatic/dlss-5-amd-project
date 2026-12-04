@@ -83,6 +83,11 @@ class App:
         self._updates_lock = threading.Lock()
         self.cache_dir = state_mod.cache_dir() if state.path == state_mod.state_file() else (state.path.parent / "cache")
         self.updates = updates.UpdateManager(self.cache_dir, pkg)
+        init_s = state.snapshot().get("settings") or {}
+        try:
+            self.updates.set_sources(init_s.get("updateManifestUrl") or "", init_s.get("componentSources"))
+        except ValueError:
+            pass
         self.last_seen = time.monotonic()
         self.ever_connected = False
         self.wait_for_first_contact = wait_for_first_contact
@@ -595,6 +600,30 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "bad_notify", "notifyUpdates must be an object.")
             clean_notify = updates.sanitize_notify_updates(b.get("notifyUpdates"), cur_settings.get("notifyUpdates"))
 
+        clean_manifest_url = None
+        if "updateManifestUrl" in b:
+            try:
+                clean_manifest_url = updates.sanitize_manifest_url(b.get("updateManifestUrl"))
+            except ValueError as e:
+                raise ApiError(400, "bad_manifest_url", str(e))
+
+        clean_sources = None
+        if "componentSources" in b:
+            raw_cs = b.get("componentSources")
+            if not isinstance(raw_cs, dict):
+                raise ApiError(400, "bad_component_sources", "componentSources must be an object.")
+            cur_cs = cur_settings.get("componentSources") or {}
+            clean_sources = {
+                "dlssnr": cur_cs.get("dlssnr") or "",
+                "cameraFilters": cur_cs.get("cameraFilters") or "",
+            }
+            for key in ("dlssnr", "cameraFilters"):
+                if key in raw_cs:
+                    try:
+                        clean_sources[key] = updates.sanitize_component_source(key, raw_cs.get(key))
+                    except ValueError as e:
+                        raise ApiError(400, "bad_component_sources", str(e))
+
         def apply(d):
             s = d["settings"]
             if "lang" in b and b["lang"] in ("zh", "en", None):
@@ -607,6 +636,10 @@ class Handler(BaseHTTPRequestHandler):
                 s["includePrerelease"] = b["includePrerelease"]
             if clean_mirror is not None:
                 s["githubMirror"] = clean_mirror
+            if clean_manifest_url is not None:
+                s["updateManifestUrl"] = clean_manifest_url
+            if clean_sources is not None:
+                s["componentSources"] = clean_sources
             if clean_proxy is not None:
                 s["proxyMode"] = clean_proxy["mode"]
                 s["proxyHost"] = clean_proxy["host"]
@@ -615,6 +648,10 @@ class Handler(BaseHTTPRequestHandler):
                 s["notifyUpdates"] = clean_notify
         self.app.state.update(apply)
         snap = self.app.state.snapshot()
+        if clean_manifest_url is not None or clean_sources is not None:
+            s_now = snap.get("settings") or {}
+            with self.app._updates_lock:
+                self.app.updates.set_sources(s_now.get("updateManifestUrl") or "", s_now.get("componentSources"))
         inc_pre = self.app.include_prerelease(snap["settings"])
         return {
             "ok": True,
@@ -832,7 +869,11 @@ class Handler(BaseHTTPRequestHandler):
     def api_open(self, q, b):
         target = b.get("target")
         if target == "release":
-            url = updates.canonical_release_url(b.get("tag"))
+            st = self.app.updates.status(include_prerelease=self.app.include_prerelease())
+            lu = st.get("launcher") or {}
+            cand = str(lu.get("url") or "")
+            mf_url = st.get("configuredManifestUrl") or ""
+            url = cand if updates._is_allowed_manifest_target_url("launcher", cand, mf_url) else updates.canonical_release_url(b.get("tag"))
             return {"ok": desktop.open_path(url), "url": url}
         if target == "package":
             path = self.app.pkg.root

@@ -571,8 +571,12 @@ static class LauncherSmoke
 
         // Verify DLSSNR-AMD Windows zip staging normalizes upstream paths, preserves compat.json gate, and overlays 32-bit files.
         var shaMethod = updType.GetMethod("Sha256Hex", BindingFlags.Static | BindingFlags.Public);
-        var stageDlssnrMethod = updType.GetMethod("StageDlssnrZips", BindingFlags.Instance | BindingFlags.Public);
+        var stageDlssnrMethod = updType.GetMethod("StageDlssnrZips", BindingFlags.Instance | BindingFlags.Public, null,
+            new[] { typeof(byte[]), typeof(byte[]), typeof(string), typeof(string), typeof(string), typeof(string) }, null);
+        var stageDlssnrWithSrcMethod = updType.GetMethod("StageDlssnrZips", BindingFlags.Instance | BindingFlags.Public, null,
+            new[] { typeof(byte[]), typeof(byte[]), typeof(string), typeof(string), typeof(string), typeof(string), typeof(string) }, null);
         var resolveDlssnrMethod = updType.GetMethod("ResolveActiveDlssnr", BindingFlags.Instance | BindingFlags.Public);
+        var resolveDlssnrFileMethod = updType.GetMethod("ResolveActiveDlssnrFile", BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(string) }, null);
         var resolveBinMethod = updType.GetMethod("ResolveActiveBinaryPath", BindingFlags.Instance | BindingFlags.Public);
         var tmpUpdRoot = Path.Combine(Path.GetTempPath(), "osnr-smoke-dlssnr-" + Guid.NewGuid().ToString("N"));
         object smokeUpdMgr = null;
@@ -606,6 +610,12 @@ static class LauncherSmoke
             var activeBin = (string)resolveBinMethod.Invoke(smokeUpdMgr, new object[] { "dlssnr" });
             Check(activeBin != null && activeBin.EndsWith(Path.Combine("OptiScaler", "plugins", "dlssnr-amd.asi"), StringComparison.OrdinalIgnoreCase),
                 "ResolveActiveBinaryPath returns normalized dlssnr-amd.asi");
+            var activeProbe = (string)resolveDlssnrFileMethod.Invoke(smokeUpdMgr, new object[] { "dlssnr-amd/nr_present_probe.exe" });
+            Check(activeProbe != null && activeProbe.EndsWith(Path.Combine("dlssnr-amd", "nr_present_probe.exe"), StringComparison.OrdinalIgnoreCase) && File.Exists(activeProbe),
+                "ResolveActiveDlssnrFile returns staged file path");
+            Check(resolveDlssnrFileMethod.Invoke(smokeUpdMgr, new object[] { "../evil.dll" }) == null &&
+                  resolveDlssnrFileMethod.Invoke(smokeUpdMgr, new object[] { "..\\..\\evil.dll" }) == null,
+                "ResolveActiveDlssnrFile blocks path traversal");
             var stagedDir = Path.Combine(tmpUpdRoot, "updates", "dlssnr", (string)Member(ptr, "Dir"));
             Check(File.Exists(Path.Combine(stagedDir, "dlssnr-amd", "nr_present_probe.exe")), "StageDlssnrZips maps nr_present_probe.exe");
             Check(File.Exists(Path.Combine(stagedDir, "reshade", "dlssnr_amd.addon32")), "StageDlssnrZips overlays 32-bit ReShade addon");
@@ -634,7 +644,10 @@ static class LauncherSmoke
             var setPkgMethod = updType.GetMethod("SetPackageRoot", BindingFlags.Instance | BindingFlags.Public);
             var getBundledMethod = updType.GetMethod("GetBundledVersion", BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(string) }, null);
             var getSnapMethod = updType.GetMethod("GetSnapshot", BindingFlags.Instance | BindingFlags.Public);
-            var stageCfMethod = updType.GetMethod("StageCameraFiltersZip", BindingFlags.Instance | BindingFlags.Public);
+            var stageCfMethod = updType.GetMethod("StageCameraFiltersZip", BindingFlags.Instance | BindingFlags.Public, null,
+                new[] { typeof(byte[]), typeof(string), typeof(string), typeof(string) }, null);
+            var stageCfWithSrcMethod = updType.GetMethod("StageCameraFiltersZip", BindingFlags.Instance | BindingFlags.Public, null,
+                new[] { typeof(byte[]), typeof(string), typeof(string), typeof(string), typeof(string) }, null);
             var resolveCfMethod = updType.GetMethod("ResolveActiveCameraFilters", BindingFlags.Instance | BindingFlags.Public);
             var tmpBvRoot = Path.Combine(Path.GetTempPath(), "osnr-smoke-bv-" + Guid.NewGuid().ToString("N"));
             object bvMgr = null;
@@ -687,6 +700,125 @@ static class LauncherSmoke
                 Check((string)getBundledMethod.Invoke(bvMgr, new object[] { "dlssnr" }) == compiledDlssnr, "GetBundledVersion falls back to compiled version without bundled-versions.json");
                 Check(resolveDlssnrMethod.Invoke(bvMgr, null) == null && resolveCfMethod.Invoke(bvMgr, null) == null,
                     "ResolveActive* suppresses override equal to compiled bundled version when bundled-versions.json is absent");
+
+                // Multi-source sanitizers, slim/full fallback selectors, cross-source activation, and custom manifest isolation
+                var sanitizeManifestMethod = updType.GetMethod("SanitizeManifestUrl", BindingFlags.Static | BindingFlags.Public);
+                var sanitizeSourceMethod = updType.GetMethod("SanitizeComponentSource", BindingFlags.Static | BindingFlags.Public);
+                var selectDnrWinMethod = updType.GetMethod("SelectDlssnrWinAssets", BindingFlags.Static | BindingFlags.Public);
+                var selectCfWinMethod = updType.GetMethod("SelectCameraFiltersWinAsset", BindingFlags.Static | BindingFlags.Public);
+                var setSourcesMethod = updType.GetMethod("SetUpdateSources", BindingFlags.Instance | BindingFlags.Public);
+
+                Check((string)sanitizeManifestMethod.Invoke(null, new object[] { "" }) == "" &&
+                      (string)sanitizeManifestMethod.Invoke(null, new object[] { "https://example.org/upd/manifest.json" }) == "https://example.org/upd/manifest.json",
+                    "SanitizeManifestUrl accepts blank and valid HTTPS URL");
+                foreach (var badMf in new[] { "http://example.org/m.json", "https://127.0.0.1/m.json", "https://example.org/../m.json" })
+                {
+                    var rejectedMf = false;
+                    try { sanitizeManifestMethod.Invoke(null, new object[] { badMf }); }
+                    catch (TargetInvocationException tex) { rejectedMf = tex.InnerException is ArgumentException; }
+                    Check(rejectedMf, "SanitizeManifestUrl rejects " + badMf);
+                }
+
+                Check((string)sanitizeSourceMethod.Invoke(null, new object[] { "dlssnr", "gitlab" }) == "gitlab" &&
+                      (string)sanitizeSourceMethod.Invoke(null, new object[] { "dlssnr", "https://gitlab.com/mochizuki0323/DLSSNR-AMD.git" }) == "gitlab" &&
+                      (string)sanitizeSourceMethod.Invoke(null, new object[] { "dlssnr", "https://github.com/ForkUser/DLSSNR-AMD/" }) == "https://github.com/ForkUser/DLSSNR-AMD" &&
+                      (string)sanitizeSourceMethod.Invoke(null, new object[] { "cameraFilters", "upstream" }) == "upstream" &&
+                      (string)sanitizeSourceMethod.Invoke(null, new object[] { "cameraFilters", "https://github.com/D-PhoebeFOX/CameraFilters" }) == "upstream" &&
+                      (string)sanitizeSourceMethod.Invoke(null, new object[] { "cameraFilters", "theautomatic" }) == "theautomatic",
+                    "SanitizeComponentSource normalizes presets and custom GitHub/GitLab URLs");
+
+                var candType = asm.GetType("OptScalerNR.Launcher.DirectAssetCandidate", true);
+                Func<string, string, string, object> mkCand = delegate(string nm, string u, string h)
+                {
+                    var obj = Activator.CreateInstance(candType);
+                    candType.GetField("Name").SetValue(obj, nm);
+                    candType.GetField("Url").SetValue(obj, u);
+                    candType.GetField("Sha256").SetValue(obj, h);
+                    return obj;
+                };
+                var slimArr = Array.CreateInstance(candType, 4);
+                slimArr.SetValue(mkCand("DLSSNR-AMD-lang-CJK-0.1.0.zip", "https://github.com/a/b/cjk.zip", ""), 0);
+                slimArr.SetValue(mkCand("DLSSNR-AMD-Vulkan-Windows-0.1.0-x86_64.zip", "https://github.com/a/b/full64.zip", ""), 1);
+                slimArr.SetValue(mkCand("DLSSNR-AMD-Vulkan-Windows-0.1.0-launcher-x86_64.zip", "https://github.com/a/b/slim64.zip", ""), 2);
+                slimArr.SetValue(mkCand("DLSSNR-AMD-Vulkan-Windows-0.1.0-i686.zip", "https://github.com/a/b/win32.zip", ""), 3);
+                var selSlim = selectDnrWinMethod.Invoke(null, new object[] { slimArr });
+                Check(selSlim != null && (bool)Member(selSlim, "IsSlim") &&
+                      (string)Member(selSlim, "Url64") == "https://github.com/a/b/slim64.zip" &&
+                      (string)Member(selSlim, "Url32") == "https://github.com/a/b/win32.zip",
+                    "SelectDlssnrWinAssets prioritizes slim launcher-x86_64 and pairs i686");
+
+                var fbArr = Array.CreateInstance(candType, 4);
+                fbArr.SetValue(mkCand("DLSSNR-AMD-lang-CJK-0.1.0.zip", "https://gitlab.com/a/b/cjk.zip", ""), 0);
+                fbArr.SetValue(mkCand("OptiScaler-NR-Windows-2.2.0-x86_64.zip", "https://github.com/a/b/optiscaler-x86_64.zip", ""), 1);
+                fbArr.SetValue(mkCand("DLSSNR-AMD-Vulkan-Linux-0.1.0-x86_64.tar.gz", "https://gitlab.com/a/b/linux.tar.gz", ""), 2);
+                fbArr.SetValue(mkCand("DLSSNR-AMD-Vulkan-Windows-0.1.0-x86_64.zip", "https://gitlab.com/a/b/full64.zip", ""), 3);
+                var selFb = selectDnrWinMethod.Invoke(null, new object[] { fbArr });
+                Check(selFb != null && !(bool)Member(selFb, "IsSlim") &&
+                      (string)Member(selFb, "Url64") == "https://gitlab.com/a/b/full64.zip",
+                    "SelectDlssnrWinAssets skips OptiScaler archives and falls back to full Windows package");
+
+                var cfArr = Array.CreateInstance(candType, 2);
+                cfArr.SetValue(mkCand("CameraFilters-source.zip", "https://github.com/a/b/src.zip", ""), 0);
+                cfArr.SetValue(mkCand("CameraFilters-v2.0.2-win64.zip", "https://github.com/a/b/cf64.zip", ""), 1);
+                var selCf = selectCfWinMethod.Invoke(null, new object[] { cfArr });
+                Check(selCf != null && (string)Member(selCf, "Url") == "https://github.com/a/b/cf64.zip",
+                    "SelectCameraFiltersWinAsset prefers win64 CameraFilters zip");
+
+                Check((bool)stageDlssnrWithSrcMethod.Invoke(bvMgr, new object[] { zip64, null, "0.1.0-hotfix", sha64, "2026-12-04", pkgEmpty, "gitlab" }),
+                    "StageDlssnrZips with source succeeds");
+                var srcPtr = resolveDlssnrMethod.Invoke(bvMgr, null);
+                Check(srcPtr != null && (string)Member(srcPtr, "Version") == "0.1.0-hotfix" && (string)Member(srcPtr, "Source") == "gitlab",
+                    "ResolveActiveDlssnr preserves cross-source gitlab override even over newer compiled version");
+
+                var pluginsCfZip = BuildSmokeZip(new[] { "plugins/CameraFilters.asi" }, new[] { pe64 });
+                var pluginsCfSha = (string)shaMethod.Invoke(null, new object[] { pluginsCfZip });
+                Check((bool)stageCfWithSrcMethod.Invoke(bvMgr, new object[] { pluginsCfZip, "2.0.0", pluginsCfSha, "2026-12-04", "upstream" }),
+                    "StageCameraFiltersZip normalizes plugins/CameraFilters.asi with source");
+                var cfSrcPtr = resolveCfMethod.Invoke(bvMgr, null);
+                Check(cfSrcPtr != null && (string)Member(cfSrcPtr, "Version") == "2.0.0" && (string)Member(cfSrcPtr, "Source") == "upstream",
+                    "ResolveActiveCameraFilters preserves cross-source upstream override");
+
+                File.WriteAllText(Path.Combine(bvUpdates, "updates-state.json"),
+                    "{\"checkedAt\":1796350000,\"lastStatus\":\"ok\",\"manifest\":{\"schema\":1," +
+                    "\"launcher\":{\"stable\":{\"version\":\"9.9.9\",\"tag\":\"v9.9.9\",\"url\":\"https://community.example.org/r\",\"winUpdateUrl\":\"https://community.example.org/u.zip\",\"winUpdateSha256\":\"" + new string('a', 64) + "\"}}}}");
+                var isoMgr = Activator.CreateInstance(updType, new object[] { bvCfg, "2.2.0-alpha3" });
+                setSourcesMethod.Invoke(isoMgr, new object[] { "https://community.example.org/manifest.json", "gitlab", "" });
+                // Seed manifest directly into isoMgr after SetUpdateSources cleared cached state
+                var stateField = updType.GetField("_state", BindingFlags.Instance | BindingFlags.NonPublic);
+                var docObj = asm.GetType("OptScalerNR.Launcher.UpdateManifestDocument", true);
+                var mf = Activator.CreateInstance(docObj);
+                var lObj = Activator.CreateInstance(asm.GetType("OptScalerNR.Launcher.UpdateManifestLauncher", true));
+                var relObj = Activator.CreateInstance(asm.GetType("OptScalerNR.Launcher.UpdateManifestRelease", true));
+                relObj.GetType().GetField("Version").SetValue(relObj, "9.9.9");
+                relObj.GetType().GetField("Tag").SetValue(relObj, "v9.9.9");
+                relObj.GetType().GetField("Url").SetValue(relObj, "https://community.example.org/r");
+                relObj.GetType().GetField("WinUpdateUrl").SetValue(relObj, "https://community.example.org/u.zip");
+                relObj.GetType().GetField("WinUpdateSha256").SetValue(relObj, new string('a', 64));
+                lObj.GetType().GetField("Stable").SetValue(lObj, relObj);
+                docObj.GetField("Launcher").SetValue(mf, lObj);
+                var curState = stateField.GetValue(isoMgr);
+                curState.GetType().GetField("Manifest").SetValue(curState, mf);
+                curState.GetType().GetField("CheckedAt").SetValue(curState, 1796350000L);
+                var isoSnap = getSnapMethod.Invoke(isoMgr, new object[] { true, pkgEmpty, null });
+                Check((bool)Member(isoSnap, "LauncherUpdateAvailable") && !(bool)Member(isoSnap, "LauncherCanSelfUpdate") &&
+                      (string)Member(isoSnap, "ConfiguredManifestUrl") == "https://community.example.org/manifest.json",
+                    "Custom manifest disables LauncherCanSelfUpdate even when WinUpdateUrl is present");
+                if (isoMgr is IDisposable) ((IDisposable)isoMgr).Dispose();
+
+                // Verify source cache retention across restart & ETag clear on source switch back to Default
+                File.WriteAllText(Path.Combine(bvUpdates, "updates-state.json"),
+                    "{\"checkedAt\":1796350000,\"lastStatus\":\"ok\",\"manifestEtag\":\"W/\\\"official-1\\\"\",\"sourceDlssnr\":\"gitlab\",\"manifest\":{\"schema\":1}}");
+                var persistMgr = Activator.CreateInstance(updType, new object[] { bvCfg, "2.2.0-alpha3" });
+                setSourcesMethod.Invoke(persistMgr, new object[] { "", "gitlab", "" });
+                var pState = stateField.GetValue(persistMgr);
+                Check((long)pState.GetType().GetField("CheckedAt").GetValue(pState) == 1796350000L &&
+                      (string)pState.GetType().GetField("ManifestEtag").GetValue(pState) == "W/\"official-1\"",
+                    "SetUpdateSources preserves cached CheckedAt and ETag across restarts when source matches");
+                setSourcesMethod.Invoke(persistMgr, new object[] { "", "", "" });
+                Check((long)pState.GetType().GetField("CheckedAt").GetValue(pState) == 0L &&
+                      string.IsNullOrEmpty((string)pState.GetType().GetField("ManifestEtag").GetValue(pState)),
+                    "SetUpdateSources clears ETag and CheckedAt when switching component source back to Default");
+                if (persistMgr is IDisposable) ((IDisposable)persistMgr).Dispose();
             }
             finally
             {

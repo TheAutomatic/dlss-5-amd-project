@@ -1524,6 +1524,66 @@
                     </Grid>
                     <TextBlock x:Name="UpdatesMirrorHint" FontSize="11" Foreground="{DynamicResource ThemeFaint}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
+
+                  <!-- Zone 4c: Collapsible Update Sources (Advanced) -->
+                  <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="16,0"/>
+                  <Button x:Name="UpdatesSourcesToggle" Style="{DynamicResource CardAction}" Height="36" MinHeight="36" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Grid Width="{Binding ActualWidth, ElementName=UpdatesSourcesToggle}">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,8,0">
+                        <Path x:Name="UpdatesSourcesChevron" Data="M 4 2 L 9 7 L 4 12" Stroke="{DynamicResource ThemeFaint}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="10" Height="10" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+                        <TextBlock x:Name="UpdatesSourcesLabel" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"/>
+                      </StackPanel>
+                      <TextBlock x:Name="UpdatesSourcesBadge" Grid.Column="1" FontSize="11.5" Foreground="{DynamicResource ThemeFaint}" VerticalAlignment="Center" Margin="8,0,16,0"/>
+                    </Grid>
+                  </Button>
+                  <StackPanel x:Name="UpdatesSourcesPanel" Visibility="Collapsed" Margin="16,6,16,12">
+                    <TextBlock x:Name="UpdatesManifestLabel" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,0,0,6"/>
+                    <Grid>
+                      <TextBox x:Name="UpdatesManifestUrlBox" Height="28" VerticalContentAlignment="Center" Padding="8,0" FontSize="11.5" FontFamily="Cascadia Mono, Consolas, Segoe UI"/>
+                      <TextBlock Margin="10,0,8,0" VerticalAlignment="Center" FontSize="11.5" FontFamily="Cascadia Mono, Consolas, Segoe UI" Foreground="{DynamicResource ThemeFaint}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Text="https://.../manifest.json">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=UpdatesManifestUrlBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                    </Grid>
+                    <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="0,10"/>
+                    <TextBlock x:Name="UpdatesDlssnrSourceLabel" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,0,0,6"/>
+                    <ComboBox x:Name="UpdatesDlssnrSourceCombo" Height="28" FontSize="12" VerticalContentAlignment="Center"/>
+                    <Grid x:Name="UpdatesDlssnrSourceCustomRow" Visibility="Collapsed" Margin="0,6,0,0">
+                      <TextBox x:Name="UpdatesDlssnrSourceBox" Height="28" VerticalContentAlignment="Center" Padding="8,0" FontSize="11.5" FontFamily="Cascadia Mono, Consolas, Segoe UI"/>
+                      <TextBlock Margin="10,0,8,0" VerticalAlignment="Center" FontSize="11.5" FontFamily="Cascadia Mono, Consolas, Segoe UI" Foreground="{DynamicResource ThemeFaint}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Text="https://github.com/owner/DLSSNR-AMD">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=UpdatesDlssnrSourceBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                    </Grid>
+                    <Border Background="{DynamicResource ThemeHairline}" Height="1" Margin="0,10"/>
+                    <TextBlock x:Name="UpdatesCfSourceLabel" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Margin="0,0,0,6"/>
+                    <ComboBox x:Name="UpdatesCfSourceCombo" Height="28" FontSize="12" VerticalContentAlignment="Center"/>
+                    <Grid x:Name="UpdatesCfSourceCustomRow" Visibility="Collapsed" Margin="0,6,0,0">
+                      <TextBox x:Name="UpdatesCfSourceBox" Height="28" VerticalContentAlignment="Center" Padding="8,0" FontSize="11.5" FontFamily="Cascadia Mono, Consolas, Segoe UI"/>
+                      <TextBlock Margin="10,0,8,0" VerticalAlignment="Center" FontSize="11.5" FontFamily="Cascadia Mono, Consolas, Segoe UI" Foreground="{DynamicResource ThemeFaint}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Text="https://github.com/owner/CameraFilters">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=UpdatesCfSourceBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                      <Button x:Name="UpdatesSourcesSave" Style="{DynamicResource GhostButton}" Height="28" MinHeight="28" Padding="10,0" FontSize="11.5"/>
+                      <Button x:Name="UpdatesSourcesReset" Style="{DynamicResource SubtleButton}" Height="28" MinHeight="28" Padding="8,0" Margin="6,0,0,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <TextBlock x:Name="UpdatesSourcesHint" FontSize="11" Foreground="{DynamicResource ThemeFaint}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
                 </StackPanel>
               </Border>
 

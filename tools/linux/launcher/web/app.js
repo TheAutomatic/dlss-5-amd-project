@@ -36,7 +36,7 @@ const STR = {
     p_openrr: 'OpenRR {ver} (Ray Reconstruction)',
     p_openrr_d: 'DLSS Ray Reconstruction on AMD RX 9000 (RDNA4) & experimental RX 7000 (RDNA3), Mesa RADV ≥ 26.3.',
     p_cf: 'CameraFilters {ver} (Post-Processing Filters)',
-    p_cf_d: 'OptiScaler in-game filter tab (Insert → PLUGINS → Camera Filters): color grading, CAS sharpen, deband, bloom, DoF, LUT & HDR (D3D11 / D3D12 / Vulkan).',
+    p_cf_d: 'Post-processing filter plugin · Grading / Sharpen / HDR (in-game: Insert → PLUGINS).',
     p_dlssd_yes: 'Native DLSSD detected', p_dlssd_no: 'No native DLSSD detected',
     p_spoof: 'Force global GPU spoofing (Dxgi=true, Vulkan=true)',
     p_spoof_d: 'Off by default (recommended): sets Dxgi=auto and Vulkan=true (idTech RT titles like TheGreatCircle / DOOMTheDarkAges auto-exempt to Vulkan=auto for CheckQuirks; VulkanExtensionSpoofing stays on).',
@@ -161,6 +161,25 @@ const STR = {
     upd_mirror_save: 'Save', upd_mirror_clear: 'Clear',
     upd_net_hint: 'Used for update checks & downloads only; SHA-256 verification stays enforced.',
     upd_mirror_saved: 'GitHub mirror updated',
+    upd_src_lbl: 'Update sources (advanced)',
+    upd_src_def: 'Default', upd_src_cust: 'Custom ({n})',
+    upd_src_manifest_lbl: 'Custom manifest.json URL (blank for official)',
+    upd_src_manifest_ph: 'https://.../manifest.json',
+    upd_src_dnr_lbl: 'mochizuki source (prefers slim, falls back to full)',
+    upd_src_cf_lbl: 'CameraFilters source',
+    upd_src_opt_def: 'Default (Manifest / OptiScaler-NR)',
+    upd_src_opt_cf_def: 'Default (Manifest)',
+    upd_src_opt_gitlab: 'Upstream GitLab (mochizuki0323)',
+    upd_src_opt_up: 'Upstream D-PhoebeFOX',
+    upd_src_opt_fork: 'TheAutomatic fork',
+    upd_src_opt_cust: 'Custom repo URL',
+    upd_src_save: 'Save & check', upd_src_reset: 'Reset default',
+    upd_src_hint: 'Override mochizuki / CameraFilters with a GitHub or GitLab repo, or provide a community manifest.json (disables in-app launcher self-update).',
+    upd_src_saved: 'Update sources updated',
+    upd_src_reset_ok: 'Restored default update sources',
+    upd_src_err: 'Source error',
+    upd_src_empty_custom: 'Enter a valid GitHub or GitLab repository https:// URL.',
+    upd_src_confirm: 'You are configuring a third-party custom update source. Only use repositories or manifests you trust. Setting a custom manifest.json disables in-app launcher self-updates.\n\nSave and check for updates now?',
     upd_toast_n: 'Updated {n} item(s)', upd_toast_none: 'All components & data are up to date',
     upd_toast_reset: 'Restored bundled copy',
     upd_toast_avail: 'New version available: v{ver}', upd_toast_ok: 'Launcher is up to date',
@@ -188,7 +207,7 @@ const STR = {
     p_openrr: 'OpenRR {ver}（光线重建）',
     p_openrr_d: '适用于 RX 9000（RDNA4）及实验性 RX 7000（RDNA3），需 Mesa RADV ≥ 26.3（仅限光线重建游戏）。',
     p_cf: 'CameraFilters {ver}（相机滤镜）',
-    p_cf_d: '集成到 OptiScaler 菜单（Insert → PLUGINS → Camera Filters）：调色、CAS 锐化、去色带、泛光、景深、LUT 与 HDR（D3D11 / D3D12 / Vulkan）。',
+    p_cf_d: '画质滤镜插件 · 调色 / 锐化 / HDR 等（游戏内按 Insert → PLUGINS 开启）。',
     p_dlssd_yes: '已检测到原生 DLSSD', p_dlssd_no: '未检测到原生 DLSSD',
     p_spoof: '强制全局显卡伪装（Dxgi=true、Vulkan=true）',
     p_spoof_d: '默认关闭（推荐）：Dxgi=auto，Vulkan 默认 true（《夺宝奇兵》《DOOM：黑暗时代》等 idTech 游戏自动豁免为 Vulkan=auto 交由 CheckQuirks 处理，Vulkan 扩展伪装保持开启）。',
@@ -310,6 +329,25 @@ const STR = {
     upd_mirror_save: '保存', upd_mirror_clear: '清空',
     upd_net_hint: '仅用于更新检查与下载，仍强制执行 SHA-256 校验。',
     upd_mirror_saved: '已保存加速前缀',
+    upd_src_lbl: '更新源与自定义清单（高级）',
+    upd_src_def: '默认源', upd_src_cust: '已自定义 ({n})',
+    upd_src_manifest_lbl: '自定义 manifest.json URL（留空使用官方清单）',
+    upd_src_manifest_ph: 'https://.../manifest.json',
+    upd_src_dnr_lbl: 'mochizuki 更新源（优先精简包，兜底完整包）',
+    upd_src_cf_lbl: 'CameraFilters 更新源',
+    upd_src_opt_def: '默认（随清单 / OptiScaler-NR）',
+    upd_src_opt_cf_def: '默认（随清单）',
+    upd_src_opt_gitlab: '上游 GitLab (mochizuki0323)',
+    upd_src_opt_up: '上游 D-PhoebeFOX',
+    upd_src_opt_fork: 'TheAutomatic 分支',
+    upd_src_opt_cust: '自定义仓库 URL',
+    upd_src_save: '保存并检查', upd_src_reset: '恢复默认',
+    upd_src_hint: '可为 mochizuki / CameraFilters 指定 GitHub 或 GitLab 仓库（dlssnr 自动优先极速精简包并兜底完整包），或填写社区 manifest.json（将禁用启动器一键自更新）。',
+    upd_src_saved: '已保存更新源配置',
+    upd_src_reset_ok: '已恢复默认官方更新源',
+    upd_src_err: '更新源错误',
+    upd_src_empty_custom: '请输入有效的 GitHub 或 GitLab 仓库 https:// 地址。',
+    upd_src_confirm: '你正在配置第三方自定义更新源。请仅使用你信任的仓库或清单地址；配置自定义 manifest.json 后，将禁用启动器本体的一键自更新。\n\n确定保存并立即检查更新吗？',
     upd_toast_n: '已更新 {n} 项组件/资料', upd_toast_none: '所有组件与资料均已是最新',
     upd_toast_reset: '已还原为内置版本',
     upd_toast_avail: '发现新版 v{ver}', upd_toast_ok: '启动器已是最新',
@@ -372,6 +410,7 @@ const S = {
   flash: {}, dialog: null, stopped: false, connected: true, status: null,
   updates: null, updChecking: false, updBusy: '', alertsOpen: false, netOpen: false, mirrorDraft: '',
   proxyModeDraft: 'system', proxyHostDraft: '', proxyPortDraft: '',
+  sourcesOpen: false, manifestDraft: '', dnrSrcModeDraft: '', dnrSrcCustomDraft: '', cfSrcModeDraft: '', cfSrcCustomDraft: '',
 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1018,21 +1057,36 @@ function updatesCardHtml() {
 
   const availCount = [dnr, orr, cf, rtx, pr, op].filter((x) => x && x.updateAvailable).length;
 
+  const srcTag = (s) => {
+    if (!s) return '';
+    const l = String(s).toLowerCase();
+    if (l === 'gitlab') return 'GitLab';
+    if (l === 'upstream') return 'D-PhoebeFOX';
+    if (l === 'theautomatic') return 'TheAutomatic';
+    try { return new URL(s).host; } catch { return s; }
+  };
+
   // Zone 3 helper for versioned component rows (mochizuki / OpenRR / CameraFilters / RTX Remix Minecraft)
   const compRow = (key, titleKey, comp, only64) => {
+    const srcVal = comp.configuredSource || comp.activeSource || '';
+    const sTag = srcTag(srcVal);
+    const sfx = sTag ? ` · ${sTag}` : '';
     let metaHtml = '', metaTipStr = '';
     if (!comp.supported) {
       metaTipStr = only64 ? t('upd_op_only64') : '—';
       metaHtml = esc(metaTipStr);
+    } else if (comp.sourceError && comp.configuredSource) {
+      metaTipStr = comp.sourceError;
+      metaHtml = esc(t('upd_src_err') + sfx);
     } else if (comp.updateAvailable && comp.remoteVersion) {
       const curV = comp.activeVersion || comp.bundledVersion || '—';
-      metaTipStr = t('upd_comp_avail', { cur: curV, remote: comp.remoteVersion });
-      metaHtml = `<span>${esc(curV)} →</span><span class="upd-dot" aria-hidden="true"></span><span class="upd-target">${esc(comp.remoteVersion)}</span>`;
+      metaTipStr = t('upd_comp_avail', { cur: curV, remote: comp.remoteVersion }) + sfx;
+      metaHtml = `<span>${esc(curV)} →</span><span class="upd-dot" aria-hidden="true"></span><span class="upd-target">${esc(comp.remoteVersion + sfx)}</span>`;
     } else if (comp.hasOverride) {
-      metaTipStr = t('upd_comp_override', { ver: comp.activeVersion || '—' });
+      metaTipStr = t('upd_comp_override', { ver: comp.activeVersion || '—' }) + sfx;
       metaHtml = esc(metaTipStr);
     } else {
-      metaTipStr = t('upd_comp_bundled', { ver: comp.bundledVersion || '—' });
+      metaTipStr = t('upd_comp_bundled', { ver: comp.bundledVersion || '—' }) + sfx;
       metaHtml = esc(metaTipStr);
     }
     let ctl = '';
@@ -1134,6 +1188,32 @@ function updatesCardHtml() {
   const showHostPort = ['http', 'https', 'socks4', 'socks5'].includes(pMode);
   const mirrorVal = S.netOpen ? S.mirrorDraft : (set.githubMirror || '');
 
+  // Disclosure 3: Update sources (advanced)
+  const savedCompSrc = set.componentSources || {};
+  const savedManifestUrl = set.updateManifestUrl || '';
+  const savedDnrSrc = savedCompSrc.dlssnr || '';
+  const savedCfSrc = savedCompSrc.cameraFilters || '';
+  const customSrcCount = (savedManifestUrl ? 1 : 0) + (savedDnrSrc ? 1 : 0) + (savedCfSrc ? 1 : 0);
+  const srcBadge = customSrcCount > 0 ? t('upd_src_cust', { n: customSrcCount }) : t('upd_src_def');
+  const dnrSavedMode = !savedDnrSrc ? '' : (savedDnrSrc.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
+  const cfSavedMode = !savedCfSrc ? '' : (['upstream', 'theautomatic'].includes(savedCfSrc.toLowerCase()) ? savedCfSrc.toLowerCase() : 'custom');
+  const mfDraft = S.sourcesOpen ? S.manifestDraft : savedManifestUrl;
+  const dnrModeDraft = S.sourcesOpen ? S.dnrSrcModeDraft : dnrSavedMode;
+  const dnrCustDraft = S.sourcesOpen ? S.dnrSrcCustomDraft : (dnrSavedMode === 'custom' ? savedDnrSrc : '');
+  const cfModeDraft = S.sourcesOpen ? S.cfSrcModeDraft : cfSavedMode;
+  const cfCustDraft = S.sourcesOpen ? S.cfSrcCustomDraft : (cfSavedMode === 'custom' ? savedCfSrc : '');
+  const dnrSrcOpts = [
+    ['', t('upd_src_opt_def')],
+    ['gitlab', t('upd_src_opt_gitlab')],
+    ['custom', t('upd_src_opt_cust')],
+  ];
+  const cfSrcOpts = [
+    ['', t('upd_src_opt_cf_def')],
+    ['upstream', t('upd_src_opt_up')],
+    ['theautomatic', t('upd_src_opt_fork')],
+    ['custom', t('upd_src_opt_cust')],
+  ];
+
   const chevronSvg = '<svg class="upd-disc-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
   const proxyOpts = [
     ['system', t('upd_proxy_system')],
@@ -1205,6 +1285,37 @@ function updatesCardHtml() {
         ${(hasMirror || mirrorVal) ? `<button class="btn sm subtle" data-act="upd-mirror-clear">${esc(t('upd_mirror_clear'))}</button>` : ''}
       </div>
       <div class="upd-disc-hint">${esc(t('upd_net_hint'))}</div>
+    </div>` : ''}
+    <button class="upd-disc-toggle" id="btn-upd-src" data-act="upd-src-toggle" aria-expanded="${S.sourcesOpen}">
+      <span class="upd-disc-lbl">${chevronSvg}<span>${esc(t('upd_src_lbl'))}</span></span>
+      <span class="upd-disc-badge ${customSrcCount ? 'on' : ''}">${esc(srcBadge)}</span>
+    </button>
+    ${S.sourcesOpen ? `<div class="upd-disc-body" id="upd-src-body">
+      <div class="upd-sub-lbl">${esc(t('upd_src_manifest_lbl'))}</div>
+      <div class="upd-mirror-row">
+        <input class="input mono" id="upd-src-manifest" spellcheck="false" placeholder="${esc(t('upd_src_manifest_ph'))}" value="${esc(mfDraft)}">
+      </div>
+      <div class="upd-net-div"></div>
+      <div class="upd-sub-lbl">${esc(t('upd_src_dnr_lbl'))}</div>
+      <div class="upd-mirror-row">
+        <select class="select sm" id="upd-src-dnr-mode" aria-label="${esc(t('upd_src_dnr_lbl'))}">
+          ${dnrSrcOpts.map(([v, l]) => `<option value="${v}" ${dnrModeDraft === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+        </select>
+      </div>
+      ${dnrModeDraft === 'custom' ? `<div class="upd-mirror-row" style="margin-top:6px"><input class="input mono" id="upd-src-dnr-custom" spellcheck="false" placeholder="https://github.com/owner/DLSSNR-AMD" value="${esc(dnrCustDraft)}"></div>` : ''}
+      <div class="upd-net-div"></div>
+      <div class="upd-sub-lbl">${esc(t('upd_src_cf_lbl'))}</div>
+      <div class="upd-mirror-row">
+        <select class="select sm" id="upd-src-cf-mode" aria-label="${esc(t('upd_src_cf_lbl'))}">
+          ${cfSrcOpts.map(([v, l]) => `<option value="${v}" ${cfModeDraft === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+        </select>
+      </div>
+      ${cfModeDraft === 'custom' ? `<div class="upd-mirror-row" style="margin-top:6px"><input class="input mono" id="upd-src-cf-custom" spellcheck="false" placeholder="https://github.com/owner/CameraFilters" value="${esc(cfCustDraft)}"></div>` : ''}
+      <div class="upd-mirror-row" style="margin-top:10px">
+        <button class="btn sm" data-act="upd-src-save" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_src_save'))}</button>
+        ${customSrcCount > 0 ? `<button class="btn sm subtle" data-act="upd-src-reset" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_src_reset'))}</button>` : ''}
+      </div>
+      <div class="upd-disc-hint">${esc(t('upd_src_hint'))}</div>
     </div>` : ''}
   </div></div>`;
 }
@@ -1313,6 +1424,12 @@ async function loadInfo() {
   S.proxyModeDraft = s.proxyMode || 'system';
   S.proxyHostDraft = s.proxyHost || '';
   S.proxyPortDraft = s.proxyPort ? String(s.proxyPort) : '';
+  const cs = s.componentSources || {};
+  S.manifestDraft = s.updateManifestUrl || '';
+  S.dnrSrcModeDraft = !cs.dlssnr ? '' : (cs.dlssnr.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
+  S.dnrSrcCustomDraft = S.dnrSrcModeDraft === 'custom' ? cs.dlssnr : '';
+  S.cfSrcModeDraft = !cs.cameraFilters ? '' : (['upstream', 'theautomatic'].includes(cs.cameraFilters.toLowerCase()) ? cs.cameraFilters.toLowerCase() : 'custom');
+  S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? cs.cameraFilters : '';
   applyTheme();
 }
 async function checkUpdates(force, silent) {
@@ -1615,6 +1732,66 @@ const ACT = {
       renderDialog(); toast(t('upd_mirror_saved'));
     } catch (e) { toast(errText(e), true); }
   },
+  'upd-src-toggle'() {
+    S.sourcesOpen = !S.sourcesOpen;
+    if (S.sourcesOpen) {
+      const set = (S.info && S.info.settings) || {};
+      const cs = set.componentSources || {};
+      S.manifestDraft = set.updateManifestUrl || '';
+      S.dnrSrcModeDraft = !cs.dlssnr ? '' : (cs.dlssnr.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
+      S.dnrSrcCustomDraft = S.dnrSrcModeDraft === 'custom' ? cs.dlssnr : '';
+      S.cfSrcModeDraft = !cs.cameraFilters ? '' : (['upstream', 'theautomatic'].includes(cs.cameraFilters.toLowerCase()) ? cs.cameraFilters.toLowerCase() : 'custom');
+      S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? cs.cameraFilters : '';
+    }
+    renderDialog();
+  },
+  async 'upd-src-save'() {
+    const mf = ($('#upd-src-manifest')?.value ?? S.manifestDraft).trim();
+    const dMode = $('#upd-src-dnr-mode')?.value ?? S.dnrSrcModeDraft;
+    const dVal = dMode === 'custom' ? ($('#upd-src-dnr-custom')?.value ?? S.dnrSrcCustomDraft).trim() : dMode;
+    const cMode = $('#upd-src-cf-mode')?.value ?? S.cfSrcModeDraft;
+    const cVal = cMode === 'custom' ? ($('#upd-src-cf-custom')?.value ?? S.cfSrcCustomDraft).trim() : cMode;
+    if ((dMode === 'custom' && !dVal) || (cMode === 'custom' && !cVal)) { toast(t('upd_src_empty_custom'), true); return; }
+    const curS = (S.info && S.info.settings) || {};
+    const curCs = curS.componentSources || {};
+    const needConfirm = (
+      (mf && mf.toLowerCase() !== (curS.updateManifestUrl || '').toLowerCase()) ||
+      (/^https:\/\//i.test(dVal) && dVal.toLowerCase() !== (curCs.dlssnr || '').toLowerCase()) ||
+      (/^https:\/\//i.test(cVal) && cVal.toLowerCase() !== (curCs.cameraFilters || '').toLowerCase())
+    );
+    if (needConfirm && !window.confirm(t('upd_src_confirm'))) return;
+    try {
+      const r = await api('/api/settings', {
+        updateManifestUrl: mf,
+        componentSources: { dlssnr: dVal, cameraFilters: cVal },
+      });
+      if (S.info) S.info.settings = r.settings;
+      if (r.updates) { S.updates = r.updates; if (S.info) S.info.updates = r.updates; }
+      const csNow = r.settings.componentSources || {};
+      S.manifestDraft = r.settings.updateManifestUrl || '';
+      S.dnrSrcModeDraft = !csNow.dlssnr ? '' : (csNow.dlssnr.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
+      S.dnrSrcCustomDraft = S.dnrSrcModeDraft === 'custom' ? csNow.dlssnr : '';
+      S.cfSrcModeDraft = !csNow.cameraFilters ? '' : (['upstream', 'theautomatic'].includes(csNow.cameraFilters.toLowerCase()) ? csNow.cameraFilters.toLowerCase() : 'custom');
+      S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? csNow.cameraFilters : '';
+      renderDialog(); toast(t('upd_src_saved'));
+      await checkUpdates(true, false);
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'upd-src-reset'() {
+    try {
+      const r = await api('/api/settings', {
+        updateManifestUrl: '',
+        componentSources: { dlssnr: '', cameraFilters: '' },
+      });
+      if (S.info) S.info.settings = r.settings;
+      if (r.updates) { S.updates = r.updates; if (S.info) S.info.updates = r.updates; }
+      S.manifestDraft = '';
+      S.dnrSrcModeDraft = ''; S.dnrSrcCustomDraft = '';
+      S.cfSrcModeDraft = ''; S.cfSrcCustomDraft = '';
+      renderDialog(); toast(t('upd_src_reset_ok'));
+      await checkUpdates(true, false);
+    } catch (e) { toast(errText(e), true); }
+  },
   async 'set-lang'(el) { S.lang = el.dataset.v; saveSettings({ lang: S.lang }); renderShell(); renderDialog(); },
   async 'set-theme'(el) { S.themePref = el.dataset.v; applyTheme(); saveSettings({ theme: S.themePref }); renderShell(); renderDialog(); },
   async route(el) { const g = selected(); formFor(g).route = el.dataset.route; renderDetail(); },
@@ -1787,6 +1964,9 @@ document.addEventListener('input', (ev) => {
   else if (id === 'upd-mirror') { S.mirrorDraft = ev.target.value; }
   else if (id === 'upd-proxy-host') { S.proxyHostDraft = ev.target.value; }
   else if (id === 'upd-proxy-port') { S.proxyPortDraft = ev.target.value; }
+  else if (id === 'upd-src-manifest') { S.manifestDraft = ev.target.value; }
+  else if (id === 'upd-src-dnr-custom') { S.dnrSrcCustomDraft = ev.target.value; }
+  else if (id === 'upd-src-cf-custom') { S.cfSrcCustomDraft = ev.target.value; }
   else if (id === 'dlssd') {
     const g = selected(); if (g) formFor(g).dlssd = ev.target.value;
   }
@@ -1813,6 +1993,8 @@ document.addEventListener('change', async (ev) => {
     }
     renderDialog();
   }
+  else if (ev.target.id === 'upd-src-dnr-mode') { S.dnrSrcModeDraft = ev.target.value; renderDialog(); }
+  else if (ev.target.id === 'upd-src-cf-mode') { S.cfSrcModeDraft = ev.target.value; renderDialog(); }
   else if (ev.target.dataset && ev.target.dataset.notify) {
     const key = ev.target.dataset.notify;
     const cur = notifyPrefs();

@@ -38,6 +38,11 @@ DEFAULTS = {
         "autoCheckUpdates": True,
         "includePrerelease": None,
         "githubMirror": "",
+        "updateManifestUrl": "",
+        "componentSources": {
+            "dlssnr": "",
+            "cameraFilters": "",
+        },
         "proxyMode": "system",
         "proxyHost": "",
         "proxyPort": 0,
