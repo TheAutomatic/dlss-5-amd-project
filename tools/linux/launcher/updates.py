@@ -725,7 +725,7 @@ class _MemoryBioTlsStream:
 
 
 def _read_http_response(stream, method: str, max_bytes: int):
-    """Parse an HTTP/1.1 response from ``stream`` (supports Content-Length, chunked, and HEAD/204/304)."""
+    """Parse an HTTP/1.1 response with fixed-length, chunked, or close-delimited framing."""
     raw = bytearray()
     while b"\r\n\r\n" not in raw:
         chunk = stream.recv(8192)
@@ -819,7 +819,8 @@ def _read_http_response(stream, method: str, max_bytes: int):
             out.write(c)
         return status, headers, out.getvalue()
 
-    out = bytearray(leftover)
+    out = io.BytesIO()
+    out.write(leftover)
     if out.tell() > max_bytes:
         raise ValueError("Response stream exceeded maximum allowed size.")
     while True:

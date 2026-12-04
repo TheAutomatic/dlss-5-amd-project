@@ -702,6 +702,18 @@ class TestUpdates(unittest.TestCase):
             app.updates.pkg = None
             self.assertFalse(app.updates._min_version_ok("2.0.0"))
 
+    def test_close_delimited_tunnel_body(self):
+        payload = b"x" * 20_000
+        for maximum in (len(payload), len(payload) - 1, 1):
+            with self.subTest(maximum=maximum):
+                stream = io.BytesIO(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + payload)
+                stream.recv = stream.read
+                if maximum == len(payload):
+                    self.assertEqual(updates._read_http_response(stream, "GET", maximum)[2], payload)
+                else:
+                    with self.assertRaisesRegex(ValueError, "maximum"):
+                        updates._read_http_response(stream, "GET", maximum)
+
     def test_mirror_sanitizer_blocks_ssrf_and_http(self):
         self.assertEqual(updates.sanitize_mirror(""), "")
         self.assertEqual(updates.sanitize_mirror("https://gh-proxy.com"), "https://gh-proxy.com/")
