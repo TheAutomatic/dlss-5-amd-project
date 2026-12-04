@@ -729,6 +729,22 @@ class TestUpdates(unittest.TestCase):
         bad_ini["presets"][0]["iniSource"] = "[EvilSection]\nFoo=Bar\n"
         self.assertIsNone(presets.validate_overlay(bad_ini))
 
+    def test_jobs_and_updates_are_mutually_exclusive(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            fixture = ServerFixture(None, home, home / "state.json")
+            release = threading.Event()
+            try:
+                with fixture.app.operation():
+                    status, result = fixture.client.call("/api/install", {})
+                    self.assertEqual((status, result["error"]), (409, "busy"))
+                job = fixture.app.jobs.start("install", None, {}, runner=lambda _: (release.wait(5), 0)[1])
+                status, result = fixture.client.call("/api/updates/reset", {"target": "dlssnr"})
+                self.assertEqual((status, result["error"]), (409, "busy"))
+            finally:
+                release.set()
+                fixture.close()
+
     def test_updates_api_security_and_offline_isolation(self):
         old_env = os.environ.get("OPTISCALER_NO_NETWORK")
         os.environ["OPTISCALER_NO_NETWORK"] = "1"

@@ -19,6 +19,7 @@ import secrets
 import threading
 import time
 import traceback
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -189,7 +190,22 @@ class App:
             threading.Thread(target=self.httpd.shutdown, daemon=True).start()
 
     # -- jobs -----------------------------------------------------------------------------------
+    @contextmanager
+    def operation(self):
+        if not self._updates_lock.acquire(blocking=False):
+            raise ApiError(409, "busy", "Another operation is still running.")
+        try:
+            if self.jobs.busy() or self.restart_requested or self.quit.is_set():
+                raise ApiError(409, "busy", "Another operation is still running.")
+            yield
+        finally:
+            self._updates_lock.release()
+
     def start_install(self, body: dict):
+        with self.operation():
+            return self._start_install(body)
+
+    def _start_install(self, body: dict):
         g = self.game(str(body.get("id") or ""))
         folder = g["folder"]
         if not self.pkg.ok:
@@ -312,6 +328,10 @@ class App:
         return self._start("install", cmd, meta, done, post_step=post_step, runner=runner)
 
     def start_simple(self, kind: str, body: dict):
+        with self.operation():
+            return self._start_simple(kind, body)
+
+    def _start_simple(self, kind: str, body: dict):
         g = self.game(str(body.get("id") or ""))
         folder = g["folder"]
         if not self.pkg.ok:
@@ -676,8 +696,6 @@ class Handler(BaseHTTPRequestHandler):
         return {"ok": True, "updates": st}
 
     def api_updates_apply(self, q, b):
-        if self.app.jobs.busy():
-            raise ApiError(409, "busy", "Another operation is still running.")
         target = str(b.get("target") or "").strip()
         if target not in ("dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
             raise ApiError(400, "bad_target", "Unknown update target: %s" % target)
@@ -695,8 +713,10 @@ class Handler(BaseHTTPRequestHandler):
         mirror = s.get("githubMirror") or ""
         proxy = self.app.proxy_config(s)
         try:
-            with self.app._updates_lock:
+            with self.app.operation():
                 res = self.app.updates.apply(target=target, mirror=mirror, include_prerelease=inc_pre, proxy=proxy)
+        except ApiError:
+            raise
         except ValueError as e:
             raise ApiError(400, "update_invalid", str(e))
         except Exception as e:
@@ -713,13 +733,11 @@ class Handler(BaseHTTPRequestHandler):
         }
 
     def api_updates_reset(self, q, b):
-        if self.app.jobs.busy():
-            raise ApiError(409, "busy", "Another operation is still running.")
         target = str(b.get("target") or "").strip()
         if target not in ("dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay"):
             raise ApiError(400, "bad_target", "Unknown reset target: %s" % target)
         inc_pre = self.app.include_prerelease()
-        with self.app._updates_lock:
+        with self.app.operation():
             res = self.app.updates.reset(target=target, include_prerelease=inc_pre)
         ov_path = self.app.updates.active_presets_overlay_path()
         return {
@@ -731,17 +749,13 @@ class Handler(BaseHTTPRequestHandler):
         }
 
     def api_updates_self_update(self, q, b):
-        if self.app.jobs.busy():
-            raise ApiError(409, "busy", "Another operation is still running.")
         snap = self.app.state.snapshot()
         s = snap.get("settings") or {}
         inc_pre = self.app.include_prerelease(s)
         mirror = s.get("githubMirror") or ""
         proxy = self.app.proxy_config(s)
         try:
-            with self.app._updates_lock:
-                if self.app.restart_requested:
-                    raise ApiError(409, "restarting", "Restart already in progress.")
+            with self.app.operation():
                 res = self.app.updates.self_update_launcher(include_prerelease=inc_pre, mirror=mirror, proxy=proxy)
                 self.app.launcher_backup = res["backup"]
                 self.app.restart_requested = True
