@@ -2873,6 +2873,20 @@ namespace OptScalerNR.Launcher
             }
         }
 
+        static void ActivateComponentStage(string root, string stage, string dir, ActiveComponentPointer pointer)
+        {
+            var finalDir = Path.Combine(root, dir);
+            while (Directory.Exists(finalDir))
+            {
+                dir = Guid.NewGuid().ToString("N").Substring(0, 12);
+                finalDir = Path.Combine(root, dir);
+            }
+            Directory.Move(stage, finalDir);
+            pointer.Dir = dir;
+            AtomicWriteBytes(Path.Combine(root, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(pointer)));
+            PruneOldComponentDirs(root, dir);
+        }
+
         static void PruneOldComponentDirs(string compRoot, string keepDir)
         {
             try
@@ -2881,6 +2895,7 @@ namespace OptScalerNR.Launcher
                 foreach (var dir in Directory.GetDirectories(compRoot))
                 {
                     var name = Path.GetFileName(dir);
+                    if (!Sha12Regex.IsMatch(name)) continue;
                     if (string.Equals(name, keepDir, StringComparison.OrdinalIgnoreCase)) continue;
                     try { Directory.Delete(dir, true); } catch { }
                 }
@@ -3189,7 +3204,6 @@ namespace OptScalerNR.Launcher
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_openRrRoot);
             var stage = Path.Combine(_openRrRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            var finalDir = Path.Combine(_openRrRoot, sha12);
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
@@ -3202,18 +3216,14 @@ namespace OptScalerNR.Launcher
                     throw new InvalidDataException("OpenRR archive missing openrr-amd/shaders.");
                 lock (_gate)
                 {
-                    if (Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
-                    Directory.Move(stage, finalDir);
                     var ptr = new ActiveComponentPointer
                     {
-                        Dir = sha12,
                         Version = version,
                         Sha256 = sha256Hex.ToLowerInvariant(),
                         Updated = updated ?? "",
                         InstalledAt = NowUnix()
                     };
-                    AtomicWriteBytes(Path.Combine(_openRrRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
-                    PruneOldComponentDirs(_openRrRoot, sha12);
+                    ActivateComponentStage(_openRrRoot, stage, sha12, ptr);
                 }
                 return true;
             }
@@ -3229,7 +3239,6 @@ namespace OptScalerNR.Launcher
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_openSrRoot);
             var stage = Path.Combine(_openSrRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            var finalDir = Path.Combine(_openSrRoot, sha12);
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
@@ -3242,18 +3251,14 @@ namespace OptScalerNR.Launcher
                     throw new InvalidDataException("OpenSR archive missing opensr-amd/shaders.");
                 lock (_gate)
                 {
-                    if (Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
-                    Directory.Move(stage, finalDir);
                     var ptr = new ActiveComponentPointer
                     {
-                        Dir = sha12,
                         Version = version,
                         Sha256 = sha256Hex.ToLowerInvariant(),
                         Updated = updated ?? "",
                         InstalledAt = NowUnix()
                     };
-                    AtomicWriteBytes(Path.Combine(_openSrRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
-                    PruneOldComponentDirs(_openSrRoot, sha12);
+                    ActivateComponentStage(_openSrRoot, stage, sha12, ptr);
                 }
                 return true;
             }
@@ -3274,7 +3279,6 @@ namespace OptScalerNR.Launcher
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_cameraFiltersRoot);
             var stage = Path.Combine(_cameraFiltersRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            var finalDir = Path.Combine(_cameraFiltersRoot, sha12);
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
@@ -3285,19 +3289,15 @@ namespace OptScalerNR.Launcher
                     throw new InvalidDataException("CameraFilters archive missing valid 64-bit CameraFilters.asi.");
                 lock (_gate)
                 {
-                    if (Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
-                    Directory.Move(stage, finalDir);
                     var ptr = new ActiveComponentPointer
                     {
-                        Dir = sha12,
                         Version = version,
                         Sha256 = sha256Hex.ToLowerInvariant(),
                         Updated = updated ?? "",
                         InstalledAt = NowUnix(),
                         Source = source ?? ""
                     };
-                    AtomicWriteBytes(Path.Combine(_cameraFiltersRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
-                    PruneOldComponentDirs(_cameraFiltersRoot, sha12);
+                    ActivateComponentStage(_cameraFiltersRoot, stage, sha12, ptr);
                 }
                 return true;
             }
@@ -3336,7 +3336,6 @@ namespace OptScalerNR.Launcher
             Directory.CreateDirectory(_dlssnrRoot);
             var stage = Path.Combine(_dlssnrRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             var stage32 = Path.Combine(_dlssnrRoot, ".stage32-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            var finalDir = Path.Combine(_dlssnrRoot, sha12);
             try
             {
                 SafeExtractZip(zip64Bytes, stage, null, false, MaxDlssnrExtractedBytes, MaxDlssnrEntries);
@@ -3383,19 +3382,15 @@ namespace OptScalerNR.Launcher
 
                 lock (_gate)
                 {
-                    if (Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
-                    Directory.Move(stage, finalDir);
                     var ptr = new ActiveComponentPointer
                     {
-                        Dir = sha12,
                         Version = version,
                         Sha256 = sha256Hex.ToLowerInvariant(),
                         Updated = updated ?? "",
                         InstalledAt = NowUnix(),
                         Source = source ?? ""
                     };
-                    AtomicWriteBytes(Path.Combine(_dlssnrRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
-                    PruneOldComponentDirs(_dlssnrRoot, sha12);
+                    ActivateComponentStage(_dlssnrRoot, stage, sha12, ptr);
                 }
                 return true;
             }
@@ -3411,7 +3406,6 @@ namespace OptScalerNR.Launcher
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_rtxMcRoot);
             var stage = Path.Combine(_rtxMcRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            var finalDir = Path.Combine(_rtxMcRoot, sha12);
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
@@ -3422,18 +3416,14 @@ namespace OptScalerNR.Launcher
                     throw new InvalidDataException("RTX Remix Minecraft archive missing valid 64-bit remixbridge.dll.");
                 lock (_gate)
                 {
-                    if (Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
-                    Directory.Move(stage, finalDir);
                     var ptr = new ActiveComponentPointer
                     {
-                        Dir = sha12,
                         Version = version,
                         Sha256 = sha256Hex.ToLowerInvariant(),
                         Updated = updated ?? "",
                         InstalledAt = NowUnix()
                     };
-                    AtomicWriteBytes(Path.Combine(_rtxMcRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
-                    PruneOldComponentDirs(_rtxMcRoot, sha12);
+                    ActivateComponentStage(_rtxMcRoot, stage, sha12, ptr);
                 }
                 return true;
             }
@@ -3450,7 +3440,6 @@ namespace OptScalerNR.Launcher
             Directory.CreateDirectory(_redRtRoot);
             var stage = Path.Combine(_redRtRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             var outer = "";
-            var finalDir = Path.Combine(_redRtRoot, sha12);
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
@@ -3516,18 +3505,14 @@ namespace OptScalerNR.Launcher
 
                 lock (_gate)
                 {
-                    if (Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
-                    Directory.Move(stage, finalDir);
                     var ptr = new ActiveComponentPointer
                     {
-                        Dir = sha12,
                         Version = !string.IsNullOrWhiteSpace(version) ? version.Trim() : "local",
                         Sha256 = sha256Hex.ToLowerInvariant(),
                         Updated = updated ?? "",
                         InstalledAt = NowUnix()
                     };
-                    AtomicWriteBytes(Path.Combine(_redRtRoot, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(ptr)));
-                    PruneOldComponentDirs(_redRtRoot, sha12);
+                    ActivateComponentStage(_redRtRoot, stage, sha12, ptr);
                 }
                 return true;
             }
