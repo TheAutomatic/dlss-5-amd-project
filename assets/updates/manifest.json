@@ -14,7 +14,11 @@
       "tag": "v2.2.0-alpha5",
       "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0-alpha5",
       "summaryZh": "新增 RedRT Vulkan 光追层诊断与推荐提示；组件热更默认改为存放在启动器目录 updates 文件夹、支持自动迁移/清扫冗余缓存、只读目录提醒，并新增 %LOCALAPPDATA% 一键彻底清理",
-      "summaryEn": "Added RedRT Vulkan RT layer diagnostics & recommendation banner; moved component updates to the launcher folder with auto-migration/stale-cache sweep, read-only prompts, and full LocalAppData cleanup"
+      "summaryEn": "Added RedRT Vulkan RT layer diagnostics & recommendation banner; moved component updates to the launcher folder with auto-migration/stale-cache sweep, read-only prompts, and full LocalAppData cleanup",
+      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha5/OptiScalerNR-Launcher-Update-Windows.zip",
+      "winUpdateSha256": "61083e8c51a8f745f3294b26d39011e71a8fde11195e7649334e4a4ee0e3292f",
+      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha5/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+      "linuxUpdateSha256": "17a3f717fc7e4a27b1906b4219a6561bbbeb6b33563993e385a6fa7ce76cf8bc"
     }
   },
   "optipatcher": {
