@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -767,6 +768,56 @@ namespace OptScalerNR.Launcher
                 return !string.IsNullOrEmpty(p) && File.Exists(p);
             }
             catch { return false; }
+        }
+
+        public static bool IsRtxRemixGameDirectory(string gameDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(gameDirectory)) return false;
+            try
+            {
+                if (!Directory.Exists(gameDirectory)) return false;
+                var dirs = new[]
+                {
+                    gameDirectory,
+                    Path.Combine(gameDirectory, ".trex"),
+                    Path.Combine(gameDirectory, "remix-sdk")
+                };
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    var d = dirs[i];
+                    if (!Directory.Exists(d)) continue;
+                    if (File.Exists(Path.Combine(d, "rtx.conf")) ||
+                        File.Exists(Path.Combine(d, "NvRemixBridge.exe")) ||
+                        File.Exists(Path.Combine(d, "remixbridge.dll")))
+                        return true;
+                }
+                if (File.Exists(Path.Combine(gameDirectory, ".trex", "d3d9.dll")))
+                    return true;
+                var d3d9Candidates = new[]
+                {
+                    Path.Combine(gameDirectory, "d3d9.dll")
+                };
+                for (int i = 0; i < d3d9Candidates.Length; i++)
+                {
+                    var dll = d3d9Candidates[i];
+                    if (!File.Exists(dll)) continue;
+                    try
+                    {
+                        var vi = FileVersionInfo.GetVersionInfo(dll);
+                        var meta = (vi.ProductName ?? "") + " " +
+                                   (vi.FileDescription ?? "") + " " +
+                                   (vi.InternalName ?? "") + " " +
+                                   (vi.OriginalFilename ?? "") + " " +
+                                   (vi.Comments ?? "");
+                        if (meta.IndexOf("dxvk-remix", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            meta.IndexOf("DXVK_Remix", StringComparison.OrdinalIgnoreCase) >= 0)
+                            return true;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return false;
         }
 
         public static RedRtDiagCollectionResult CollectRedRtDiagFiles(string gameExe, string diagOutputDir, string destRoot, string overrideConfigPath = null)

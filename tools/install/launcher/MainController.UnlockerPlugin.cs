@@ -151,6 +151,7 @@ namespace OptScalerNR.Launcher
             {
                 RefreshRtProbeButtonLabel(game);
             }
+            RefreshRedRtRecommendBar();
         }
 
         void OpenPluginsFolder()

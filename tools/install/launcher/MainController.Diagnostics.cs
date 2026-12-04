@@ -16,10 +16,10 @@ namespace OptScalerNR.Launcher
         ComboBox _rtDiagModeCombo;
         bool _loadingRtDiag;
         bool _rtDiagUnlocked;
-        Border _redRtLayerStatusBadge, _redRtDiagLockedBar;
+        Border _redRtLayerStatusBadge, _redRtDiagLockedBar, _redRtRecommendBar;
         System.Windows.Shapes.Ellipse _redRtLayerStatusDot;
-        TextBlock _redRtLayerStatusText, _redRtLayerDesc, _redRtDiagLockedText;
-        Button _redRtInstallButton, _redRtUninstallButton, _unlockRtDiagBtn, _relockRtDiagBtn;
+        TextBlock _redRtLayerStatusText, _redRtLayerDesc, _redRtDiagLockedText, _redRtRecommendText;
+        Button _redRtInstallButton, _redRtUninstallButton, _unlockRtDiagBtn, _relockRtDiagBtn, _redRtRecommendActionBtn;
         StackPanel _redRtDiagUnlockedPanel;
 
         void InitDiagnostics()
@@ -35,11 +35,15 @@ namespace OptScalerNR.Launcher
             _unlockRtDiagBtn = _window.FindName("UnlockRtDiagBtn") as Button;
             _redRtDiagUnlockedPanel = _window.FindName("RedRtDiagUnlockedPanel") as StackPanel;
             _relockRtDiagBtn = _window.FindName("RelockRtDiagBtn") as Button;
+            _redRtRecommendBar = _window.FindName("RedRtRecommendBar") as Border;
+            _redRtRecommendText = _window.FindName("RedRtRecommendText") as TextBlock;
+            _redRtRecommendActionBtn = _window.FindName("RedRtRecommendActionBtn") as Button;
 
             if (_redRtInstallButton != null) _redRtInstallButton.Click += delegate { InstallOrUpdateRedRtLayer(); };
             if (_redRtUninstallButton != null) _redRtUninstallButton.Click += delegate { UninstallRedRtLayer(); };
             if (_unlockRtDiagBtn != null) _unlockRtDiagBtn.Click += delegate { UnlockRtDiagnostics(); };
             if (_relockRtDiagBtn != null) _relockRtDiagBtn.Click += delegate { RelockRtDiagnostics(); };
+            if (_redRtRecommendActionBtn != null) _redRtRecommendActionBtn.Click += delegate { OnRedRtRecommendAction(); };
 
             _rtDiagModeCombo = _window.FindName("RtDiagModeCombo") as ComboBox;
             if (_rtDiagModeCombo != null)
@@ -393,6 +397,81 @@ namespace OptScalerNR.Launcher
                 _relockRtDiagBtn.Content = L("重新锁定", "Lock");
 
             RefreshRtProbeButtonLabel(CaptureIniGame());
+            RefreshRedRtRecommendBar(status);
+        }
+
+        void RefreshRedRtRecommendBar()
+        {
+            var status = RedRtDiagnostics.InspectLayerStatus(_packageRoot, ActiveRedRtUpdateDir());
+            RefreshRedRtRecommendBar(status);
+        }
+
+        void RefreshRedRtRecommendBar(RedRtLayerInstallStatus status)
+        {
+            if (_redRtRecommendBar == null) return;
+            string gameExeDir = "";
+            try
+            {
+                if (_selectedGame != null && !string.IsNullOrWhiteSpace(_selectedGame.Exe))
+                    gameExeDir = Path.GetDirectoryName(_selectedGame.Exe) ?? "";
+            }
+            catch { }
+            string gameRootDir = _selectedGame != null ? (_selectedGame.Root ?? "") : "";
+            bool isRemix = _selectedGame != null &&
+                (IsRtxRemixMinecraftSelected() ||
+                 RedRtDiagnostics.IsRtxRemixGameDirectory(gameExeDir) ||
+                 (!string.IsNullOrEmpty(gameRootDir) &&
+                  !string.Equals(gameRootDir, gameExeDir, StringComparison.OrdinalIgnoreCase) &&
+                  RedRtDiagnostics.IsRtxRemixGameDirectory(gameRootDir)));
+            bool show = isRemix && (status == null || !status.IsInstalledAndActive);
+            _redRtRecommendBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (!show) return;
+
+            if (_redRtRecommendText != null)
+            {
+                _redRtRecommendText.Text = L(
+                    "检测到 RTX Remix 游戏（Vulkan 光追）：推荐启用 RedRT 以解锁 RDNA Wave32 稀疏渲染并修复远景 Mipgen 黑贴图（对 DX11 / DX12 及其他游戏无任何影响）。",
+                    "RTX Remix (Vulkan RT) detected: Enable RedRT to unlock RDNA Wave32 sparse rendering and fix mipgen textures (zero effect on DX11/DX12 or non-Remix games).");
+            }
+            if (_redRtRecommendActionBtn != null)
+            {
+                _redRtRecommendActionBtn.Content = (status != null && status.SourceAvailable)
+                    ? L("一键启用 RedRT", "Enable RedRT")
+                    : L("前往 RedRT 设置", "Open RedRT settings");
+                _redRtRecommendActionBtn.IsEnabled = !_writeBusy;
+            }
+        }
+
+        void OpenRedRtInSettings()
+        {
+            if (_settingsPage != null && _settingsPage.Visibility != Visibility.Visible)
+                SwitchTab(true);
+            if (_settingsScrollViewer != null)
+            {
+                _window.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    try
+                    {
+                        var card = _window.FindName("RedRtSectionHeading") as FrameworkElement;
+                        if (card != null && _settingsScrollViewer != null)
+                        {
+                            var pt = card.TransformToAncestor(_settingsScrollViewer).Transform(new Point(0, 0));
+                            _settingsScrollViewer.ScrollToVerticalOffset(Math.Max(0, _settingsScrollViewer.VerticalOffset + pt.Y - 12));
+                        }
+                    }
+                    catch { }
+                }), System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+        }
+
+        void OnRedRtRecommendAction()
+        {
+            if (_writeBusy) return;
+            var status = RedRtDiagnostics.InspectLayerStatus(_packageRoot, ActiveRedRtUpdateDir());
+            if (status.SourceAvailable)
+                InstallOrUpdateRedRtLayer();
+            else
+                OpenRedRtInSettings();
         }
 
         void UnlockRtDiagnostics()

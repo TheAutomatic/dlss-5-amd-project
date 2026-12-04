@@ -843,6 +843,12 @@
                     <TextBlock x:Name="OpenRrUnsupportedText" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                   </DockPanel>
                 </Border>
+                <Border x:Name="RedRtRecommendBar" Style="{StaticResource InfoBar}" Margin="0,8,0,0" Visibility="Collapsed">
+                  <DockPanel>
+                    <Button x:Name="RedRtRecommendActionBtn" DockPanel.Dock="Right" Style="{DynamicResource CardAction}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="RedRtRecommendText" FontSize="12" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                  </DockPanel>
+                </Border>
                 <Border x:Name="OpenSrCard" Style="{StaticResource Card}" Margin="0,8,0,0">
                   <StackPanel>
                     <DockPanel>
