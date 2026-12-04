@@ -168,7 +168,7 @@ class App:
 
     def watchdog(self) -> None:
         while not self.quit.wait(2.0):
-            if self.jobs.busy() or self.streams > 0:
+            if self.jobs.busy() or self._updates_lock.locked() or self.streams > 0:
                 self.last_seen = time.monotonic()
                 continue
             idle = time.monotonic() - self.last_seen
@@ -183,11 +183,12 @@ class App:
                 self.shutdown()
 
     def shutdown(self) -> None:
-        if self.quit.is_set():
-            return
-        self.quit.set()
-        if self.httpd:
-            threading.Thread(target=self.httpd.shutdown, daemon=True).start()
+        with self._updates_lock:
+            if self.quit.is_set():
+                return
+            self.quit.set()
+            if self.httpd:
+                threading.Thread(target=self.httpd.shutdown, daemon=True).start()
 
     # -- jobs -----------------------------------------------------------------------------------
     @contextmanager

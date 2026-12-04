@@ -729,6 +729,19 @@ class TestUpdates(unittest.TestCase):
         bad_ini["presets"][0]["iniSource"] = "[EvilSection]\nFoo=Bar\n"
         self.assertIsNone(presets.validate_overlay(bad_ini))
 
+    def test_entry_script_recovers_interrupted_launcher_rename(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            entry = root / "OptiScalerNR-Launcher.sh"
+            shutil.copyfile(HERE.parent / entry.name, entry)
+            old = root / ".launcher-backup-deadbeef" / "launcher"
+            old.mkdir(parents=True)
+            (old / "__main__.py").write_text("print('restored launcher')\n")
+            result = subprocess.run(["bash", str(entry), "--version"], check=True, capture_output=True, text=True)
+            self.assertEqual(result.stdout.strip(), "restored launcher")
+            self.assertTrue((root / "launcher" / "__main__.py").is_file())
+            self.assertFalse(old.exists())
+
     def test_jobs_and_updates_are_mutually_exclusive(self):
         with tempfile.TemporaryDirectory() as td:
             home = Path(td)
