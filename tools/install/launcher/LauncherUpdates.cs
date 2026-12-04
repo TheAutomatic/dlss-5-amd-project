@@ -173,6 +173,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "lastStatus", EmitDefaultValue = false)] public string LastStatus;
         [DataMember(Name = "lastError", EmitDefaultValue = false)] public string LastError;
         [DataMember(Name = "manifestEtag", EmitDefaultValue = false)] public string ManifestEtag;
+        [DataMember(Name = "directMetadata", EmitDefaultValue = false)] public bool DirectMetadata;
         [DataMember(Name = "fallbackStableTag", EmitDefaultValue = false)] public string FallbackStableTag;
         [DataMember(Name = "sourceManifestUrl", EmitDefaultValue = false)] public string SourceManifestUrl;
         [DataMember(Name = "sourceDlssnr", EmitDefaultValue = false)] public string SourceDlssnr;
@@ -1382,7 +1383,7 @@ namespace OptScalerNR.Launcher
                 {
                     var text = File.ReadAllText(_statePath, Encoding.UTF8);
                     var cache = JsonUtil.Read<UpdatesStateCache>(text);
-                    if (cache != null) return cache;
+                    if (cache != null && cache.DirectMetadata) return cache;
                 }
             }
             catch { }
@@ -1393,6 +1394,7 @@ namespace OptScalerNR.Launcher
         {
             try
             {
+                _state.DirectMetadata = true;
                 var json = JsonUtil.Write(_state);
                 AtomicWriteBytes(_statePath, Encoding.UTF8.GetBytes(json));
             }
@@ -1988,7 +1990,7 @@ namespace OptScalerNR.Launcher
             return FetchHttps(url, method, maxBytes, timeoutMs, cleanMirror, ifNoneMatch, proxy, false);
         }
 
-        HttpFetchResult FetchHttps(string url, string method, int maxBytes, int timeoutMs, string cleanMirror, string ifNoneMatch, UpdateProxyConfig proxy, bool allowCustomOrigin)
+        HttpFetchResult FetchHttps(string url, string method, int maxBytes, int timeoutMs, string cleanMirror, string ifNoneMatch, UpdateProxyConfig proxy, bool allowCustomOrigin, bool sameHostOnly = false)
         {
             if (_disposed) throw new ObjectDisposedException("LauncherUpdateManager");
             var cleanProxy = proxy != null ? SanitizeProxy(proxy.Mode, proxy.Host, proxy.Port) : new UpdateProxyConfig { Mode = "system", Host = "", Port = 0 };
@@ -2011,6 +2013,8 @@ namespace OptScalerNR.Launcher
                     throw new InvalidOperationException("Invalid URL.");
                 if (!string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Refusing non-HTTPS URL.");
+                if (sameHostOnly && !string.Equals(uri.Host, initialHost, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Refusing cross-host redirect.");
                 var isGitHubOrigin = GitHubOriginHosts.Contains(uri.Host);
                 var useTunnel = cleanProxy.Mode == "https" || cleanProxy.Mode == "socks4" || cleanProxy.Mode == "socks5";
                 var hasSystemProxy = false;
@@ -2562,7 +2566,6 @@ namespace OptScalerNR.Launcher
             string component,
             string configuredSource,
             bool includePrerelease,
-            string cleanMirror,
             UpdateProxyConfig cleanProxy,
             out UpdateManifestDlssnrItem dnrOut,
             out UpdateManifestBinaryItem cfOut,
@@ -2589,7 +2592,7 @@ namespace OptScalerNR.Launcher
                 if (isGitHub)
                 {
                     var apiUrl = "https://api.github.com/repos/" + repoPath + "/releases?per_page=8";
-                    var body = DownloadWithFallback(apiUrl, MaxJsonBytes, 15000, cleanMirror, cleanProxy, true);
+                    var body = DownloadWithFallback(apiUrl, MaxJsonBytes, 15000, "", cleanProxy, true);
                     var rels = JsonUtil.Read<GitHubReleaseDto[]>(Encoding.UTF8.GetString(body));
                     if (rels == null || rels.Length == 0)
                     {
@@ -2668,7 +2671,7 @@ namespace OptScalerNR.Launcher
 
                 // GitLab releases API
                 var glUrl = "https://gitlab.com/api/v4/projects/" + Uri.EscapeDataString(repoPath) + "/releases?per_page=8";
-                var glBody = DownloadWithFallback(glUrl, MaxJsonBytes, 15000, cleanMirror, cleanProxy, true);
+                var glBody = DownloadWithFallback(glUrl, MaxJsonBytes, 15000, "", cleanProxy, true);
                 var glRels = JsonUtil.Read<GitLabReleaseDto[]>(Encoding.UTF8.GetString(glBody));
                 if (glRels == null || glRels.Length == 0)
                 {
@@ -2749,7 +2752,7 @@ namespace OptScalerNR.Launcher
         {
             return Task.Run(delegate
             {
-                var cleanMirror = SanitizeMirror(mirror);
+                SanitizeMirror(mirror);
                 var cleanProxy = proxy != null ? SanitizeProxy(proxy.Mode, proxy.Host, proxy.Port) : new UpdateProxyConfig { Mode = "system", Host = "", Port = 0 };
                 lock (_checkGate)
                 {
@@ -2780,47 +2783,27 @@ namespace OptScalerNR.Launcher
                     string err = "";
                     var isCustomManifest = !string.IsNullOrEmpty(customManifest);
                     var fetchManifestUrl = isCustomManifest ? customManifest : ManifestUrl;
-                    var attempts = string.IsNullOrEmpty(cleanMirror)
-                        ? new[] { Tuple.Create("", 12000) }
-                        : new[] { Tuple.Create("", 4500), Tuple.Create(cleanMirror, 12000) };
-
-                    for (var i = 0; i < attempts.Length; i++)
+                    try
                     {
-                        var useMirror = attempts[i].Item1;
-                        var tout = attempts[i].Item2;
-                        try
+                        var res = FetchHttps(fetchManifestUrl, "GET", MaxJsonBytes, 12000, "", newEtag, cleanProxy, isCustomManifest, true);
+                        if (res.StatusCode == 304 && _state.Manifest != null)
                         {
-                            var res = FetchHttps(fetchManifestUrl, "GET", MaxJsonBytes, tout, useMirror, string.IsNullOrEmpty(useMirror) ? (_state.ManifestEtag ?? "") : "", cleanProxy, isCustomManifest);
-                            if (res.StatusCode == 304 && _state.Manifest != null)
-                            {
-                                manifest = _state.Manifest;
-                                err = "";
-                                break;
-                            }
-                            if (res.StatusCode == 200 && res.Body != null)
-                            {
-                                var json = Encoding.UTF8.GetString(res.Body);
-                                manifest = ValidateManifest(JsonUtil.Read<UpdateManifestDocument>(json), customManifest);
-                                if (!string.IsNullOrEmpty(res.ETag)) newEtag = res.ETag;
-                                err = "";
-                                break;
-                            }
+                            manifest = _state.Manifest;
                         }
-                        catch (Exception ex) { err = ex.Message; }
+                        else if (res.StatusCode == 200 && res.Body != null)
+                        {
+                            var json = Encoding.UTF8.GetString(res.Body);
+                            manifest = ValidateManifest(JsonUtil.Read<UpdateManifestDocument>(json), customManifest);
+                            newEtag = res.ETag ?? "";
+                        }
                     }
+                    catch (Exception ex) { err = ex.Message; }
 
                     string fbTag = null;
                     if (!isCustomManifest)
                     {
-                        for (var i = 0; i < attempts.Length; i++)
-                        {
-                            try
-                            {
-                                fbTag = FetchReleasesLatestTag(attempts[i].Item1, attempts[i].Item2, cleanProxy);
-                                if (!string.IsNullOrEmpty(fbTag)) break;
-                            }
-                            catch { }
-                        }
+                        try { fbTag = FetchReleasesLatestTag("", 12000, cleanProxy); }
+                        catch { }
                     }
 
                     UpdateManifestDlssnrItem directDnr = null;
@@ -2830,12 +2813,12 @@ namespace OptScalerNR.Launcher
                     if (!string.IsNullOrEmpty(dnrSrc))
                     {
                         UpdateManifestBinaryItem unusedCf;
-                        ResolveDirectComponentSource("dlssnr", dnrSrc, includePrerelease, cleanMirror, cleanProxy, out directDnr, out unusedCf, out dnrErr);
+                        ResolveDirectComponentSource("dlssnr", dnrSrc, includePrerelease, cleanProxy, out directDnr, out unusedCf, out dnrErr);
                     }
                     if (!string.IsNullOrEmpty(cfSrc))
                     {
                         UpdateManifestDlssnrItem unusedDnr;
-                        ResolveDirectComponentSource("cameraFilters", cfSrc, includePrerelease, cleanMirror, cleanProxy, out unusedDnr, out directCf, out cfErr);
+                        ResolveDirectComponentSource("cameraFilters", cfSrc, includePrerelease, cleanProxy, out unusedDnr, out directCf, out cfErr);
                     }
 
                     lock (_gate)
@@ -3088,7 +3071,7 @@ namespace OptScalerNR.Launcher
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (!srcChanged && cmp.HasValue && cmp.Value <= 0) return false;
                     EnsureUpdatesDirWritable();
-                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, cleanMirror, cleanProxy, isDirect || isCustomManifest);
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 60000, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest);
                     var actual = Sha256Hex(zip);
                     if (hasSha && !string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("CameraFilters archive SHA-256 mismatch.");
@@ -3116,7 +3099,7 @@ namespace OptScalerNR.Launcher
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (!srcChanged && cmp.HasValue && cmp.Value <= 0) return false;
                     EnsureUpdatesDirWritable();
-                    var zip64 = DownloadWithFallback(spec.Win64Url, MaxDlssnrArchiveBytes, 300000, cleanMirror, cleanProxy, isDirect || isCustomManifest);
+                    var zip64 = DownloadWithFallback(spec.Win64Url, MaxDlssnrArchiveBytes, 300000, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest);
                     var sha64 = Sha256Hex(zip64);
                     if (hasSha64 && !string.Equals(sha64, spec.Win64Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("DLSSNR-AMD x86_64 archive SHA-256 mismatch.");
@@ -3130,7 +3113,7 @@ namespace OptScalerNR.Launcher
                         {
                             if (!IsAllowedManifestTargetUrl("dlssnr", spec.Win32Url, urlRef))
                                 throw new InvalidOperationException("Invalid DLSSNR-AMD i686 asset URL.");
-                            zip32 = DownloadWithFallback(spec.Win32Url, MaxDlssnrArchiveBytes, 300000, cleanMirror, cleanProxy, isDirect || isCustomManifest);
+                            zip32 = DownloadWithFallback(spec.Win32Url, MaxDlssnrArchiveBytes, 300000, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest);
                             var sha32 = Sha256Hex(zip32);
                             if (hasSha32 && !string.Equals(sha32, spec.Win32Sha256, StringComparison.OrdinalIgnoreCase))
                                 throw new InvalidDataException("DLSSNR-AMD i686 archive SHA-256 mismatch.");
@@ -4314,7 +4297,7 @@ namespace OptScalerNR.Launcher
                                     {
                                         var raw = File.ReadAllBytes(legSt);
                                         var parsed = JsonUtil.Read<UpdatesStateCache>(Encoding.UTF8.GetString(raw));
-                                        if (parsed != null)
+                                        if (parsed != null && parsed.DirectMetadata)
                                         {
                                             AtomicWriteBytes(_statePath, raw);
                                             _state = parsed;

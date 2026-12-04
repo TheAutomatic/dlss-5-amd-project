@@ -1063,13 +1063,13 @@ namespace OptScalerNR.Launcher
                 switch (_updatesMirrorHintKind)
                 {
                     case "proxy_saved":
-                        _updatesMirrorHint.Text = L("已保存代理设置，更新检查与下载时仍强制执行 SHA-256 校验。", "Proxy saved. SHA-256 verification stays enforced.");
+                        _updatesMirrorHint.Text = L("已保存更新代理设置。", "Update proxy saved.");
                         break;
                     case "invalid_proxy":
                         _updatesMirrorHint.Text = L("请输入有效的代理主机和端口 (1–65535)。", "Enter a valid proxy host and port (1–65535).");
                         break;
                     case "saved":
-                        _updatesMirrorHint.Text = L("已保存加速前缀，下载时仍强制执行 SHA-256 校验。", "Mirror saved. SHA-256 verification stays enforced.");
+                        _updatesMirrorHint.Text = L("已保存加速前缀，仅用于清单中带 SHA-256 的文件。", "Mirror saved. Used only for files with SHA-256 hashes from the update manifest.");
                         break;
                     case "direct":
                         _updatesMirrorHint.Text = L("已恢复直连 GitHub，仍强制执行 SHA-256 校验。", "Switched back to direct GitHub.");
@@ -1081,7 +1081,7 @@ namespace OptScalerNR.Launcher
                         _updatesMirrorHint.Text = L("加速前缀仅支持公网 https:// 域名（不支持内网地址或 HTTP）。", "Mirror must be a public https:// host.");
                         break;
                     default:
-                        _updatesMirrorHint.Text = L("仅用于更新检查与下载，仍强制执行 SHA-256 校验。", "Used for update checks & downloads only; SHA-256 verification stays enforced.");
+                        _updatesMirrorHint.Text = L("更新清单从源站获取；加速前缀仅用于清单中带 SHA-256 的文件。", "Update manifests come from the source. The mirror is used only for files with SHA-256 hashes from the manifest.");
                         break;
                 }
             }

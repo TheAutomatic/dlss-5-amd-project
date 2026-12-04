@@ -33,6 +33,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -620,6 +621,21 @@ class TestUpdates(unittest.TestCase):
         self.assertTrue(updates.is_prerelease("2.1.1-alpha4"))
         self.assertFalse(updates.is_prerelease("2.1.1"))
 
+    def test_metadata_never_falls_back_to_mirror(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "updates-state.json"
+            state_path.write_text(json.dumps({"manifest": {"schema": 1}, "manifestEtag": "old"}))
+            mgr = updates.UpdateManager(Path(tmp), None)
+            self.assertEqual(mgr._state, {})
+            with patch.object(updates, "_http_get_bytes", side_effect=OSError("offline")) as get, \
+                 patch.object(updates, "_head_releases_latest_tag", return_value=None) as head, \
+                 patch.object(updates, "_network_disabled", return_value=False):
+                mgr.check(force=True, mirror="https://mirror.example.org/")
+            self.assertEqual(get.call_count, 1)
+            self.assertFalse(get.call_args.kwargs.get("mirror"))
+            self.assertTrue(get.call_args.kwargs["same_host_only"])
+            self.assertFalse(head.call_args.kwargs.get("mirror"))
+
     def test_mirror_sanitizer_blocks_ssrf_and_http(self):
         self.assertEqual(updates.sanitize_mirror(""), "")
         self.assertEqual(updates.sanitize_mirror("https://gh-proxy.com"), "https://gh-proxy.com/")
@@ -1124,6 +1140,7 @@ class TestUpdates(unittest.TestCase):
             persist_cache = d / "persist-cache"
             (persist_cache).mkdir(parents=True)
             (persist_cache / "updates-state.json").write_text(json.dumps({
+                "directMetadata": True,
                 "checkedAt": 1796350000,
                 "lastStatus": "ok",
                 "manifestEtag": 'W/"etag-1"',

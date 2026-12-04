@@ -974,6 +974,7 @@ def _http_get_bytes(
     etag: str = "",
     proxy: Optional[dict] = None,
     allow_custom_origin: bool = False,
+    same_host_only: bool = False,
 ):
     """Fetch HTTPS resource with manual redirect validation and strict byte limit."""
     clean_mirror = sanitize_mirror(mirror)
@@ -986,6 +987,8 @@ def _http_get_bytes(
         req_headers["If-None-Match"] = etag
 
     for hop in range(MAX_REDIRECTS + 1):
+        if same_host_only and urllib.parse.urlsplit(cur_url).hostname != initial_host:
+            raise ValueError("Refusing cross-host redirect.")
         status, resp_headers, body = _open_https_once(
             cur_url,
             "GET",
@@ -1346,13 +1349,14 @@ class UpdateManager:
     def _load_state(self) -> dict:
         try:
             raw = json.loads(self._state_path.read_text(encoding="utf-8"))
-            if isinstance(raw, dict):
+            if isinstance(raw, dict) and raw.get("directMetadata") is True:
                 return raw
         except (OSError, ValueError):
             pass
         return {}
 
     def _save_state(self) -> None:
+        self._state["directMetadata"] = True
         payload = (json.dumps(self._state, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
         _atomic_write_bytes(self._state_path, payload)
 
@@ -1955,7 +1959,6 @@ class UpdateManager:
         component: str,
         configured_source: str,
         include_prerelease: bool,
-        clean_mirror: str,
         clean_proxy: dict,
     ) -> tuple[Optional[dict], str]:
         repo_url = resolve_component_repo_url(component, configured_source)
@@ -1973,7 +1976,7 @@ class UpdateManager:
             if host == "github.com":
                 api_url = f"https://api.github.com/repos/{repo_path}/releases?per_page=8"
                 raw = self._download_with_fallback(
-                    api_url, MAX_JSON_BYTES, 15.0, clean_mirror, clean_proxy, allow_custom_origin=True
+                    api_url, MAX_JSON_BYTES, 15.0, "", clean_proxy, allow_custom_origin=True
                 )
                 rels = json.loads(raw.decode("utf-8"))
                 if not isinstance(rels, list) or not rels:
@@ -2040,7 +2043,7 @@ class UpdateManager:
 
             gl_url = f"https://gitlab.com/api/v4/projects/{urllib.parse.quote(repo_path, safe='')}/releases?per_page=8"
             raw = self._download_with_fallback(
-                gl_url, MAX_JSON_BYTES, 15.0, clean_mirror, clean_proxy, allow_custom_origin=True
+                gl_url, MAX_JSON_BYTES, 15.0, "", clean_proxy, allow_custom_origin=True
             )
             rels = json.loads(raw.decode("utf-8"))
             if not isinstance(rels, list) or not rels:
@@ -2106,7 +2109,7 @@ class UpdateManager:
         proxy: Optional[dict] = None,
     ) -> dict:
         """Check GitHub / custom sources for launcher & component hot-update metadata."""
-        clean_mirror = sanitize_mirror(mirror)
+        sanitize_mirror(mirror)
         clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
         with self._lock:
             now = int(time.time())
@@ -2130,42 +2133,26 @@ class UpdateManager:
         is_custom_manifest = bool(custom_manifest)
         fetch_manifest_url = custom_manifest or MANIFEST_URL
 
-        attempts = [("", 4.5 if clean_mirror else 12.0)]
-        if clean_mirror:
-            attempts.append((clean_mirror, 12.0))
-        for use_mirror, tout in attempts:
-            try:
-                st, raw, hdrs = _http_get_bytes(
-                    fetch_manifest_url,
-                    MAX_JSON_BYTES,
-                    timeout=tout,
-                    mirror=use_mirror,
-                    etag="" if use_mirror else etag_used,
-                    proxy=clean_proxy,
-                    allow_custom_origin=is_custom_manifest,
-                )
-                if st == 304 and self._state.get("manifest"):
-                    manifest = self._state["manifest"]
-                    err_msg = ""
-                    break
-                if st == 200 and raw is not None:
-                    doc = json.loads(raw.decode("utf-8"))
-                    manifest = self._validate_manifest(doc, custom_manifest)
-                    new_etag = hdrs.get("ETag") or hdrs.get("etag") or ""
-                    err_msg = ""
-                    break
-            except Exception as e:
-                err_msg = str(e)
+        try:
+            st, raw, hdrs = _http_get_bytes(
+                fetch_manifest_url, MAX_JSON_BYTES, timeout=12.0, etag=etag_used,
+                proxy=clean_proxy, allow_custom_origin=is_custom_manifest, same_host_only=True,
+            )
+            if st == 304 and self._state.get("manifest"):
+                manifest = self._state["manifest"]
+            elif st == 200 and raw is not None:
+                doc = json.loads(raw.decode("utf-8"))
+                manifest = self._validate_manifest(doc, custom_manifest)
+                new_etag = hdrs.get("ETag") or hdrs.get("etag") or ""
+        except Exception as e:
+            err_msg = str(e)
 
         fb_tag = None
         if not is_custom_manifest:
-            for use_mirror, tout in attempts:
-                try:
-                    fb_tag = _head_releases_latest_tag(timeout=tout, mirror=use_mirror, proxy=clean_proxy)
-                    if fb_tag:
-                        break
-                except Exception:
-                    pass
+            try:
+                fb_tag = _head_releases_latest_tag(timeout=12.0, proxy=clean_proxy)
+            except Exception:
+                pass
 
         direct_dnr = None
         direct_cf = None
@@ -2173,11 +2160,11 @@ class UpdateManager:
         cf_err = ""
         if dnr_src:
             direct_dnr, dnr_err = self._resolve_direct_component_source(
-                "dlssnr", dnr_src, include_prerelease, clean_mirror, clean_proxy
+                "dlssnr", dnr_src, include_prerelease, clean_proxy
             )
         if cf_src:
             direct_cf, cf_err = self._resolve_direct_component_source(
-                "cameraFilters", cf_src, include_prerelease, clean_mirror, clean_proxy
+                "cameraFilters", cf_src, include_prerelease, clean_proxy
             )
 
         with self._lock:
@@ -2207,8 +2194,7 @@ class UpdateManager:
             if manifest is not None or fb_tag is not None:
                 if manifest is not None:
                     self._state["manifest"] = manifest
-                    if new_etag:
-                        self._state["manifestEtag"] = new_etag
+                    self._state["manifestEtag"] = new_etag
                 if fb_tag is not None:
                     self._state["fallbackStableTag"] = fb_tag
                 self._state["checkedAt"] = int(time.time())
@@ -2473,7 +2459,8 @@ class UpdateManager:
             ):
                 raise ValueError("Invalid CameraFilters manifest entry.")
             data = self._download_with_fallback(
-                url, MAX_COMPONENT_ARCHIVE_BYTES, 60.0, clean_mirror, clean_proxy, allow_custom_origin=bool(is_direct or is_custom_manifest)
+                url, MAX_COMPONENT_ARCHIVE_BYTES, 60.0, "" if is_direct else clean_mirror, clean_proxy,
+                allow_custom_origin=is_direct or is_custom_manifest,
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if has_sha and actual_sha != expected_sha:
@@ -2526,7 +2513,8 @@ class UpdateManager:
             ):
                 raise ValueError("Invalid DLSSNR-AMD manifest entry for this architecture.")
             data = self._download_with_fallback(
-                url, MAX_DLSSNR_ARCHIVE_BYTES, 300.0, clean_mirror, clean_proxy, allow_custom_origin=bool(is_direct or is_custom_manifest)
+                url, MAX_DLSSNR_ARCHIVE_BYTES, 300.0, "" if is_direct else clean_mirror, clean_proxy,
+                allow_custom_origin=is_direct or is_custom_manifest,
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if has_sha and actual_sha != expected_sha:
