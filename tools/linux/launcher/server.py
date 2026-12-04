@@ -78,6 +78,7 @@ class App:
         self.port = 0
         self.entry_script = entry_script
         self.restart_requested = False
+        self.launcher_backup = ""
         self._games = None
         self._games_lock = threading.Lock()
         self._updates_lock = threading.Lock()
@@ -742,6 +743,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.app.restart_requested:
                     raise ApiError(409, "restarting", "Restart already in progress.")
                 res = self.app.updates.self_update_launcher(include_prerelease=inc_pre, mirror=mirror, proxy=proxy)
+                self.app.launcher_backup = res["backup"]
                 self.app.restart_requested = True
         except ApiError:
             raise

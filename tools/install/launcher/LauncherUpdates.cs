@@ -596,35 +596,22 @@ namespace OptScalerNR.Launcher
             return v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
         }
 
-        // Remove currentExe + ".old" and orphan self-update temp dirs left behind after a swap.
-        public static void SweepOldExe()
+        const string StartupEventVariable = "OPTISCALER_NR_UPDATE_STARTUP_EVENT";
+
+        public static void ConfirmLauncherStarted()
         {
-            string exe = null;
-            try
+            var eventName = Environment.GetEnvironmentVariable(StartupEventVariable);
+            if (!string.IsNullOrEmpty(eventName))
             {
-                exe = Process.GetCurrentProcess().MainModule.FileName;
-                if (string.IsNullOrEmpty(exe)) return;
-                var oldPath = exe + ".old";
-                if (File.Exists(oldPath))
-                {
-                    for (var i = 0; i < 10; i++)
-                    {
-                        try
-                        {
-                            File.Delete(oldPath);
-                            break;
-                        }
-                        catch
-                        {
-                            Thread.Sleep(200);
-                        }
-                    }
-                }
+                Environment.SetEnvironmentVariable(StartupEventVariable, null);
+                try { using (var started = EventWaitHandle.OpenExisting(eventName)) started.Set(); }
+                catch (WaitHandleCannotBeOpenedException) { }
+                return;
             }
-            catch { }
 
             try
             {
+                var exe = Process.GetCurrentProcess().MainModule.FileName;
                 if (string.IsNullOrEmpty(exe)) return;
                 var installDir = Path.GetDirectoryName(exe);
                 if (string.IsNullOrEmpty(installDir) || !Directory.Exists(installDir) || IsReparsePoint(installDir)) return;
@@ -635,16 +622,12 @@ namespace OptScalerNR.Launcher
                     if (!createdNew) return;
                     try
                     {
-                        foreach (var sub in Directory.GetDirectories(installDir))
+                        if (Directory.GetDirectories(installDir, ".update-backup-*").Length == 0)
+                            File.Delete(exe + ".old");
+                        foreach (var sub in Directory.GetDirectories(installDir, ".update-stage-*"))
                         {
-                            var name = Path.GetFileName(sub);
-                            if (string.IsNullOrEmpty(name)) continue;
-                            if (name.StartsWith(".update-stage-", StringComparison.OrdinalIgnoreCase) ||
-                                name.StartsWith(".update-backup-", StringComparison.OrdinalIgnoreCase))
-                            {
-                                string unusedErr;
-                                SafeDeleteDirectory(sub, out unusedErr);
-                            }
+                            string unusedErr;
+                            SafeDeleteDirectory(sub, out unusedErr);
                         }
                     }
                     finally
@@ -3662,11 +3645,15 @@ namespace OptScalerNR.Launcher
                 var backupDir = Path.Combine(installDir, ".update-backup-" + tok);
                 var movedExeToOld = false;
                 var movedNewExeIn = false;
-                var backedUpFiles = new List<string>();
+                var originalFiles = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
                 var oldExe = currentExe + ".old";
+                var rollbackFailed = false;
+                Process child = null;
 
                 try
                 {
+                    if (Directory.GetDirectories(installDir, ".update-backup-*").Length > 0)
+                        throw new InvalidOperationException("A previous launcher update backup needs to be recovered before updating.");
                     var written = SafeExtractZip(zipBytes, stageDir, LauncherUpdateAllowlist, false, MaxLauncherArchiveBytes, 64);
                     var stagedExe = Path.Combine(stageDir, "OptiScalerNRLauncher.exe");
                     if (!IsValidPeFile(stagedExe, true, false, MaxLauncherArchiveBytes))
@@ -3694,11 +3681,10 @@ namespace OptScalerNR.Launcher
                         var rel = written[i];
                         if (string.Equals(rel, "OptiScalerNRLauncher.exe", StringComparison.OrdinalIgnoreCase)) continue;
                         var dst = Path.Combine(installDir, rel);
-                        if (File.Exists(dst))
-                        {
+                        var existed = File.Exists(dst);
+                        if (existed)
                             File.Copy(dst, Path.Combine(backupDir, rel), true);
-                            backedUpFiles.Add(rel);
-                        }
+                        originalFiles.Add(rel, existed);
                         File.Copy(Path.Combine(stageDir, rel), dst, true);
                     }
 
@@ -3710,26 +3696,34 @@ namespace OptScalerNR.Launcher
 
                     if (startNewProcess)
                     {
-                        Exception startErr = null;
-                        for (var i = 0; i < 5; i++)
+                        var eventName = @"Local\OptiScalerNRLauncher_Started_" + tok;
+                        using (var started = new EventWaitHandle(false, EventResetMode.ManualReset, eventName))
                         {
-                            try
-                            {
-                                Process.Start(new ProcessStartInfo(currentExe) { WorkingDirectory = installDir, UseShellExecute = true });
-                                startErr = null;
-                                break;
-                            }
-                            catch (Exception ex)
-                            {
-                                startErr = ex;
-                                Thread.Sleep(150);
-                            }
+                            var info = new ProcessStartInfo(currentExe) { WorkingDirectory = installDir, UseShellExecute = false };
+                            info.EnvironmentVariables[StartupEventVariable] = eventName;
+                            child = Process.Start(info);
+                            var elapsed = Stopwatch.StartNew();
+                            while (!started.WaitOne(100))
+                                if (child == null || child.HasExited || elapsed.Elapsed.TotalSeconds >= 30)
+                                    throw new InvalidOperationException("The updated launcher did not finish starting.");
                         }
-                        if (startErr != null) throw startErr;
                     }
                 }
                 catch
                 {
+                    if (child != null)
+                    {
+                        try
+                        {
+                            if (!child.HasExited) child.Kill();
+                            if (!child.WaitForExit(3000)) throw new IOException("The updated launcher is still running.");
+                        }
+                        catch
+                        {
+                            rollbackFailed = true;
+                            throw;
+                        }
+                    }
                     if (movedNewExeIn && File.Exists(currentExe))
                     {
                         var removed = false;
@@ -3740,29 +3734,30 @@ namespace OptScalerNR.Launcher
                         }
                         if (!removed)
                         {
-                            try { RetryFileMove(currentExe, currentExe + ".failed-" + tok); } catch { }
+                            try { RetryFileMove(currentExe, currentExe + ".failed-" + tok); } catch { rollbackFailed = true; }
                         }
                     }
                     if (movedExeToOld && File.Exists(oldExe))
                     {
-                        try { RetryFileMove(oldExe, currentExe); } catch { }
+                        try { RetryFileMove(oldExe, currentExe); } catch { rollbackFailed = true; }
                     }
-                    for (var i = 0; i < backedUpFiles.Count; i++)
+                    foreach (var original in originalFiles)
                     {
-                        var rel = backedUpFiles[i];
                         try
                         {
-                            var bak = Path.Combine(backupDir, rel);
-                            if (File.Exists(bak)) File.Copy(bak, Path.Combine(installDir, rel), true);
+                            var dst = Path.Combine(installDir, original.Key);
+                            if (original.Value) File.Copy(Path.Combine(backupDir, original.Key), dst, true);
+                            else File.Delete(dst);
                         }
-                        catch { }
+                        catch { rollbackFailed = true; }
                     }
                     throw;
                 }
                 finally
                 {
+                    if (child != null) child.Dispose();
                     try { if (Directory.Exists(stageDir)) Directory.Delete(stageDir, true); } catch { }
-                    try { if (Directory.Exists(backupDir)) Directory.Delete(backupDir, true); } catch { }
+                    try { if (!rollbackFailed && Directory.Exists(backupDir)) Directory.Delete(backupDir, true); } catch { }
                     try { mutex.ReleaseMutex(); } catch { }
                 }
             }

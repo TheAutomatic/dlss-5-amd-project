@@ -24,6 +24,8 @@ import shutil
 import socket
 import ssl
 import struct
+import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -102,6 +104,8 @@ _FORBIDDEN_RE = re.compile(
 _LAUNCHER_ALLOWED_RE = re.compile(
     r"^(launcher/(?:[A-Za-z0-9_.-]+\.py|web/[A-Za-z0-9_.-]+)|OptiScalerNR-Launcher\.sh|uninstall\.sh|VERSION)$"
 )
+LAUNCHER_BACKUP_RE = re.compile(r"\.launcher-backup-[0-9a-f]{8}\Z")
+_LAUNCHER_ROOT_FILES = ("OptiScalerNR-Launcher.sh", "uninstall.sh", "VERSION", "OptiScaler-NR-package.json")
 _TAG_RE = re.compile(r"^v?([0-9]+(?:\.[0-9]+){2,3}(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?)$")
 _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 _SHA12_RE = re.compile(r"^[0-9a-f]{12}$")
@@ -2850,17 +2854,24 @@ class UpdateManager:
             for req in ("launcher/__main__.py", "launcher/updates.py", "launcher/web/app.js", "VERSION"):
                 if req not in written:
                     raise ValueError(f"Launcher update archive missing required file: {req}")
+            subprocess.run(
+                [sys.executable, "-IB", "-c",
+                 "import sys; from pathlib import Path; "
+                 "[compile(p.read_bytes(), str(p), 'exec') for p in Path('launcher').glob('*.py')]; "
+                 "sys.path.insert(0, '.'); import launcher.app"],
+                cwd=stage, check=True, timeout=30, capture_output=True,
+            )
 
             # Backup current launcher/ and root scripts
             backup.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(root / "launcher"), str(backup / "launcher"))
-            for fn in ("OptiScalerNR-Launcher.sh", "uninstall.sh", "VERSION"):
+            for fn in _LAUNCHER_ROOT_FILES:
                 cur_f = root / fn
-                if cur_f.is_file() and not cur_f.is_symlink():
-                    shutil.copy2(cur_f, backup / fn)
+                if cur_f.is_file() or cur_f.is_symlink():
+                    shutil.copy2(cur_f, backup / fn, follow_symlinks=False)
+            (root / "launcher").rename(backup / "launcher")
 
             # Swap staged files into place
-            shutil.move(str(stage / "launcher"), str(root / "launcher"))
+            (stage / "launcher").rename(root / "launcher")
             for fn in ("OptiScalerNR-Launcher.sh", "uninstall.sh", "VERSION"):
                 src_f = stage / fn
                 if src_f.is_file():
@@ -2884,27 +2895,36 @@ class UpdateManager:
                 except (OSError, ValueError):
                     pass
 
-            shutil.rmtree(backup, ignore_errors=True)
-            shutil.rmtree(stage, ignore_errors=True)
-            return {"ok": True, "version": new_version}
+            return {"ok": True, "version": new_version, "backup": backup.name}
         except BaseException:
-            # Roll back launcher/ and scripts if backup was taken
             if (backup / "launcher").is_dir():
-                shutil.rmtree(root / "launcher", ignore_errors=True)
-                try:
-                    shutil.move(str(backup / "launcher"), str(root / "launcher"))
-                except OSError:
-                    pass
-                for fn in ("OptiScalerNR-Launcher.sh", "uninstall.sh", "VERSION"):
-                    bf = backup / fn
-                    if bf.is_file():
-                        try:
-                            shutil.copy2(bf, root / fn)
-                        except OSError:
-                            pass
-            shutil.rmtree(stage, ignore_errors=True)
-            shutil.rmtree(backup, ignore_errors=True)
+                self.restore_launcher_backup(root, backup.name)
+            else:
+                shutil.rmtree(backup, ignore_errors=True)
             raise
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+
+    @staticmethod
+    def restore_launcher_backup(root: Path, name: str) -> None:
+        if not LAUNCHER_BACKUP_RE.fullmatch(name):
+            raise ValueError("Invalid launcher backup name.")
+        backup = root / name
+        if not (backup / "launcher").is_dir():
+            raise ValueError("Launcher backup is missing.")
+        for fn in _LAUNCHER_ROOT_FILES:
+            src, dst = backup / fn, root / fn
+            if src.is_symlink():
+                dst.unlink(missing_ok=True)
+                dst.symlink_to(os.readlink(src))
+            elif src.is_file():
+                _atomic_write_bytes(dst, src.read_bytes(), src.stat().st_mode & 0o777)
+            else:
+                dst.unlink(missing_ok=True)
+        if (root / "launcher").exists():
+            shutil.rmtree(root / "launcher")
+        (backup / "launcher").rename(root / "launcher")
+        shutil.rmtree(backup, ignore_errors=True)
 
     def reset(self, target: str, include_prerelease: bool = False) -> dict:
         """Remove a cached hot-update override and fall back to the bundled copy."""

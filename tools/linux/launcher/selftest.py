@@ -995,26 +995,38 @@ class TestUpdates(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mgr.apply_launcher_tarball(bad_buf.getvalue(), "2.2.0")
 
-            good_buf = _io.BytesIO()
-            with _tf.open(fileobj=good_buf, mode="w:gz") as tf:
-                for rel, content in [
-                    ("launcher/__main__.py", b"# new\n"),
-                    ("launcher/updates.py", b"# new\n"),
-                    ("launcher/web/app.js", b"// new\n"),
-                    ("OptiScalerNR-Launcher.sh", b"#!/bin/sh\n# new\n"),
-                    ("uninstall.sh", b"#!/bin/sh\n# new\n"),
-                    ("VERSION", b"2.2.0\n"),
-                ]:
-                    ti = _tf.TarInfo(rel)
-                    ti.size = len(content)
-                    tf.addfile(ti, _io.BytesIO(content))
-            res = mgr.apply_launcher_tarball(good_buf.getvalue(), "2.2.0")
+            def launcher_tarball(app_code):
+                buf = _io.BytesIO()
+                with _tf.open(fileobj=buf, mode="w:gz") as tf:
+                    for rel, content in [
+                        ("launcher/__main__.py", b"# new\n"),
+                        ("launcher/app.py", app_code),
+                        ("launcher/updates.py", b"# new\n"),
+                        ("launcher/web/app.js", b"// new\n"),
+                        ("OptiScalerNR-Launcher.sh", b"#!/bin/sh\n# new\n"),
+                        ("uninstall.sh", b"#!/bin/sh\n# new\n"),
+                        ("VERSION", b"2.2.0\n"),
+                    ]:
+                        ti = _tf.TarInfo(rel)
+                        ti.size = len(content)
+                        tf.addfile(ti, _io.BytesIO(content))
+                return buf.getvalue()
+
+            with self.assertRaises(subprocess.CalledProcessError):
+                mgr.apply_launcher_tarball(launcher_tarball(b"import missing_launcher_dependency\n"), "2.2.0")
+            self.assertTrue((pkg_root / "launcher" / "__main__.py").is_file())
+
+            res = mgr.apply_launcher_tarball(launcher_tarball(b"# new\n"), "2.2.0")
             self.assertTrue(res["ok"])
             self.assertEqual((pkg_root / "VERSION").read_text(encoding="utf-8").strip(), "2.2.0")
             meta = json.loads((pkg_root / "OptiScaler-NR-package.json").read_text(encoding="utf-8"))
             self.assertEqual(meta["version"], "2.2.0")
             self.assertEqual(meta["upstreamVersion"], "0.1.0m8")
             self.assertIn("bundled", (pkg_root / "install.sh").read_text(encoding="utf-8"))
+            self.assertTrue((pkg_root / res["backup"] / "launcher").is_dir())
+            mgr.restore_launcher_backup(pkg_root, res["backup"])
+            self.assertFalse((pkg_root / res["backup"]).exists())
+            self.assertEqual(json.loads((pkg_root / "OptiScaler-NR-package.json").read_text())["version"], "2.1.1-alpha6")
 
     def test_multi_source_sanitizers_selection_and_isolation(self):
         import io as _io

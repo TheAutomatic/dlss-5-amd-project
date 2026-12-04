@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import signal
 import sys
 import threading
 from pathlib import Path
 
-from . import APP_NAME, desktop
+from . import APP_NAME, desktop, updates
 from .package import Package, find_package
 from .server import App, make_server, url_for
 from .state import State
@@ -26,6 +27,9 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     pkg = Package(find_package(args.package))
+    backup = os.environ.pop("OPTISCALER_NR_LAUNCHER_BACKUP", "")
+    if not updates.LAUNCHER_BACKUP_RE.fullmatch(backup):
+        backup = ""
     entry = Path(os.environ.get("OPTISCALER_NR_ENTRY") or (pkg.root / "OptiScalerNR-Launcher.sh" if pkg.root else ""))
 
     if args.version:
@@ -52,7 +56,11 @@ def main(argv=None) -> int:
         httpd = make_server(app, args.port)
     except OSError as e:
         print("Cannot listen on 127.0.0.1:%d: %s" % (args.port, e), file=sys.stderr)
+        if backup and pkg.root:
+            updates.UpdateManager.restore_launcher_backup(pkg.root, backup)
         return 1
+    if backup and pkg.root:
+        shutil.rmtree(pkg.root / backup, ignore_errors=True)
     url = url_for(app)
     print("%s %s (%s) - %s" % (APP_NAME, pkg.version, pkg.arch, pkg.root or "no package"), flush=True)
     print("UI: %s" % url, flush=True)
@@ -77,9 +85,14 @@ def main(argv=None) -> int:
     if getattr(app, "restart_requested", False) and pkg.root:
         os.environ["OPTISCALER_NR_SESSION_TOKEN"] = app.token
         os.environ["OPTISCALER_NR_PACKAGE"] = str(pkg.root)
+        os.environ["OPTISCALER_NR_LAUNCHER_BACKUP"] = app.launcher_backup
         cmd = [sys.executable, "-m", "launcher", "--no-browser", "--port", str(app.port), "--package", str(pkg.root)]
         os.chdir(str(pkg.root))
-        os.execv(sys.executable, cmd)
+        try:
+            os.execv(sys.executable, cmd)
+        except OSError:
+            updates.UpdateManager.restore_launcher_backup(pkg.root, app.launcher_backup)
+            raise
     return 0
 
 
