@@ -3605,6 +3605,8 @@ namespace OptScalerNR.Launcher
                 }
                 if (best == null || string.IsNullOrEmpty(best.WinUpdateUrl) || string.IsNullOrEmpty(best.WinUpdateSha256))
                     throw new InvalidOperationException("No in-app launcher update archive is published for this version.");
+                if ((CompareVersions(best.Version, _currentVersion) ?? 0) <= 0)
+                    throw new InvalidOperationException("The launcher is already up to date.");
                 if (!IsAllowedManifestTargetUrl("launcherArchive", best.WinUpdateUrl) || !Sha256Regex.IsMatch(best.WinUpdateSha256))
                     throw new InvalidOperationException("Invalid launcher self-update manifest entry.");
 
