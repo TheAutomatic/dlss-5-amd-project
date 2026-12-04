@@ -351,8 +351,7 @@ class App:
         if not Path(folder).is_dir():
             raise ApiError(400, "folder_missing", "The game folder does not exist: %s" % folder)
         record = self.state.snapshot()["installs"].get(folder, {})
-        was_hot = record.get("hotInstaller", record.get("nr") and record.get("route") != "rtx-remix-mc")
-        override = self.updates.active_dlssnr_override() if was_hot else None
+        override = self.updates.active_dlssnr_override() if record.get("hotInstaller") else None
         cmd = build_command(self.pkg, folder, kind,
                             install_sh_override=override["path"] / "install.sh" if override else None)
         meta = {"gameId": g["id"], "name": g["name"], "folder": folder}

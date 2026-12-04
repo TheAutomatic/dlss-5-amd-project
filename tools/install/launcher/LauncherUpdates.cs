@@ -2891,7 +2891,7 @@ namespace OptScalerNR.Launcher
         static void ActivateComponentStage(string root, string stage, string dir, ActiveComponentPointer pointer)
         {
             var finalDir = Path.Combine(root, dir);
-            while (Directory.Exists(finalDir))
+            if (Directory.Exists(finalDir))
             {
                 dir = Guid.NewGuid().ToString("N").Substring(0, 12);
                 finalDir = Path.Combine(root, dir);
