@@ -1654,7 +1654,7 @@ namespace OptScalerNR.Launcher
         {
             if (string.IsNullOrWhiteSpace(minVersion)) return true;
             var cmp = CompareVersions(_currentVersion, minVersion);
-            return !cmp.HasValue || cmp.Value >= 0;
+            return cmp.HasValue && cmp.Value >= 0;
         }
 
         // --- Pure C# 5 HTTPS Transport (System / Direct / HTTP / HTTPS / SOCKS4a / SOCKS5) ---
