@@ -429,8 +429,9 @@ def resolve_component_repo_url(component: str, configured_source: Optional[str])
 
 
 def _select_dlssnr_linux_asset(assets: list, arch: str = "x86_64") -> Optional[dict]:
-    """Select slim -launcher-<arch>.tar.gz first, falling back to full Linux archive for the same arch."""
-    slim = None
+    """Select RedOtter-dlssnr-linux64-*.tar.gz, then legacy -launcher-<arch>, falling back to full Linux archive."""
+    redotter_slim = None
+    legacy_slim = None
     full = None
     want_i686 = (arch or "").lower() == "i686"
     for item in assets or ():
@@ -445,7 +446,8 @@ def _select_dlssnr_linux_asset(assets: list, arch: str = "x86_64") -> Optional[d
             continue
         if "lang-cjk" in n or "windows" in n or "optiscaler-nr" in n or "optiscalernr" in n:
             continue
-        has64 = "x86_64" in n or "amd64" in n
+        is_redotter_slim64 = n.startswith("redotter-dlssnr-linux64-") and n.endswith(".tar.gz")
+        has64 = is_redotter_slim64 or "x86_64" in n or "amd64" in n or "linux64" in n
         has32 = "i686" in n or ("x86" in n and not has64)
         if want_i686:
             if not has32 or has64:
@@ -453,14 +455,18 @@ def _select_dlssnr_linux_asset(assets: list, arch: str = "x86_64") -> Optional[d
         else:
             if has32 or (not has64 and "linux" not in n):
                 continue
-        if "-launcher-" in n or ("launcher" in n and "optiscaler" not in n):
-            if slim is None:
-                slim = item
+        if is_redotter_slim64:
+            if redotter_slim is None:
+                redotter_slim = item
+        elif "-launcher-" in n or ("launcher" in n and "optiscaler" not in n):
+            if legacy_slim is None:
+                legacy_slim = item
         elif "dlssnr" in n or "linux" in n:
             if full is None:
                 full = item
         elif full is None:
             full = item
+    slim = redotter_slim or legacy_slim
     chosen = slim or full
     if chosen is None:
         return None

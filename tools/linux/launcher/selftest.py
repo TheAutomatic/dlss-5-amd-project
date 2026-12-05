@@ -1210,12 +1210,24 @@ class TestUpdates(unittest.TestCase):
         with self.assertRaises(ValueError):
             updates.sanitize_component_source("dlssnr", "https://example.com/foo/bar")
 
-        # Slim -launcher-x86_64 preferred; fallback to full upstream Linux archive; skip CJK & Windows
+        # RedOtter-dlssnr-linux64-* preferred (case-insensitive), then legacy -launcher-x86_64, fallback to full; skip CJK & Windows
+        ro_slim = {"name": "RedOtter-dlssnr-linux64-0.1.0m11.tar.gz", "url": "https://example.org/ro-slim.tar.gz", "sha256": ""}
+        ro_slim_upper = {"name": "REDOTTER-DLSSNR-LINUX64-0.1.0m11.TAR.GZ", "url": "https://example.org/ro-slim-upper.tar.gz", "sha256": ""}
         slim = {"name": "DLSSNR-AMD-Vulkan-Linux-0.1.0-launcher-x86_64.tar.gz", "url": "https://example.org/slim.tar.gz", "sha256": ""}
         full = {"name": "DLSSNR-AMD-Vulkan-Linux-0.1.0-x86_64.tar.gz", "url": "https://example.org/full.tar.gz", "sha256": ""}
         cjk = {"name": "DLSSNR-AMD-lang-CJK-0.1.0.zip", "url": "https://example.org/cjk.zip", "sha256": ""}
         win = {"name": "DLSSNR-AMD-Vulkan-Windows-0.1.0-x86_64.zip", "url": "https://example.org/win.zip", "sha256": ""}
         i686 = {"name": "DLSSNR-AMD-Vulkan-Linux-0.1.0-i686.tar.gz", "url": "https://example.org/i686.tar.gz", "sha256": ""}
+        sel_ro = updates._select_dlssnr_linux_asset([cjk, win, slim, full, ro_slim, i686], "x86_64")
+        self.assertIsNotNone(sel_ro)
+        self.assertEqual(sel_ro["url"], ro_slim["url"])
+        self.assertTrue(sel_ro["isSlim"])
+        self.assertEqual(sel_ro["fallback"], full)
+        sel_ro_ci = updates._select_dlssnr_linux_asset([cjk, win, ro_slim_upper, full, i686], "x86_64")
+        self.assertIsNotNone(sel_ro_ci)
+        self.assertEqual(sel_ro_ci["url"], ro_slim_upper["url"])
+        self.assertTrue(sel_ro_ci["isSlim"])
+        self.assertEqual(sel_ro_ci["fallback"], full)
         sel_slim = updates._select_dlssnr_linux_asset([cjk, win, full, slim, i686], "x86_64")
         self.assertIsNotNone(sel_slim)
         self.assertEqual(sel_slim["url"], slim["url"])
@@ -1225,7 +1237,7 @@ class TestUpdates(unittest.TestCase):
         self.assertIsNotNone(sel_fallback)
         self.assertEqual(sel_fallback["url"], full["url"])
         self.assertFalse(sel_fallback["isSlim"])
-        sel_32 = updates._select_dlssnr_linux_asset([cjk, win, full, slim, i686], "i686")
+        sel_32 = updates._select_dlssnr_linux_asset([cjk, win, ro_slim, full, slim, i686], "i686")
         self.assertIsNotNone(sel_32)
         self.assertEqual(sel_32["url"], i686["url"])
 

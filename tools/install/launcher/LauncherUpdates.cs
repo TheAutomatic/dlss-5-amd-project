@@ -936,7 +936,7 @@ namespace OptScalerNR.Launcher
         public static SelectedDlssnrWinAssets SelectDlssnrWinAssets(DirectAssetCandidate[] assets)
         {
             if (assets == null || assets.Length == 0) return null;
-            DirectAssetCandidate slim64 = null, full64 = null, fallback32 = null;
+            DirectAssetCandidate redOtterSlim64 = null, legacySlim64 = null, full64 = null, fallback32 = null;
             for (var i = 0; i < assets.Length; i++)
             {
                 var a = assets[i];
@@ -945,13 +945,18 @@ namespace OptScalerNR.Launcher
                 if (!n.EndsWith(".zip", StringComparison.Ordinal)) continue;
                 if (n.IndexOf("lang-cjk", StringComparison.Ordinal) >= 0 || n.IndexOf("linux", StringComparison.Ordinal) >= 0 || n.IndexOf("optiscaler", StringComparison.Ordinal) >= 0) continue;
 
-                var has64 = n.IndexOf("x86_64", StringComparison.Ordinal) >= 0 || n.IndexOf("win64", StringComparison.Ordinal) >= 0 || n.IndexOf("amd64", StringComparison.Ordinal) >= 0;
+                var isRedOtterSlim = n.StartsWith("redotter-dlssnr-win64-", StringComparison.Ordinal);
+                var has64 = isRedOtterSlim || n.IndexOf("x86_64", StringComparison.Ordinal) >= 0 || n.IndexOf("win64", StringComparison.Ordinal) >= 0 || n.IndexOf("amd64", StringComparison.Ordinal) >= 0;
                 var has32 = n.IndexOf("i686", StringComparison.Ordinal) >= 0 || n.IndexOf("win32", StringComparison.Ordinal) >= 0;
                 if (has64 && !has32)
                 {
-                    if (n.IndexOf("launcher", StringComparison.Ordinal) >= 0)
+                    if (isRedOtterSlim)
                     {
-                        if (slim64 == null) slim64 = a;
+                        if (redOtterSlim64 == null) redOtterSlim64 = a;
+                    }
+                    else if (n.IndexOf("launcher", StringComparison.Ordinal) >= 0)
+                    {
+                        if (legacySlim64 == null) legacySlim64 = a;
                     }
                     else if (n.IndexOf("windows", StringComparison.Ordinal) >= 0 || n.IndexOf("dlssnr", StringComparison.Ordinal) >= 0)
                     {
@@ -967,6 +972,7 @@ namespace OptScalerNR.Launcher
                     if (fallback32 == null) fallback32 = a;
                 }
             }
+            var slim64 = redOtterSlim64 ?? legacySlim64;
             var chosen64 = slim64 ?? full64;
             if (chosen64 == null) return null;
             return new SelectedDlssnrWinAssets

@@ -749,6 +749,19 @@ static class LauncherSmoke
                 Check((string)Member(Member(selSlim, "Fallback64"), "Url") == "https://github.com/a/b/full64.zip",
                     "SelectDlssnrWinAssets retains the full archive as fallback");
 
+                var roSlimArr = Array.CreateInstance(candType, 5);
+                roSlimArr.SetValue(mkCand("DLSSNR-AMD-lang-CJK-0.1.0.zip", "https://github.com/a/b/cjk.zip", ""), 0);
+                roSlimArr.SetValue(mkCand("DLSSNR-AMD-Vulkan-Windows-0.1.0m11-launcher-x86_64.zip", "https://github.com/a/b/legacy-slim64.zip", ""), 1);
+                roSlimArr.SetValue(mkCand("RedOtter-dlssnr-win64-0.1.0m11.zip", "https://github.com/a/b/ro-slim64.zip", ""), 2);
+                roSlimArr.SetValue(mkCand("DLSSNR-AMD-Vulkan-Windows-0.1.0m11-x86_64.zip", "https://github.com/a/b/full64.zip", ""), 3);
+                roSlimArr.SetValue(mkCand("DLSSNR-AMD-Vulkan-Windows-0.1.0m11-i686.zip", "https://github.com/a/b/win32.zip", ""), 4);
+                var selRoSlim = selectDnrWinMethod.Invoke(null, new object[] { roSlimArr });
+                Check(selRoSlim != null && (bool)Member(selRoSlim, "IsSlim") &&
+                      (string)Member(selRoSlim, "Url64") == "https://github.com/a/b/ro-slim64.zip" &&
+                      (string)Member(Member(selRoSlim, "Fallback64"), "Url") == "https://github.com/a/b/full64.zip" &&
+                      (string)Member(selRoSlim, "Url32") == "https://github.com/a/b/win32.zip",
+                    "SelectDlssnrWinAssets prefers RedOtter-dlssnr-win64-* over legacy launcher-x86_64 and keeps full fallback");
+
                 var fbArr = Array.CreateInstance(candType, 4);
                 fbArr.SetValue(mkCand("DLSSNR-AMD-lang-CJK-0.1.0.zip", "https://gitlab.com/a/b/cjk.zip", ""), 0);
                 fbArr.SetValue(mkCand("OptiScaler-NR-Windows-2.2.0-x86_64.zip", "https://github.com/a/b/optiscaler-x86_64.zip", ""), 1);
