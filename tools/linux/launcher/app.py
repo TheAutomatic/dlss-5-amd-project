@@ -35,8 +35,22 @@ def _run_updated_launcher(cmd, root: Path, backup: str, env: dict) -> int | None
     finally:
         os.close(reader)
     if ready:
-        shutil.rmtree(root / backup, ignore_errors=True)
-        return child.wait()
+        prev = {}
+        if threading.current_thread() is threading.main_thread():
+            def forward(signum, _frame):
+                if child.poll() is None:
+                    try:
+                        child.send_signal(signum)
+                    except ProcessLookupError:
+                        pass
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                prev[sig] = signal.signal(sig, forward)
+        try:
+            shutil.rmtree(root / backup, ignore_errors=True)
+            return child.wait()
+        finally:
+            for sig, handler in prev.items():
+                signal.signal(sig, handler)
     if child is not None:
         if child.poll() is None:
             child.kill()

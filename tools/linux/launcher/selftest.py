@@ -832,6 +832,43 @@ class TestUpdates(unittest.TestCase):
             self.assertFalse(backup.exists())
             self.assertTrue((root / "launcher" / "__main__.py").is_file())
 
+    def test_confirmed_launcher_restart_forwards_sigterm_to_child(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            backup = root / ".launcher-backup-deadbeef"
+            write(backup / "launcher" / "__main__.py", "# previous launcher\n")
+            write(root / "launcher" / "__main__.py",
+                  "import os, signal, sys, time\n"
+                  "signal.signal(signal.SIGTERM, lambda *_: sys.exit(42))\n"
+                  "os.write(int(os.environ['OPTISCALER_NR_READY_FD']), b'1')\n"
+                  "print('READY', flush=True)\n"
+                  "time.sleep(10)\n")
+            parent_code = (
+                "import os, signal, sys; from pathlib import Path; "
+                f"sys.path.insert(0, {str(HERE.parent)!r}); "
+                "from launcher import app; "
+                "signal.signal(signal.SIGTERM, lambda *_: None); "
+                f"root = Path({str(root)!r}); "
+                "rc = app._run_updated_launcher([sys.executable, '-m', 'launcher'], root, "
+                f"{backup.name!r}, os.environ); "
+                "sys.exit(0 if rc is None else rc)"
+            )
+            parent = subprocess.Popen([sys.executable, "-c", parent_code], stdout=subprocess.PIPE, text=True)
+            try:
+                self.assertEqual(parent.stdout.readline().strip(), "READY")
+                deadline = time.monotonic() + 5.0
+                while backup.exists() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertFalse(backup.exists())
+                parent.terminate()
+                self.assertEqual(parent.wait(timeout=5), 42)
+            finally:
+                if parent.poll() is None:
+                    parent.kill()
+                    parent.wait()
+                if parent.stdout:
+                    parent.stdout.close()
+
     def test_jobs_and_updates_are_mutually_exclusive(self):
         with tempfile.TemporaryDirectory() as td:
             home = Path(td)
