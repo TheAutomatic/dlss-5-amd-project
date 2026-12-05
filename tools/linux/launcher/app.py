@@ -102,7 +102,12 @@ def main(argv=None) -> int:
     print("%s %s (%s) - %s" % (APP_NAME, pkg.version, pkg.arch, pkg.root or "no package"), flush=True)
     print("UI: %s" % url, flush=True)
 
+    stopping = False
     def stop(*_):
+        nonlocal stopping
+        if stopping:
+            return
+        stopping = True
         app.shutdown()
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
