@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:OptScalerNR.Launcher;assembly=OptiScalerNRLauncher"
-        Title="OptiScaler NR - 本软件免费，如付费购买请立即退款！"
+        Title="RedOtter - 本软件免费，如付费购买请立即退款！"
         Width="1240" Height="800"
         MinWidth="1020" MinHeight="660"
         Background="{DynamicResource ThemeCanvas}"
@@ -473,7 +473,7 @@
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,12,0">
         <Image x:Name="AppTitleIcon" Width="24" Height="24" Margin="0,0,10,0" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"/>
-        <TextBlock Text="OptiScaler NR" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <TextBlock Text="RedOtter" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
         <Border x:Name="VersionBadge" VerticalAlignment="Center" Background="Transparent" Margin="8,1,0,0">
           <TextBlock x:Name="VersionTag" FontSize="11.5" Foreground="{DynamicResource ThemeFaint}" Text="2.0.0" VerticalAlignment="Center"/>
         </Border>
@@ -1214,7 +1214,8 @@
                      RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True" HorizontalAlignment="Center">
                 <Image.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.22"/></Image.Effect>
               </Image>
-              <TextBlock Text="OptiScaler(NR)" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource ThemeInk}" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+              <TextBlock Text="RedOtter" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource ThemeInk}" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+              <TextBlock Text="Previously OptiScalerNR" FontSize="10.5" Foreground="{DynamicResource ThemeFaint}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
               <TextBlock x:Name="SettingsVersionText" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
               <TextBlock x:Name="SettingsAuthorText" FontSize="11.5" Foreground="{DynamicResource ThemeFaint}" HorizontalAlignment="Center" Margin="0,10,0,0"/>
             </StackPanel>

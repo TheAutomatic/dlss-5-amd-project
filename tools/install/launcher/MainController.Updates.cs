@@ -402,7 +402,7 @@ namespace OptScalerNR.Launcher
             {
                 var labels = new[]
                 {
-                    L("默认（随清单 / OptiScaler-NR）", "Default (Manifest / OptiScaler-NR)"),
+                    L("默认（随清单 / RedOtter）", "Default (Manifest / RedOtter)"),
                     L("上游 GitLab (mochizuki0323)", "Upstream GitLab (mochizuki0323)"),
                     L("自定义仓库 URL", "Custom repo URL")
                 };

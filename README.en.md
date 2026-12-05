@@ -1,16 +1,28 @@
-[中文](README.md) | **English** | [Español](README.es.md)
-
-# OptiScaler(NR)
+<div align="center">
+  <img src="assets/branding/redotter-logo.png" alt="RedOtter" width="128" />
+  <h1>RedOtter</h1>
+  <p><strong>Previously OptiScalerNR (<code>dlss-5-amd-project</code>)</strong></p>
+  <p>Graphics Toolkit for AMD Radeon GPUs</p>
+  <p>
+    <a href="https://github.com/TheAutomatic/dlss-5-amd-project/releases"><img src="https://img.shields.io/github/v/release/TheAutomatic/dlss-5-amd-project?include_prereleases&label=Release&color=007ec6" alt="Release" /></a>
+    <a href="https://github.com/TheAutomatic/dlss-5-amd-project/releases"><img src="https://img.shields.io/github/downloads/TheAutomatic/dlss-5-amd-project/total?label=Downloads&color=4c1" alt="Downloads" /></a>
+    <img src="https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux-555555" alt="Platform: Windows x64 | Linux" />
+    <img src="https://img.shields.io/badge/GPU-AMD%20RDNA%204%20%2F%203.5%20%2F%203-ED1C24" alt="GPU: AMD RDNA 4 / 3.5 / 3" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial-007ec6" alt="License: PolyForm Noncommercial" /></a>
+  </p>
+  <p><a href="README.md">中文</a> · <strong>English</strong> · <a href="README.es.md">Español</a></p>
+</div>
 
 > [!IMPORTANT]
 > **Source-Available · Completely Free · No Resale or Stripped Attribution**: The launcher, installer scripts, and packaging tools in this repository are licensed under **[PolyForm Noncommercial License 1.0.0](LICENSE)** for personal, noncommercial use only—commercial resale, paid bundles/groups/downloads, and paid installation services are strictly prohibited. **Noncommercial forks and derivative works must comply with [NOTICE](NOTICE)**: you may credit your own modifications, but MUST preserve attribution for the original author (`TheAutomatic`), all upstream authors, the official repository URL, and all `Required Notice:` lines; stripping attribution or altering binary metadata/version numbers to claim original authorship is prohibited. If you paid for this tool, request a refund immediately! See [Section 6](#6-free-software-notice-attributions--licenses).
 >
-> **🎉 v2.1 Architecture & Highlights**: Built on the decoupled **"Official OptiScaler + Dual Standalone `.asi` Plugins (`dlssnr-amd.asi` + `openrr-amd.asi`) + One-Click GUI Launcher"** architecture, supporting four deployment modes (**OptiScaler / Standalone Direct / ReShade Compatibility [D3D9–D3D12 & Vulkan, 32- & 64-bit] / RTX Remix for Minecraft [Java Edition]**) plus experimental standalone **Linux / SteamOS (Proton)** packages with a graphical launcher.
-> Looking for the legacy `1.x` documentation? Click here: **[Legacy English README](docs/legacy-readme/README.en.md)**.
+> **📌 Branch & History Note**: Legacy development history is preserved on the **`main`** branch. From **`v2.0`** onward, the project was rebuilt as a lightweight launcher for easier everyday use and cleaner development. Looking for the legacy `1.x` documentation? Click here: **[Legacy English README](docs/legacy-readme/README.en.md)**.
+>
+> **🎉 v2.x Architecture & Full Component Suite**: Built on the decoupled **"Official OptiScaler + Modular Standalone `.asi` Graphics Plugins + Multi-Mode Compatibility Routes + One-Click GUI Launcher"** architecture, managing **OptiScaler + OptiPatcher**, **DLSSNR-AMD (DLSS Neural Rendering)**, **OpenRR (DLSS Ray Reconstruction)**, **RedRT Vulkan RT Layer Diagnostics/Support**, the **RTX Remix for Minecraft AMD Patch**, **CameraFilters**, and **OpenSR (DLSS Super Resolution)** across four deployment modes (**OptiScaler / Standalone Direct / ReShade Compatibility [D3D9–D3D12 & Vulkan, 32- & 64-bit] / RTX Remix for Minecraft [Java Edition]**) plus standalone **Linux / SteamOS (Proton)** packages with a graphical launcher.
 
 **Special thanks** to everyone who tested builds and reported feedback, and to the dozens of Bilibili community members who helped design the otter brand icon!
 
-This repository provides a **Fluent UI** graphical launcher (Windows **`OptiScalerNRLauncher.exe`** / Linux **`OptiScalerNR-Launcher.sh`**) that automatically scans Steam / Epic / GOG / XBOX / Heroic / Lutris game libraries, combines PE import/bitness analysis with OptiScaler Wiki profiles to recommend the optimal deployment mode and proxy DLL, extracts and synthesizes model weights offline in one click, and deploys **official OptiScaler**, two standalone AMD neural rendering plugins—**DLSS Neural Rendering (`dlssnr-amd.asi`)** and **DLSS Ray Reconstruction (`openrr-amd.asi`)**—and the **RTX Remix for Minecraft AMD Patch**, complete with shared INI profiles, in-game Mochizuki hotkey customization, and `MZ5` style share codes.
+This repository provides a **Fluent UI** graphical launcher (Windows **`OptiScalerNRLauncher.exe`** / Linux **`OptiScalerNR-Launcher.sh`**) that automatically scans Steam / Epic / GOG / XBOX / Heroic / Lutris game libraries, combines PE import/bitness analysis with OptiScaler Wiki profiles to recommend the optimal deployment mode and proxy DLL, handles offline weight extraction and component hot-updates, and deploys **official OptiScaler**, **OptiPatcher**, **DLSSNR-AMD (`dlssnr-amd.asi`)**, **OpenRR (`openrr-amd.asi`)**, the **RTX Remix for Minecraft AMD Patch**, **CameraFilters (`CameraFilters.asi`)**, and **OpenSR (`opensr-amd.asi`)**, alongside built-in **RedRT Vulkan RT layer diagnostics & sync**, shared INI profiles, Mochizuki hotkey customization, and `MZ5` style share codes.
 
 **Project Home: [github.com/TheAutomatic/dlss-5-amd-project](https://github.com/TheAutomatic/dlss-5-amd-project)**
 
@@ -21,7 +33,7 @@ This repository provides a **Fluent UI** graphical launcher (Windows **`OptiScal
 - [2. ⚡ Quick Installation Guide (Windows & Linux)](#2--quick-installation-guide-windows--linux)
   - ├─► [Windows GUI Launcher Installation (Recommended)](#windows-gui-launcher-installation-recommended)
   - └─► [Linux / SteamOS (Proton) Graphical Launcher (Experimental)](#linux--steamos-proton-graphical-launcher-experimental)
-- [3. Dual `.asi` Plugin Capabilities](#3-dual-asi-plugin-capabilities)
+- [3. Core Plugin & Component Capabilities](#3-core-plugin--component-capabilities)
 - [4. In-Game Hotkeys & Menu Controls](#4-in-game-hotkeys--menu-controls)
 - [5. Compatibility Repair, Bug Report Logs & Uninstallation](#5-compatibility-repair-bug-report-logs--uninstallation)
 - [6. Free Software Notice, Attributions & Licenses](#6-free-software-notice-attributions--licenses)
@@ -34,10 +46,13 @@ Version `2.x` retires custom-patched `OptiScaler.dll` builds in favor of a decou
 
 | Component | Upstream & Source | Role & Features |
 |---|---|---|
-| **[OptiScaler](https://github.com/optiscaler/OptiScaler)**<br>(Official Upscaling Bridge) | Official upstream Nightly build (SHA-256 verified; replaceable with other third-party builds) | Handles universal upscaling conversion (DLSS/XeSS/FSR → FSR 3.1 / FSR 4 / XeSS) and frame generation (DLSSG → FSR3 FG / XeFG), loading `OptiScaler\plugins\*.asi` via its built-in ASI Loader |
-| **`dlssnr-amd.asi`**<br>(DLSS Neural Rendering Plugin) | **[mochizuki0323 / DLSSNR-AMD](https://gitlab.com/mochizuki0323/DLSSNR-AMD)**<br>**[TheAutomatic / DLSSNR-AMD](https://github.com/TheAutomatic/DLSSNR-AMD)** | Runs DLSS Neural Rendering on AMD **RX 9000 (RDNA4)** and **RX 7000 / 700M / 800M / 8000S (RDNA3)** GPUs; supports **D3D12 Direct-ELF**, **D3D11→D3D12 bridge**, and **Vulkan ACO**, across OptiScaler / Standalone / 32- & 64-bit ReShade routes with RenoDX & wilsjo2 styles |
-| **`openrr-amd.asi`**<br>(DLSS Ray Reconstruction Plugin) | **[Storm (Matheus) / OpenRR](https://github.com/OpenNeuralRendering/OpenRR)**<br>**[TheAutomatic / OpenRR-ASI](https://github.com/TheAutomatic/OpenRR-ASI)** | Runs NVIDIA's **DLSS Ray Reconstruction (DLSS-RR)** network natively on AMD **RDNA4 (tested)** and **RDNA3 / RDNA3.5 (experimental)** GPUs; supports **D3D12 Direct-ELF** and **Vulkan**, coexisting smoothly with `dlssnr-amd.asi` and ReShade / RenoDX |
+| **[OptiScaler](https://github.com/optiscaler/OptiScaler)** + **[OptiPatcher](https://github.com/optiscaler/OptiPatcher)**<br>(Official Bridge & DLSS Unlocker) | Official upstream Nightly / Rolling builds (SHA-256 verified; replaceable with other third-party builds) | Handles universal upscaling conversion (DLSS/XeSS/FSR → FSR 3.1 / FSR 4 / XeSS) and frame generation (DLSSG → FSR3 FG / XeFG), loading `OptiScaler\plugins\*.asi` via its built-in ASI Loader; paired with `OptiPatcher.asi` to unlock native DLSS options in 270+ games |
+| **`dlssnr-amd.asi`**<br>(DLSSNR-AMD · DLSS Neural Rendering) | **[mochizuki0323 / DLSSNR-AMD](https://gitlab.com/mochizuki0323/DLSSNR-AMD)**<br>**[TheAutomatic / DLSSNR-AMD](https://github.com/TheAutomatic/DLSSNR-AMD)** | Runs DLSS Neural Rendering on AMD **RX 9000 (RDNA4)** and **RX 7000 / 700M / 800M / 8000S (RDNA3 / 3.5)** GPUs; supports **D3D12 Direct-ELF**, **D3D11→D3D12 bridge**, and **Vulkan ACO**, across OptiScaler / Standalone / 32- & 64-bit ReShade routes with RenoDX & wilsjo2 styles |
+| **`openrr-amd.asi`**<br>(OpenRR · DLSS Ray Reconstruction) | **[Storm (Matheus) / OpenRR](https://github.com/OpenNeuralRendering/OpenRR)**<br>**[TheAutomatic / OpenRR-ASI](https://github.com/TheAutomatic/OpenRR-ASI)** | Runs NVIDIA's **DLSS Ray Reconstruction (DLSS-RR)** network natively on AMD **RDNA4 (tested)** and **RDNA3 / RDNA3.5 (experimental)** GPUs; supports **D3D12 Direct-ELF** and **Vulkan**, coexisting smoothly with `dlssnr-amd.asi` and ReShade / RenoDX |
+| **[RedRT](https://github.com/TheAutomatic/RedRT)**<br>(Vulkan RT Layer Diagnostics & Sync, Windows) | **[TheAutomatic / RedRT](https://github.com/TheAutomatic/RedRT)** | Vulkan ray-tracing acceleration layer unlocking Wave32 sparse RT on AMD RDNA4; the launcher provides built-in status checks, diagnostics config, and one-click layer sync alongside OpenRR / RTX Remix |
 | **[rtx-remix-minecraft-amd-patch](https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch)**<br>(RTX Remix for Minecraft Patch) | **[NVIDIAGameWorks / rtx-remix-minecraft](https://github.com/NVIDIAGameWorks/rtx-remix-minecraft)** (Apache-2.0)<br>**[TheAutomatic / rtx-remix-minecraft-amd-patch](https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch)** | Auto-scans PrismLauncher / `.minecraft\remix-sdk` instances; deploys unrenamed `OptiScaler.dll`, backs up & patches `remixbridge.dll` to unlock AMD hardware **Wave32 RTX Sparse Rendering (~2.5× PT speedup)** (restorable on uninstall), and sets `VulkanExtensionSpoofing = true` |
+| **`CameraFilters.asi`**<br>(CameraFilters · In-Game Filters & Post-FX) | **[D-PhoebeFOX / CameraFilters](https://github.com/D-PhoebeFOX/CameraFilters)**<br>**[TheAutomatic / CameraFilters](https://github.com/TheAutomatic/CameraFilters)** | Real-time in-game camera color, film, and post-processing ASI plugin; press `Insert` in game → `PLUGINS` → `Camera Filters` to adjust live |
+| **`opensr-amd.asi`**<br>(OpenSR · DLSS Super Resolution, Windows) | **[TheAutomatic / OpenSR](https://github.com/TheAutomatic/OpenSR)** | Runs DLSS Super Resolution natively on AMD via OptiScaler (`Dx12Upscaler=OpenSR`), automatically loading `nvngx_dlss.dll` from `opensr-amd/` or the game folder at runtime (`310.5.3+` for Preset K/L/M) |
 | **[ReShade](https://github.com/crosire/reshade) / [DXVK](https://github.com/doitsujin/dxvk) / [Vulkan Loader](https://github.com/KhronosGroup/Vulkan-Loader)**<br>(Compatibility Route Runtimes) | Bundled via `DLSSNR-AMD` under their respective open-source licenses (see `Licenses/`) | Powers the 32-bit and 64-bit ReShade Feeder compatibility routes for D3D9 / D3D10 / D3D11 / D3D12 / Vulkan titles without native DLSS / FSR / XeSS |
 
 ---
@@ -47,17 +62,20 @@ Version `2.x` retires custom-patched `OptiScaler.dll` builds in favor of a decou
 ### Windows GUI Launcher Installation (Recommended)
 
 1. **Download & Extract**: Download `OptiScaler-NR-Windows-<version>.zip` from the [Releases page](https://github.com/TheAutomatic/dlss-5-amd-project/releases) and extract all files.
-2. **Open Launcher**: Double-click **`OptiScalerNRLauncher.exe`** in the extracted folder to open **`OptiScaler NR` Launcher**.
+2. **Open Launcher**: Double-click **`OptiScalerNRLauncher.exe`** in the extracted folder to open the **`RedOtter`** launcher.
 3. **Select Game & Deployment Mode**:
    - Pick a game from the left-hand library list (or click **`+`** at the top right to manually add a game `.exe` or an RTX Remix Minecraft instance; for Unreal Engine games, pick `<Game>\Binaries\Win64\*-Shipping.exe`);
    - The launcher automatically recommends the optimal deployment mode (**OptiScaler** / **Standalone Direct** / **ReShade Compatibility [32- & 64-bit]** / **RTX Remix for Minecraft**) and proxy DLL (typically `dxgi.dll` or `winmm.dll`) based on PE bitness/imports and OptiScaler Wiki profiles.
-4. **Select Which `.asi` Plugins to Install**:
+4. **Select Which `.asi` Plugins & Components to Install**:
    - **[☑] `dlssnr-amd.asi` (DLSS Neural Rendering · Mochizuki)**:
      - On first use, if prompted for a model source, click **"Import model source file…"** and select your `nvngx_dlssnr.dll` (`310.9.16` [both small & original models] or `310.8.0` [original model]). The launcher saves it into the launcher folder and extracts/synthesizes the weights during installation for reuse across all games.
    - **[☑] `openrr-amd.asi` (OpenRR Ray Reconstruction)**:
      - Supported in games with native NVIDIA Ray Reconstruction. If a `310.9.1.0` or `310.9.16.0` `nvngx_dlssd.dll` is already present in an installed game folder, it is detected automatically; if prompted, click **"Import nvngx_dlssd.dll…"** once to select `nvngx_dlssd.dll` (`310.9.1.0` or `310.9.16.0`) for reuse across all games.
+   - **RedRT Vulkan RT Layer (Windows, Optional)**: Built-in status inspection, diagnostics configuration, and one-click sync for imported or hot-updated RedRT packages.
+   - **[☐] `CameraFilters.asi` (CameraFilters)**: Installs real-time camera/post-processing filters accessible in-game via `Insert` → `PLUGINS` → `Camera Filters`.
+   - **[☐] `opensr-amd.asi` (OpenSR Super Resolution, Windows)**: Automatically configures `Dx12Upscaler=OpenSR` and loads `nvngx_dlss.dll` from `opensr-amd/` or the game folder at runtime (`310.5.3+` for Preset K/L/M).
    - **[☐] Install OptiPatcher (Optional)**: Auto-selected via Wiki and built-in game coverage to unlock native DLSS options in 270+ games.
-5. **One-Click Install**: Click **"Install OptiScaler NR"** (or **"Update OptiScaler NR"**) at the top right to deploy.
+5. **One-Click Install**: Click **"Install RedOtter"** (or **"Update RedOtter"**) at the top right to deploy.
 
 ---
 
@@ -67,7 +85,7 @@ Download a Linux package from the [Releases page](https://github.com/TheAutomati
 
 | Package | For | Install routes |
 | --- | --- | --- |
-| `OptiScaler-NR-Linux-x86_64-<version>.tar.gz` | 64-bit games | OptiScaler (Mochizuki NR + OpenRR 0.1.7.1plus5 + OptiPatcher) + three ReShade Feeder routes |
+| `OptiScaler-NR-Linux-x86_64-<version>.tar.gz` | 64-bit games | OptiScaler (DLSSNR-AMD + OpenRR + CameraFilters + OptiPatcher) + three ReShade Feeder routes + experimental RTX Remix MC |
 | `OptiScaler-NR-Linux-i686-<version>.tar.gz` | 32-bit games | ReShade Feeder routes only (OptiScaler and OpenRR are 64-bit only) |
 
 ```bash
@@ -83,9 +101,9 @@ WINEDLLOVERRIDES="dxgi=n,b" %command%
 
 ---
 
-## 3. Dual `.asi` Plugin Capabilities
+## 3. Core Plugin & Component Capabilities
 
-### 1. `dlssnr-amd.asi` (Mochizuki · DLSS Neural Rendering)
+### 1. `dlssnr-amd.asi` (DLSSNR-AMD · DLSS Neural Rendering)
 - **Supported GPUs**:
   - **AMD Radeon RX 9000 Series (RDNA4)**: Supports all 4 networks (`CC_SMALL_FP8`, `CC_SMALL_FP8_OPTIMIZED`, `CC_SILVER_AARDWOLD`, `CC_SILVER_AARDWOLD_OPTIMIZED` with INT4 layers).
   - **AMD Radeon RX 7000 Series & Radeon 700M / 800M / 8000S (RDNA3 / RDNA3.5)**: Also supports all 4 networks via pre-compiled RDNA3 ACO machine code.
@@ -97,6 +115,16 @@ WINEDLLOVERRIDES="dxgi=n,b" %command%
 - **Core Capability**: Intercepts `NVSDK_NGX_Feature_RayReconstruction` (DLSS Ray Reconstruction) calls in titles with native Ray Reconstruction (such as *Cyberpunk 2077*, *Alan Wake 2*, *Indiana Jones*, *Minecraft RTX Remix*, etc.) to run neural ray reconstruction denoising natively on AMD.
 - **Dual Backends & Coexistence**: Supports **D3D12 Direct-ELF** and **Vulkan**; coexists smoothly with `dlssnr-amd.asi` and ReShade / RenoDX, and supports Linux / Proton (`vkd3d-proton`, Mesa RADV ≥ 26.3).
 - **GPU Spoofing Policy**: Defaults per game to `auto` (setting `[Spoofing]` `Dxgi = auto` while keeping `Vulkan = true` and `VulkanExtensionSpoofing = true` in `OptiScaler.ini`), which still spoofs NVIDIA by default on AMD/Intel GPUs to unlock Ray Reconstruction while respecting OptiScaler's built-in `CheckQuirks` safeguards and OptiPatcher (avoiding software-RT fallback in games with DXGI spoofing quirks). If a specific title still needs to force global DXGI spoofing and override quirks, check **"Force global DXGI GPU spoofing (override quirks)"** on the OpenRR card (Windows `-OpenRrSpoof full|auto` / Linux `--openrr-spoof full|auto`) to set `Dxgi = true` (`full`; disabling OpenRR resets all three keys to `auto`). Preserving an existing `OptiScaler.ini` updates only those three keys while leaving all other custom settings intact; CLI runs without an explicit flag reuse the previously recorded policy.
+
+### 3. `RedRT` & `RTX Remix for Minecraft` (Ray-Tracing Acceleration & Diagnostics)
+- **RedRT (Windows)**: Built-in Vulkan RT layer status inspection, diagnostics configuration, and update/local-archive sync for AMD RDNA4 Wave32 sparse ray-tracing acceleration, complementing OpenRR and Vulkan RT titles.
+- **RTX Remix for Minecraft AMD Patch**: Auto-scans PrismLauncher / `.minecraft\remix-sdk` instances, deploys `OptiScaler.dll` alongside the AMD-patched `remixbridge.dll`, and restores the original binary cleanly on uninstall.
+
+### 4. `CameraFilters.asi` (CameraFilters · In-Game Camera & Post-FX)
+- **Core Capability**: Deploys `OptiScaler\plugins\CameraFilters.asi` and enables ASI plugin loading; press `Insert` in game → `PLUGINS` → `Camera Filters` for real-time color, film, and post-processing adjustments.
+
+### 5. `opensr-amd.asi` (OpenSR · DLSS Super Resolution, Windows)
+- **Core Capability**: Deploys `OptiScaler\plugins\opensr-amd.asi` and sets `Dx12Upscaler=OpenSR` to run DLSS Super Resolution natively on AMD, automatically loading `nvngx_dlss.dll` from `opensr-amd/` or the game folder at runtime (`310.5.3+` required for Preset K/L/M).
 
 ---
 
@@ -140,6 +168,9 @@ Full license texts for all upstream and third-party components are shipped in ev
 - **[OptiScaler](https://github.com/optiscaler/OptiScaler)** — **GPL-3.0 License**: Official universal upscaling and frame generation bridge framework (distributed unmodified as an independent aggregate with no additional restrictions; exact pinned version and corresponding source documented in `Licenses/OptiScaler_SOURCE.txt`; replaceable with other third-party builds);
 - **[TheAutomatic / DLSSNR-AMD](https://github.com/TheAutomatic/DLSSNR-AMD)** (`dlssnr-amd.asi`) — **PolyForm Noncommercial License 1.0.0** (TheAutomatic modifications and release builds), derived from **[Mochizuki / DLSSNR-AMD](https://gitlab.com/mochizuki0323/DLSSNR-AMD)** (**MIT License**, © mochizuki0323): AMD RDNA4 / RDNA3 Neural Rendering core, D3D12 Direct-ELF / D3D11 bridge paths, ACO machine-code records, and NR Control plugin;
 - **[TheAutomatic / OpenRR-ASI](https://github.com/TheAutomatic/OpenRR-ASI)** (`openrr-amd.asi`) — **PolyForm Noncommercial License 1.0.0** (TheAutomatic plugin additions and release builds), derived from **[Storm (Matheus) / OpenRR](https://github.com/OpenNeuralRendering/OpenRR)** (**MIT License**, © 2026 OpenNR): Open-source AMD RDNA4 / RDNA3 DLSS Ray Reconstruction runtime and standalone ASI plugin;
+- **[TheAutomatic / RedRT](https://github.com/TheAutomatic/RedRT)** — Vulkan ray-tracing acceleration layer for AMD RDNA4 (launcher provides diagnostics and local/hot-update layer sync);
+- **[D-PhoebeFOX / CameraFilters](https://github.com/D-PhoebeFOX/CameraFilters)** / **[TheAutomatic / CameraFilters](https://github.com/TheAutomatic/CameraFilters)** (`CameraFilters.asi`) — shipped with its license under `Licenses/CameraFilters_LICENSE.txt`: in-game camera and post-processing filter ASI plugin;
+- **[TheAutomatic / OpenSR](https://github.com/TheAutomatic/OpenSR)** (`opensr-amd.asi`) — shipped with its license and third-party notices under `Licenses/OpenSR_LICENSE.txt` & `Licenses/OpenSR_THIRD_PARTY.md`: OpenSR DLSS Super Resolution ASI plugin for AMD;
 - **[RenoDX / clshortfuse](https://github.com/clshortfuse/renodx)** — **MIT License**: RenoDX tone mapping and color processing algorithms (`Licenses/RenoDX_MIT.txt`);
 - **[OptiPatcher](https://github.com/optiscaler/OptiPatcher)** — **GPL-3.0 License**: Native DLSS option unlocker ASI plugin (distributed unmodified as an independent aggregate with no additional restrictions; corresponding source in `Licenses/OptiPatcher_SOURCE.txt`).
 

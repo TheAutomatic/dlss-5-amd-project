@@ -389,7 +389,7 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
 $optiPluginDst = Join-Path $stage 'OptiScaler/plugins'
 New-Item -ItemType Directory -Path $optiPluginDst -Force | Out-Null
 $pluginReadme = @(
-    'OptiScaler(NR) - ASI Plugins Directory'
+    'RedOtter (previously OptiScalerNR) - ASI Plugins Directory'
     '====================================='
     'Place custom .asi plugins (for example MFGUnlocker.asi or XeFGUnlock.asi) in this folder.'
 ) -join "`r`n"
@@ -564,7 +564,7 @@ Set-Content -LiteralPath (Join-Path $stage 'VERSION') -Value ($Version + "`n") -
 (@'
 @echo off
 setlocal
-title OptiScaler(NR) @VERSION@ - Uninstall
+title RedOtter @VERSION@ - Uninstall
 if "%~1"=="" (
   powershell -NoProfile -ExecutionPolicy Bypass -STA -File "%~dp0Uninstall_OptiScaler_NR.ps1" -NoPause
 ) else (

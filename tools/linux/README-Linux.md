@@ -1,15 +1,18 @@
-# OptiScaler NR — Linux
+# RedOtter — Linux
+
+**原 OptiScalerNR（`dlss-5-amd-project`） / Previously OptiScalerNR (`dlss-5-amd-project`)**
+AMD Radeon 水獭图形工具箱 / Graphics Toolkit for AMD Radeon GPUs
 
 **本工具完全免费，如果你是付费购买的，请立即退款并举报。**
 **This tool is free. If you paid for it, request a refund and report the seller.**
 
 ## 中文
 
-本包 = TheAutomatic / DLSSNR-AMD Linux 版（基于 Mochizuki 上游，`install.sh` 原样保留，为权威安装程序）+ 中日韩语言包 + **OpenRR（`v0.1.7.1plus5`，光线重建，仅 x86_64）+ OptiPatcher（仅 x86_64）** + OptiScaler NR 图形启动器。
-适用于 Linux + Proton，AMD RX 9000（RDNA4）显卡（OpenRR 实验性支持 RX 7000 / RDNA3），Mesa 26.2+（RADV；OpenRR 需 Mesa RADV ≥ 26.3）。
+本包 = TheAutomatic / DLSSNR-AMD Linux 版（基于 Mochizuki 上游，`install.sh` 原样保留，为权威安装程序）+ 中日韩语言包 + **官方原版 OptiScaler + OpenRR（光线重建）+ 实验性 RTX Remix MC 补丁 + CameraFilters（相机滤镜）+ OptiPatcher（均仅 x86_64）** + RedOtter 图形启动器。
+适用于 Linux + Proton，AMD RX 9000（RDNA4）显卡（OpenRR 与 DLSSNR-AMD 亦支持 RX 7000 / RDNA3），Mesa 26.2+（RADV；OpenRR 需 Mesa RADV ≥ 26.3）。
 
-- **x86_64 包**：64 位游戏；支持 OptiScaler 路线（含 Mochizuki NR、OpenRR 光线重建与 OptiPatcher 插件）和三条 ReShade Feeder 路线。
-- **i686 包**：32 位游戏；只有 ReShade Feeder 路线（OptiScaler 与 OpenRR 只有 64 位）。
+- **x86_64 包**：64 位游戏；支持 OptiScaler 路线（含 DLSSNR-AMD、OpenRR 光线重建、CameraFilters 与 OptiPatcher 插件）、三条 ReShade Feeder 路线及实验性 RTX Remix MC 路线。
+- **i686 包**：32 位游戏；只有 ReShade Feeder 路线（OptiScaler、OpenRR 与 CameraFilters 只有 64 位）。
 
 **使用**
 
@@ -27,11 +30,11 @@
 ## English
 
 This package = TheAutomatic / DLSSNR-AMD for Linux (derived from Mochizuki's upstream; its `install.sh` shipped unmodified — the authoritative installer)
-+ the CJK language pack + **OpenRR (`v0.1.7.1plus5`, Ray Reconstruction, x86_64 only) + OptiPatcher (x86_64 only)**
-+ the OptiScaler NR graphical launcher. For Linux + Proton on AMD RX 9000 (RDNA4; OpenRR also has experimental RX 7000 / RDNA3 support), Mesa 26.2+ (RADV; OpenRR requires Mesa RADV >= 26.3).
++ the CJK language pack + **official OptiScaler + OpenRR (Ray Reconstruction) + experimental RTX Remix MC patch + CameraFilters + OptiPatcher (x86_64 only)**
++ the RedOtter graphical launcher. For Linux + Proton on AMD RX 9000 (RDNA4; DLSSNR-AMD & OpenRR also support RX 7000 / RDNA3), Mesa 26.2+ (RADV; OpenRR requires Mesa RADV >= 26.3).
 
-- **x86_64 package**: 64-bit games; OptiScaler route (with Mochizuki NR, OpenRR Ray Reconstruction, and OptiPatcher) and the three ReShade Feeder routes.
-- **i686 package**: 32-bit games; ReShade Feeder routes only (OptiScaler and OpenRR are 64-bit only).
+- **x86_64 package**: 64-bit games; OptiScaler route (with DLSSNR-AMD, OpenRR Ray Reconstruction, CameraFilters, and OptiPatcher), three ReShade Feeder routes, and experimental RTX Remix MC route.
+- **i686 package**: 32-bit games; ReShade Feeder routes only (OptiScaler, OpenRR, and CameraFilters are 64-bit only).
 
 **Usage**
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the OptiScaler NR Linux release packages.
+# Build the RedOtter (previously OptiScalerNR) Linux release packages.
 #
 #   bash tools/release/package-linux.sh [--version V] [--arch x86_64|i686|all] [--out DIR] [--cache DIR] [--jobs N]
 #
@@ -596,7 +596,7 @@ path, arch, version, upstream, url, openrr_ver, cf_ver, opti_ver, rtx_mc_ver = s
 is64 = arch != "i686"
 meta = {
     "schema": 1,
-    "name": "OptiScaler NR (Linux)",
+    "name": "RedOtter (Linux)",
     "arch": arch,
     "bits": 64 if is64 else 32,
     "version": version,

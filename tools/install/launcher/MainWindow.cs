@@ -31,7 +31,7 @@ namespace OptScalerNR.Launcher
         public bool PackageDiffers { get; set; }
         public bool PackageMatches { get; set; }
         public string InstalledStatusText { get; set; }
-        public string StatusExplanation { get { return PackageDiffers ? (IsZh ? "已安装的 OptiScaler NR 与当前选择的安装包不同，不一定是旧版本。可按当前选项更新，无需先卸载。" : "The installed OptiScaler NR differs from the package you selected; it is not necessarily older. Update with your current options without uninstalling first.") : ""; } }
+        public string StatusExplanation { get { return PackageDiffers ? (IsZh ? "已安装的 RedOtter 与当前选择的安装包不同，不一定是旧版本。可按当前选项更新，无需先卸载。" : "The installed RedOtter differs from the package you selected; it is not necessarily older. Update with your current options without uninstalling first.") : ""; } }
 
         public string Name { get { return Info != null ? Info.DisplayName : ""; } }
         public string Initial
@@ -661,7 +661,7 @@ namespace OptScalerNR.Launcher
                             {
                                 _productVersion = " " + raw;
                                 if (_versionText != null)
-                                    _versionText.Text = "OptiScaler NR v" + raw.TrimStart('v', 'V');
+                                    _versionText.Text = "RedOtter v" + raw.TrimStart('v', 'V');
                                 ((TextBlock)_window.FindName("VersionTag")).Text = raw.TrimStart('v', 'V');
                                 var sv = _window.FindName("SettingsVersionText") as TextBlock;
                                 if (sv != null) sv.Text = "v" + raw.TrimStart('v', 'V');
@@ -714,7 +714,7 @@ namespace OptScalerNR.Launcher
                 var isZh = _language == "zh";
                 _window.Language = XmlLanguage.GetLanguage(isZh ? "zh-CN" : "en-US");
                 if (_window != null)
-                    _window.Title = "OptiScaler NR" + _productVersion + (isZh ? " - 本软件免费，如付费购买请立即退款！" : " - Free software — refund if paid!");
+                    _window.Title = "RedOtter" + _productVersion + (isZh ? " - 本软件免费，如付费购买请立即退款！" : " - Free software — refund if paid!");
                 if (_refundWarning != null)
                     _refundWarning.Text = isZh ? "本软件免费，如付费购买请立即退款！" : "Free software — refund if paid!";
                 if (_pageTitle != null) _pageTitle.Text = isZh ? "游戏库" : "Library";
@@ -996,7 +996,7 @@ namespace OptScalerNR.Launcher
             {
                 case "scan": return L("正在扫描游戏库…", "Scanning library…");
                 case "uninstall-plan": return L("正在检查卸载范围…", "Checking files to uninstall…");
-                case "uninstall": return L("正在卸载 OptiScaler NR…", "Uninstalling OptiScaler NR…");
+                case "uninstall": return L("正在卸载 RedOtter…", "Uninstalling RedOtter…");
                 case "inspect": return L("正在检查安装环境…", "Inspecting installation…");
                 case "validate": return L("正在检查安装条件…", "Validating installation…");
                 case "prepare-model": return L("正在准备模型…", "Preparing models…");
@@ -1870,7 +1870,7 @@ namespace OptScalerNR.Launcher
                     _primaryButton.Content = L("安装 " + FormatModeShortTag(selMode), "Install " + FormatModeShortTag(selMode));
                     _primaryButton.ToolTip = L("按所选模式、网络与配置选项安装。", "Install using the selected mode, networks and configuration.");
                 } else {
-                    _primaryButton.Content = L("安装 OptiScaler NR", "Install OptiScaler NR");
+                    _primaryButton.Content = L("安装 RedOtter", "Install RedOtter");
                     _primaryButton.ToolTip = L("按所选后端、模型、代理和 INI 选项安装。", "Install with the selected backends, models, proxy and INI options.");
                 }
             } else {
@@ -1886,14 +1886,14 @@ namespace OptScalerNR.Launcher
                         ? L("更新 RTX Remix 补丁", "Update RTX Remix Patch")
                         : L("重新安装 / 应用更改", "Reinstall / apply changes");
                     _primaryButton.ToolTip = PackageDiffers(_selectedGame)
-                        ? L("已安装的 RTX Remix 补丁 / OptiScaler NR 与当前选择的安装包不同。按当前选项更新，将先清理并保留权重、配置及 NVIDIA 原版备份。", "The installed RTX Remix patch / OptiScaler NR differs from the package you selected. Updating cleanly resets files while preserving weights, INI (if unchecked) and the original NVIDIA backup.")
+                        ? L("已安装的 RTX Remix 补丁 / RedOtter 与当前选择的安装包不同。按当前选项更新，将先清理并保留权重、配置及 NVIDIA 原版备份。", "The installed RTX Remix patch / RedOtter differs from the package you selected. Updating cleanly resets files while preserving weights, INI (if unchecked) and the original NVIDIA backup.")
                         : L("重新安装并应用当前插件与配置选项。取消勾选“覆盖现有 INI”可保留现有配置。", "Reinstall and apply your current plugins and configuration options. Uncheck Replace INI to keep your current configuration.");
                 } else {
                     _primaryButton.Content = PackageDiffers(_selectedGame)
-                        ? L("更新 OptiScaler NR", "Update OptiScaler NR")
+                        ? L("更新 RedOtter", "Update RedOtter")
                         : L("重新安装 / 应用更改", "Reinstall / apply changes");
                     _primaryButton.ToolTip = PackageDiffers(_selectedGame)
-                        ? L("已安装的 OptiScaler NR 与当前选择的安装包不同（文件哈希不同），不一定是旧版本。按当前选项更新，无需先卸载；取消勾选“覆盖现有 INI”可保留现有配置。", "The installed OptiScaler NR differs from the package you selected (different file hashes); it is not necessarily older. Update with your current options without uninstalling first. Uncheck Replace INI to keep your current configuration.")
+                        ? L("已安装的 RedOtter 与当前选择的安装包不同（文件哈希不同），不一定是旧版本。按当前选项更新，无需先卸载；取消勾选“覆盖现有 INI”可保留现有配置。", "The installed RedOtter differs from the package you selected (different file hashes); it is not necessarily older. Update with your current options without uninstalling first. Uncheck Replace INI to keep your current configuration.")
                         : L("重新安装并应用当前模式、模型和配置选项。取消勾选“覆盖现有 INI”可保留现有配置。", "Reinstall and apply your current mode, model and configuration options. Uncheck Replace INI to keep your current configuration.");
                 }
             }
@@ -2207,8 +2207,8 @@ namespace OptScalerNR.Launcher
             var modeTag = string.IsNullOrEmpty(installedMode) ? "" : (" [" + FormatModeShortTag(installedMode) + "]");
             var isZh = _language == "zh";
             var msg = isZh
-                ? ("确定要从以下目录完整卸载 OptiScaler NR" + modeTag + " 吗？\n" + dir + "\n\n将还原备份的游戏原文件，并清理本目录的 OptiScaler / dlssnr-amd / openrr-amd / opensr-amd 等组件及模型、缓存；公共 %LOCALAPPDATA%\\DLSSNR-AMD 数据不会受到影响。")
-                : ("Uninstall OptiScaler NR" + modeTag + " from:\n" + dir + "\n\nThis restores backed-up game files and removes the project's OptiScaler / dlssnr-amd / openrr-amd / opensr-amd folders, models, and caches from this directory. Shared data under %LOCALAPPDATA%\\DLSSNR-AMD is untouched.");
+                ? ("确定要从以下目录完整卸载 RedOtter" + modeTag + " 吗？\n" + dir + "\n\n将还原备份的游戏原文件，并清理本目录的 OptiScaler / dlssnr-amd / openrr-amd / opensr-amd 等组件及模型、缓存；公共 %LOCALAPPDATA%\\DLSSNR-AMD 数据不会受到影响。")
+                : ("Uninstall RedOtter" + modeTag + " from:\n" + dir + "\n\nThis restores backed-up game files and removes the project's OptiScaler / dlssnr-amd / openrr-amd / opensr-amd folders, models, and caches from this directory. Shared data under %LOCALAPPDATA%\\DLSSNR-AMD is untouched.");
 
             var confirm = DialogTheme.Show(_window, msg, _window.Title, MessageBoxButton.OKCancel, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.OK) return;

@@ -1,4 +1,4 @@
-/* OptiScaler NR - Linux launcher UI (no framework, no external resources).
+/* RedOtter - Linux launcher UI (no framework, no external resources).
  * Talks to the local launcher server: every /api/ call carries the per-session token. */
 'use strict';
 
@@ -88,8 +88,8 @@ const STR = {
     j_install: 'Installing', j_remove: 'Uninstalling', j_logs: 'Packing logs', j_done: 'Finished', j_failed: 'Failed',
     sum_install: 'Will install <b>{route}</b> into this folder', sum_re: 'Installed: <b>{route}</b> — reinstall replaces it',
     sum_need_model: 'Choose the model file first', sum_need_plugin: 'Enable Mochizuki NR, OpenRR, or CameraFilters first', sum_busy: 'Working…',
-    w_bits: '{exe} is {b}-bit, but this is the {pb}-bit package. Its DLLs will not load — use the OptiScaler NR Linux {other} package.',
-    w_bits_t: 'Bitness mismatch', w_foreign_t: 'Another mod', w_foreign: '{file} is in the game folder but was not installed by OptiScaler NR. Installing replaces it.',
+    w_bits: '{exe} is {b}-bit, but this is the {pb}-bit package. Its DLLs will not load — use the RedOtter Linux {other} package.',
+    w_bits_t: 'Bitness mismatch', w_foreign_t: 'Another mod', w_foreign: '{file} is in the game folder but was not installed by RedOtter. Installing replaces it.',
     w_noexe_t: 'No game exe', w_noexe: 'No Windows .exe was found here. Use “Change…” to pick the folder that holds the game’s exe (for Unreal games: <project>/Binaries/Win64).',
     w_missing: 'This folder does not exist any more.', w_nopkg_t: 'Package not found', w_nopkg: 'install.sh was not found next to the launcher. Run OptiScalerNR-Launcher.sh from the extracted package.',
     ok_install: 'Installed {route}', ok_remove: 'Uninstalled', ok_logs: 'Logs packed', failed_t: 'Failed',
@@ -98,9 +98,9 @@ const STR = {
     cf_title: 'Uninstall from {name}?', cf_text: 'Every file listed in dlssnr-amd-install.txt is deleted, including INI files and logs. Backed-up original files (such as remixbridge.dll) are restored automatically.',
     cancel: 'Cancel', close: 'Close',
     set_appearance: 'Appearance', set_lang: 'Language', set_theme: 'Theme', light: 'Light', dark: 'Dark', system: 'System',
-    set_author: 'Author: TheAutomatic', set_license: 'Free · Noncommercial (PolyForm 1.0.0)',
+    set_author: 'Author: TheAutomatic', set_prev: 'Previously OptiScalerNR', set_license: 'Free · Noncommercial (PolyForm 1.0.0)',
     set_pkg: 'Package', set_ver: 'Version', set_arch: 'Architecture', set_up: 'DLSSNR-AMD', set_openrr: 'OpenRR', set_cf: 'CameraFilters', set_rtx_mc: 'RTX Remix MC', set_path: 'Folder', set_model: 'Model cache',
-    set_int: 'Integration', set_desktop: 'App menu entry', set_desktop_d: 'Adds “OptiScaler NR” to your application menu (~/.local/share/applications).',
+    set_int: 'Integration', set_desktop: 'App menu entry', set_desktop_d: 'Adds “RedOtter” to your application menu (~/.local/share/applications).',
     add: 'Add', remove: 'Remove', set_quit: 'Quit launcher', set_quit_d: 'Stops the local server. Closing this window does the same after a moment.',
     quit: 'Quit', open: 'Open',
     mc_ok: 'cached', mc_missing: 'missing', mc_bad: 'damaged',
@@ -108,7 +108,7 @@ const STR = {
     fb_up: 'Up', fb_go: 'Go', fb_hidden: 'Show hidden', fb_empty: 'This folder is empty.', fb_noitems: 'No .dll or .zip files here.',
     pl_home: 'Home', pl_downloads: 'Downloads', pl_desktop: 'Desktop', pl_documents: 'Documents', pl_steam: 'Steam library', pl_drive: 'Drive',
     lib_empty: 'No games found', lib_empty_d: 'Steam, Heroic and Lutris libraries are scanned automatically. You can add any game folder by hand.',
-    no_match: 'No games match “{q}”.', select_game: 'Select a game', select_game_d: 'Pick a game on the left to install OptiScaler NR into it.',
+    no_match: 'No games match “{q}”.', select_game: 'Select a game', select_game_d: 'Pick a game on the left to install RedOtter into it.',
     ready: 'Ready', games_n: '{n} games', inst_n: '{n} installed', scanning: 'Scanning libraries…',
     notice: 'This tool is free. If you paid for it, request a refund and report the seller.',
     stopped: 'The launcher has stopped', stopped_d: 'You can close this window.', lost: 'Connection to the launcher lost — retrying…',
@@ -167,7 +167,7 @@ const STR = {
     upd_src_manifest_ph: 'https://.../manifest.json',
     upd_src_dnr_lbl: 'mochizuki source (prefers slim, falls back to full)',
     upd_src_cf_lbl: 'CameraFilters source',
-    upd_src_opt_def: 'Default (Manifest / OptiScaler-NR)',
+    upd_src_opt_def: 'Default (Manifest / RedOtter)',
     upd_src_opt_cf_def: 'Default (Manifest)',
     upd_src_opt_gitlab: 'Upstream GitLab (mochizuki0323)',
     upd_src_opt_up: 'Upstream D-PhoebeFOX',
@@ -257,8 +257,8 @@ const STR = {
     j_install: '正在安装', j_remove: '正在卸载', j_logs: '正在打包日志', j_done: '已完成', j_failed: '失败',
     sum_install: '将把 <b>{route}</b> 安装到此文件夹', sum_re: '已安装：<b>{route}</b> —— 重新安装将替换它',
     sum_need_model: '请先选择模型文件', sum_need_plugin: '请至少启用 Mochizuki NR、OpenRR 或 CameraFilters', sum_busy: '处理中…',
-    w_bits: '{exe} 是 {b} 位程序，而这是 {pb} 位包，其 DLL 无法加载 —— 请使用 OptiScaler NR Linux {other} 包。',
-    w_bits_t: '位数不匹配', w_foreign_t: '其他模组', w_foreign: '游戏文件夹中有 {file}，但并非 OptiScaler NR 安装。安装会替换它。',
+    w_bits: '{exe} 是 {b} 位程序，而这是 {pb} 位包，其 DLL 无法加载 —— 请使用 RedOtter Linux {other} 包。',
+    w_bits_t: '位数不匹配', w_foreign_t: '其他模组', w_foreign: '游戏文件夹中有 {file}，但并非 RedOtter 安装。安装会替换它。',
     w_noexe_t: '未找到游戏 exe', w_noexe: '此处没有找到 Windows .exe。请用“更改…”选择游戏 exe 所在的文件夹（虚幻引擎游戏：<项目>/Binaries/Win64）。',
     w_missing: '此文件夹已不存在。', w_nopkg_t: '未找到安装包', w_nopkg: '启动器旁没有找到 install.sh。请从解压后的包中运行 OptiScalerNR-Launcher.sh。',
     ok_install: '已安装 {route}', ok_remove: '已卸载', ok_logs: '日志已打包', failed_t: '失败',
@@ -267,9 +267,9 @@ const STR = {
     cf_title: '从 {name} 卸载？', cf_text: '将删除 dlssnr-amd-install.txt 中列出的所有文件（包括配置文件和日志）；安装时自动备份的原版文件（如 remixbridge.dll）会自动无损还原。',
     cancel: '取消', close: '关闭',
     set_appearance: '外观', set_lang: '语言', set_theme: '主题', light: '浅色', dark: '深色', system: '跟随系统',
-    set_author: '作者：TheAutomatic', set_license: '免费开源 · 仅限非商业使用 (PolyForm 1.0.0)',
+    set_author: '作者：TheAutomatic', set_prev: '原 OptiScalerNR', set_license: '免费开源 · 仅限非商业使用 (PolyForm 1.0.0)',
     set_pkg: '安装包', set_ver: '版本', set_arch: '架构', set_up: 'DLSSNR-AMD', set_openrr: 'OpenRR', set_cf: 'CameraFilters', set_rtx_mc: 'RTX Remix MC', set_path: '位置', set_model: '模型缓存',
-    set_int: '系统集成', set_desktop: '应用菜单项', set_desktop_d: '将“OptiScaler NR”添加到应用菜单（~/.local/share/applications）。',
+    set_int: '系统集成', set_desktop: '应用菜单项', set_desktop_d: '将“RedOtter”添加到应用菜单（~/.local/share/applications）。',
     add: '添加', remove: '移除', set_quit: '退出启动器', set_quit_d: '停止本地服务。关闭此窗口片刻后也会自动退出。',
     quit: '退出', open: '打开',
     mc_ok: '已缓存', mc_missing: '缺失', mc_bad: '已损坏',
@@ -277,7 +277,7 @@ const STR = {
     fb_up: '上一级', fb_go: '前往', fb_hidden: '显示隐藏文件', fb_empty: '此文件夹为空。', fb_noitems: '这里没有 .dll 或 .zip 文件。',
     pl_home: '主目录', pl_downloads: '下载', pl_desktop: '桌面', pl_documents: '文档', pl_steam: 'Steam 库', pl_drive: '磁盘',
     lib_empty: '没有找到游戏', lib_empty_d: '会自动扫描 Steam、Heroic 和 Lutris 游戏库，也可以手动添加任意游戏文件夹。',
-    no_match: '没有与“{q}”匹配的游戏。', select_game: '选择一个游戏', select_game_d: '在左侧选择游戏，即可为其安装 OptiScaler NR。',
+    no_match: '没有与“{q}”匹配的游戏。', select_game: '选择一个游戏', select_game_d: '在左侧选择游戏，即可为其安装 RedOtter。',
     ready: '就绪', games_n: '{n} 个游戏', inst_n: '{n} 个已安装', scanning: '正在扫描游戏库…',
     notice: '本工具完全免费，如果你是付费购买的，请立即退款并举报',
     stopped: '启动器已停止', stopped_d: '现在可以关闭此窗口。', lost: '与启动器的连接已断开，正在重试…',
@@ -336,7 +336,7 @@ const STR = {
     upd_src_manifest_ph: 'https://.../manifest.json',
     upd_src_dnr_lbl: 'mochizuki 更新源（优先精简包，兜底完整包）',
     upd_src_cf_lbl: 'CameraFilters 更新源',
-    upd_src_opt_def: '默认（随清单 / OptiScaler-NR）',
+    upd_src_opt_def: '默认（随清单 / RedOtter）',
     upd_src_opt_cf_def: '默认（随清单）',
     upd_src_opt_gitlab: '上游 GitLab (mochizuki0323)',
     upd_src_opt_up: '上游 D-PhoebeFOX',
@@ -579,7 +579,7 @@ function renderShell() {
   const p = pkg();
   $('#app').innerHTML = `
     <header class="topbar">
-      <div class="brand">${logoHtml()}<span class="name">OptiScaler NR</span>
+      <div class="brand">${logoHtml()}<span class="name">RedOtter</span>
         <span class="ver" id="ver">${esc(p.version ? 'v' + p.version : '')}</span>
         <span class="arch" id="arch" title="Linux ${esc(p.arch)}">Linux ${esc(p.arch)}</span></div>
       <label class="search">${icon('search')}<input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(t('search'))}" value="${esc(S.search)}"><span class="kbd">Ctrl F</span></label>
@@ -1336,10 +1336,10 @@ function settingsHtml() {
   return `<div class="dialog-head"><h2>${esc(t('settings'))}</h2><button class="icon-btn sm" data-act="dlg-cancel" aria-label="${esc(t('close'))}">${icon('x')}</button></div>
     <div class="dialog-body">
       <div class="card settings-brand">
-        <img class="settings-logo" src="${esc(logoSrc)}" alt="OptiScaler NR"/>
+        <img class="settings-logo" src="${esc(logoSrc)}" alt="RedOtter"/>
         <div class="settings-brand-meta">
-          <div class="settings-brand-title">OptiScaler(NR)${p.version ? ` <span class="settings-brand-ver">v${esc(p.version)}</span>` : ''}</div>
-          <div class="settings-brand-sub">${esc(t('set_author'))} · Linux ${esc(p.arch || 'x86_64')}</div>
+          <div class="settings-brand-title">RedOtter${p.version ? ` <span class="settings-brand-ver">v${esc(p.version)}</span>` : ''}</div>
+          <div class="settings-brand-sub">${esc(t('set_prev'))} · ${esc(t('set_author'))} · Linux ${esc(p.arch || 'x86_64')}</div>
           <div class="settings-brand-lic">${esc(t('set_license'))}</div>
         </div>
       </div>
@@ -2037,7 +2037,7 @@ document.addEventListener('error', (ev) => {
 async function boot() {
   S.themePref = OPT.theme || 'system'; applyTheme();
   try { await loadInfo(); } catch (e) {
-    $('#app').innerHTML = `<div class="placeholder"><div><div class="big">${icon('error')}</div><h2>OptiScaler NR</h2><p>${esc(e.message)}</p></div></div>`;
+    $('#app').innerHTML = `<div class="placeholder"><div><div class="big">${icon('error')}</div><h2>RedOtter</h2><p>${esc(e.message)}</p></div></div>`;
     return;
   }
   renderShell();

@@ -168,7 +168,7 @@ namespace OptScalerNR.Launcher
             var flush = ClampFlushSeconds(cfg.FlushIntervalSec);
 
             var sb = new StringBuilder();
-            sb.AppendLine("# RedRT runtime diagnostics config (managed by OptiScaler NR Launcher)");
+            sb.AppendLine("# RedRT runtime diagnostics config (managed by RedOtter)");
             sb.AppendLine("[diag]");
             sb.AppendLine("mode = \"" + EscapeTomlBasicString(mode) + "\"");
             sb.AppendLine("output_dir = \"" + EscapeTomlBasicString(outDir) + "\"");

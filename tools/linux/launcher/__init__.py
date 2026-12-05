@@ -1,4 +1,4 @@
-"""OptiScaler NR - Linux launcher.
+"""RedOtter - Linux launcher.
 
 A small, dependency-free (Python 3.8+ standard library only) local web UI that drives the
 upstream DLSSNR-AMD Linux installer (``install.sh`` in the package root) non-interactively.
@@ -7,4 +7,4 @@ shuts itself down when the UI window goes away.
 """
 
 APP_ID = "optiscaler-nr"
-APP_NAME = "OptiScaler NR"
+APP_NAME = "RedOtter"

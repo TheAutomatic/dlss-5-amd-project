@@ -1,4 +1,4 @@
-# Build OptiScaler(NR) v2.0+ (Official OptiScaler + dlssnr-amd.asi + openrr-amd.asi + GUI Launcher)
+# Build RedOtter (previously OptiScalerNR) v2.0+ (Official OptiScaler + dlssnr-amd.asi + openrr-amd.asi + GUI Launcher)
 # and attach Windows + Linux packages atomically to a GitHub Release.
 #
 # - Official OptiScaler, DLSSNR-AMD (+ CJK lang pack), OpenRR-ASI, and OptiPatcher.asi are fetched and

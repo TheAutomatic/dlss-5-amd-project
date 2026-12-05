@@ -562,7 +562,7 @@ class Handler(BaseHTTPRequestHandler):
     def _static(self, path: str, query: dict):
         if path in ("/", "/index.html"):
             if not self._token_ok(query):
-                body = ("<!doctype html><meta charset=utf-8><title>OptiScaler NR</title>"
+                body = ("<!doctype html><meta charset=utf-8><title>RedOtter</title>"
                         "<p style='font-family:sans-serif'>Session token missing. Start the launcher with "
                         "OptiScalerNR-Launcher.sh.</p>").encode()
                 return self._send(403, body, "text/html; charset=utf-8")
