@@ -10,15 +10,15 @@
       "summaryEn": "OptiScaler + DLSSNR-AMD + OpenRR stable release"
     },
     "prerelease": {
-      "version": "2.2.0-alpha5",
-      "tag": "v2.2.0-alpha5",
-      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0-alpha5",
-      "summaryZh": "新增 RedRT Vulkan 光追层诊断与推荐提示；组件热更默认改为存放在启动器目录 updates 文件夹、支持自动迁移/清扫冗余缓存、只读目录提醒，并新增 %LOCALAPPDATA% 一键彻底清理",
-      "summaryEn": "Added RedRT Vulkan RT layer diagnostics & recommendation banner; moved component updates to the launcher folder with auto-migration/stale-cache sweep, read-only prompts, and full LocalAppData cleanup",
-      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha5/OptiScalerNR-Launcher-Update-Windows.zip",
-      "winUpdateSha256": "61083e8c51a8f745f3294b26d39011e71a8fde11195e7649334e4a4ee0e3292f",
-      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.2.0-alpha5/OptiScalerNR-Launcher-Update-Linux.tar.gz",
-      "linuxUpdateSha256": "17a3f717fc7e4a27b1906b4219a6561bbbeb6b33563993e385a6fa7ce76cf8bc"
+      "version": "2.3.0-alpha1",
+      "tag": "v2.3.0-alpha1",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.0-alpha1",
+      "summaryZh": "品牌升级为 RedOtter；全套内置组件同步至最新（OptiScaler nightly-20261205、DLSSNR-AMD 0.1.0m10、OpenRR 0.1.8plus2、CameraFilters 3.0.2、RTX Remix MC 0.1.1-amd.4，清单新增 RedRT 0.2.0）；修复游戏扫描误识别修改器/辅助程序与更新链路安全问题",
+      "summaryEn": "Rebranded to RedOtter; refreshed all bundled components (OptiScaler nightly-20261205, DLSSNR-AMD 0.1.0m10, OpenRR 0.1.8plus2, CameraFilters 3.0.2, RTX Remix MC 0.1.1-amd.4, plus RedRT 0.2.0 in manifest); fixed trainer/helper EXE misdetection in game scanners and hardened update rollback",
+      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.0-alpha1/OptiScalerNR-Launcher-Update-Windows.zip",
+      "winUpdateSha256": "4fe2b9ec35c9d950542ac68cb7e231dd66c0f5eadbdae2b4fc00da593446edb9",
+      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.0-alpha1/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+      "linuxUpdateSha256": "118ff98226d6d9a085bbcec4a037b3b61f11ec0f74feca4674313e8c60149b6f"
     }
   },
   "optipatcher": {
