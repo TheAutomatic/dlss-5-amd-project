@@ -663,7 +663,7 @@ static class LauncherSmoke
                 File.WriteAllText(Path.Combine(pkgOld, "bundled-versions.json"),
                     "{\"dlssnr\":\"0.1.0m8\",\"openrr\":\"0.1.7.1plus6\",\"opensr\":\"0.1.0plus1\",\"cameraFilters\":\"1.1.2m1\",\"rtxRemixMc\":\"0.1.1-amd.3\"}");
                 File.WriteAllText(Path.Combine(bvUpdates, "updates-state.json"),
-                    "{\"checkedAt\":1796348000,\"lastStatus\":\"ok\",\"manifest\":{\"schema\":1," +
+                    "{\"directMetadata\":true,\"checkedAt\":1796348000,\"lastStatus\":\"ok\",\"manifest\":{\"schema\":1," +
                     "\"dlssnr\":{\"version\":\"" + compiledDlssnr + "\",\"layoutSchema\":1,\"minLauncherVersion\":\"2.2.0-alpha2\"}," +
                     "\"cameraFilters\":{\"version\":\"" + compiledCf + "\",\"layoutSchema\":1,\"minLauncherVersion\":\"2.2.0-alpha\"}}}");
                 bvMgr = Activator.CreateInstance(updType, new object[] { bvCfg, "2.2.0-alpha3" });
@@ -746,6 +746,8 @@ static class LauncherSmoke
                       (string)Member(selSlim, "Url64") == "https://github.com/a/b/slim64.zip" &&
                       (string)Member(selSlim, "Url32") == "https://github.com/a/b/win32.zip",
                     "SelectDlssnrWinAssets prioritizes slim launcher-x86_64 and pairs i686");
+                Check((string)Member(Member(selSlim, "Fallback64"), "Url") == "https://github.com/a/b/full64.zip",
+                    "SelectDlssnrWinAssets retains the full archive as fallback");
 
                 var fbArr = Array.CreateInstance(candType, 4);
                 fbArr.SetValue(mkCand("DLSSNR-AMD-lang-CJK-0.1.0.zip", "https://gitlab.com/a/b/cjk.zip", ""), 0);
@@ -779,7 +781,7 @@ static class LauncherSmoke
                     "ResolveActiveCameraFilters preserves cross-source upstream override");
 
                 File.WriteAllText(Path.Combine(bvUpdates, "updates-state.json"),
-                    "{\"checkedAt\":1796350000,\"lastStatus\":\"ok\",\"manifest\":{\"schema\":1," +
+                    "{\"directMetadata\":true,\"checkedAt\":1796350000,\"lastStatus\":\"ok\",\"manifest\":{\"schema\":1," +
                     "\"launcher\":{\"stable\":{\"version\":\"9.9.9\",\"tag\":\"v9.9.9\",\"url\":\"https://community.example.org/r\",\"winUpdateUrl\":\"https://community.example.org/u.zip\",\"winUpdateSha256\":\"" + new string('a', 64) + "\"}}}}");
                 var isoMgr = Activator.CreateInstance(updType, new object[] { bvCfg, "2.2.0-alpha3" });
                 setSourcesMethod.Invoke(isoMgr, new object[] { "https://community.example.org/manifest.json", "gitlab", "" });
@@ -807,7 +809,7 @@ static class LauncherSmoke
 
                 // Verify source cache retention across restart & ETag clear on source switch back to Default
                 File.WriteAllText(Path.Combine(bvUpdates, "updates-state.json"),
-                    "{\"checkedAt\":1796350000,\"lastStatus\":\"ok\",\"manifestEtag\":\"W/\\\"official-1\\\"\",\"sourceDlssnr\":\"gitlab\",\"manifest\":{\"schema\":1}}");
+                    "{\"directMetadata\":true,\"checkedAt\":1796350000,\"lastStatus\":\"ok\",\"manifestEtag\":\"W/\\\"official-1\\\"\",\"sourceDlssnr\":\"gitlab\",\"manifest\":{\"schema\":1}}");
                 var persistMgr = Activator.CreateInstance(updType, new object[] { bvCfg, "2.2.0-alpha3" });
                 setSourcesMethod.Invoke(persistMgr, new object[] { "", "gitlab", "" });
                 var pState = stateField.GetValue(persistMgr);

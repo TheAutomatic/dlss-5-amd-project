@@ -417,10 +417,7 @@ namespace OptScalerNR.Launcher
                 bool hasAsi = false;
                 try
                 {
-                    var hotPtr = _updates != null ? _updates.ResolveActiveOpenSr() : null;
-                    var hotRoot = hotPtr != null ? hotPtr.Dir : null;
-                    if (!string.IsNullOrEmpty(hotRoot) && File.Exists(Path.Combine(hotRoot, "OptiScaler", "plugins", "opensr-amd.asi")))
-                        hasAsi = true;
+                    hasAsi = _updates != null && !string.IsNullOrEmpty(_updates.ResolveActiveBinaryPath("opensr"));
                     if (!hasAsi)
                     {
                         var root = ResolveImportRoot();

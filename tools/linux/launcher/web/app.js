@@ -159,7 +159,7 @@ const STR = {
     upd_mirror_lbl: 'GitHub mirror (optional)',
     upd_mirror_ph: 'https://mirror.example.com/ (blank = direct)',
     upd_mirror_save: 'Save', upd_mirror_clear: 'Clear',
-    upd_net_hint: 'Used for update checks & downloads only; SHA-256 verification stays enforced.',
+    upd_net_hint: 'Update manifests come from the source. The mirror is used only for files with SHA-256 hashes from the manifest.',
     upd_mirror_saved: 'GitHub mirror updated',
     upd_src_lbl: 'Update sources (advanced)',
     upd_src_def: 'Default', upd_src_cust: 'Custom ({n})',
@@ -175,11 +175,12 @@ const STR = {
     upd_src_opt_cust: 'Custom repo URL',
     upd_src_save: 'Save & check', upd_src_reset: 'Reset default',
     upd_src_hint: 'Override mochizuki / CameraFilters with a GitHub or GitLab repo, or provide a community manifest.json (disables in-app launcher self-update).',
+    upd_src_manifest_invalid: 'The saved manifest URL is invalid. Using the default manifest until you correct or clear it.',
     upd_src_saved: 'Update sources updated',
     upd_src_reset_ok: 'Restored default update sources',
     upd_src_err: 'Source error',
     upd_src_empty_custom: 'Enter a valid GitHub or GitLab repository https:// URL.',
-    upd_src_confirm: 'You are configuring a third-party custom update source. Only use repositories or manifests you trust. Setting a custom manifest.json disables in-app launcher self-updates.\n\nSave and check for updates now?',
+    upd_src_confirm: 'Only use third-party repositories or manifests you trust. Component updates can install executable plugins and run shell scripts as your user. A custom manifest disables launcher self-updates, not component updates.\n\nSave and check for updates now?',
     upd_toast_n: 'Updated {n} item(s)', upd_toast_none: 'All components & data are up to date',
     upd_toast_reset: 'Restored bundled copy',
     upd_toast_avail: 'New version available: v{ver}', upd_toast_ok: 'Launcher is up to date',
@@ -327,7 +328,7 @@ const STR = {
     upd_mirror_lbl: 'GitHub 加速前缀（可选）',
     upd_mirror_ph: 'https://gh-proxy.com/（留空直连）',
     upd_mirror_save: '保存', upd_mirror_clear: '清空',
-    upd_net_hint: '仅用于更新检查与下载，仍强制执行 SHA-256 校验。',
+    upd_net_hint: '更新清单从源站获取；加速前缀仅用于清单中带 SHA-256 的文件。',
     upd_mirror_saved: '已保存加速前缀',
     upd_src_lbl: '更新源与自定义清单（高级）',
     upd_src_def: '默认源', upd_src_cust: '已自定义 ({n})',
@@ -343,11 +344,12 @@ const STR = {
     upd_src_opt_cust: '自定义仓库 URL',
     upd_src_save: '保存并检查', upd_src_reset: '恢复默认',
     upd_src_hint: '可为 mochizuki / CameraFilters 指定 GitHub 或 GitLab 仓库（dlssnr 自动优先极速精简包并兜底完整包），或填写社区 manifest.json（将禁用启动器一键自更新）。',
+    upd_src_manifest_invalid: '已保存的清单地址无效。修正或清除地址前将使用默认清单。',
     upd_src_saved: '已保存更新源配置',
     upd_src_reset_ok: '已恢复默认官方更新源',
     upd_src_err: '更新源错误',
     upd_src_empty_custom: '请输入有效的 GitHub 或 GitLab 仓库 https:// 地址。',
-    upd_src_confirm: '你正在配置第三方自定义更新源。请仅使用你信任的仓库或清单地址；配置自定义 manifest.json 后，将禁用启动器本体的一键自更新。\n\n确定保存并立即检查更新吗？',
+    upd_src_confirm: '请仅使用你信任的第三方仓库或清单。组件更新可安装可执行插件，并以你的用户身份运行脚本。自定义清单只禁用启动器本体的自更新，不限制组件更新。\n\n确定保存并立即检查更新吗？',
     upd_toast_n: '已更新 {n} 项组件/资料', upd_toast_none: '所有组件与资料均已是最新',
     upd_toast_reset: '已还原为内置版本',
     upd_toast_avail: '发现新版 v{ver}', upd_toast_ok: '启动器已是最新',
@@ -1315,7 +1317,7 @@ function updatesCardHtml() {
         <button class="btn sm" data-act="upd-src-save" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_src_save'))}</button>
         ${customSrcCount > 0 ? `<button class="btn sm subtle" data-act="upd-src-reset" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_src_reset'))}</button>` : ''}
       </div>
-      <div class="upd-disc-hint">${esc(t('upd_src_hint'))}</div>
+      <div class="upd-disc-hint">${esc(t(savedManifestUrl && !u.configuredManifestUrl ? 'upd_src_manifest_invalid' : 'upd_src_hint'))}</div>
     </div>` : ''}
   </div></div>`;
 }

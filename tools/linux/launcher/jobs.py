@@ -23,7 +23,7 @@ def build_command(pkg: Package, folder: str, action: str, route: str | None = No
                   style: str | None = None, lumenite: bool | None = None, dll: str | None = None,
                   install_sh_override: Path | None = None) -> list:
     """argv for install.sh. ``action`` is install | remove | logs."""
-    script = install_sh_override if (action == "install" and install_sh_override) else pkg.install_sh
+    script = install_sh_override or pkg.install_sh
     cmd = ["bash", str(script), str(folder)]
     if action == "remove":
         return cmd + ["remove"]

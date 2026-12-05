@@ -3,15 +3,60 @@ from __future__ import annotations
 
 import argparse
 import os
+import select
+import shutil
 import signal
+import subprocess
 import sys
 import threading
 from pathlib import Path
 
-from . import APP_NAME, desktop
+from . import APP_NAME, desktop, updates
 from .package import Package, find_package
 from .server import App, make_server, url_for
 from .state import State
+
+
+def _run_updated_launcher(cmd, root: Path, backup: str, env: dict) -> int | None:
+    reader, writer = os.pipe()
+    child = None
+    ready = False
+    try:
+        try:
+            child = subprocess.Popen(
+                cmd, cwd=root, pass_fds=(writer,),
+                env=dict(env, OPTISCALER_NR_READY_FD=str(writer)),
+            )
+        finally:
+            os.close(writer)
+        ready = bool(select.select([reader], [], [], 30)[0]) and os.read(reader, 1) == b"1"
+    except OSError as e:
+        print("Cannot restart the updated launcher: %s" % e, file=sys.stderr)
+    finally:
+        os.close(reader)
+    if ready:
+        prev = {}
+        if threading.current_thread() is threading.main_thread():
+            def forward(signum, _frame):
+                if child.poll() is None:
+                    try:
+                        child.send_signal(signum)
+                    except ProcessLookupError:
+                        pass
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                prev[sig] = signal.signal(sig, forward)
+        try:
+            shutil.rmtree(root / backup, ignore_errors=True)
+            return child.wait()
+        finally:
+            for sig, handler in prev.items():
+                signal.signal(sig, handler)
+    if child is not None:
+        if child.poll() is None:
+            child.kill()
+        child.wait()
+    updates.UpdateManager.restore_launcher_backup(root, backup)
+    return None
 
 
 def main(argv=None) -> int:
@@ -57,10 +102,19 @@ def main(argv=None) -> int:
     print("%s %s (%s) - %s" % (APP_NAME, pkg.version, pkg.arch, pkg.root or "no package"), flush=True)
     print("UI: %s" % url, flush=True)
 
+    stopping = False
     def stop(*_):
+        nonlocal stopping
+        if stopping:
+            return
+        stopping = True
         app.shutdown()
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
+    ready_fd = os.environ.pop("OPTISCALER_NR_READY_FD", "")
+    if ready_fd:
+        with os.fdopen(int(ready_fd), "wb") as ready:
+            ready.write(b"1")
 
     threading.Thread(target=app.watchdog, name="watchdog", daemon=True).start()
     if not args.no_browser:
@@ -75,11 +129,14 @@ def main(argv=None) -> int:
         app.quit.set()
         httpd.server_close()
     if getattr(app, "restart_requested", False) and pkg.root:
-        os.environ["OPTISCALER_NR_SESSION_TOKEN"] = app.token
-        os.environ["OPTISCALER_NR_PACKAGE"] = str(pkg.root)
         cmd = [sys.executable, "-m", "launcher", "--no-browser", "--port", str(app.port), "--package", str(pkg.root)]
-        os.chdir(str(pkg.root))
-        os.execv(sys.executable, cmd)
+        env = dict(os.environ, OPTISCALER_NR_SESSION_TOKEN=app.token, OPTISCALER_NR_PACKAGE=str(pkg.root))
+        status = _run_updated_launcher(cmd, pkg.root, app.launcher_backup, env)
+        if status is not None:
+            return 128 - status if status < 0 else status
+        print("Updated launcher did not start; restored the previous version.", file=sys.stderr)
+        os.chdir(pkg.root)
+        os.execve(sys.executable, cmd, env)
     return 0
 
 

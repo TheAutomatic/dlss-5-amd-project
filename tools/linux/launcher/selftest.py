@@ -17,11 +17,13 @@ from __future__ import annotations
 import argparse
 import copy
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import sqlite3
+import ssl
 import struct
 import subprocess
 import sys
@@ -33,11 +35,12 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from launcher import addons, desktop, jobs, library, presets, updates  # noqa: E402
+from launcher import addons, app as launcher_app, desktop, jobs, library, presets, updates  # noqa: E402
 from launcher.package import Package, find_package, is_package_root  # noqa: E402
 from launcher.server import App, make_server  # noqa: E402
 from launcher.state import State  # noqa: E402
@@ -620,6 +623,97 @@ class TestUpdates(unittest.TestCase):
         self.assertTrue(updates.is_prerelease("2.1.1-alpha4"))
         self.assertFalse(updates.is_prerelease("2.1.1"))
 
+    def test_metadata_never_falls_back_to_mirror(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "updates-state.json"
+            state_path.write_text(json.dumps({"manifest": {"schema": 1}, "manifestEtag": "old"}))
+            mgr = updates.UpdateManager(Path(tmp), None)
+            self.assertEqual(mgr._state, {})
+            with patch.object(updates, "_http_get_bytes", side_effect=OSError("offline")) as get, \
+                 patch.object(updates, "_head_releases_latest_tag", return_value="v9.0.0") as head, \
+                 patch.object(updates, "_network_disabled", return_value=False):
+                mgr.check(force=True, mirror="https://mirror.example.org/")
+                self.assertNotEqual(mgr._state["lastStatus"], "ok")
+                self.assertEqual(mgr._state["fallbackStableTag"], "v9.0.0")
+                self.assertFalse(mgr._state.get("checkedAt"))
+            self.assertEqual(get.call_count, 1)
+            self.assertFalse(get.call_args.kwargs.get("mirror"))
+            self.assertTrue(get.call_args.kwargs["same_host_only"])
+            self.assertFalse(head.call_args.kwargs.get("mirror"))
+
+    def test_same_host_only_download_stops_before_cross_host_request(self):
+        first = "https://github.com/repo/file.zip"
+        for location, allowed in (("/repo/moved.zip", True), ("https://release-assets.githubusercontent.com/file.zip", False)):
+            with self.subTest(location=location), patch.object(updates, "_open_https_once", side_effect=[
+                (302, {"Location": location}, b""), (200, {}, b"verified separately"),
+            ]) as request:
+                if allowed:
+                    self.assertEqual(updates._http_get_bytes(first, 1024, same_host_only=True)[1], b"verified separately")
+                    self.assertEqual(request.call_count, 2)
+                else:
+                    with self.assertRaisesRegex(ValueError, "cross-host"):
+                        updates._http_get_bytes(first, 1024, same_host_only=True)
+                    self.assertEqual(request.call_count, 1)
+
+    def test_system_proxy_respects_bypass_and_handles_invalid_urls(self):
+        for raw, bypass, expected in (
+            ("socks5h://proxy.example:1080", False, "socks5"),
+            ("socks5h://proxy.example:1080", True, "direct"),
+            ("socks5h://proxy.example:bad", False, "direct"),
+        ):
+            with self.subTest(raw=raw, bypass=bypass), \
+                 patch.object(urllib.request, "getproxies", return_value={"https": raw}), \
+                 patch.object(urllib.request, "proxy_bypass", return_value=bypass):
+                self.assertEqual(updates._resolve_system_proxy("github.com")["mode"], expected)
+        with patch.object(urllib.request, "getproxies", return_value={"https": "https://user@proxy.example"}), \
+             patch.object(urllib.request, "proxy_bypass", return_value=False):
+            with self.assertRaisesRegex(ValueError, "Authenticated"):
+                updates._resolve_system_proxy("github.com")
+
+    def test_chunked_tunnel_body_and_clean_tls_close(self):
+        payload = b"x" * 200_000
+        response = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+        response += b"%x\r\n" % len(payload) + payload + b"\r\n1\r\ny\r\n0\r\n\r\n"
+        stream = io.BytesIO(response)
+        stream.recv = stream.read
+        self.assertEqual(updates._read_http_response(stream, "GET", len(payload) + 1)[2], payload + b"y")
+        stream.seek(0)
+        with self.assertRaisesRegex(ValueError, "maximum"):
+            updates._read_http_response(stream, "GET", len(payload))
+        tls = object.__new__(updates._MemoryBioTlsStream)
+        tls._ssl_obj = Mock()
+        tls._ssl_obj.read.side_effect = ssl.SSLZeroReturnError
+        self.assertEqual(tls.recv(10), b"")
+
+    def test_invalid_manifest_url_keeps_valid_component_sources(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            state = State(home / "state.json")
+            state.update(lambda d: d["settings"].update({
+                "updateManifestUrl": "http://invalid.example/manifest.json",
+                "componentSources": {"dlssnr": "gitlab"},
+            }))
+            with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                app = App(Package(None), state, home=home)
+            status = app.updates.status()
+            self.assertEqual(status["configuredManifestUrl"], "")
+            self.assertEqual(status["items"]["dlssnr"]["configuredSource"], "gitlab")
+            self.assertIn("Ignoring invalid update manifest URL", stderr.getvalue())
+            app.updates.pkg = None
+            self.assertFalse(app.updates._min_version_ok("2.0.0"))
+
+    def test_close_delimited_tunnel_body(self):
+        payload = b"x" * 20_000
+        for maximum in (len(payload), len(payload) - 1, 1):
+            with self.subTest(maximum=maximum):
+                stream = io.BytesIO(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + payload)
+                stream.recv = stream.read
+                if maximum == len(payload):
+                    self.assertEqual(updates._read_http_response(stream, "GET", maximum)[2], payload)
+                else:
+                    with self.assertRaisesRegex(ValueError, "maximum"):
+                        updates._read_http_response(stream, "GET", maximum)
+
     def test_mirror_sanitizer_blocks_ssrf_and_http(self):
         self.assertEqual(updates.sanitize_mirror(""), "")
         self.assertEqual(updates.sanitize_mirror("https://gh-proxy.com"), "https://gh-proxy.com/")
@@ -698,6 +792,98 @@ class TestUpdates(unittest.TestCase):
         bad_ini = copy.deepcopy(good)
         bad_ini["presets"][0]["iniSource"] = "[EvilSection]\nFoo=Bar\n"
         self.assertIsNone(presets.validate_overlay(bad_ini))
+
+    def test_entry_script_recovers_interrupted_launcher_rename(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            entry = root / "OptiScalerNR-Launcher.sh"
+            shutil.copyfile(HERE.parent / entry.name, entry)
+            old = root / ".launcher-backup-deadbeef" / "launcher"
+            old.mkdir(parents=True)
+            (old / "__main__.py").write_text("print('restored launcher')\n")
+            result = subprocess.run(["bash", str(entry), "--version"], check=True, capture_output=True, text=True)
+            self.assertEqual(result.stdout.strip(), "restored launcher")
+            self.assertTrue((root / "launcher" / "__main__.py").is_file())
+            self.assertFalse(old.exists())
+
+    def test_failed_launcher_restart_restores_package_before_relaunch(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            backup = root / ".launcher-backup-deadbeef"
+            write(backup / "launcher" / "__main__.py", "print('previous launcher')\n")
+            write(backup / "VERSION", "2.1.0\n")
+            write(root / "launcher" / "__main__.py", "raise SystemExit(1)\n")
+            write(root / "VERSION", "2.2.0\n")
+            cmd = [sys.executable, "-m", "launcher"]
+            self.assertIsNone(launcher_app._run_updated_launcher(cmd, root, backup.name, os.environ))
+            self.assertFalse(backup.exists())
+            self.assertEqual((root / "VERSION").read_text(), "2.1.0\n")
+            self.assertEqual(subprocess.check_output(cmd, cwd=root, text=True).strip(), "previous launcher")
+
+    def test_confirmed_launcher_restart_discards_backup_and_waits_for_child(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            backup = root / ".launcher-backup-deadbeef"
+            write(backup / "launcher" / "__main__.py", "# previous launcher\n")
+            write(root / "launcher" / "__main__.py",
+                  "import os\nos.write(int(os.environ['OPTISCALER_NR_READY_FD']), b'1')\nraise SystemExit(7)\n")
+            cmd = [sys.executable, "-m", "launcher"]
+            self.assertEqual(launcher_app._run_updated_launcher(cmd, root, backup.name, os.environ), 7)
+            self.assertFalse(backup.exists())
+            self.assertTrue((root / "launcher" / "__main__.py").is_file())
+
+    def test_confirmed_launcher_restart_forwards_sigterm_to_child(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            backup = root / ".launcher-backup-deadbeef"
+            write(backup / "launcher" / "__main__.py", "# previous launcher\n")
+            write(root / "launcher" / "__main__.py",
+                  "import os, signal, sys, time\n"
+                  "signal.signal(signal.SIGTERM, lambda *_: sys.exit(42))\n"
+                  "os.write(int(os.environ['OPTISCALER_NR_READY_FD']), b'1')\n"
+                  "print('READY', flush=True)\n"
+                  "time.sleep(10)\n")
+            parent_code = (
+                "import os, signal, sys; from pathlib import Path; "
+                f"sys.path.insert(0, {str(HERE.parent)!r}); "
+                "from launcher import app; "
+                "signal.signal(signal.SIGTERM, lambda *_: None); "
+                f"root = Path({str(root)!r}); "
+                "rc = app._run_updated_launcher([sys.executable, '-m', 'launcher'], root, "
+                f"{backup.name!r}, os.environ); "
+                "sys.exit(0 if rc is None else rc)"
+            )
+            parent = subprocess.Popen([sys.executable, "-c", parent_code], stdout=subprocess.PIPE, text=True)
+            try:
+                self.assertEqual(parent.stdout.readline().strip(), "READY")
+                deadline = time.monotonic() + 5.0
+                while backup.exists() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertFalse(backup.exists())
+                parent.terminate()
+                self.assertEqual(parent.wait(timeout=5), 42)
+            finally:
+                if parent.poll() is None:
+                    parent.kill()
+                    parent.wait()
+                if parent.stdout:
+                    parent.stdout.close()
+
+    def test_jobs_and_updates_are_mutually_exclusive(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            fixture = ServerFixture(None, home, home / "state.json")
+            release = threading.Event()
+            try:
+                with fixture.app.operation():
+                    status, result = fixture.client.call("/api/install", {})
+                    self.assertEqual((status, result["error"]), (409, "busy"))
+                fixture.app.jobs.start("install", None, {}, runner=lambda _: (release.wait(5), 0)[1])
+                status, result = fixture.client.call("/api/updates/reset", {"target": "dlssnr"})
+                self.assertEqual((status, result["error"]), (409, "busy"))
+            finally:
+                release.set()
+                fixture.close()
 
     def test_updates_api_security_and_offline_isolation(self):
         old_env = os.environ.get("OPTISCALER_NO_NETWORK")
@@ -874,6 +1060,7 @@ class TestUpdates(unittest.TestCase):
                     ("DLSSNR-AMD/dlssnr-amd/readme.txt", b"m9"),
                     ("DLSSNR-AMD/optiscaler/asi/dlssnr-amd.asi", pe64),
                     ("DLSSNR-AMD/reshade/dlssnr_amd.addon64", pe64),
+                    *((f"DLSSNR-AMD/{rel}", b"payload") for rel in updates.DLSSNR_REQUIRED_FILES),
                     ("DLSSNR-AMD/compat.json", json.dumps({"component": "dlssnr", "layoutSchema": 1}).encode("utf-8")),
                 ]:
                     ti = _tf.TarInfo(rel)
@@ -965,26 +1152,38 @@ class TestUpdates(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mgr.apply_launcher_tarball(bad_buf.getvalue(), "2.2.0")
 
-            good_buf = _io.BytesIO()
-            with _tf.open(fileobj=good_buf, mode="w:gz") as tf:
-                for rel, content in [
-                    ("launcher/__main__.py", b"# new\n"),
-                    ("launcher/updates.py", b"# new\n"),
-                    ("launcher/web/app.js", b"// new\n"),
-                    ("OptiScalerNR-Launcher.sh", b"#!/bin/sh\n# new\n"),
-                    ("uninstall.sh", b"#!/bin/sh\n# new\n"),
-                    ("VERSION", b"2.2.0\n"),
-                ]:
-                    ti = _tf.TarInfo(rel)
-                    ti.size = len(content)
-                    tf.addfile(ti, _io.BytesIO(content))
-            res = mgr.apply_launcher_tarball(good_buf.getvalue(), "2.2.0")
+            def launcher_tarball(app_code):
+                buf = _io.BytesIO()
+                with _tf.open(fileobj=buf, mode="w:gz") as tf:
+                    for rel, content in [
+                        ("launcher/__main__.py", b"# new\n"),
+                        ("launcher/app.py", app_code),
+                        ("launcher/updates.py", b"# new\n"),
+                        ("launcher/web/app.js", b"// new\n"),
+                        ("OptiScalerNR-Launcher.sh", b"#!/bin/sh\n# new\n"),
+                        ("uninstall.sh", b"#!/bin/sh\n# new\n"),
+                        ("VERSION", b"2.2.0\n"),
+                    ]:
+                        ti = _tf.TarInfo(rel)
+                        ti.size = len(content)
+                        tf.addfile(ti, _io.BytesIO(content))
+                return buf.getvalue()
+
+            with self.assertRaises(subprocess.CalledProcessError):
+                mgr.apply_launcher_tarball(launcher_tarball(b"import missing_launcher_dependency\n"), "2.2.0")
+            self.assertTrue((pkg_root / "launcher" / "__main__.py").is_file())
+
+            res = mgr.apply_launcher_tarball(launcher_tarball(b"# new\n"), "2.2.0")
             self.assertTrue(res["ok"])
             self.assertEqual((pkg_root / "VERSION").read_text(encoding="utf-8").strip(), "2.2.0")
             meta = json.loads((pkg_root / "OptiScaler-NR-package.json").read_text(encoding="utf-8"))
             self.assertEqual(meta["version"], "2.2.0")
             self.assertEqual(meta["upstreamVersion"], "0.1.0m8")
             self.assertIn("bundled", (pkg_root / "install.sh").read_text(encoding="utf-8"))
+            self.assertTrue((pkg_root / res["backup"] / "launcher").is_dir())
+            mgr.restore_launcher_backup(pkg_root, res["backup"])
+            self.assertFalse((pkg_root / res["backup"]).exists())
+            self.assertEqual(json.loads((pkg_root / "OptiScaler-NR-package.json").read_text())["version"], "2.1.1-alpha6")
 
     def test_multi_source_sanitizers_selection_and_isolation(self):
         import io as _io
@@ -1021,6 +1220,7 @@ class TestUpdates(unittest.TestCase):
         self.assertIsNotNone(sel_slim)
         self.assertEqual(sel_slim["url"], slim["url"])
         self.assertTrue(sel_slim["isSlim"])
+        self.assertEqual(sel_slim["fallback"], full)
         sel_fallback = updates._select_dlssnr_linux_asset([cjk, win, full, i686], "x86_64")
         self.assertIsNotNone(sel_fallback)
         self.assertEqual(sel_fallback["url"], full["url"])
@@ -1072,6 +1272,8 @@ class TestUpdates(unittest.TestCase):
                     ("dlssnr-amd/shaders/a.spv", b"SPV"),
                     ("reshade/dlssnr_amd.addon64", pe64),
                     ("optiscaler/asi/dlssnr-amd.asi", pe64),
+                    ("optiscaler/release/OptiScaler.dll", pe64),
+                    *((rel, b"payload") for rel in updates.DLSSNR_REQUIRED_FILES),
                 ]:
                     ti = _tf.TarInfo(rel)
                     ti.size = len(data)
@@ -1083,6 +1285,18 @@ class TestUpdates(unittest.TestCase):
             self.assertIsNotNone(ov)
             self.assertEqual(ov["version"], "0.1.0-hotfix")
             self.assertEqual(ov["source"], "gitlab")
+            pointer_file = ov["path"].parent / "active.json"
+            pointer = json.loads(pointer_file.read_text(encoding="utf-8"))
+            legacy_pointer = dict(pointer)
+            del legacy_pointer["bundledAtInstall"]
+            pointer_file.write_text(json.dumps(legacy_pointer), encoding="utf-8")
+            self.assertIsNotNone(mgr.active_dlssnr_override())
+            mgr.sweep_stale_updates()
+            self.assertIsNotNone(mgr.active_dlssnr_override())
+            pointer_file.write_text(json.dumps(pointer), encoding="utf-8")
+            pkg.meta["upstreamVersion"] = "0.1.0m10"
+            self.assertIsNone(mgr.active_dlssnr_override())
+            pkg.meta["upstreamVersion"] = "0.1.0m9"
 
             # Custom manifest disables in-app launcher self-update even if linuxUpdateUrl is present
             mgr.set_sources("https://community.example.org/manifest.json", {"dlssnr": "gitlab"})
@@ -1124,6 +1338,7 @@ class TestUpdates(unittest.TestCase):
             persist_cache = d / "persist-cache"
             (persist_cache).mkdir(parents=True)
             (persist_cache / "updates-state.json").write_text(json.dumps({
+                "directMetadata": True,
                 "checkedAt": 1796350000,
                 "lastStatus": "ok",
                 "manifestEtag": 'W/"etag-1"',
@@ -1155,6 +1370,7 @@ class TestUpdates(unittest.TestCase):
                 "version": "0.1.0-hotfix",
                 "sha256": "a" * 64,
                 "source": "gitlab",
+                "bundledAtInstall": "0.1.0m9",
             }), encoding="utf-8")
             orr_root = sweep_cache / "updates" / "openrr"
             (orr_root / obs_sha).mkdir(parents=True)

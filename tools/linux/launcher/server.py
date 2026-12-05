@@ -16,9 +16,11 @@ import json
 import mimetypes
 import os
 import secrets
+import sys
 import threading
 import time
 import traceback
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -78,6 +80,7 @@ class App:
         self.port = 0
         self.entry_script = entry_script
         self.restart_requested = False
+        self.launcher_backup = ""
         self._games = None
         self._games_lock = threading.Lock()
         self._updates_lock = threading.Lock()
@@ -85,9 +88,9 @@ class App:
         self.updates = updates.UpdateManager(self.cache_dir, pkg)
         init_s = state.snapshot().get("settings") or {}
         try:
-            self.updates.set_sources(init_s.get("updateManifestUrl") or "", init_s.get("componentSources"))
-        except ValueError:
-            pass
+            self.configure_update_sources(init_s)
+        except ValueError as e:
+            print("Ignoring invalid component update sources: %s" % e, file=sys.stderr)
         self.last_seen = time.monotonic()
         self.ever_connected = False
         self.wait_for_first_contact = wait_for_first_contact
@@ -95,6 +98,14 @@ class App:
         self._streams_lock = threading.Lock()
         self.quit = threading.Event()
         self.httpd = None
+
+    def configure_update_sources(self, settings: dict) -> None:
+        try:
+            manifest_url = updates.sanitize_manifest_url(settings.get("updateManifestUrl") or "")
+        except ValueError as e:
+            print("Ignoring invalid update manifest URL: %s" % e, file=sys.stderr)
+            manifest_url = ""
+        self.updates.set_sources(manifest_url, settings.get("componentSources"))
 
     def include_prerelease(self, settings: dict | None = None) -> bool:
         s = settings if settings is not None else self.state.snapshot().get("settings", {})
@@ -166,7 +177,7 @@ class App:
 
     def watchdog(self) -> None:
         while not self.quit.wait(2.0):
-            if self.jobs.busy() or self.streams > 0:
+            if self.jobs.busy() or self._updates_lock.locked() or self.streams > 0:
                 self.last_seen = time.monotonic()
                 continue
             idle = time.monotonic() - self.last_seen
@@ -181,14 +192,30 @@ class App:
                 self.shutdown()
 
     def shutdown(self) -> None:
-        if self.quit.is_set():
-            return
-        self.quit.set()
-        if self.httpd:
-            threading.Thread(target=self.httpd.shutdown, daemon=True).start()
+        with self._updates_lock:
+            if self.quit.is_set():
+                return
+            self.quit.set()
+            if self.httpd:
+                threading.Thread(target=self.httpd.shutdown, daemon=True).start()
 
     # -- jobs -----------------------------------------------------------------------------------
+    @contextmanager
+    def operation(self):
+        if not self._updates_lock.acquire(blocking=False):
+            raise ApiError(409, "busy", "Another operation is still running.")
+        try:
+            if self.jobs.busy() or self.restart_requested or self.quit.is_set():
+                raise ApiError(409, "busy", "Another operation is still running.")
+            yield
+        finally:
+            self._updates_lock.release()
+
     def start_install(self, body: dict):
+        with self.operation():
+            return self._start_install(body)
+
+    def _start_install(self, body: dict):
         g = self.game(str(body.get("id") or ""))
         folder = g["folder"]
         if not self.pkg.ok:
@@ -247,6 +274,7 @@ class App:
 
         active_lang = (self.state.snapshot().get("settings", {}).get("lang") or default_lang())
         post_step = None
+        install_sh_ov = None
         if route == "rtx-remix-mc":
             cmd = None
             op_override = self.updates.active_optipatcher_path() if want_optipatcher else None
@@ -305,19 +333,27 @@ class App:
                     "launch": job.result.get("launch"), "launchAlt": job.result.get("launchAlt"),
                     "gameId": g["id"], "name": g["name"], "time": int(time.time()),
                     "package": str(self.pkg.root), "arch": self.pkg.arch,
+                    "hotInstaller": bool(install_sh_ov and install_sh_ov != self.pkg.install_sh),
                 }
                 self.state.update(lambda d: d["installs"].__setitem__(folder, rec))
             self.refresh_game(g["id"])
         return self._start("install", cmd, meta, done, post_step=post_step, runner=runner)
 
     def start_simple(self, kind: str, body: dict):
+        with self.operation():
+            return self._start_simple(kind, body)
+
+    def _start_simple(self, kind: str, body: dict):
         g = self.game(str(body.get("id") or ""))
         folder = g["folder"]
         if not self.pkg.ok:
             raise ApiError(400, "no_package", "The package payload (install.sh) was not found.")
         if not Path(folder).is_dir():
             raise ApiError(400, "folder_missing", "The game folder does not exist: %s" % folder)
-        cmd = build_command(self.pkg, folder, kind)
+        record = self.state.snapshot()["installs"].get(folder, {})
+        override = self.updates.active_dlssnr_override() if record.get("hotInstaller") else None
+        cmd = build_command(self.pkg, folder, kind,
+                            install_sh_override=override["path"] / "install.sh" if override else None)
         meta = {"gameId": g["id"], "name": g["name"], "folder": folder}
 
         def done(job):
@@ -651,7 +687,7 @@ class Handler(BaseHTTPRequestHandler):
         if clean_manifest_url is not None or clean_sources is not None:
             s_now = snap.get("settings") or {}
             with self.app._updates_lock:
-                self.app.updates.set_sources(s_now.get("updateManifestUrl") or "", s_now.get("componentSources"))
+                self.app.configure_update_sources(s_now)
         inc_pre = self.app.include_prerelease(snap["settings"])
         return {
             "ok": True,
@@ -675,8 +711,6 @@ class Handler(BaseHTTPRequestHandler):
         return {"ok": True, "updates": st}
 
     def api_updates_apply(self, q, b):
-        if self.app.jobs.busy():
-            raise ApiError(409, "busy", "Another operation is still running.")
         target = str(b.get("target") or "").strip()
         if target not in ("dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
             raise ApiError(400, "bad_target", "Unknown update target: %s" % target)
@@ -694,8 +728,10 @@ class Handler(BaseHTTPRequestHandler):
         mirror = s.get("githubMirror") or ""
         proxy = self.app.proxy_config(s)
         try:
-            with self.app._updates_lock:
+            with self.app.operation():
                 res = self.app.updates.apply(target=target, mirror=mirror, include_prerelease=inc_pre, proxy=proxy)
+        except ApiError:
+            raise
         except ValueError as e:
             raise ApiError(400, "update_invalid", str(e))
         except Exception as e:
@@ -712,13 +748,11 @@ class Handler(BaseHTTPRequestHandler):
         }
 
     def api_updates_reset(self, q, b):
-        if self.app.jobs.busy():
-            raise ApiError(409, "busy", "Another operation is still running.")
         target = str(b.get("target") or "").strip()
         if target not in ("dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay"):
             raise ApiError(400, "bad_target", "Unknown reset target: %s" % target)
         inc_pre = self.app.include_prerelease()
-        with self.app._updates_lock:
+        with self.app.operation():
             res = self.app.updates.reset(target=target, include_prerelease=inc_pre)
         ov_path = self.app.updates.active_presets_overlay_path()
         return {
@@ -730,18 +764,15 @@ class Handler(BaseHTTPRequestHandler):
         }
 
     def api_updates_self_update(self, q, b):
-        if self.app.jobs.busy():
-            raise ApiError(409, "busy", "Another operation is still running.")
         snap = self.app.state.snapshot()
         s = snap.get("settings") or {}
         inc_pre = self.app.include_prerelease(s)
         mirror = s.get("githubMirror") or ""
         proxy = self.app.proxy_config(s)
         try:
-            with self.app._updates_lock:
-                if self.app.restart_requested:
-                    raise ApiError(409, "restarting", "Restart already in progress.")
+            with self.app.operation():
                 res = self.app.updates.self_update_launcher(include_prerelease=inc_pre, mirror=mirror, proxy=proxy)
+                self.app.launcher_backup = res["backup"]
                 self.app.restart_requested = True
         except ApiError:
             raise
