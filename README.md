@@ -16,13 +16,9 @@
 > [!IMPORTANT]
 > **源码公开 · 完全免费 · 严禁倒卖与抹除署名**：本项目启动器与脚本基于 **[PolyForm Noncommercial License 1.0.0](LICENSE)** 开源，仅限个人非商业使用，严禁有偿售卖、收费整合包/网盘/群分发及收费代安装。**二次修改/衍生分发须严格遵守 [NOTICE](NOTICE)**：允许署二改作者名，但必须完整保留原始作者（`TheAutomatic`）与全部上游作者署名、官方仓库链接及 `Required Notice:` 声明，严禁移除署名或篡改二进制信息/版本号冒充原创。如付费购买请立即申请退款并举报卖家！详见[第 6 节：免费声明、署名与非商业许可](#6-免费声明署名与非商业许可)。
 >
-> **📌 分支与版本说明**：早期历史开发记录保留在 **`main`** 分支；自 **`v2.0`** 起，本项目重构为更轻量的图形化启动器，以方便日常使用并使后续开发更清晰顺畅。若需查阅 `1.x` 旧版历史说明文档，请点击查看 **[旧版中文说明 (Legacy README)](docs/legacy-readme/README.md)**。
->
-> **🎉 v2.x 架构与全套组件生态**：采用 **“官方原版 OptiScaler + 按需挂载独立 `.asi` 图形插件群 + 多模式兼容路线 + 图形化一站式启动器”** 解耦架构，统一管理 **OptiScaler + OptiPatcher**、**DLSSNR-AMD（DLSS 神经渲染）**、**OpenRR（DLSS 光线重建）**、**RedRT Vulkan 光追层诊断与支持**、**RTX Remix for Minecraft AMD 补丁**、**CameraFilters（相机滤镜与后期）** 以及 **OpenSR（DLSS 超分）**，覆盖 **OptiScaler / 独立直通 (Standalone) / ReShade 兼容（D3D9–D3D12 & Vulkan，含 32/64 位游戏）/ RTX Remix for Minecraft (Java 版)** 四大部署模式，并提供 **Linux / SteamOS (Proton)** 独立发行包与图形启动器。
+> **📌 分支与版本说明**：早期历史开发记录保留在 **`main`** 分支；自 **`v2.0`** 起，本项目重构为更轻量的图形化启动器，方便日常使用与后续开发。旧版 `1.x` 文档见 **[Legacy README](docs/legacy-readme/README.md)**。
 
-**特别感谢**：各位用户的测试与反馈意见，以及 Bilibili 数十位热心网友共同参与设计水獭品牌图标！
-
-本项目提供 **Fluent UI** 图形化启动器（Windows **`OptiScalerNRLauncher.exe`** / Linux **`OptiScalerNR-Launcher.sh`**），支持自动扫描 Steam / Epic / GOG / XBOX / Heroic / Lutris 游戏库、结合 PE 导入表与 OptiScaler Wiki 智能推荐部署模式与注入代理、一键离线提取/合成模型权重与组件热更新，按需勾选并部署 **官方原版 OptiScaler**、**OptiPatcher**、**DLSSNR-AMD (`dlssnr-amd.asi`)**、**OpenRR (`openrr-amd.asi`)**、**RTX Remix for Minecraft AMD 补丁**、**CameraFilters (`CameraFilters.asi`)** 与 **OpenSR (`opensr-amd.asi`)**，并内置 **RedRT Vulkan 光追层诊断与一键同步**、INI 配置预设、Mochizuki 快捷键自定义与 `MZ5` 画风分享码管理，让 **AMD 显卡** 在各类 DX9 / DX10 / DX11 / DX12 / Vulkan 游戏中轻松统一管理全套 OptiScaler 与 AMD 图形插件生态。
+**特别感谢**：各位用户的测试与反馈，以及 Bilibili 数十位热心网友共同参与设计水獭图标！
 
 **项目主页：[github.com/TheAutomatic/dlss-5-amd-project](https://github.com/TheAutomatic/dlss-5-amd-project)**
 
