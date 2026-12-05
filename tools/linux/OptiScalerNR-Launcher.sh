@@ -41,6 +41,7 @@ if [[ ! -e "$here/launcher" ]]; then
 fi
 [[ -f "$here/launcher/__main__.py" ]] || fail "launcher/ is missing next to $0; extract the whole package again."
 
+cd -- "$here"
 export OPTISCALER_NR_ENTRY="$here/OptiScalerNR-Launcher.sh"
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}"
