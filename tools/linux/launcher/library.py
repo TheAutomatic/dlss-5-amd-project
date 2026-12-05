@@ -121,7 +121,8 @@ _SKIP_EXE = re.compile(
     r".*launcher.*|.*redist.*|.*uploader.*|easyanticheat.*|eac.*|battleye.*|be_service.*|.*prereq.*|"
     r"dotnet.*|ndp\d+.*|physx.*|oalinst|.*cefprocess.*|.*helper.*|.*updater?.*|.*patcher.*|7z.*|"
     r"unitycrashhandler.*|quicksfv|.*touchup.*|.*cleanup.*|cefsharp.*|crs-.*|zfgamebrowser|"
-    r"subprocess|python.*|steamerrorreporter.*|steamservice)\.exe$")
+    r"subprocess|python.*|steamerrorreporter.*|steamservice|"
+    r".*trainer.*|.*cheatengine.*|(?:.*[_\-\s.])?cheats?(?:[_\-\s.\d].*)?)\.exe$")
 _SKIP_DIRS = {
     "_commonredist", "commonredist", "redist", "_redist", "redistributables", "__installer", "installer",
     "installers", "directx", "vcredist", "easyanticheat", "battleye", "support", "prerequisites",

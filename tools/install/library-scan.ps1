@@ -2,8 +2,10 @@
 function Test-OptScalerGameExeName([string]$name) {
     return $name -match '(?i)\.exe$' -and
         $name -notmatch '(?i)^(setup|install|unins|crash|unitycrash|vc_redist|dxsetup|easyanticheat|eac_|battleye|beclient|beservice|unrealcef|epicwebhelper|webview|cefsubprocess|shadercompile|bugsplat|crs-|redprelauncher|larilauncher|2klauncher|8za|7za|checkenv).*\.exe$' -and
-        $name -notmatch '(?i)(prelauncher|launcher|crashreport|crashhandler|crs-handler|errorreporter|updater|patcher|uninstaller|benchmark|dedicatedserver)\.exe$' -and
-        $name -notmatch '(?i)^(gamelaunchhelper|person-worker|activationui|cleanup|touchup|config)\.exe$'
+        $name -notmatch '(?i)(prelauncher|launcher|crashreport|crashhandler|crs-handler|errorreporter|updater|patcher|uninstaller|installer|setup|benchmark|dedicatedserver)\.exe$' -and
+        $name -notmatch '(?i)^(gamelaunchhelper|person-worker|activationui|cleanup|touchup|config)\.exe$' -and
+        $name -notmatch '(?i)(trainer|cheatengine).*\.exe$' -and
+        $name -notmatch '(?i)(?:^|[_\-\s\.])(setup|installer|cheats?)(?:[_\-\s\.\d].*)?\.exe$'
 }
 
 function Test-OptScalerUpscalerAnchor([string]$exeDir) {
@@ -43,6 +45,7 @@ function Get-OptScalerPrimaryExes([string]$dir, [int]$depth = 4) {
     if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return @() }
     $rootFull = try { [IO.Path]::GetFullPath($dir).TrimEnd('\','/') } catch { $dir }
     if ($rootFull -match '\\WindowsApps(?:\\|$)') { return @() }
+    $rootKey = ([IO.Path]::GetFileName($rootFull) -replace '[^A-Za-z0-9]', '').ToLowerInvariant()
     $queue = New-Object System.Collections.Generic.Queue[object]
     $queue.Enqueue(@{ Path = $dir; Depth = 0 })
     $seen = 0
@@ -79,7 +82,9 @@ function Get-OptScalerPrimaryExes([string]$dir, [int]$depth = 4) {
             if (-not (Test-OptScalerGameExeName $leaf)) { continue }
             $rank = Get-OptScalerExeRank $entry $rootFull $cur.Depth
             $len = try { (Get-Item -LiteralPath $entry -Force -ErrorAction Stop).Length } catch { 0L }
-            [void]$found.Add(@{ path = $entry; rank = $rank; name = $leaf; length = [long]$len })
+            $stemKey = ([IO.Path]::GetFileNameWithoutExtension($leaf) -replace '[^A-Za-z0-9]', '').ToLowerInvariant()
+            $rootMatch = if ($rootKey.Length -ge 3 -and $stemKey -eq $rootKey) { 0 } else { 1 }
+            [void]$found.Add(@{ path = $entry; rank = $rank; rootMatch = $rootMatch; name = $leaf; length = [long]$len })
         }
         } catch { } finally { if ($entries) { $entries.Dispose() } }
         foreach ($sd in ($subDirs | Sort-Object {
@@ -91,7 +96,7 @@ function Get-OptScalerPrimaryExes([string]$dir, [int]$depth = 4) {
             $queue.Enqueue(@{ Path = $sd; Depth = $cur.Depth + 1 })
         }
     }
-    return @($found | Sort-Object { $_.rank }, { $_.name }, { -([long]$_.length) }, { $_.path } | Select-Object -First 8)
+    return @($found | Sort-Object { $_.rank }, { $_.rootMatch }, { -([long]$_.length) }, { $_.name }, { $_.path } | Select-Object -First 8)
 }
 
 function Get-OptScalerXboxExes([string]$dir) {

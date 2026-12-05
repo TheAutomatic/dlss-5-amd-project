@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,6 +14,8 @@ namespace OptScalerNR.Launcher
         public string Path, RelativePath, Architecture, Evidence;
         public string[] Apis;
         public bool Auxiliary;
+        public bool MatchesRootName;
+        public long FileLength;
         public int Rank;
         public string FileName { get { return System.IO.Path.GetFileName(Path); } }
     }
@@ -113,11 +116,32 @@ namespace OptScalerNR.Launcher
             }
             return false;
         }
+        static string NormalizeName(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            var chars = new char[text.Length];
+            int n = 0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) chars[n++] = c;
+                else if (c >= 'A' && c <= 'Z') chars[n++] = (char)(c + ('a' - 'A'));
+            }
+            return new string(chars, 0, n);
+        }
+        internal static bool MatchesFolderName(string exePath, string folderPath)
+        {
+            var stem = NormalizeName(System.IO.Path.GetFileNameWithoutExtension(exePath));
+            var folder = NormalizeName(System.IO.Path.GetFileName(folderPath == null ? "" : folderPath.TrimEnd('\\', '/')));
+            return stem.Length >= 3 && string.Equals(stem, folder, StringComparison.Ordinal);
+        }
         internal static bool Auxiliary(string path)
         {
             var name=System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
             if(new[] {"setup","install","unins","crash","unitycrash","vc_redist","dxsetup","easyanticheat","eac_","battleye","beclient","beservice","unrealcef","epicwebhelper","webview","cefsubprocess","person-worker","gamelaunchhelper","shadercompile","bugsplat","crs-","redprelauncher","larilauncher","2klauncher","activationui","cleanup","touchup","8za","7za","checkenv"}.Any(p=>name.StartsWith(p,StringComparison.Ordinal)))return true;
-            return new[] {"prelauncher","launcher","crashreport","crashhandler","crs-handler","errorreporter","updater","patcher","uninstaller","benchmark","dedicatedserver"}.Any(s=>name.EndsWith(s,StringComparison.Ordinal));
+            if(new[] {"prelauncher","launcher","crashreport","crashhandler","crs-handler","errorreporter","updater","patcher","uninstaller","installer","setup","benchmark","dedicatedserver"}.Any(s=>name.EndsWith(s,StringComparison.Ordinal)))return true;
+            if(name.IndexOf("trainer",StringComparison.Ordinal)>=0 || name.IndexOf("cheatengine",StringComparison.Ordinal)>=0)return true;
+            return Regex.IsMatch(name,@"(?:^|[_\-\s\.])(setup|installer|cheats?)(?:$|[_\-\s\.\d])");
         }
         static bool HasUpscalerAnchor(string exeDir)
         {
@@ -154,8 +178,11 @@ namespace OptScalerNR.Launcher
             if(path.IndexOf("shipping.exe",StringComparison.OrdinalIgnoreCase)>=0)rank-=3;
             if(rel.IndexOf("x64_dx12",StringComparison.OrdinalIgnoreCase)>=0 || rel.IndexOf("dx12",StringComparison.OrdinalIgnoreCase)>=0)rank-=4;
             if(HasUpscalerAnchor(System.IO.Path.GetDirectoryName(path)))rank-=10;
+            long fileLength=0;
+            try { fileLength=new FileInfo(path).Length; } catch { }
+            bool matchesRoot=MatchesFolderName(path,root);
             return new ExeCandidate {Path=path,RelativePath=rel,Architecture=image.Architecture,
-                Apis=apis.OrderBy(a=>a).ToArray(),Evidence=evidence,Auxiliary=auxiliary,Rank=rank};
+                Apis=apis.OrderBy(a=>a).ToArray(),Evidence=evidence,Auxiliary=auxiliary,MatchesRootName=matchesRoot,FileLength=fileLength,Rank=rank};
         }
         sealed class State
         {
@@ -163,7 +190,7 @@ namespace OptScalerNR.Launcher
             public readonly List<ExeCandidate> Found=new List<ExeCandidate>();
             public int Directories,Executables;
             public bool Limited;
-            public FolderScanResult Snapshot(bool partial) { lock(Gate) return new FolderScanResult {Candidates=Found.OrderBy(c=>c.Rank).ThenBy(c=>c.RelativePath,StringComparer.OrdinalIgnoreCase).ToArray(),Partial=partial||Limited,Directories=Directories,Executables=Executables}; }
+            public FolderScanResult Snapshot(bool partial) { lock(Gate) return new FolderScanResult {Candidates=Found.OrderBy(c=>c.Rank).ThenBy(c=>c.MatchesRootName?0:1).ThenByDescending(c=>c.FileLength).ThenBy(c=>c.RelativePath,StringComparer.OrdinalIgnoreCase).ToArray(),Partial=partial||Limited,Directories=Directories,Executables=Executables}; }
         }
         sealed class DirectoryItem { public string Path; public int Depth,Priority; }
         static int Priority(string path)

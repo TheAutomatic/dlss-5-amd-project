@@ -217,6 +217,22 @@ class TestExeDiscovery(unittest.TestCase):
             make_pe(only_helpers / "GameLauncher.exe", 64, 100)
             self.assertEqual(library.find_game_exe(only_helpers).name, "GameLauncher.exe")
 
+            # Trainers / cheat tools in the game directory must not win over the real game exe.
+            mhw = t / "MonsterHunterWilds"
+            make_pe(mhw / "DaMueTrainer_Setup_1.1.7.exe", 64, 500000)
+            make_pe(mhw / "FLiNGTrainer.exe", 64, 900000)
+            make_pe(mhw / "CheatEngine-x86_64.exe", 64, 800000)
+            make_pe(mhw / "MonsterHunterWilds.exe", 64, 100000)
+            self.assertEqual(library.find_game_exe(mhw).name, "MonsterHunterWilds.exe")
+            self.assertEqual(library.resolve_game_folder(mhw)[1].name, "MonsterHunterWilds.exe")
+
+            # Negative guard: legitimate "Train..." game titles must not be filtered as trainers.
+            tsw = t / "TrainSimWorld"
+            make_pe(tsw / "TrainSimWorld.exe", 64, 50000)
+            make_pe(tsw / "OtherHelper.exe", 64, 5000)
+            self.assertFalse(library._SKIP_EXE.match("TrainSimWorld.exe"))
+            self.assertEqual(library.find_game_exe(tsw).name, "TrainSimWorld.exe")
+
 
 class TestDetection(unittest.TestCase):
     def setUp(self):

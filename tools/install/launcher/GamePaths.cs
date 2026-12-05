@@ -580,15 +580,30 @@ namespace OptScalerNR.Launcher
         {
             try
             {
+                string best = null;
+                bool bestMatch = false;
+                long bestLen = -1;
                 foreach (var f in Directory.GetFiles(dir, "*.exe"))
                 {
                     var name = Path.GetFileName(f).ToLowerInvariant();
-                    if (name.StartsWith("unins", StringComparison.Ordinal) ||
-                        name == "nr_present_probe.exe" ||
+                    if (name == "nr_present_probe.exe" ||
+                        FolderGameScanner.Auxiliary(f) ||
                         name.IndexOf("crash", StringComparison.Ordinal) >= 0)
                         continue;
-                    return f;
+                    long len = 0;
+                    try { len = new FileInfo(f).Length; } catch { }
+                    bool match = FolderGameScanner.MatchesFolderName(f, dir);
+                    if (best == null ||
+                        (match && !bestMatch) ||
+                        (match == bestMatch && len > bestLen) ||
+                        (match == bestMatch && len == bestLen && StringComparer.OrdinalIgnoreCase.Compare(f, best) < 0))
+                    {
+                        best = f;
+                        bestMatch = match;
+                        bestLen = len;
+                    }
                 }
+                return best;
             }
             catch { }
             return null;
