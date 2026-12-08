@@ -3195,7 +3195,7 @@ namespace OptScalerNR.Launcher
         public static bool IsLayoutSchemaSupported(string component, int layoutSchema)
         {
             var eff = layoutSchema <= 0 ? 1 : layoutSchema;
-            if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase)) return eff == 1;
+            if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
             if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase)) return eff == 1;
@@ -3204,10 +3204,10 @@ namespace OptScalerNR.Launcher
             return true;
         }
 
-        void VerifyArchiveCompatJson(string stageDir, string component)
+        int VerifyArchiveCompatJson(string stageDir, string component)
         {
             var path = Path.Combine(stageDir, "compat.json");
-            if (!File.Exists(path)) return;
+            if (!File.Exists(path)) return 1;
             if (IsReparsePoint(path)) throw new InvalidDataException(component + " archive contains symlinked compat.json.");
             var info = new FileInfo(path);
             if (info.Length <= 0 || info.Length > 16384)
@@ -3219,10 +3219,12 @@ namespace OptScalerNR.Launcher
             if (meta == null) throw new InvalidDataException(component + " archive compat.json empty.");
             if (!string.IsNullOrWhiteSpace(meta.Component) && !string.Equals(meta.Component.Trim(), component, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Archive compat.json component mismatch: expected " + component + ", got " + meta.Component + ".");
+            var effSchema = meta.LayoutSchema > 0 ? meta.LayoutSchema : 1;
             if (meta.LayoutSchema > 0 && !IsLayoutSchemaSupported(component, meta.LayoutSchema))
                 throw new InvalidDataException(component + " archive layoutSchema " + meta.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
             if (!string.IsNullOrWhiteSpace(meta.MinLauncherVersion) && !MeetsMinVersion(meta.MinLauncherVersion))
                 throw new InvalidDataException(component + " archive requires launcher >= " + meta.MinLauncherVersion + ".");
+            return effSchema;
         }
 
         public bool StageOpenRrZip(byte[] zipBytes, string version, string sha256Hex, string updated)
@@ -3366,7 +3368,7 @@ namespace OptScalerNR.Launcher
             try
             {
                 SafeExtractZip(zip64Bytes, stage, null, false, MaxDlssnrExtractedBytes, MaxDlssnrEntries);
-                VerifyArchiveCompatJson(stage, "dlssnr");
+                var layoutSchema = VerifyArchiveCompatJson(stage, "dlssnr");
 
                 // Map upstream DLSSNR-AMD Windows archive paths to the launcher's expected runtime layout.
                 CopyNormalizedFirst(stage, stage, new[] { "optiscaler/asi/dlssnr-amd.asi" }, "OptiScaler/plugins/dlssnr-amd.asi", false);
@@ -3399,9 +3401,23 @@ namespace OptScalerNR.Launcher
                 if (!File.Exists(asi)) asi = Path.Combine(stage, "dlssnr-amd.asi");
                 if (!IsValidPeFile(asi, true, true, 64 * 1024 * 1024))
                     throw new InvalidDataException("DLSSNR-AMD archive missing valid 64-bit dlssnr-amd.asi.");
-                if (!Directory.Exists(Path.Combine(stage, "dlssnr-amd", "shaders")) ||
-                    !Directory.Exists(Path.Combine(stage, "dlssnr-amd", "aco")))
+                var shadersDir = Path.Combine(stage, "dlssnr-amd", "shaders");
+                var acoDir = Path.Combine(stage, "dlssnr-amd", "aco");
+                if (!Directory.Exists(shadersDir) || !Directory.Exists(acoDir))
                     throw new InvalidDataException("DLSSNR-AMD archive missing shaders or aco directory.");
+                var hasRdna4V2 = File.Exists(Path.Combine(acoDir, "rdna4", "d3d12_outer.nra"));
+                var hasRdna4V1 = File.Exists(Path.Combine(acoDir, "d3d12_outer.nra"));
+                if (layoutSchema == 2)
+                {
+                    if (!hasRdna4V2 || !File.Exists(Path.Combine(acoDir, "rdna3", "d3d12_outer.nra")))
+                        throw new InvalidDataException("DLSSNR-AMD layoutSchema 2 archive missing aco/rdna4 or aco/rdna3 d3d12_outer.nra.");
+                    if (hasRdna4V1)
+                        throw new InvalidDataException("DLSSNR-AMD layoutSchema 2 archive contains legacy aco/d3d12_outer.nra alongside aco/rdna4.");
+                }
+                else if (hasRdna4V2 && hasRdna4V1)
+                {
+                    throw new InvalidDataException("DLSSNR-AMD archive mixes layoutSchema 1 (aco/d3d12_outer.nra) and layoutSchema 2 (aco/rdna4/d3d12_outer.nra).");
+                }
 
                 // Preserve bundled CJK translations & NotoSansCJKsc font if absent in upstream archive
                 if (!string.IsNullOrEmpty(packageRoot))
@@ -3851,46 +3867,46 @@ namespace OptScalerNR.Launcher
                         },
                         Dlssnr = new UpdateManifestDlssnrItem
                         {
-                            Version = "0.1.0m10",
-                            LayoutSchema = 1,
-                            Updated = "2026-12-04",
-                            Win64Url = "https://github.com/" + RepoOwner + "/DLSSNR-AMD/releases/download/v0.1.0m10/DLSSNR-AMD-Vulkan-Windows-0.1.0m10-preview-x86_64.zip",
+                            Version = "0.9.0m1",
+                            LayoutSchema = 2,
+                            Updated = "2026-12-08",
+                            Win64Url = "https://github.com/" + RepoOwner + "/DLSSNR-AMD/releases/download/v0.9.0m1/RedOtter-dlssnr-win64-0.9.0m1.zip",
                             Win64Sha256 = new string('b', 64),
-                            MinLauncherVersion = "2.2.0-alpha2"
+                            MinLauncherVersion = "2.3.1-alpha1"
                         },
                         OpenRr = new UpdateManifestBinaryItem
                         {
-                            Version = "0.1.7.1plus7",
+                            Version = "0.9.0plus1",
                             LayoutSchema = 1,
-                            Updated = "2026-12-02",
-                            Url = "https://github.com/" + RepoOwner + "/OpenRR-ASI/releases/download/v0.1.7.1plus7/OpenRR-v0.1.7.1plus7-OptiScaler.zip",
+                            Updated = "2026-12-08",
+                            Url = "https://github.com/" + RepoOwner + "/OpenRR-ASI/releases/download/v0.9.0plus1/OpenRR-v0.9.0plus1-OptiScaler.zip",
                             Sha256 = new string('c', 64),
                             MinLauncherVersion = "2.1.1-alpha5"
                         },
                         OpenSr = new UpdateManifestBinaryItem
                         {
-                            Version = "0.1.0plus2",
+                            Version = "0.9.0plus1",
                             LayoutSchema = 1,
-                            Updated = "2026-12-02",
-                            Url = "https://github.com/" + RepoOwner + "/OpenSR/releases/download/v0.1.0plus2/OpenSR-v0.1.0plus2-OptiScaler.zip",
+                            Updated = "2026-12-08",
+                            Url = "https://github.com/" + RepoOwner + "/OpenSR/releases/download/v0.9.0plus1/OpenSR-v0.9.0plus1-OptiScaler.zip",
                             Sha256 = new string('7', 64),
                             MinLauncherVersion = "2.1.1-alpha6"
                         },
                         CameraFilters = new UpdateManifestBinaryItem
                         {
-                            Version = "2.0.1",
+                            Version = "9.0.0",
                             LayoutSchema = 1,
-                            Updated = "2026-12-04",
-                            Url = "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v2.0.1/CameraFilters-v2.0.1-win64.zip",
+                            Updated = "2026-12-08",
+                            Url = "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v9.0.0/CameraFilters-v9.0.0-win64.zip",
                             Sha256 = new string('8', 64),
                             MinLauncherVersion = "2.2.0-alpha"
                         },
                         RtxRemixMc = new UpdateManifestBinaryItem
                         {
-                            Version = "0.1.1-amd.4",
+                            Version = "0.9.0-amd.1",
                             LayoutSchema = 1,
-                            Updated = "2026-12-02",
-                            Url = "https://github.com/" + RepoOwner + "/rtx-remix-minecraft-amd-patch/releases/download/v0.1.1-amd.4/rtx-remix-minecraft-0.1.1-amd-patch.zip",
+                            Updated = "2026-12-08",
+                            Url = "https://github.com/" + RepoOwner + "/rtx-remix-minecraft-amd-patch/releases/download/v0.9.0-amd.1/rtx-remix-minecraft-0.9.0-amd-patch.zip",
                             Sha256 = new string('9', 64),
                             MinLauncherVersion = "2.1.1-alpha5"
                         },

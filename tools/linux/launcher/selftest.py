@@ -1100,7 +1100,7 @@ class TestUpdates(unittest.TestCase):
                     ("DLSSNR-AMD/dlssnr-amd/readme.txt", b"m99"),
                     ("DLSSNR-AMD/optiscaler/asi/dlssnr-amd.asi", pe64),
                     ("DLSSNR-AMD/reshade/dlssnr_amd.addon64", pe64),
-                    ("DLSSNR-AMD/compat.json", json.dumps({"component": "dlssnr", "layoutSchema": 2}).encode("utf-8")),
+                    ("DLSSNR-AMD/compat.json", json.dumps({"component": "dlssnr", "layoutSchema": 3}).encode("utf-8")),
                 ]:
                     ti = _tf.TarInfo(rel)
                     ti.size = len(content)
@@ -1135,13 +1135,70 @@ class TestUpdates(unittest.TestCase):
 
             # 2b) Bidirectional layoutSchema + archive compat.json protocol
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("dlssnr", 1))
+            self.assertTrue(updates.UpdateManager.is_layout_schema_supported("dlssnr", 2))
+            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("dlssnr", 3))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", None))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 1))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 1))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("openrr", 2))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 2))
-            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("dlssnr", 2))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 2))
+
+            # Linux accepts shared manifest layoutSchema: 2 + minLauncherVersion: 2.3.1-alpha1 while
+            # staging a Linux .tar.gz whose internal compat.json stays layoutSchema: 1.
+            pkg_v231 = Package(pkg_root)
+            pkg_v231.meta["version"] = "2.3.1-alpha1"
+            mgr_v231 = updates.UpdateManager(d / "cache-v231", pkg_v231)
+            linux_v011_tbuf = _io.BytesIO()
+            with _tf.open(fileobj=linux_v011_tbuf, mode="w:gz") as tf:
+                for rel, content in [
+                    ("DLSSNR-AMD/install.sh", b"#!/bin/sh\necho 011m1\n"),
+                    ("DLSSNR-AMD/dlssnr-amd/readme.txt", b"011m1"),
+                    ("DLSSNR-AMD/optiscaler/asi/dlssnr-amd.asi", pe64),
+                    ("DLSSNR-AMD/reshade/dlssnr_amd.addon64", pe64),
+                    *((f"DLSSNR-AMD/{rel}", b"payload") for rel in updates.DLSSNR_REQUIRED_FILES),
+                    ("DLSSNR-AMD/compat.json", json.dumps({
+                        "component": "dlssnr", "layoutSchema": 1, "minLauncherVersion": "2.2.0-alpha2",
+                    }).encode("utf-8")),
+                ]:
+                    ti = _tf.TarInfo(rel)
+                    ti.size = len(content)
+                    tf.addfile(ti, _io.BytesIO(content))
+            linux_v011_bytes = linux_v011_tbuf.getvalue()
+            linux_v011_sha = hashlib.sha256(linux_v011_bytes).hexdigest()
+            shared_manifest = {
+                "dlssnr": {
+                    "version": "0.1.1m1",
+                    "layoutSchema": 2,
+                    "minLauncherVersion": "2.3.1-alpha1",
+                    "updated": "2026-12-08",
+                    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-linux64-0.1.1m1.tar.gz",
+                    "linux64Sha256": linux_v011_sha,
+                }
+            }
+            mgr_v231._state["manifest"] = shared_manifest
+            snap_v231 = mgr_v231.status()
+            self.assertTrue(snap_v231["items"]["dlssnr"]["updateAvailable"])
+            self.assertTrue(snap_v231["items"]["dlssnr"]["compatible"])
+            orig_dl = mgr_v231._download_with_fallback
+            mgr_v231._download_with_fallback = lambda *a, **kw: linux_v011_bytes
+            try:
+                self.assertTrue(mgr_v231._apply_one("dlssnr", "", None))
+            finally:
+                mgr_v231._download_with_fallback = orig_dl
+            ov_v231 = mgr_v231.active_dlssnr_override()
+            self.assertIsNotNone(ov_v231)
+            self.assertEqual(ov_v231["version"], "0.1.1m1")
+
+            pkg_v230 = Package(pkg_root)
+            pkg_v230.meta["version"] = "2.3.0-alpha1"
+            mgr_v230 = updates.UpdateManager(d / "cache-v230", pkg_v230)
+            mgr_v230._state["manifest"] = shared_manifest
+            snap_v230 = mgr_v230.status()
+            self.assertFalse(snap_v230["items"]["dlssnr"]["updateAvailable"])
+            self.assertFalse(snap_v230["items"]["dlssnr"]["compatible"])
+            with self.assertRaises(ValueError):
+                mgr_v230._apply_one("dlssnr", "", None)
 
             bad_schema_zip = _io.BytesIO()
             with zipfile.ZipFile(bad_schema_zip, "w") as zf:

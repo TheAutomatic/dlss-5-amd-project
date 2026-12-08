@@ -134,6 +134,53 @@ try {
         }
     }
 
+    # Verify install-capabilities.ps1 accepts both layoutSchema 1 (aco/d3d12_outer.nra) and
+    # layoutSchema 2 (aco/rdna4/d3d12_outer.nra), rejects packages missing both, and an in-place
+    # schema-1 -> schema-2 game upgrade removes stale aco/d3d12_outer.nra while preserving CC_SMALL_FP8.bin.
+    . (Join-Path $install 'install-capabilities.ps1')
+    $capV1 = @(Get-OptScalerBackendCapabilities $pkgFixture $work | Where-Object { $_.id -eq 'mochizuki' })[0]
+    Assert ($capV1.runtimeState -eq 'ready' -and @($capV1.missingPackageFiles).Count -eq 0) "Schema-1 package failed capabilities check: $($capV1 | ConvertTo-Json -Compress)"
+
+    $pkgFixtureV2 = Join-Path $work 'ReShadePackageV2'
+    Put (Join-Path $pkgFixtureV2 'OptiScaler.dll') 'test package v2'
+    Copy-Item -LiteralPath (Join-Path $install 'install.ps1'), (Join-Path $install 'uninstall.ps1') -Destination $pkgFixtureV2
+    foreach ($rel in 'OptiScaler/plugins/dlssnr-amd.asi','model-tools/dlssnr_extract_model.exe',
+            'dlssnr-amd/shaders/fixture','dlssnr-amd/aco/rdna4/d3d12_outer.nra','dlssnr-amd/aco/rdna3/d3d12_outer.nra',
+            'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx',
+            'reshade/ReShade32.dll','reshade/ReShade64.dll','reshade/dlssnr_amd.addon32','reshade/dlssnr_amd.addon64',
+            'reshade/vk-override/implicit_layer/ReShade32.json','reshade/vk-override/implicit_layer/ReShade64.json',
+            'dxvk/x86/d3d9.dll','dxvk/x86/dxgi.dll','vulkan/x86/vulkan-1.dll','vulkan/vulkan-1.dll') {
+        Put (Join-Path $pkgFixtureV2 $rel) "v2:$rel"
+    }
+    $capV2 = @(Get-OptScalerBackendCapabilities $pkgFixtureV2 $work | Where-Object { $_.id -eq 'mochizuki' })[0]
+    Assert ($capV2.runtimeState -eq 'ready' -and @($capV2.missingPackageFiles).Count -eq 0) "Schema-2 package failed capabilities check: $($capV2 | ConvertTo-Json -Compress)"
+
+    $pkgFixtureMissingRdna4 = Join-Path $work 'ReShadePackageMissingRdna4'
+    foreach ($rel in 'OptiScaler/plugins/dlssnr-amd.asi','model-tools/dlssnr_extract_model.exe',
+            'dlssnr-amd/shaders/fixture','dlssnr-amd/aco/rdna3/d3d12_outer.nra') {
+        Put (Join-Path $pkgFixtureMissingRdna4 $rel) $rel
+    }
+    $capMissing = @(Get-OptScalerBackendCapabilities $pkgFixtureMissingRdna4 $work | Where-Object { $_.id -eq 'mochizuki' })[0]
+    Assert ($capMissing.runtimeState -eq 'missing' -and ($capMissing.missingPackageFiles -contains 'dlssnr-amd/aco/rdna4/d3d12_outer.nra')) "Missing RDNA4 archive was not reported: $($capMissing | ConvertTo-Json -Compress)"
+
+    $upgradeTarget = Join-Path $work 'reshade-feeder-64'
+    $upgradeExe = Join-Path $upgradeTarget 'Game.exe'
+    Assert (Test-Path -LiteralPath (Join-Path $upgradeTarget 'dlssnr-amd/aco/d3d12_outer.nra') -PathType Leaf) 'Pre-upgrade schema-1 aco/d3d12_outer.nra missing'
+    Put (Join-Path $upgradeTarget 'dlssnr-amd/CC_SMALL_FP8.bin') 'preserved-small-model'
+    $upgradeReq = @{schema=1;requestId='test-schema2-upgrade';action='update';gameExe=$upgradeExe;packageRoot=$pkgFixtureV2;installMode='reshade-feeder';
+        explicitDecisions=@{mochizukiNetworks=@('small')}}
+    Put $req ($upgradeReq | ConvertTo-Json -Depth 5)
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $install 'launcher-worker.ps1') -RequestJson $req -ResultJson $res -EventsJsonl (Join-Path $work 'events.jsonl')
+    if ($LASTEXITCODE -ne 0) {
+        Get-Content -LiteralPath (Join-Path $work 'setup.stdout.log'), (Join-Path $work 'setup.stderr.log') -ErrorAction SilentlyContinue | Write-Host
+        throw "Schema-1 -> Schema-2 upgrade failed: $(Get-Content -LiteralPath $res -Raw)"
+    }
+    Assert (!(Test-Path -LiteralPath (Join-Path $upgradeTarget 'dlssnr-amd/aco/d3d12_outer.nra'))) 'Stale schema-1 aco/d3d12_outer.nra survived schema-2 upgrade'
+    Assert ((Get-Content -LiteralPath (Join-Path $upgradeTarget 'dlssnr-amd/aco/rdna4/d3d12_outer.nra') -Raw) -eq 'v2:dlssnr-amd/aco/rdna4/d3d12_outer.nra') 'Schema-2 aco/rdna4/d3d12_outer.nra missing after upgrade'
+    Assert ((Get-Content -LiteralPath (Join-Path $upgradeTarget 'dlssnr-amd/aco/rdna3/d3d12_outer.nra') -Raw) -eq 'v2:dlssnr-amd/aco/rdna3/d3d12_outer.nra') 'Schema-2 aco/rdna3/d3d12_outer.nra missing after upgrade'
+    Assert ((Get-Content -LiteralPath (Join-Path $upgradeTarget 'dlssnr-amd/CC_SMALL_FP8.bin') -Raw) -eq 'preserved-small-model') 'CC_SMALL_FP8.bin was not preserved across schema-1 -> schema-2 upgrade'
+    Write-Host 'PASS schema-1 & schema-2 capabilities and in-place schema-1 -> schema-2 game upgrade.'
+
     # Exercise cache migration and selection without launching background workers.
     $ctrl = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($type)
     $gamesField = $type.GetField('_allGames', $instance)

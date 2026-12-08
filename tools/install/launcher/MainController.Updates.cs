@@ -1968,7 +1968,7 @@ namespace OptScalerNR.Launcher
             if (withUpdate)
             {
                 _updates.SeedPreviewStateForSmoke(
-                    "2.2.1-alpha1",
+                    "9.9.9-alpha1",
                     "新增启动器内一键更新、组件热更与代理支持。",
                     "In-app launcher self-update, component hot-updates & proxy selector.",
                     true

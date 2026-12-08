@@ -1198,10 +1198,13 @@ if ($canMochizuki) {
         Fail 'Incomplete Mochizuki ASI package: dlssnr-amd/aco missing beside the resource tree.'
     }
     if ($mochizukiAssets) {
-        foreach ($outerNra in @('aco/d3d12_outer.nra', 'aco/rdna3/d3d12_outer.nra')) {
-            if (-not (Test-Path -LiteralPath (Join-Path $mochizukiAssets $outerNra) -PathType Leaf)) {
-                Fail "Incomplete Mochizuki ASI package: missing dlssnr-amd/$outerNra. Re-extract the complete update."
-            }
+        if (-not (Test-Path -LiteralPath (Join-Path $mochizukiAssets 'aco/rdna3/d3d12_outer.nra') -PathType Leaf)) {
+            Fail 'Incomplete Mochizuki ASI package: missing dlssnr-amd/aco/rdna3/d3d12_outer.nra. Re-extract the complete update.'
+        }
+        $hasRdna4Outer = (Test-Path -LiteralPath (Join-Path $mochizukiAssets 'aco/rdna4/d3d12_outer.nra') -PathType Leaf) -or
+            (Test-Path -LiteralPath (Join-Path $mochizukiAssets 'aco/d3d12_outer.nra') -PathType Leaf)
+        if (-not $hasRdna4Outer) {
+            Fail 'Incomplete Mochizuki ASI package: missing dlssnr-amd/aco/rdna4/d3d12_outer.nra (or legacy dlssnr-amd/aco/d3d12_outer.nra). Re-extract the complete update.'
         }
     }
 }

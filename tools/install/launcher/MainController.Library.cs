@@ -370,7 +370,6 @@ namespace OptScalerNR.Launcher
             if((File.GetAttributes(root)&FileAttributes.ReparsePoint)!=0){DialogTheme.Show(_window,L("请选择实际文件夹，不使用目录链接。","Select the actual folder rather than a directory link."),_window.Title);return;}
             var detectedSdk = PeProbe.ResolveRtxRemixSdkDir(root);
             if(!string.IsNullOrEmpty(detectedSdk)){AddRtxRemixSdkEntry(detectedSdk);return;}
-            RestoreHiddenPath(root);
             var game=_allGames.Find(g=>SamePath(g.RootDirectory,root));
             if(game==null || !game.HasExecutable)
             {
@@ -385,6 +384,7 @@ namespace OptScalerNR.Launcher
                         var normExe = GamePaths.Normalize(chosenExe);
                         if (!string.IsNullOrEmpty(normExe) && GamePaths.CanUse(normExe))
                         {
+                            RestoreHiddenPath(root);
                             RestoreHiddenPath(normExe);
                             if (game == null)
                             {
@@ -420,6 +420,7 @@ namespace OptScalerNR.Launcher
                     }
                 }
             }
+            RestoreHiddenPath(root);
             if(game==null){game=new GameInfo{Id="manual:"+Guid.NewGuid().ToString("N"),Name=Path.GetFileName(root.TrimEnd('\\','/')),Root=root,Source="Manual"};if(string.IsNullOrEmpty(game.Name))game.Name=root;_allGames.Add(game);}
             SaveSettings();SaveLibraryCache();RefreshGameListView();SelectGame(game);
         }

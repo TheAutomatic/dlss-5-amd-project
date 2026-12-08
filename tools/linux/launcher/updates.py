@@ -2553,7 +2553,7 @@ class UpdateManager:
         raise ValueError(f"Unknown target: {item_key}")
 
     SUPPORTED_LAYOUT_SCHEMAS = {
-        "dlssnr": (1,),
+        "dlssnr": (1, 2),
         "openrr": (1,),
         "cameraFilters": (1,),
         "rtxRemixMc": (1,),

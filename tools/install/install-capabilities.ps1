@@ -159,9 +159,12 @@ function Get-OptScalerBackendCapabilities([string]$pkgRoot, [string]$gameDir, [s
     $missingMochiPackage = @()
     if (-not $mochiAsi) { $missingMochiPackage += 'OptiScaler/plugins/dlssnr-amd.asi' }
     if ($mochiAsi) {
-        foreach ($relative in @('dlssnr-amd/shaders', 'dlssnr-amd/aco', 'dlssnr-amd/aco/d3d12_outer.nra', 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'model-tools/dlssnr_extract_model.exe')) {
+        foreach ($relative in @('dlssnr-amd/shaders', 'dlssnr-amd/aco', 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'model-tools/dlssnr_extract_model.exe')) {
             if (-not (Test-Path -LiteralPath (Join-Path $pkgRoot $relative))) { $missingMochiPackage += $relative }
         }
+        $hasRdna4Outer = (Test-Path -LiteralPath (Join-Path $pkgRoot 'dlssnr-amd/aco/rdna4/d3d12_outer.nra') -PathType Leaf) -or
+            (Test-Path -LiteralPath (Join-Path $pkgRoot 'dlssnr-amd/aco/d3d12_outer.nra') -PathType Leaf)
+        if (-not $hasRdna4Outer) { $missingMochiPackage += 'dlssnr-amd/aco/rdna4/d3d12_outer.nra' }
     }
     $canMochiRuntime = $missingMochiPackage.Count -eq 0
     $hasMochiModel = [bool]($mochiModel -or $mochiSmall)

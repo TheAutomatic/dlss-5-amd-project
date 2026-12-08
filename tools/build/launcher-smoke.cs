@@ -97,6 +97,10 @@ static class LauncherSmoke
                 CheckUeBootstrapperAndTriage(args[1]);
                 return FinishSmoke();
             }
+            if (args.Length > 3 && args[3] == "updates-center") {
+                CheckUpdatesCenter();
+                return FinishSmoke();
+            }
             Check(_window.FindName("ShowAdvancedOptions") == null, "Settings advanced toggle removed");
             Check(_window.Icon != null, "embedded window icon loaded");
             Check(((Image)Find("AppTitleIcon")).Source != null, "embedded title-bar icon loaded");
@@ -564,12 +568,19 @@ static class LauncherSmoke
 
         var schemaMethod = updType.GetMethod("IsLayoutSchemaSupported", BindingFlags.Static | BindingFlags.Public);
         Check((bool)schemaMethod.Invoke(null, new object[] { "dlssnr", 1 }), "layoutSchema 1 supported for dlssnr");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "dlssnr", 2 }), "layoutSchema 2 supported for dlssnr");
+        Check(!(bool)schemaMethod.Invoke(null, new object[] { "dlssnr", 3 }), "unsupported layoutSchema 3 rejected for dlssnr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "openrr", 0 }), "missing layoutSchema defaults to 1");
         Check((bool)schemaMethod.Invoke(null, new object[] { "opensr", 1 }), "layoutSchema 1 supported for opensr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 1 }), "layoutSchema 1 supported for rtxRemixMc");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "openrr", 2 }), "unsupported layoutSchema 2 rejected");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "opensr", 2 }), "unsupported layoutSchema 2 rejected for opensr");
+        Check(!(bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 2 }), "unsupported layoutSchema 2 rejected for cameraFilters");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 2 }), "unsupported layoutSchema 2 rejected for rtxRemixMc");
+
+        var iniProfilesType = asm.GetType("OptScalerNR.Launcher.IniProfiles", true);
+        var detectIniKind = iniProfilesType.GetMethod("DetectIniKind", BindingFlags.Static | BindingFlags.Public);
+        Check((string)detectIniKind.Invoke(null, new object[] { "[AntiLatency]\nEnabled=1\n" }) == "dlssnr", "IniProfiles recognizes [AntiLatency] as dlssnr");
 
         var canonMethod = updType.GetMethod("CanonicalReleaseUrl", BindingFlags.Static | BindingFlags.Public);
         Check((string)canonMethod.Invoke(null, new object[] { "v2.2.0" }) == "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0", "canonical release URL synthesized");
@@ -598,7 +609,8 @@ static class LauncherSmoke
             pe64[0x96] = 0x22; pe64[0x97] = 0x20;
             pe64[0x98] = 0x0B; pe64[0x99] = 0x02;
             var compatOk = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":1,\"minLauncherVersion\":\"2.2.0-alpha2\"}");
-            var compatBad = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":2}");
+            var compatBad = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":3}");
+            var compatV2 = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":2,\"minLauncherVersion\":\"2.3.1-alpha1\"}");
             var dummySpv = new byte[] { 0x03, 0x02, 0x23, 0x07 };
             var dummyDll = new byte[] { 0x4D, 0x5A, 0x00, 0x00 };
             var zip64 = BuildSmokeZip(
@@ -608,10 +620,10 @@ static class LauncherSmoke
                 new[] { "reshade/dlssnr_amd.addon32", "dxvk/d3d9.dll", "vulkan/vulkan-1.dll", "compat.json" },
                 new[] { dummyDll, dummyDll, dummyDll, compatOk });
             var sha64 = (string)shaMethod.Invoke(null, new object[] { zip64 });
-            var staged = (bool)stageDlssnrMethod.Invoke(smokeUpdMgr, new object[] { zip64, zip32, "0.1.0m10", sha64, "2026-12-04", "" });
+            var staged = (bool)stageDlssnrMethod.Invoke(smokeUpdMgr, new object[] { zip64, zip32, "0.9.0m1", sha64, "2026-12-04", "" });
             Check(staged, "StageDlssnrZips normalizes upstream Windows archives");
             var ptr = resolveDlssnrMethod.Invoke(smokeUpdMgr, null);
-            Check(ptr != null && (string)Member(ptr, "Version") == "0.1.0m10", "ResolveActiveDlssnr activates staged 0.1.0m10 override");
+            Check(ptr != null && (string)Member(ptr, "Version") == "0.9.0m1", "ResolveActiveDlssnr activates staged 0.9.0m1 override");
             var activeBin = (string)resolveBinMethod.Invoke(smokeUpdMgr, new object[] { "dlssnr" });
             Check(activeBin != null && activeBin.EndsWith(Path.Combine("OptiScaler", "plugins", "dlssnr-amd.asi"), StringComparison.OrdinalIgnoreCase),
                 "ResolveActiveBinaryPath returns normalized dlssnr-amd.asi");
@@ -640,7 +652,76 @@ static class LauncherSmoke
             {
                 rejectedBadSchema = tex.InnerException is InvalidDataException;
             }
-            Check(rejectedBadSchema, "StageDlssnrZips rejects unsupported compat.json layoutSchema 2");
+            Check(rejectedBadSchema, "StageDlssnrZips rejects unsupported compat.json layoutSchema 3");
+
+            // Verify layoutSchema 2 staging: 2.3.0-alpha1 rejects minLauncherVersion 2.3.1-alpha1;
+            // 2.3.1-alpha1 rejects mixed schema-1+2 or incomplete schema-2 zips, and cleanly activates schema-2 over prior schema-1.
+            var zip64V2 = BuildSmokeZip(
+                new[] { "optiscaler/asi/dlssnr-amd.asi", "optiscaler/asi/nr_present_probe.exe", "dlssnr-amd/shaders/t.spv", "dlssnr-amd/aco/rdna4/d3d12_outer.nra", "dlssnr-amd/aco/rdna3/d3d12_outer.nra", "compat.json" },
+                new[] { pe64, dummyDll, dummySpv, dummySpv, dummySpv, compatV2 });
+            var sha64V2 = (string)shaMethod.Invoke(null, new object[] { zip64V2 });
+            object oldMgr = null;
+            object v2Mgr = null;
+            try
+            {
+                oldMgr = Activator.CreateInstance(updType, new object[] { tmpUpdRoot, "2.3.0-alpha1" });
+                var rejectedOldLauncher = false;
+                try
+                {
+                    stageDlssnrMethod.Invoke(oldMgr, new object[] { zip64V2, null, "0.1.1m1", sha64V2, "2026-12-08", "" });
+                }
+                catch (TargetInvocationException tex)
+                {
+                    rejectedOldLauncher = tex.InnerException is InvalidDataException;
+                }
+                Check(rejectedOldLauncher, "StageDlssnrZips on 2.3.0-alpha1 rejects minLauncherVersion 2.3.1-alpha1");
+
+                v2Mgr = Activator.CreateInstance(updType, new object[] { tmpUpdRoot, "2.3.1-alpha1" });
+
+                var mixedZip = BuildSmokeZip(
+                    new[] { "optiscaler/asi/dlssnr-amd.asi", "dlssnr-amd/shaders/t.spv", "dlssnr-amd/aco/rdna4/d3d12_outer.nra", "dlssnr-amd/aco/rdna3/d3d12_outer.nra", "dlssnr-amd/aco/d3d12_outer.nra", "compat.json" },
+                    new[] { pe64, dummySpv, dummySpv, dummySpv, dummySpv, compatV2 });
+                var mixedSha = (string)shaMethod.Invoke(null, new object[] { mixedZip });
+                var rejectedMixed = false;
+                try
+                {
+                    stageDlssnrMethod.Invoke(v2Mgr, new object[] { mixedZip, null, "0.1.1m1", mixedSha, "2026-12-08", "" });
+                }
+                catch (TargetInvocationException tex)
+                {
+                    rejectedMixed = tex.InnerException is InvalidDataException;
+                }
+                Check(rejectedMixed, "StageDlssnrZips rejects mixed schema-1+2 zip");
+
+                var incompleteV2Zip = BuildSmokeZip(
+                    new[] { "optiscaler/asi/dlssnr-amd.asi", "dlssnr-amd/shaders/t.spv", "dlssnr-amd/aco/rdna3/d3d12_outer.nra", "compat.json" },
+                    new[] { pe64, dummySpv, dummySpv, compatV2 });
+                var incompleteV2Sha = (string)shaMethod.Invoke(null, new object[] { incompleteV2Zip });
+                var rejectedIncompleteV2 = false;
+                try
+                {
+                    stageDlssnrMethod.Invoke(v2Mgr, new object[] { incompleteV2Zip, null, "0.1.1m1", incompleteV2Sha, "2026-12-08", "" });
+                }
+                catch (TargetInvocationException tex)
+                {
+                    rejectedIncompleteV2 = tex.InnerException is InvalidDataException;
+                }
+                Check(rejectedIncompleteV2, "StageDlssnrZips rejects layoutSchema 2 zip missing aco/rdna4/d3d12_outer.nra");
+
+                var stagedV2 = (bool)stageDlssnrMethod.Invoke(v2Mgr, new object[] { zip64V2, null, "0.9.1m1", sha64V2, "2026-12-08", "" });
+                Check(stagedV2, "StageDlssnrZips stages layoutSchema 2 on 2.3.1-alpha1");
+                var ptrV2 = resolveDlssnrMethod.Invoke(v2Mgr, null);
+                Check(ptrV2 != null && (string)Member(ptrV2, "Version") == "0.9.1m1", "ResolveActiveDlssnr activates staged 0.9.1m1 schema-2 override");
+                var stagedV2Dir = Path.Combine(tmpUpdRoot, "updates", "dlssnr", (string)Member(ptrV2, "Dir"));
+                Check(File.Exists(Path.Combine(stagedV2Dir, "dlssnr-amd", "aco", "rdna4", "d3d12_outer.nra")), "StageDlssnrZips schema-2 contains aco/rdna4/d3d12_outer.nra");
+                Check(File.Exists(Path.Combine(stagedV2Dir, "dlssnr-amd", "aco", "rdna3", "d3d12_outer.nra")), "StageDlssnrZips schema-2 contains aco/rdna3/d3d12_outer.nra");
+                Check(!File.Exists(Path.Combine(stagedV2Dir, "dlssnr-amd", "aco", "d3d12_outer.nra")), "StageDlssnrZips schema-2 activation leaves zero stale aco/d3d12_outer.nra");
+            }
+            finally
+            {
+                if (oldMgr is IDisposable) ((IDisposable)oldMgr).Dispose();
+                if (v2Mgr is IDisposable) ((IDisposable)v2Mgr).Dispose();
+            }
 
             // Verify on-disk bundled-versions.json overrides compile-time BundledVersions (e.g. self-updated old package).
             var bvType = asm.GetType("OptScalerNR.Launcher.BundledVersions", true);
@@ -851,7 +932,7 @@ static class LauncherSmoke
                 var stageOpenRrMethod = updType.GetMethod("StageOpenRrZip", BindingFlags.Instance | BindingFlags.Public);
                 var orrZip = BuildSmokeZip(new[] { "OptiScaler/plugins/openrr-amd.asi", "openrr-amd/shaders/s.spv" }, new[] { pe64, dummySpv });
                 var orrSha = (string)shaMethod.Invoke(null, new object[] { orrZip });
-                Check((bool)stageDlssnrMethod.Invoke(legMgr, new object[] { zip64, null, "0.1.0m99", sha64, "2026-12-04", pkgEmpty }),
+                Check((bool)stageDlssnrMethod.Invoke(legMgr, new object[] { zip64, null, "0.9.0m99", sha64, "2026-12-04", pkgEmpty }),
                     "legacy manager stages newer dlssnr for migration");
                 Check((bool)stageOpenRrMethod.Invoke(legMgr, new object[] { orrZip, "0.1.0", orrSha, "2026-12-01" }),
                     "legacy manager stages obsolete openrr for skip verification");
@@ -864,7 +945,7 @@ static class LauncherSmoke
                 var sweepMethod = updType.GetMethod("SweepStaleUpdates", BindingFlags.Instance | BindingFlags.Public);
                 var migCount = (int)migrateMethod.Invoke(newMgr, new object[] { pkgEmpty });
                 var migPtr = resolveDlssnrMethod.Invoke(newMgr, null);
-                Check(migCount >= 1 && migPtr != null && (string)Member(migPtr, "Version") == "0.1.0m99",
+                Check(migCount >= 1 && migPtr != null && (string)Member(migPtr, "Version") == "0.9.0m99",
                     "MigrateLegacyUpdates moves newer dlssnr to launcher updates folder");
                 Check(!Directory.Exists(legUpd), "MigrateLegacyUpdates deletes legacy updates folder when complete");
                 Check(!Directory.Exists(Path.Combine(newBase, "updates", "openrr")),
@@ -946,15 +1027,15 @@ static class LauncherSmoke
         Call("SeedUpdatesPreviewForSmoke", true, false);
         Pump(300);
         var pill = (Button)Find("UpdateAvailablePill");
-        Check(pill.IsVisible && Convert.ToString(pill.Content) == "v2.2.1-alpha1", "topbar UpdateAvailablePill visible with target version");
+        Check(pill.IsVisible && Convert.ToString(pill.Content) == "v9.9.9-alpha1", "topbar UpdateAvailablePill visible with target version");
         var mochiPill = (Button)Find("MochiUpdatePill");
         var openRrPill = (Button)Find("OpenRrUpdatePill");
         var openSrPill = (Button)Find("OpenSrUpdatePill");
         var cfPill = (Button)Find("CameraFiltersUpdatePill");
-        Check(mochiPill.IsVisible && Convert.ToString(mochiPill.Content) == "0.1.0m10", "inline MochiUpdatePill visible");
-        Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "0.1.7.1plus7", "inline OpenRrUpdatePill visible");
-        Check(openSrPill.IsVisible && Convert.ToString(openSrPill.Content) == "0.1.0plus2", "inline OpenSrUpdatePill visible");
-        Check(cfPill.IsVisible && Convert.ToString(cfPill.Content) == "2.0.1", "inline CameraFiltersUpdatePill visible");
+        Check(mochiPill.IsVisible && Convert.ToString(mochiPill.Content) == "0.9.0m1", "inline MochiUpdatePill visible");
+        Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "0.9.0plus1", "inline OpenRrUpdatePill visible");
+        Check(openSrPill.IsVisible && Convert.ToString(openSrPill.Content) == "0.9.0plus1", "inline OpenSrUpdatePill visible");
+        Check(cfPill.IsVisible && Convert.ToString(cfPill.Content) == "9.0.0", "inline CameraFiltersUpdatePill visible");
         AssertLayout("updates-topbar-dark-zh");
         Shot("win-topbar-update-dark-zh", false);
         if (unlockedForUpdates && unlockMap != null)
