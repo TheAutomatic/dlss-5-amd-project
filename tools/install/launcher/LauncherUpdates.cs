@@ -4099,12 +4099,12 @@ namespace OptScalerNR.Launcher
                         },
                         OpenRr = new UpdateManifestBinaryItem
                         {
-                            Version = "0.9.0plus1",
-                            LayoutSchema = 1,
+                            Version = "9.0.0",
+                            LayoutSchema = 2,
                             Updated = "2026-12-08",
-                            Url = "https://github.com/" + RepoOwner + "/OpenRR-ASI/releases/download/v0.9.0plus1/OpenRR-v0.9.0plus1-OptiScaler.zip",
+                            Url = "https://github.com/" + RepoOwner + "/OpenRR-ASI/releases/download/v9.0.0/OtterRR-v9.0.0-OptiScaler.zip",
                             Sha256 = new string('c', 64),
-                            MinLauncherVersion = "2.1.1-alpha5"
+                            MinLauncherVersion = "2.3.1-alpha1"
                         },
                         OpenSr = new UpdateManifestBinaryItem
                         {

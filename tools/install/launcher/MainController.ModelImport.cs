@@ -370,14 +370,14 @@ namespace OptScalerNR.Launcher
             else if (hasDlssd)
             {
                 _openRrStatusText.Text = isPlaceholderAsi ? L("占位符待替换", "Placeholder ASI") : L("就绪", "Ready");
-                _openRrStatusText.ToolTip = isPlaceholderAsi ? L("openrr.asi 是占位文件，请替换。", "openrr.asi is a placeholder; replace it.") : null;
+                _openRrStatusText.ToolTip = isPlaceholderAsi ? L("OtterRR.asi 是占位文件，请替换。", "OtterRR.asi is a placeholder; replace it.") : null;
                 _openRrStatusText.Foreground = isPlaceholderAsi ? WarningBrush : ReadyBrush;
             }
             else
             {
                 _openRrStatusText.Text = L("缺少 nvngx_dlssd.dll (310.9.1 / 310.9.16)", "Missing nvngx_dlssd.dll (310.9.1 / 310.9.16)");
                 _openRrStatusText.ToolTip = isPlaceholderAsi
-                    ? L("openrr.asi 是占位文件，请替换后导入 nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0)。", "openrr.asi is a placeholder; replace it and import nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0).")
+                    ? L("OtterRR.asi 是占位文件，请替换后导入 nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0)。", "OtterRR.asi is a placeholder; replace it and import nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0).")
                     : L("需要 nvngx_dlssd.dll (310.9.1.0 或 310.9.16.0)，可点击下方导入或放入启动器目录。", "Requires nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0); import below or place in the launcher folder.");
                 _openRrStatusText.Foreground = WarningBrush;
             }

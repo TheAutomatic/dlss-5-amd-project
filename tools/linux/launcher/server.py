@@ -239,7 +239,7 @@ class App:
         if want_openrr:
             if not is_opti_like or not self.pkg.has_openrr:
                 raise ApiError(400, "openrr_unavailable",
-                               "OpenRR is only available on the 64-bit (x86_64) OptiScaler route.")
+                               "OtterRR is only available on the 64-bit (x86_64) OptiScaler route.")
         if want_camera_filters:
             if route != "optiscaler" or not self.pkg.has_camera_filters:
                 raise ApiError(400, "camerafilters_unavailable",
@@ -249,7 +249,7 @@ class App:
                 raise ApiError(400, "optipatcher_unavailable",
                                "OptiPatcher is only available on the 64-bit (x86_64) OptiScaler route.")
         if route == "optiscaler" and not want_nr and not want_openrr and not want_camera_filters:
-            raise ApiError(400, "plugin_required", "Select at least one plugin (Mochizuki NR, OpenRR, or CameraFilters).")
+            raise ApiError(400, "plugin_required", "Select at least one plugin (Mochizuki NR, OtterRR, or CameraFilters).")
 
         model = body.get("model") or None
         if model is not None and model not in MODELS:
@@ -275,6 +275,7 @@ class App:
         active_lang = (self.state.snapshot().get("settings", {}).get("lang") or default_lang())
         post_step = None
         install_sh_ov = None
+        openrr_snap = None
         if route == "rtx-remix-mc":
             cmd = None
             op_override = self.updates.active_optipatcher_path() if want_optipatcher else None
@@ -287,6 +288,8 @@ class App:
                 rtx_mc_override=rtx_override, dlssnr_override=dnr_override,
             )
         else:
+            if route == "optiscaler" and want_openrr:
+                openrr_snap = addons.snapshot_openrr_user_state(Path(folder))
             install_sh_ov = self.updates.prepare_dlssnr_install_sh() if want_nr else None
             cmd = build_command(
                 self.pkg, folder, "install", route, model, style, lumenite, dll,
@@ -301,6 +304,7 @@ class App:
                     self.pkg, Path(folder), want_nr, want_openrr, openrr_spoof, want_optipatcher, dlssd, log,
                     lang=active_lang, optipatcher_override=op_override, openrr_override=orr_override,
                     want_camera_filters=want_camera_filters, camera_filters_override=cf_override,
+                    preserved_openrr=openrr_snap,
                 )
             elif active_lang == "zh" and want_nr:
                 def _apply_zh(log):
@@ -323,21 +327,28 @@ class App:
         self.state.update(lambda d: d["choices"].__setitem__(g["id"], choices))
 
         def done(job):
-            if job.exit_code == 0:
-                if want_nr and dll:
-                    self.updates.sync_extracted_models_back()
-                rec = {
-                    "route": route, "model": meta["model"], "style": style, "lumenite": lumenite,
-                    "nr": want_nr, "openrr": want_openrr, "cameraFilters": want_camera_filters,
-                    "openrrSpoof": openrr_spoof, "optipatcher": want_optipatcher,
-                    "launch": job.result.get("launch"), "launchAlt": job.result.get("launchAlt"),
-                    "gameId": g["id"], "name": g["name"], "time": int(time.time()),
-                    "package": str(self.pkg.root), "arch": self.pkg.arch,
-                    "hotInstaller": bool(install_sh_ov and install_sh_ov != self.pkg.install_sh),
-                }
-                self.state.update(lambda d: d["installs"].__setitem__(folder, rec))
-            self.refresh_game(g["id"])
-        return self._start("install", cmd, meta, done, post_step=post_step, runner=runner)
+            try:
+                if job.exit_code == 0:
+                    if want_nr and dll:
+                        self.updates.sync_extracted_models_back()
+                    rec = {
+                        "route": route, "model": meta["model"], "style": style, "lumenite": lumenite,
+                        "nr": want_nr, "openrr": want_openrr, "cameraFilters": want_camera_filters,
+                        "openrrSpoof": openrr_spoof, "optipatcher": want_optipatcher,
+                        "launch": job.result.get("launch"), "launchAlt": job.result.get("launchAlt"),
+                        "gameId": g["id"], "name": g["name"], "time": int(time.time()),
+                        "package": str(self.pkg.root), "arch": self.pkg.arch,
+                        "hotInstaller": bool(install_sh_ov and install_sh_ov != self.pkg.install_sh),
+                    }
+                    self.state.update(lambda d: d["installs"].__setitem__(folder, rec))
+                self.refresh_game(g["id"])
+            finally:
+                addons.cleanup_openrr_snapshot(openrr_snap)
+        try:
+            return self._start("install", cmd, meta, done, post_step=post_step, runner=runner)
+        except Exception:
+            addons.cleanup_openrr_snapshot(openrr_snap)
+            raise
 
     def start_simple(self, kind: str, body: dict):
         with self.operation():
@@ -717,7 +728,7 @@ class Handler(BaseHTTPRequestHandler):
         if target == "optipatcher" and not (self.app.pkg.bits == 64 and self.app.pkg.has_optiscaler):
             raise ApiError(400, "optipatcher_unavailable", "OptiPatcher is only available on 64-bit (x86_64) packages.")
         if target == "openrr" and not (self.app.pkg.bits == 64 and self.app.pkg.has_openrr):
-            raise ApiError(400, "openrr_unavailable", "OpenRR is only available on 64-bit (x86_64) packages.")
+            raise ApiError(400, "openrr_unavailable", "OtterRR is only available on 64-bit (x86_64) packages.")
         if target == "cameraFilters" and not (self.app.pkg.bits == 64 and self.app.pkg.has_camera_filters):
             raise ApiError(400, "camerafilters_unavailable", "CameraFilters is only available on 64-bit (x86_64) packages.")
         if target == "rtxRemixMc" and not (self.app.pkg.bits == 64 and self.app.pkg.has_rtx_remix_mc):

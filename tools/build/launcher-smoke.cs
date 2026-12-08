@@ -1136,7 +1136,7 @@ static class LauncherSmoke
         var openSrPill = (Button)Find("OpenSrUpdatePill");
         var cfPill = (Button)Find("CameraFiltersUpdatePill");
         Check(mochiPill.IsVisible && Convert.ToString(mochiPill.Content) == "0.9.0m1", "inline MochiUpdatePill visible");
-        Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "0.9.0plus1", "inline OpenRrUpdatePill visible");
+        Check(openRrPill.IsVisible && Convert.ToString(openRrPill.Content) == "9.0.0", "inline OpenRrUpdatePill visible");
         Check(openSrPill.IsVisible && Convert.ToString(openSrPill.Content) == "0.9.0plus1", "inline OpenSrUpdatePill visible");
         Check(cfPill.IsVisible && Convert.ToString(cfPill.Content) == "9.0.0", "inline CameraFiltersUpdatePill visible");
         AssertLayout("updates-topbar-dark-zh");

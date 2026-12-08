@@ -375,7 +375,7 @@ if [[ -z "$want_optipatcher" ]]; then
 fi
 
 # 5. Prepare Mochizuki models if want_nr == on
-model_src="" small_src="" exp_tmp="" opt_tmp="" int4_tmp="" small_int4_tmp="" ini_preserve_tmp=""
+model_src="" small_src="" exp_tmp="" opt_tmp="" int4_tmp="" small_int4_tmp="" ini_preserve_tmp="" dlssd_stage_tmp=""
 exp_weights=0 opt_weights=0 int4_weights=0 small_int4_weights=0 small_int4_sink_weights=0 have_small=0
 cleanup_temps() {
     [[ -n "$exp_tmp" ]] && rm -rf -- "$exp_tmp" || true
@@ -383,6 +383,7 @@ cleanup_temps() {
     [[ -n "$int4_tmp" ]] && rm -rf -- "$int4_tmp" || true
     [[ -n "$small_int4_tmp" ]] && rm -rf -- "$small_int4_tmp" || true
     [[ -n "$ini_preserve_tmp" ]] && rm -rf -- "$ini_preserve_tmp" || true
+    [[ -n "$dlssd_stage_tmp" ]] && rm -f -- "$dlssd_stage_tmp" || true
 }
 trap cleanup_temps EXIT
 
@@ -545,6 +546,15 @@ for prior_plugin in OptiScaler/plugins/OtterRR.asi OptiScaler/plugins/openrr-amd
     if [[ -f "$game/$prior_plugin" ]]; then prior_openrr_installed=1; fi
 done
 if [[ $openrr_spoof_explicit == 0 && -n "$prior_openrr_spoof" ]]; then openrr_spoof=$prior_openrr_spoof; fi
+if [[ "$want_openrr" == "on" && -z "$dlssd" ]]; then
+    for existing_dlssd in "$game/OtterRR/nvngx_dlssd.dll" "$game/openrr-amd/nvngx_dlssd.dll"; do
+        if [[ -f "$existing_dlssd" ]]; then
+            dlssd_stage_tmp=$(mktemp)
+            cp -f -- "$existing_dlssd" "$dlssd_stage_tmp"
+            break
+        fi
+    done
+fi
 if [[ -f "$manifest" ]]; then
     is_update=1
     if [[ $overwrite_ini == 0 ]]; then
@@ -740,18 +750,12 @@ if [[ "$want_openrr" == "on" ]]; then
         rr_dir="OtterRR"
         rr_ini="OtterRR.ini"
         rr_sec="OtterRR"
-        if [[ -z "$dlssd" && -f "$game/openrr-amd/nvngx_dlssd.dll" ]]; then
-            dlssd_stage_tmp=$(mktemp)
-            cp -f -- "$game/openrr-amd/nvngx_dlssd.dll" "$dlssd_stage_tmp"
-            dlssd="$dlssd_stage_tmp"
-        fi
         rm -rf -- "$game/openrr-amd" "$game/opennr-rr"
     fi
     put_tree "$here/$rr_dir" "$rr_dir"
     rm -rf -- "$game/$rr_dir/aco"
     if [[ ! -f "$game/$rr_dir/lang/fonts/NotoSansCJKsc-Regular.ttf" && -f "$here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" ]]; then
-        mkdir -p -- "$game/$rr_dir/lang/fonts"
-        cp -f -- "$here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" "$game/$rr_dir/lang/fonts/NotoSansCJKsc-Regular.ttf"
+        put_file "$here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" "$rr_dir/lang/fonts/NotoSansCJKsc-Regular.ttf"
     fi
     rr_ini_fresh=0
     if [[ $otterrr_v2 == 1 ]]; then
@@ -777,8 +781,8 @@ if [[ "$want_openrr" == "on" ]]; then
         set_ini_key "$game/$rr_ini" "$rr_sec" "Language" "zh-CN" "$([[ $rr_ini_fresh == 1 ]] && echo 0 || echo 1)"
     fi
     if [[ -z "$dlssd" ]]; then
-        for cand in "$here/nvngx_dlssd.dll" "$here/OtterRR/nvngx_dlssd.dll" "$here/openrr-amd/nvngx_dlssd.dll" "$game/nvngx_dlssd.dll"; do
-            [[ -f "$cand" ]] && { dlssd="$cand"; break; }
+        for cand in "$here/nvngx_dlssd.dll" "$here/OtterRR/nvngx_dlssd.dll" "$here/openrr-amd/nvngx_dlssd.dll" "$game/nvngx_dlssd.dll" "$dlssd_stage_tmp"; do
+            [[ -n "$cand" && -f "$cand" ]] && { dlssd="$cand"; break; }
         done
     fi
     if [[ -n "$dlssd" && -f "$dlssd" ]]; then

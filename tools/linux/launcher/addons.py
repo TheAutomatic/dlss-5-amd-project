@@ -559,6 +559,37 @@ def _copy_tree_filtered(src: Path, dst: Path, skip_top=()) -> None:
             shutil.copy2(item.path, target)
 
 
+def snapshot_openrr_user_state(game_dir: Path) -> Optional[Path]:
+    """Snapshot existing OtterRR/openrr-amd nvngx_dlssd.dll and user INIs before ``install.sh remove`` wipes them."""
+    game = Path(game_dir)
+    dlssd_src: Optional[Path] = None
+    for cand in (game / "OtterRR" / "nvngx_dlssd.dll", game / "openrr-amd" / "nvngx_dlssd.dll"):
+        if cand.is_file() and not cand.is_symlink() and is_pe64_file(cand):
+            dlssd_src = cand
+            break
+    ini_files = [
+        name for name in ("OtterRR.ini", "openrr-amd.ini")
+        if (game / name).is_file() and not (game / name).is_symlink()
+    ]
+    if dlssd_src is None and not ini_files:
+        return None
+    snap_dir = Path(tempfile.mkdtemp(prefix="otterrr-snap-"))
+    try:
+        if dlssd_src is not None:
+            shutil.copy2(dlssd_src, snap_dir / "nvngx_dlssd.dll")
+        for name in ini_files:
+            shutil.copy2(game / name, snap_dir / name)
+        return snap_dir
+    except Exception:
+        shutil.rmtree(snap_dir, ignore_errors=True)
+        return None
+
+
+def cleanup_openrr_snapshot(snap_dir: Optional[Path]) -> None:
+    if snap_dir:
+        shutil.rmtree(snap_dir, ignore_errors=True)
+
+
 def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, str], None]) -> int:
     """Install OptiScaler (without Mochizuki NR) into ``game_dir`` using the same manifest format as upstream ``install.sh``."""
     root = pkg.root
@@ -653,6 +684,7 @@ def apply_optiscaler_addons(
     openrr_override: Optional[dict] = None,
     want_camera_filters: bool = False,
     camera_filters_override: Optional[dict] = None,
+    preserved_openrr: Optional[Path] = None,
 ) -> int:
     """Overlay OpenRR, CameraFilters, and/or OptiPatcher onto an installed OptiScaler game folder."""
     root = pkg.root
@@ -743,11 +775,26 @@ def apply_optiscaler_addons(
             new_entries.append(f"D {rr_dir_name}")
             owned.add(rr_dir_name)
             if orr_ini_src and Path(orr_ini_src).is_file():
-                # On v2 upgrade, preserve an existing user openrr-amd.ini without shadowing it with a fresh OtterRR.ini.
-                if not (orr_is_v2 and (game / "openrr-amd.ini").is_file() and not (game / "OtterRR.ini").is_file()):
-                    _put_file(game, Path(orr_ini_src), rr_ini_name, new_entries, owned, owned_dirs)
+                snap_otter_ini = (preserved_openrr / "OtterRR.ini") if preserved_openrr else None
+                snap_legacy_ini = (preserved_openrr / "openrr-amd.ini") if preserved_openrr else None
+                if orr_is_v2:
+                    if (game / "OtterRR.ini").is_file() or (game / "openrr-amd.ini").is_file():
+                        # Preserve pre-existing unmanaged OtterRR.ini / openrr-amd.ini without shadowing it.
+                        pass
+                    elif snap_otter_ini is not None and snap_otter_ini.is_file():
+                        _put_file(game, snap_otter_ini, "OtterRR.ini", new_entries, owned, owned_dirs)
+                    elif snap_legacy_ini is not None and snap_legacy_ini.is_file():
+                        _put_file(game, snap_legacy_ini, "openrr-amd.ini", new_entries, owned, owned_dirs)
+                        log("out", "Preserved existing user openrr-amd.ini across OtterRR upgrade.")
+                    else:
+                        _put_file(game, Path(orr_ini_src), rr_ini_name, new_entries, owned, owned_dirs)
+                else:
+                    if not (game / "openrr-amd.ini").is_file() and snap_legacy_ini is not None and snap_legacy_ini.is_file():
+                        _put_file(game, snap_legacy_ini, "openrr-amd.ini", new_entries, owned, owned_dirs)
+                    else:
+                        _put_file(game, Path(orr_ini_src), rr_ini_name, new_entries, owned, owned_dirs)
 
-            # Resolve nvngx_dlssd.dll: user-provided (cached in package) -> package cache -> game folder -> migrated/backed-up
+            # Resolve nvngx_dlssd.dll: user-provided (cached in package) -> package cache -> game folder -> backed-up -> pre-remove snapshot -> in-place legacy
             pkg_cached_dlssd = root / rr_dir_name / "nvngx_dlssd.dll"
             dlssd_installed = False
             if dlssd_path:
@@ -760,18 +807,24 @@ def apply_optiscaler_addons(
                     log("err", str(e))
                     return 1
             else:
-                for cand in (
+                dlssd_cands = [
                     root / "OtterRR" / "nvngx_dlssd.dll",
                     root / "openrr-amd" / "nvngx_dlssd.dll",
                     root / "nvngx_dlssd.dll",
                     game / "nvngx_dlssd.dll",
                     game / BACKUP_DIR / "OtterRR" / "nvngx_dlssd.dll",
                     game / BACKUP_DIR / "openrr-amd" / "nvngx_dlssd.dll",
-                ):
+                ]
+                if preserved_openrr is not None:
+                    dlssd_cands.append(preserved_openrr / "nvngx_dlssd.dll")
+                for cand in dlssd_cands:
                     if cand.is_file() and is_pe64_file(cand):
                         shutil.copy2(cand, game / rr_dir_name / "nvngx_dlssd.dll")
                         dlssd_installed = True
-                        log("out", f"Copied nvngx_dlssd.dll to {rr_dir_name}/ (from %s)." % cand)
+                        if preserved_openrr is not None and cand.parent == preserved_openrr:
+                            log("out", f"Migrated existing nvngx_dlssd.dll to {rr_dir_name}/ across upgrade.")
+                        else:
+                            log("out", f"Copied nvngx_dlssd.dll to {rr_dir_name}/ (from %s)." % cand)
                         break
                 if not dlssd_installed and legacy_dlssd_saved is not None:
                     _atomic_copy_bytes(legacy_dlssd_saved, game / rr_dir_name / "nvngx_dlssd.dll")
@@ -896,115 +949,120 @@ def install_rtx_remix_mc(
         return 1
     game = Path(game_dir)
     manifest = game / MANIFEST
-    if manifest.is_file():
-        log("out", "Found a previous installation, removing it first.")
-        proc = subprocess.run(
-            ["bash", str(pkg.install_sh), str(game), "remove"],
-            stdin=subprocess.DEVNULL, capture_output=True, text=True,
-        )
-        for ln in (proc.stdout or "").splitlines():
-            log("out", ln)
-        for ln in (proc.stderr or "").splitlines():
-            log("err", ln)
-        if proc.returncode != 0:
-            return proc.returncode
-
-    if not (game / "d3d9.dll").is_file():
-        log("err", "Expected remix-sdk/d3d9.dll in %s." % game)
-        return 1
-
-    rtx_src = (rtx_mc_override or {}).get("dllPath") or (root / "rtx-remix-mc" / "remixbridge.dll")
-    rtx_ver = (rtx_mc_override or {}).get("version") or pkg.rtx_remix_mc_version or "0.1.1-amd.3"
-    if not Path(rtx_src).is_file() or not is_pe64_file(Path(rtx_src)):
-        log("err", "Patched remixbridge.dll is missing or invalid: %s" % rtx_src)
-        return 1
-
-    rel = root / "optiscaler" / "release"
-    entries = ["# format=v2-per-file", "F " + MANIFEST]
-    owned = {MANIFEST}
-    owned_dirs: set[str] = set()
-    manifest_written = False
-
+    openrr_snap = snapshot_openrr_user_state(game) if want_openrr else None
     try:
-        # Deploy OptiScaler.dll under its original name (remixbridge.dll loads OptiScaler.dll directly).
-        _put_file(game, rel / "OptiScaler.dll", "OptiScaler.dll", entries, owned, owned_dirs)
-        _put_file(game, rel / "OptiScaler.ini", "OptiScaler.ini", entries, owned, owned_dirs)
-        skip_plugins = {
-            "OptiScaler/plugins/dlssnr-amd.asi",
-            "OptiScaler/plugins/OtterRR.asi",
-            "OptiScaler/plugins/openrr-amd.asi",
-            "OptiScaler/plugins/openrr.asi",
-            "OptiScaler/plugins/openrr-ngx-host.dll",
-            "OptiScaler/plugins/opensr-amd.asi",
-            "OptiScaler/plugins/CameraFilters.asi",
-            "OptiScaler/plugins/OptiPatcher.asi",
-        }
-        _put_files(game, rel / "OptiScaler", "OptiScaler", entries, owned, owned_dirs, skip_rel=skip_plugins)
-        if (rel / "Licenses").is_dir():
-            _put_files(game, rel / "Licenses", "OptiScaler/Licenses", entries, owned, owned_dirs)
-        opti_lic = root / "optiscaler" / "OptiScaler_LICENSE.txt"
-        if opti_lic.is_file():
-            _put_file(game, opti_lic, "OptiScaler/Licenses/OptiScaler_LICENSE.txt", entries, owned, owned_dirs)
-        _put_dir(game, "OptiScaler/plugins", entries, owned, owned_dirs)
+        if manifest.is_file():
+            log("out", "Found a previous installation, removing it first.")
+            proc = subprocess.run(
+                ["bash", str(pkg.install_sh), str(game), "remove"],
+                stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            )
+            for ln in (proc.stdout or "").splitlines():
+                log("out", ln)
+            for ln in (proc.stderr or "").splitlines():
+                log("err", ln)
+            if proc.returncode != 0:
+                return proc.returncode
 
-        # Backup original NVIDIA remixbridge.dll via _put_file -> dlssnr-amd-backup/remixbridge.dll
-        # so uninstall restores NVIDIA's original DLL losslessly.
-        _put_file(game, Path(rtx_src), "remixbridge.dll", entries, owned, owned_dirs)
-        log("out", "Installed RTX Remix Minecraft AMD patch %s (remixbridge.dll backed up for clean uninstall)." % rtx_ver)
+        if not (game / "d3d9.dll").is_file():
+            log("err", "Expected remix-sdk/d3d9.dll in %s." % game)
+            return 1
 
-        # Optional Mochizuki NR (off by default for MC; supported if explicitly enabled)
-        if want_nr:
-            dnr_root = Path((dlssnr_override or {}).get("path") or root)
-            dnr_asi = dnr_root / "optiscaler" / "asi" / "dlssnr-amd.asi"
-            if not dnr_asi.is_file():
-                dnr_asi = root / "optiscaler" / "asi" / "dlssnr-amd.asi"
-            if not dnr_asi.is_file():
-                log("err", "dlssnr-amd.asi not found in package.")
-                return 1
-            _put_file(game, dnr_asi, "OptiScaler/plugins/dlssnr-amd.asi", entries, owned, owned_dirs)
-            _save_existing(game, "dlssnr-amd", entries, owned)
-            _copy_tree_filtered(dnr_root / "dlssnr-amd", game / "dlssnr-amd")
-            for bin_name in ("CC_SILVER_AARDWOLD.bin", "CC_SMALL_FP8.bin"):
-                pkg_bin = root / "dlssnr-amd" / bin_name
-                if pkg_bin.is_file() and not (game / "dlssnr-amd" / bin_name).is_file():
-                    shutil.copy2(pkg_bin, game / "dlssnr-amd" / bin_name)
-            entries.append("D dlssnr-amd")
-            owned.add("dlssnr-amd")
-            ini_src = dnr_root / "ini" / "dlssnr-amd-optiscaler-renodx.ini"
-            if not ini_src.is_file():
-                ini_src = root / "ini" / "dlssnr-amd-optiscaler-renodx.ini"
-            if ini_src.is_file():
-                _put_file(game, ini_src, "dlssnr-amd.ini", entries, owned, owned_dirs)
-            _record_logs(game, ("dlssnr-amd.log",), entries, owned)
+        rtx_src = (rtx_mc_override or {}).get("dllPath") or (root / "rtx-remix-mc" / "remixbridge.dll")
+        rtx_ver = (rtx_mc_override or {}).get("version") or pkg.rtx_remix_mc_version or "0.1.1-amd.3"
+        if not Path(rtx_src).is_file() or not is_pe64_file(Path(rtx_src)):
+            log("err", "Patched remixbridge.dll is missing or invalid: %s" % rtx_src)
+            return 1
 
-        _record_logs(game, ("OptiScaler.log",), entries, owned)
-        manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
-        manifest_written = True
+        rel = root / "optiscaler" / "release"
+        entries = ["# format=v2-per-file", "F " + MANIFEST]
+        owned = {MANIFEST}
+        owned_dirs: set[str] = set()
+        manifest_written = False
 
-        rc = apply_optiscaler_addons(
-            pkg, game, want_nr=want_nr, want_openrr=want_openrr, openrr_spoof=openrr_spoof,
-            want_optipatcher=want_optipatcher, dlssd_path=dlssd_path, log=log,
-            lang=lang, optipatcher_override=optipatcher_override, openrr_override=openrr_override,
-        )
-        if rc != 0:
-            return rc
+        try:
+            # Deploy OptiScaler.dll under its original name (remixbridge.dll loads OptiScaler.dll directly).
+            _put_file(game, rel / "OptiScaler.dll", "OptiScaler.dll", entries, owned, owned_dirs)
+            _put_file(game, rel / "OptiScaler.ini", "OptiScaler.ini", entries, owned, owned_dirs)
+            skip_plugins = {
+                "OptiScaler/plugins/dlssnr-amd.asi",
+                "OptiScaler/plugins/OtterRR.asi",
+                "OptiScaler/plugins/openrr-amd.asi",
+                "OptiScaler/plugins/openrr.asi",
+                "OptiScaler/plugins/openrr-ngx-host.dll",
+                "OptiScaler/plugins/opensr-amd.asi",
+                "OptiScaler/plugins/CameraFilters.asi",
+                "OptiScaler/plugins/OptiPatcher.asi",
+            }
+            _put_files(game, rel / "OptiScaler", "OptiScaler", entries, owned, owned_dirs, skip_rel=skip_plugins)
+            if (rel / "Licenses").is_dir():
+                _put_files(game, rel / "Licenses", "OptiScaler/Licenses", entries, owned, owned_dirs)
+            opti_lic = root / "optiscaler" / "OptiScaler_LICENSE.txt"
+            if opti_lic.is_file():
+                _put_file(game, opti_lic, "OptiScaler/Licenses/OptiScaler_LICENSE.txt", entries, owned, owned_dirs)
+            _put_dir(game, "OptiScaler/plugins", entries, owned, owned_dirs)
 
-        # RTX Remix for Minecraft ALWAYS requires Vulkan spoofing + ASI plugin loading enabled
-        # (even if OpenRR is turned off).
-        ini_path = game / "OptiScaler.ini"
-        if ini_path.is_file():
-            _set_ini_key(ini_path, "Plugins", "LoadAsiPlugins", "true")
-            _set_ini_key(ini_path, "Spoofing", "Vulkan", "true")
-            _set_ini_key(ini_path, "Spoofing", "VulkanExtensionSpoofing", "true")
-            if want_openrr and openrr_spoof == "full":
-                _set_ini_key(ini_path, "Spoofing", "Dxgi", "true")
+            # Backup original NVIDIA remixbridge.dll via _put_file -> dlssnr-amd-backup/remixbridge.dll
+            # so uninstall restores NVIDIA's original DLL losslessly.
+            _put_file(game, Path(rtx_src), "remixbridge.dll", entries, owned, owned_dirs)
+            log("out", "Installed RTX Remix Minecraft AMD patch %s (remixbridge.dll backed up for clean uninstall)." % rtx_ver)
 
-        log("out", "Installed the rtx-remix-mc route into: %s" % game)
-        log("out", "Note (Linux experimental): launch Windows PrismLauncher + Windows Java inside Wine / Proton / Bottles.")
-        return 0
+            # Optional Mochizuki NR (off by default for MC; supported if explicitly enabled)
+            if want_nr:
+                dnr_root = Path((dlssnr_override or {}).get("path") or root)
+                dnr_asi = dnr_root / "optiscaler" / "asi" / "dlssnr-amd.asi"
+                if not dnr_asi.is_file():
+                    dnr_asi = root / "optiscaler" / "asi" / "dlssnr-amd.asi"
+                if not dnr_asi.is_file():
+                    log("err", "dlssnr-amd.asi not found in package.")
+                    return 1
+                _put_file(game, dnr_asi, "OptiScaler/plugins/dlssnr-amd.asi", entries, owned, owned_dirs)
+                _save_existing(game, "dlssnr-amd", entries, owned)
+                _copy_tree_filtered(dnr_root / "dlssnr-amd", game / "dlssnr-amd")
+                for bin_name in ("CC_SILVER_AARDWOLD.bin", "CC_SMALL_FP8.bin"):
+                    pkg_bin = root / "dlssnr-amd" / bin_name
+                    if pkg_bin.is_file() and not (game / "dlssnr-amd" / bin_name).is_file():
+                        shutil.copy2(pkg_bin, game / "dlssnr-amd" / bin_name)
+                entries.append("D dlssnr-amd")
+                owned.add("dlssnr-amd")
+                ini_src = dnr_root / "ini" / "dlssnr-amd-optiscaler-renodx.ini"
+                if not ini_src.is_file():
+                    ini_src = root / "ini" / "dlssnr-amd-optiscaler-renodx.ini"
+                if ini_src.is_file():
+                    _put_file(game, ini_src, "dlssnr-amd.ini", entries, owned, owned_dirs)
+                _record_logs(game, ("dlssnr-amd.log",), entries, owned)
+
+            _record_logs(game, ("OptiScaler.log",), entries, owned)
+            manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
+            manifest_written = True
+
+            rc = apply_optiscaler_addons(
+                pkg, game, want_nr=want_nr, want_openrr=want_openrr, openrr_spoof=openrr_spoof,
+                want_optipatcher=want_optipatcher, dlssd_path=dlssd_path, log=log,
+                lang=lang, optipatcher_override=optipatcher_override, openrr_override=openrr_override,
+                preserved_openrr=openrr_snap,
+            )
+            if rc != 0:
+                return rc
+
+            # RTX Remix for Minecraft ALWAYS requires Vulkan spoofing + ASI plugin loading enabled
+            # (even if OpenRR is turned off).
+            ini_path = game / "OptiScaler.ini"
+            if ini_path.is_file():
+                _set_ini_key(ini_path, "Plugins", "LoadAsiPlugins", "true")
+                _set_ini_key(ini_path, "Spoofing", "Vulkan", "true")
+                _set_ini_key(ini_path, "Spoofing", "VulkanExtensionSpoofing", "true")
+                if want_openrr and openrr_spoof == "full":
+                    _set_ini_key(ini_path, "Spoofing", "Dxgi", "true")
+
+            log("out", "Installed the rtx-remix-mc route into: %s" % game)
+            log("out", "Note (Linux experimental): launch Windows PrismLauncher + Windows Java inside Wine / Proton / Bottles.")
+            return 0
+        finally:
+            if not manifest_written and len(entries) > 2:
+                try:
+                    manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
+                except OSError:
+                    pass
     finally:
-        if not manifest_written and len(entries) > 2:
-            try:
-                manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
-            except OSError:
-                pass
+        cleanup_openrr_snapshot(openrr_snap)

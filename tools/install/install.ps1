@@ -3835,6 +3835,9 @@ if ($wantOpenRr) {
         $otterIniFresh = $overwriteIni -or ((-not $otterIniExisted) -and (-not $legacyIniExisted))
         if ($otterIniFresh -and $openRrIniSrc) {
             Copy-Item -LiteralPath $openRrIniSrc -Destination $gameOtterRrIni -Force
+            if ($overwriteIni -and $legacyIniExisted) {
+                Remove-Item -LiteralPath $gameLegacyRrIni -Force -ErrorAction SilentlyContinue
+            }
             Write-Host $(if ($otterIniExisted) { 'Replaced OtterRR.ini with the package file.' } else { 'Installed OtterRR.ini.' }) -ForegroundColor Green
             if ($asiMenuLanguage -eq 'zh-CN') {
                 Set-IniSettings $gameOtterRrIni 'OtterRR' ([ordered]@{ 'Language' = 'zh-CN' })

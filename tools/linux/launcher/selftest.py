@@ -1940,6 +1940,110 @@ class TestAddons(unittest.TestCase):
             self.assertNotIn("openrr-amd", ttf_val.lower())
             self.assertTrue(library.detect_install(game)["openrr"])
 
+    def test_manifest_tracked_v1_to_v2_upgrade_preserves_dlssd_and_ini(self):
+        with tempfile.TemporaryDirectory() as td:
+            t = Path(td)
+            pkg_root = t / "pkg"
+            (pkg_root / "optiscaler" / "release" / "OptiScaler").mkdir(parents=True)
+            (pkg_root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI_DLL")
+            (pkg_root / "optiscaler" / "release" / "OptiScaler.ini").write_text(
+                "[Plugins]\nLoadAsiPlugins=auto\n[Menu]\nUseHQFont=auto\nFontSize=auto\nTTFFontPath=auto\n"
+                "[Spoofing]\nDxgi=auto\nVulkan=auto\nVulkanExtensionSpoofing=auto\n",
+                encoding="utf-8",
+            )
+            (pkg_root / "optiscaler" / "asi").mkdir(parents=True)
+            make_pe(pkg_root / "optiscaler" / "asi" / "OtterRR.asi", 64, 4096)
+            (pkg_root / "OtterRR" / "shaders").mkdir(parents=True)
+            (pkg_root / "OtterRR" / "shaders" / "ae.spv").write_bytes(b"SPV2")
+            (pkg_root / "OtterRR" / "lang").mkdir(parents=True)
+            (pkg_root / "OtterRR" / "lang" / "zh-CN.txt").write_text("zh", encoding="utf-8")
+            (pkg_root / "OtterRR.ini").write_text("[OtterRR]\nEnabled = true\n", encoding="utf-8")
+            (pkg_root / "dlssnr-amd" / "lang" / "fonts").mkdir(parents=True)
+            (pkg_root / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf").write_bytes(b"FONT")
+            (pkg_root / "reshade").mkdir(parents=True)
+            (pkg_root / "reshade" / "dlssnr_amd.addon64").write_bytes(b"ADDON64")
+            (pkg_root / "rtx-remix-mc").mkdir(parents=True)
+            make_pe(pkg_root / "rtx-remix-mc" / "remixbridge.dll", 64, 4096)
+            # Fake install.sh whose `remove` wipes manifest-recorded files & dirs (just like real install.sh remove)
+            install_sh = pkg_root / "install.sh"
+            install_sh.write_text(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                "game=\"$1\"; action=\"${2:-}\"\n"
+                "if [[ \"$action\" == \"remove\" && -f \"$game/dlssnr-amd-install.txt\" ]]; then\n"
+                "  rm -rf -- \"$game/openrr-amd\" \"$game/OtterRR\" \"$game/openrr-amd.ini\" \"$game/OtterRR.ini\" \\\n"
+                "            \"$game/OptiScaler\" \"$game/dxgi.dll\" \"$game/OptiScaler.dll\" \"$game/OptiScaler.ini\" \\\n"
+                "            \"$game/dlssnr-amd-install.txt\"\n"
+                "fi\n",
+                encoding="utf-8",
+            )
+            install_sh.chmod(0o755)
+
+            home = t / "home"
+            home.mkdir()
+            game = home / "GameV1"
+            make_pe(game / "Game.exe", 64, 4096)
+            (game / "OptiScaler" / "plugins").mkdir(parents=True)
+            (game / "OptiScaler" / "plugins" / "openrr-amd.asi").write_bytes(b"OLD_ASI")
+            dlssd_file = make_pe(game / "openrr-amd" / "nvngx_dlssd.dll", 64, 4096)
+            dlssd_orig = dlssd_file.read_bytes() + b"DLSSD_V1_MIGRATE"
+            dlssd_file.write_bytes(dlssd_orig)
+            (game / "openrr-amd.ini").write_text("[OpenRR]\nUserCustom = 777\n", encoding="utf-8")
+            (game / addons.MANIFEST).write_text(
+                "# format=v2-per-file\nF dlssnr-amd-install.txt\nF OptiScaler/plugins/openrr-amd.asi\n"
+                "F openrr-amd/nvngx_dlssd.dll\nD openrr-amd\nF openrr-amd.ini\n",
+                encoding="utf-8",
+            )
+
+            # 1) OptiScaler GUI API route upgrades manifest-tracked v1 -> v2 (no package-cached nvngx_dlssd.dll!)
+            fx = ServerFixture(pkg_root, home, t / "cfg" / "launcher.json")
+            try:
+                c = fx.client
+                st, r = c.call("/api/library/add", {"path": str(game)})
+                self.assertEqual(st, 200, r)
+                gid = r["id"]
+                st, r = c.call("/api/install", {
+                    "id": gid, "route": "optiscaler", "nr": False, "openrr": True, "openrrSpoof": "auto",
+                })
+                self.assertEqual(st, 200, r)
+                job = c.wait_job(r["job"]["id"])
+                self.assertEqual(job["state"], "done", job)
+                self.assertTrue((game / "OptiScaler" / "plugins" / "OtterRR.asi").is_file())
+                self.assertFalse((game / "OptiScaler" / "plugins" / "openrr-amd.asi").exists())
+                self.assertFalse((game / "openrr-amd").exists())
+                self.assertTrue((game / "OtterRR" / "nvngx_dlssd.dll").is_file())
+                self.assertEqual((game / "OtterRR" / "nvngx_dlssd.dll").read_bytes(), dlssd_orig)
+                self.assertFalse((game / "OtterRR.ini").exists())
+                self.assertIn("UserCustom = 777", (game / "openrr-amd.ini").read_text(encoding="utf-8"))
+            finally:
+                fx.close()
+
+            # 2) RTX Remix MC route also preserves manifest-tracked v1 nvngx_dlssd.dll & openrr-amd.ini
+            mc_sdk = t / "mc" / "remix-sdk"
+            make_pe(mc_sdk / "d3d9.dll", 64, 4096)
+            make_pe(mc_sdk / "remixbridge.dll", 64, 4096)
+            (mc_sdk / "OptiScaler" / "plugins").mkdir(parents=True)
+            (mc_sdk / "OptiScaler" / "plugins" / "openrr-amd.asi").write_bytes(b"OLD_MC_ASI")
+            mc_dlssd = make_pe(mc_sdk / "openrr-amd" / "nvngx_dlssd.dll", 64, 4096)
+            mc_dlssd_bytes = mc_dlssd.read_bytes() + b"MC_DLSSD_MIGRATE"
+            mc_dlssd.write_bytes(mc_dlssd_bytes)
+            (mc_sdk / "openrr-amd.ini").write_text("[OpenRR]\nMcCustom = 888\n", encoding="utf-8")
+            (mc_sdk / addons.MANIFEST).write_text(
+                "# format=v2-per-file\nF dlssnr-amd-install.txt\nF openrr-amd/nvngx_dlssd.dll\nD openrr-amd\nF openrr-amd.ini\n",
+                encoding="utf-8",
+            )
+            mc_logs = []
+            rc_mc = addons.install_rtx_remix_mc(
+                Package(pkg_root), mc_sdk, want_nr=False, want_openrr=True, openrr_spoof="auto",
+                want_optipatcher=False, dlssd_path=None, log=lambda s, m: mc_logs.append((s, m)),
+            )
+            self.assertEqual(rc_mc, 0, mc_logs)
+            self.assertTrue((mc_sdk / "OptiScaler" / "plugins" / "OtterRR.asi").is_file())
+            self.assertFalse((mc_sdk / "openrr-amd").exists())
+            self.assertEqual((mc_sdk / "OtterRR" / "nvngx_dlssd.dll").read_bytes(), mc_dlssd_bytes)
+            self.assertFalse((mc_sdk / "OtterRR.ini").exists())
+            self.assertIn("McCustom = 888", (mc_sdk / "openrr-amd.ini").read_text(encoding="utf-8"))
+
     def test_preserve_existing_user_files_on_install_and_uninstall(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td) / "pkg"
