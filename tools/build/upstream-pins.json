@@ -45,10 +45,10 @@
     "langArchiveSha256": "e8f16e156a260f6dc22a6822c323dbbdde0a04a9ff3c1cf40bacac745ea3aaf4"
   },
   "openrr": {
-    "version": "1.0.1",
-    "archiveName": "OtterRR-v1.0.1-OptiScaler.zip",
-    "archiveUrl": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.1/OtterRR-v1.0.1-OptiScaler.zip",
-    "archiveSha256": "2a2ddde293a09f7c690e5edbfc16b80c84407a86b1d5e5d04822e4c543e51da9"
+    "version": "1.0.2",
+    "archiveName": "OtterRR-v1.0.2-OptiScaler.zip",
+    "archiveUrl": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.2/OtterRR-v1.0.2-OptiScaler.zip",
+    "archiveSha256": "7312b99e19a9932d93de268407df62c5e054f52b4c83a8a42b6527e904e6e96d"
   },
   "opensr": {
     "version": "0.1.0plus1",
