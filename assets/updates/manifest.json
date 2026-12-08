@@ -10,15 +10,15 @@
       "summaryEn": "OptiScaler + DLSSNR-AMD + OpenRR stable release"
     },
     "prerelease": {
-      "version": "2.3.0-alpha1",
-      "tag": "v2.3.0-alpha1",
-      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.0-alpha1",
-      "summaryZh": "品牌升级为 RedOtter；全套内置组件同步至最新（OptiScaler nightly-20261205、DLSSNR-AMD 0.1.0m10、OpenRR 0.1.8plus2、CameraFilters 3.0.2、RTX Remix MC 0.1.1-amd.4，清单新增 RedRT 0.2.0）；修复游戏扫描误识别修改器/辅助程序与更新链路安全问题",
-      "summaryEn": "Rebranded to RedOtter; refreshed all bundled components (OptiScaler nightly-20261205, DLSSNR-AMD 0.1.0m10, OpenRR 0.1.8plus2, CameraFilters 3.0.2, RTX Remix MC 0.1.1-amd.4, plus RedRT 0.2.0 in manifest); fixed trainer/helper EXE misdetection in game scanners and hardened update rollback",
-      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.0-alpha1/OptiScalerNR-Launcher-Update-Windows.zip",
-      "winUpdateSha256": "4fe2b9ec35c9d950542ac68cb7e231dd66c0f5eadbdae2b4fc00da593446edb9",
-      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.0-alpha1/OptiScalerNR-Launcher-Update-Linux.tar.gz",
-      "linuxUpdateSha256": "118ff98226d6d9a085bbcec4a037b3b61f11ec0f74feca4674313e8c60149b6f"
+      "version": "2.3.1-alpha1",
+      "tag": "v2.3.1-alpha1",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.1-alpha1",
+      "summaryZh": "支持 OtterRR v1.0.0-beta1 与 DLSSNR-AMD v0.1.1m1（layoutSchema 2，含旧版 openrr-amd 自动安全迁移与 aco/rdna4+rdna3 预编译结构）；同步 OptiScaler nightly-20261207、CameraFilters 3.1.2、OptiPatcher 实时滚动检查及 CJK 语言包；新增 UE BootstrapPackagedGame 引导程序切换提示与日志诊断",
+      "summaryEn": "Supports OtterRR v1.0.0-beta1 and DLSSNR-AMD v0.1.1m1 (layoutSchema 2 with safe legacy openrr-amd migration and aco/rdna4+rdna3 precompiled layout); updated OptiScaler nightly-20261207, CameraFilters 3.1.2, live OptiPatcher rolling check, and CJK pack; added UE BootstrapPackagedGame stub switch prompt and log triage",
+      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha1/OptiScalerNR-Launcher-Update-Windows.zip",
+      "winUpdateSha256": "f725ba215b828d6deb3bd20f5755f7d3183e54c1c0fede6e41de91f657933f7d",
+      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha1/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+      "linuxUpdateSha256": "7a91951f1cf8a27877ef1c6c79e9d2455a9657c7b0af89a46a78e771c9c9c10c"
     }
   },
   "optipatcher": {
