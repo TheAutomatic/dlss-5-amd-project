@@ -558,9 +558,13 @@ namespace OptScalerNR.Launcher
             }
             catch (Exception ex)
             {
+                var ioLocked = ex is IOException || ex is UnauthorizedAccessException;
                 DialogTheme.Show(_window,
-                    L("安装或更新 RedRT Vulkan 层失败（如果游戏正在运行，请先关闭 Vulkan 游戏后再试）：\n\n" + ex.Message,
-                      "Failed to install/update RedRT Vulkan layer (if a Vulkan game is running, close it first and retry):\n\n" + ex.Message),
+                    ioLocked
+                        ? L("安装或更新 RedRT Vulkan 层失败（如果游戏正在运行，请先关闭 Vulkan 游戏后再试）：\n\n" + ex.Message,
+                            "Failed to install/update RedRT Vulkan layer (if a Vulkan game is running, close it first and retry):\n\n" + ex.Message)
+                        : L("安装或更新 RedRT Vulkan 层失败：\n\n" + ex.Message,
+                            "Failed to install/update RedRT Vulkan layer:\n\n" + ex.Message),
                     L("RedRT 安装失败", "RedRT Install Failed"), MessageBoxButton.OK, MessageBoxImage.Error);
                 RefreshRedRtCard();
             }

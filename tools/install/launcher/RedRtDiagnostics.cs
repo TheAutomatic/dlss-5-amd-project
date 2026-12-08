@@ -582,7 +582,7 @@ namespace OptScalerNR.Launcher
             if ((info.Attributes & FileAttributes.ReparsePoint) != 0) return;
             if (info.Length <= 0 || info.Length > maxBytes) return;
             if (File.Exists(dstPath) && UnlockerPlugin.Identical(srcPath, dstPath)) return;
-            UnlockerPlugin.CopyAtomic(srcPath, dstPath, File.Exists(dstPath));
+            UnlockerPlugin.CopyAtomic(srcPath, dstPath, File.Exists(dstPath), false);
         }
 
         public static string InstallOrUpdateLayer(string sourceDir)
@@ -616,7 +616,7 @@ namespace OptScalerNR.Launcher
 
             var dstJson = Path.Combine(installDir, LayerJsonInstallFileName);
             if (!File.Exists(dstJson) || !UnlockerPlugin.Identical(srcJson, dstJson))
-                UnlockerPlugin.CopyAtomic(srcJson, dstJson, File.Exists(dstJson));
+                UnlockerPlugin.CopyAtomic(srcJson, dstJson, File.Exists(dstJson), false);
 
             if (hasProbe)
             {

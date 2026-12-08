@@ -113,6 +113,11 @@ namespace OptScalerNR.Launcher
         // A sibling temporary file guarantees a same-volume atomic replacement. Never delete/copy over a live target.
         public static string CopyAtomic(string source, string target, bool replace)
         {
+            return CopyAtomic(source, target, replace, true);
+        }
+
+        public static string CopyAtomic(string source, string target, bool replace, bool validatePe)
+        {
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             var temporary = target + ".stage-" + Guid.NewGuid().ToString("N");
             try
@@ -123,7 +128,7 @@ namespace OptScalerNR.Launcher
                     input.CopyTo(output);
                     output.Flush(true);
                 }
-                ValidatePe(temporary);
+                if (validatePe) ValidatePe(temporary);
                 if (!replace) { File.Move(temporary, target); return ""; }
                 var backup = BackupName(target);
                 File.Copy(target, backup, false);
