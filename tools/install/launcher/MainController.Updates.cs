@@ -773,15 +773,15 @@ namespace OptScalerNR.Launcher
             if (_updatesDlTotal > 0 && _updatesDlReceived > 0)
             {
                 var pct = (int)Math.Min(100, (_updatesDlReceived * 100L) / _updatesDlTotal);
-                var gotMb = (_updatesDlReceived / (1024.0 * 1024.0)).ToString("0.1", CultureInfo.InvariantCulture);
-                var totMb = (_updatesDlTotal / (1024.0 * 1024.0)).ToString("0.1", CultureInfo.InvariantCulture);
+                var gotMb = (_updatesDlReceived / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture);
+                var totMb = (_updatesDlTotal / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture);
                 return zh
                     ? ("正在下载 " + pct.ToString(CultureInfo.InvariantCulture) + "% (" + gotMb + " / " + totMb + " MB)…")
                     : ("Downloading " + pct.ToString(CultureInfo.InvariantCulture) + "% (" + gotMb + " / " + totMb + " MB)…");
             }
             if (_updatesDlReceived > 0)
             {
-                var gotMb = (_updatesDlReceived / (1024.0 * 1024.0)).ToString("0.1", CultureInfo.InvariantCulture);
+                var gotMb = (_updatesDlReceived / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture);
                 return zh ? ("正在下载 " + gotMb + " MB…") : ("Downloading " + gotMb + " MB…");
             }
             return zh ? "正在连接并下载…" : "Connecting & downloading…";
