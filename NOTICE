@@ -36,15 +36,15 @@ respective licenses, with no additional restrictions imposed by this project.
    Upstream license (mochizuki0323 original works): MIT License & upstream notices
    (see Licenses/Mochizuki_MIT.txt, Licenses/Mochizuki_ASI_SOURCES.md)
 
-4. OpenRR-ASI (openrr-amd.asi — DLSS Ray Reconstruction)
+4. OtterRR (formerly OpenRR-ASI; OtterRR.asi — DLSS Ray Reconstruction)
    Modifications, standalone ASI plugin & builds by TheAutomatic:
    https://github.com/TheAutomatic/OpenRR-ASI
    License (TheAutomatic works/builds): PolyForm Noncommercial License 1.0.0
-   (see Licenses/OpenRR_LICENSE.txt, Licenses/OpenRR_NOTICE.txt when bundled, and
-   Licenses/OpenRR_THIRD_PARTY.md)
+   (see Licenses/OtterRR_LICENSE.txt, Licenses/OtterRR_NOTICE.txt when bundled, and
+   Licenses/OtterRR_THIRD_PARTY.md)
    Upstream source: https://github.com/OpenNeuralRendering/OpenRR (Matheus Ferreira / OpenNR)
    Upstream license (OpenNR original works): MIT License (Copyright (c) 2026 OpenNR;
-   preserved in Licenses/OpenRR_THIRD_PARTY.md)
+   preserved in Licenses/OtterRR_THIRD_PARTY.md)
 
 5. OptiPatcher (OptiPatcher.asi — native DLSS spoofing enhancement)
    Source: https://github.com/optiscaler/OptiPatcher

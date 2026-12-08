@@ -510,6 +510,7 @@ if ($openRrExplicitlyRequested) {
     if ($script:packageRoot) {
         $dlssdCandidates += @(
             (Join-Path $script:packageRoot 'nvngx_dlssd.dll'),
+            (Join-Path $script:packageRoot 'OtterRR\nvngx_dlssd.dll'),
             (Join-Path $script:packageRoot 'openrr-amd\nvngx_dlssd.dll'),
             (Join-Path $script:packageRoot 'opennr-rr\nvngx_dlssd.dll')
         )
@@ -517,6 +518,7 @@ if ($openRrExplicitlyRequested) {
     if ($script:gameDir) {
         $dlssdCandidates += @(
             (Join-Path $script:gameDir 'nvngx_dlssd.dll'),
+            (Join-Path $script:gameDir 'OtterRR\nvngx_dlssd.dll'),
             (Join-Path $script:gameDir 'openrr-amd\nvngx_dlssd.dll'),
             (Join-Path $script:gameDir 'opennr-rr\nvngx_dlssd.dll')
         )
@@ -535,7 +537,7 @@ if ($openRrExplicitlyRequested) {
     if (-not $hasValidDlssd) {
         $script:needed += @{
             id = 'openRrDlssd'
-            prompt = 'OpenRR requires nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0). Provide nvngx_dlssd.dll or uncheck OpenRR.'
+            prompt = 'OtterRR requires nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0). Provide nvngx_dlssd.dll or uncheck OtterRR.'
             options = @('import','cancel')
         }
     }

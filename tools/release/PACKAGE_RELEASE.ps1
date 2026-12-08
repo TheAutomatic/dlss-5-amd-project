@@ -274,31 +274,55 @@ if ($retiredHlsl) {
     throw "dlssnr-amd payload still contains retired HLSL shader: $($retiredHlsl.FullName)"
 }
 $openRrPayload = $upstreamInfo.OpenRrDir
-$openRrAsiSrc = $null
+$openRrAsiV2Src = $null
+foreach ($cand in @('OptiScaler/plugins/OtterRR.asi', 'OtterRR.asi', 'plugins/OtterRR.asi')) {
+    $p = Join-Path $openRrPayload $cand
+    if (Test-Path -LiteralPath $p -PathType Leaf) { $openRrAsiV2Src = $p; break }
+}
+$openRrAsiV1Src = $null
 foreach ($cand in @('OptiScaler/plugins/openrr-amd.asi', 'openrr-amd.asi', 'OptiScaler/plugins/openrr.asi', 'plugins/openrr-amd.asi', 'plugins/openrr.asi')) {
     $p = Join-Path $openRrPayload $cand
-    if (Test-Path -LiteralPath $p -PathType Leaf) { $openRrAsiSrc = $p; break }
+    if (Test-Path -LiteralPath $p -PathType Leaf) { $openRrAsiV1Src = $p; break }
 }
-if (-not $openRrAsiSrc) {
-    throw 'openrr payload missing OptiScaler/plugins/openrr-amd.asi (or openrr.asi).'
+$hasOpenRrV2 = [bool]$openRrAsiV2Src
+$hasOpenRrV1 = [bool]$openRrAsiV1Src
+if (-not ($hasOpenRrV2 -xor $hasOpenRrV1)) {
+    if ($hasOpenRrV2 -and $hasOpenRrV1) {
+        throw 'openrr payload mixes layoutSchema 2 (OtterRR.asi) and legacy layoutSchema 1 (openrr-amd.asi).'
+    }
+    throw 'openrr payload missing OptiScaler/plugins/OtterRR.asi (or legacy openrr-amd.asi).'
 }
-foreach ($reqOpenRrDir in @(
-    'openrr-amd/shaders',
-    'openrr-amd/shaders-gfx11',
-    'openrr-amd/aco/gfx1201/openrr-d3d12-v1',
-    'openrr-amd/aco/gfx1200/openrr-d3d12-v1',
-    'openrr-amd/lang/fonts'
-)) {
+$openRrAsiSrc   = if ($hasOpenRrV2) { $openRrAsiV2Src } else { $openRrAsiV1Src }
+$openRrAsiName  = if ($hasOpenRrV2) { 'OtterRR.asi' } else { 'openrr-amd.asi' }
+$openRrDirName  = if ($hasOpenRrV2) { 'OtterRR' } else { 'openrr-amd' }
+$openRrIniName  = if ($hasOpenRrV2) { 'OtterRR.ini' } else { 'openrr-amd.ini' }
+$openRrLicRel   = if ($hasOpenRrV2) { 'Licenses/OtterRR_LICENSE.txt' } else { 'Licenses/OpenRR_LICENSE.txt' }
+$openRrThirdRel = if ($hasOpenRrV2) { 'Licenses/OtterRR_THIRD_PARTY.md' } else { 'Licenses/OpenRR_THIRD_PARTY.md' }
+$reqOpenRrDirs = @(
+    "$openRrDirName/shaders",
+    "$openRrDirName/shaders-gfx11",
+    "$openRrDirName/aco/gfx1201/openrr-d3d12-v1",
+    "$openRrDirName/aco/gfx1200/openrr-d3d12-v1",
+    "$openRrDirName/lang/fonts"
+)
+if ($hasOpenRrV2) {
+    $reqOpenRrDirs += @("$openRrDirName/patches", "$openRrDirName/tools")
+}
+foreach ($reqOpenRrDir in $reqOpenRrDirs) {
     if (-not (Test-Path -LiteralPath (Join-Path $openRrPayload $reqOpenRrDir) -PathType Container)) {
         throw "openrr payload missing $reqOpenRrDir."
     }
 }
-foreach ($reqOpenRrFile in @(
-    'openrr-amd/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack',
-    'openrr-amd/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack',
-    'openrr-amd/lang/zh-CN.txt',
-    'openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf'
-)) {
+$reqOpenRrFiles = @(
+    "$openRrDirName/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack",
+    "$openRrDirName/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack",
+    "$openRrDirName/lang/zh-CN.txt",
+    "$openRrDirName/lang/fonts/NotoSansCJKsc-Regular.ttf"
+)
+if ($hasOpenRrV2) {
+    $reqOpenRrFiles += "$openRrDirName/tools/otterrr-cap-check.exe"
+}
+foreach ($reqOpenRrFile in $reqOpenRrFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $openRrPayload $reqOpenRrFile) -PathType Leaf)) {
         throw "openrr payload missing $reqOpenRrFile."
     }
@@ -490,20 +514,20 @@ pause
 exit /b %RC%
 '@ | Set-Content -LiteralPath (Join-Path $stage 'Mochizuki-Model.bat') -Encoding ASCII
 
-# 7. Stage ASI 2: openrr-amd.asi + openrr-amd/{shaders,shaders-gfx11,aco,lang}
-Copy-Item -LiteralPath $openRrAsiSrc -Destination (Join-Path $optiPluginDst 'openrr-amd.asi') -Force
+# 7. Stage ASI 2: OtterRR.asi + OtterRR/{shaders,shaders-gfx11,aco,lang,patches,tools} (or legacy openrr-amd)
+Copy-Item -LiteralPath $openRrAsiSrc -Destination (Join-Path $optiPluginDst $openRrAsiName) -Force
 $openRrIniSrc = $null
-foreach ($cand in @('openrr-amd.ini', 'OptiScaler/openrr-amd.ini')) {
+foreach ($cand in @($openRrIniName, "OptiScaler/$openRrIniName")) {
     $p = Join-Path $openRrPayload $cand
     if (Test-Path -LiteralPath $p -PathType Leaf) { $openRrIniSrc = $p; break }
 }
-if ($openRrIniSrc) { Copy-Item -LiteralPath $openRrIniSrc -Destination (Join-Path $stage 'openrr-amd.ini') -Force }
-$openRrAssetsDst = Join-Path $stage 'openrr-amd'
-$openRrAssetsSrc = Join-Path $openRrPayload 'openrr-amd'
+if ($openRrIniSrc) { Copy-Item -LiteralPath $openRrIniSrc -Destination (Join-Path $stage $openRrIniName) -Force }
+$openRrAssetsDst = Join-Path $stage $openRrDirName
+$openRrAssetsSrc = Join-Path $openRrPayload $openRrDirName
 [OptiScaler.ParallelPackageTool]::CopyDirectoryTree($openRrAssetsSrc, $openRrAssetsDst)
 # Deduplicate CJK font (~13 MB saved): keep dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf as the
-# single canonical copy in the package; install.ps1 and install.sh copy it into openrr-amd/lang/fonts/
-# at install time (even for OpenRR-only installs).
+# single canonical copy in the package; install.ps1 and install.sh copy it into OtterRR/lang/fonts/
+# (or legacy openrr-amd/lang/fonts/) at install time (even for OtterRR-only installs).
 $sharedCjkFont = Join-Path $stage 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf'
 $dupOpenRrFont = Join-Path $openRrAssetsDst 'lang/fonts/NotoSansCJKsc-Regular.ttf'
 if ((Test-Path -LiteralPath $sharedCjkFont -PathType Leaf) -and (Test-Path -LiteralPath $dupOpenRrFont -PathType Leaf)) {
@@ -619,7 +643,7 @@ $expectedEntries['SHA256SUMS.txt'] = Get-Sha256 (Join-Path $stage 'SHA256SUMS.tx
 
 New-Item -ItemType Directory -Force -Path (Join-Path $root $OutDir) | Out-Null
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-$requiredZipEntries = [string[]]@('OptiScaler.dll', 'OptiScaler.ini', 'Setup.ps1', 'install.sh', 'OptiScalerNRLauncher.exe', 'launcher-worker.ps1', 'proxy-probe.ps1', 'library-scan.ps1', 'install-capabilities.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'launcher-overrides.json', 'OptiScaler/plugins/dlssnr-amd.asi', 'OptiScaler/plugins/openrr-amd.asi', 'OptiScaler/plugins/opensr-amd.asi', 'OptiScaler/plugins/CameraFilters.asi', 'rtx-remix-mc/remixbridge.dll', 'Licenses/OptiScaler_LICENSE.txt', 'Licenses/OptiScaler_SOURCE.txt', 'Licenses/OptiPatcher_SOURCE.txt', 'Licenses/OpenRR_LICENSE.txt', 'Licenses/OpenRR_THIRD_PARTY.md', 'Licenses/OpenSR_LICENSE.txt', 'Licenses/OpenSR_THIRD_PARTY.md', 'Licenses/CameraFilters_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', 'openrr-amd/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack', 'openrr-amd/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack', 'openrr-amd/lang/zh-CN.txt', 'opensr-amd/lang/zh-CN.txt', 'dlssnr-amd/nr_present_probe.exe', $rdna4OuterRel, 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'dlssnr-amd/lang/zh-CN.txt', 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'model-tools/dlssnr_extract_model.exe', 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta', 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'standalone/dxgi.dll', 'standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'reshade/ReShade64.dll', 'reshade/dlssnr_amd.addon64', 'reshade/ReShade32.dll', 'reshade/dlssnr_amd.addon32', 'reshade/ReShade.ini', 'reshade/ReShadePreset.ini', 'reshade/ReShadePreset-d3d9.ini', 'reshade/vk-override/implicit_layer/ReShade64.json', 'reshade/vk-override/implicit_layer/ReShade32.json', 'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'dxvk/d3d9.dll', 'dxvk/dxgi.dll', 'dxvk/x86/d3d9.dll', 'dxvk/x86/dxgi.dll', 'vulkan/vulkan-1.dll', 'vulkan/x86/vulkan-1.dll', 'mochizuki-owned.txt')
+$requiredZipEntries = [string[]]@('OptiScaler.dll', 'OptiScaler.ini', 'Setup.ps1', 'install.sh', 'OptiScalerNRLauncher.exe', 'launcher-worker.ps1', 'proxy-probe.ps1', 'library-scan.ps1', 'install-capabilities.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'launcher-overrides.json', 'OptiScaler/plugins/dlssnr-amd.asi', "OptiScaler/plugins/$openRrAsiName", 'OptiScaler/plugins/opensr-amd.asi', 'OptiScaler/plugins/CameraFilters.asi', 'rtx-remix-mc/remixbridge.dll', 'Licenses/OptiScaler_LICENSE.txt', 'Licenses/OptiScaler_SOURCE.txt', 'Licenses/OptiPatcher_SOURCE.txt', $openRrLicRel, $openRrThirdRel, 'Licenses/OpenSR_LICENSE.txt', 'Licenses/OpenSR_THIRD_PARTY.md', 'Licenses/CameraFilters_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', "$openRrDirName/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/lang/zh-CN.txt", 'opensr-amd/lang/zh-CN.txt', 'dlssnr-amd/nr_present_probe.exe', $rdna4OuterRel, 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'dlssnr-amd/lang/zh-CN.txt', 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'model-tools/dlssnr_extract_model.exe', 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta', 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'standalone/dxgi.dll', 'standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'reshade/ReShade64.dll', 'reshade/dlssnr_amd.addon64', 'reshade/ReShade32.dll', 'reshade/dlssnr_amd.addon32', 'reshade/ReShade.ini', 'reshade/ReShadePreset.ini', 'reshade/ReShadePreset-d3d9.ini', 'reshade/vk-override/implicit_layer/ReShade64.json', 'reshade/vk-override/implicit_layer/ReShade32.json', 'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'dxvk/d3d9.dll', 'dxvk/dxgi.dll', 'dxvk/x86/d3d9.dll', 'dxvk/x86/dxgi.dll', 'vulkan/vulkan-1.dll', 'vulkan/x86/vulkan-1.dll', 'mochizuki-owned.txt')
 try {
     $sevenZip = Find-SevenZip
     if ($sevenZip) {

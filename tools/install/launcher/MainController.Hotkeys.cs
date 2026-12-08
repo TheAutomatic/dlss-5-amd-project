@@ -385,7 +385,7 @@ namespace OptScalerNR.Launcher
                 _openRrHotkeyHintPrefix.Text = L("随", "Opens with");
                 BuildInlineKeycaps(_openRrHotkeyHintCaps, optiKey);
                 _openRrHotkeyHintSuffix.Text = L("打开", "menu");
-                _openRrHotkeyHint.ToolTip = L("OpenRR 已原生集成在 OptiScaler 菜单左侧 PLUGINS -> OpenRR 标签页内", "OpenRR is natively integrated under the PLUGINS -> OpenRR tab on the left side of the OptiScaler menu.");
+                _openRrHotkeyHint.ToolTip = L("OtterRR 已原生集成在 OptiScaler 菜单左侧 PLUGINS -> OtterRR 标签页内", "OtterRR is natively integrated under the PLUGINS -> OtterRR tab on the left side of the OptiScaler menu.");
                 _openRrHotkeyHint.Visibility = Visibility.Visible;
             }
         }
@@ -404,8 +404,8 @@ namespace OptScalerNR.Launcher
             var zhParts = new List<string>();
             var enParts = new List<string>();
             if (isOpti && !string.IsNullOrEmpty(optiKey)) {
-                zhParts.Add(openRrOn ? ("按 " + optiKey + " 打开 OptiScaler / OpenRR") : ("按 " + optiKey + " 打开 OptiScaler"));
-                enParts.Add(openRrOn ? ("press " + optiKey + " for OptiScaler / OpenRR") : ("press " + optiKey + " for OptiScaler"));
+                zhParts.Add(openRrOn ? ("按 " + optiKey + " 打开 OptiScaler / OtterRR") : ("按 " + optiKey + " 打开 OptiScaler"));
+                enParts.Add(openRrOn ? ("press " + optiKey + " for OptiScaler / OtterRR") : ("press " + optiKey + " for OptiScaler"));
             }
             if (isReShade) {
                 if (!string.IsNullOrEmpty(toggleKey)) {

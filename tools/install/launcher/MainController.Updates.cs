@@ -1254,7 +1254,7 @@ namespace OptScalerNR.Launcher
             SetLabel("UpdatesLauncherLabel", "启动器", "Launcher");
             SetLabel("UpdatesHotHeading", "组件与在线资料", "Components & online data");
             SetLabel("UpdatesDlssnrTitle", "mochizuki", "mochizuki");
-            SetLabel("UpdatesOpenRrTitle", "OpenRR", "OpenRR");
+            SetLabel("UpdatesOpenRrTitle", "OtterRR", "OtterRR");
             SetLabel("UpdatesOpenSrTitle", "OpenSR", "OpenSR");
             SetLabel("UpdatesCameraFiltersTitle", "CameraFilters", "CameraFilters");
             SetLabel("UpdatesRtxMcTitle", "RTX Remix Minecraft", "RTX Remix Minecraft");
@@ -1278,7 +1278,7 @@ namespace OptScalerNR.Launcher
             if (_notifyLauncherCheck != null) _notifyLauncherCheck.Content = L("启动器本体", "Launcher");
             if (_notifyDataCheck != null) _notifyDataCheck.Content = L("预设库与热更资料", "Presets & online data");
             if (_notifyDlssnrCheck != null) _notifyDlssnrCheck.Content = "mochizuki";
-            if (_notifyOpenRrCheck != null) _notifyOpenRrCheck.Content = "OpenRR";
+            if (_notifyOpenRrCheck != null) _notifyOpenRrCheck.Content = "OtterRR";
             if (_notifyOpenSrCheck != null) _notifyOpenSrCheck.Content = "OpenSR";
             if (_notifyCameraFiltersCheck != null) _notifyCameraFiltersCheck.Content = "CameraFilters";
             if (_updatesAlertsHint != null)
@@ -1353,7 +1353,7 @@ namespace OptScalerNR.Launcher
             var osrActVer = !string.IsNullOrEmpty(snap.OpenSrActiveVersion) ? snap.OpenSrActiveVersion : CurrentBundledVersion("opensr");
             var cfActVer = !string.IsNullOrEmpty(snap.CameraFiltersActiveVersion) ? snap.CameraFiltersActiveVersion : CurrentBundledVersion("cameraFilters");
             if (_mochiCheck != null) _mochiCheck.Content = "mochizuki " + dnrActVer;
-            if (_openRrToggle != null) _openRrToggle.Content = "OpenRR " + orrActVer;
+            if (_openRrToggle != null) _openRrToggle.Content = "OtterRR " + orrActVer;
             if (_openSrToggle != null) _openSrToggle.Content = "OpenSR " + osrActVer;
             if (_cameraFiltersToggle != null) _cameraFiltersToggle.Content = "CameraFilters " + cfActVer;
             RefreshInlinePill(_mochiUpdatePill, _notifyDlssnr && snap.DlssnrUpdateAvailable && !string.IsNullOrEmpty(snap.DlssnrRemoteVersion), snap.DlssnrRemoteVersion);

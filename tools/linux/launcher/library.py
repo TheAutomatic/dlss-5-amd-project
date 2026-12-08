@@ -271,7 +271,11 @@ RUNTIME_FILES = {
     "OptiScaler.log",
     "dlssnr-amd.log",
     "ReShade.log",
+    "OtterRR.log",
+    "OtterRR.dred",
+    "OtterRR-crash.dmp",
     "openrr-amd.log",
+    "openrr-amd.dred",
     "openrr-control.bin",
     "openrr-amd-crash.dmp",
     "CameraFilters.log",
@@ -351,7 +355,7 @@ def has_native_dlssd(folder, install_dir=None) -> bool:
                     if (
                         e.is_dir(follow_symlinks=False)
                         and depth < 4
-                        and low not in ("openrr-amd", "opennr-rr", "dlssnr-amd", "optiscaler", ".git")
+                        and low not in ("otterrr", "openrr-amd", "opennr-rr", "dlssnr-amd", "optiscaler", ".git")
                         and not e.name.startswith(".")
                     ):
                         stack.append((Path(e.path), depth + 1))
@@ -407,7 +411,10 @@ def detect_install(folder) -> dict:
     nr = bool(entries) and (
         route not in ("optiscaler", "rtx-remix-mc") or (folder / "OptiScaler" / "plugins" / "dlssnr-amd.asi").is_file()
     )
-    openrr = bool(entries) and (folder / "OptiScaler" / "plugins" / "openrr-amd.asi").is_file()
+    openrr = bool(entries) and (
+        (folder / "OptiScaler" / "plugins" / "OtterRR.asi").is_file()
+        or (folder / "OptiScaler" / "plugins" / "openrr-amd.asi").is_file()
+    )
     camera_filters = bool(entries) and (folder / "OptiScaler" / "plugins" / "CameraFilters.asi").is_file()
     optipatcher = bool(entries) and (folder / "OptiScaler" / "plugins" / "OptiPatcher.asi").is_file()
     openrr_spoof = "auto"

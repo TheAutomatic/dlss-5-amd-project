@@ -108,10 +108,18 @@ class Package:
 
     @property
     def has_openrr(self) -> bool:
+        if not self.root:
+            return False
+        has_v2 = (self.root / "optiscaler" / "asi" / "OtterRR.asi").is_file() and (self.root / "OtterRR").is_dir()
+        has_v1 = (self.root / "optiscaler" / "asi" / "openrr-amd.asi").is_file() and (self.root / "openrr-amd").is_dir()
+        return has_v2 or has_v1
+
+    @property
+    def openrr_is_v2(self) -> bool:
         return bool(
             self.root
-            and (self.root / "optiscaler" / "asi" / "openrr-amd.asi").is_file()
-            and (self.root / "openrr-amd").is_dir()
+            and (self.root / "optiscaler" / "asi" / "OtterRR.asi").is_file()
+            and (self.root / "OtterRR").is_dir()
         )
 
     @property
@@ -228,7 +236,11 @@ class Package:
         """State of user-supplied nvngx_dlssd.dll cached in this package for OpenRR."""
         if not self.root or not self.has_openrr:
             return {"cached": False, "path": None}
-        for cand in (self.root / "openrr-amd" / "nvngx_dlssd.dll", self.root / "nvngx_dlssd.dll"):
+        for cand in (
+            self.root / "OtterRR" / "nvngx_dlssd.dll",
+            self.root / "openrr-amd" / "nvngx_dlssd.dll",
+            self.root / "nvngx_dlssd.dll",
+        ):
             if cand.is_file():
                 try:
                     with open(cand, "rb") as f:

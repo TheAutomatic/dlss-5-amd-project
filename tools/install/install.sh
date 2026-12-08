@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # OptScaler(NR) Linux / SteamOS (Proton) installer
-# Modelled on Mochizuki's linux/package/install.sh + dual ASI plugin selection (dlssnr-amd.asi & openrr-amd.asi)
+# Modelled on Mochizuki's linux/package/install.sh + dual ASI plugin selection (dlssnr-amd.asi & OtterRR.asi)
 #
 # Usage:
 #   bash install.sh <game folder or game.exe> [install|remove|logs]
@@ -158,7 +158,7 @@ put_tree() {
     while IFS= read -r -d '' d; do
         rel="${d#"$src"/}"
         [[ "$d" == "$src" ]] && rel=""
-        if [[ "$dst_rel" == "openrr-amd" && ( "$rel" == "aco" || "$rel" == aco/* ) ]]; then
+        if [[ ( "$dst_rel" == "OtterRR" || "$dst_rel" == "openrr-amd" ) && ( "$rel" == "aco" || "$rel" == aco/* ) ]]; then
             continue
         fi
         local target_dir="$dst_rel${rel:+/$rel}"
@@ -169,9 +169,9 @@ put_tree() {
         rel="${f#"$src"/}"
         if [[ "$dst_rel" == "OptiScaler" ]]; then
             case "$rel" in
-                plugins/dlssnr-amd.asi|plugins/openrr-amd.asi|plugins/openrr.asi|plugins/openrr-ngx-host.dll|plugins/OptiPatcher.asi) continue;;
+                plugins/dlssnr-amd.asi|plugins/OtterRR.asi|plugins/openrr-amd.asi|plugins/openrr.asi|plugins/openrr-ngx-host.dll|plugins/OptiPatcher.asi) continue;;
             esac
-        elif [[ "$dst_rel" == "openrr-amd" ]]; then
+        elif [[ "$dst_rel" == "OtterRR" || "$dst_rel" == "openrr-amd" ]]; then
             case "$rel" in
                 aco/*) continue;;
             esac
@@ -199,7 +199,7 @@ remove_legacy_tree() {
                 Streamlined_fetcher_windows.bat libxess.dll libxess_dx11.dll libxess_fg.dll libxell.dll \
                 D3D12_OptiScaler/D3D12Core.dll D3D12_OptiScaler/d3d12SDKLayers.dll \
                 Licenses/DirectX_LICENSE.txt Licenses/FidelityFX_v1_LICENSE.md Licenses/FidelityFX_v2_LICENSE.md Licenses/XeSS_LICENSE.txt \
-                plugins/dlssnr-amd.asi plugins/openrr-amd.asi plugins/openrr.asi plugins/openrr-ngx-host.dll plugins/OptiPatcher.asi \
+                plugins/dlssnr-amd.asi plugins/OtterRR.asi plugins/openrr-amd.asi plugins/openrr.asi plugins/openrr-ngx-host.dll plugins/OptiPatcher.asi \
                 plugins/OptScaler-NR-plugins-README.txt; do
                 rm -f -- "$game/OptiScaler/$sub"
             done
@@ -213,9 +213,10 @@ remove_legacy_tree() {
                 "$game/dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-performance" "$game/dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-balanced"
             rm -f -- "$game/dlssnr-amd/nr_present_probe.exe" "$game/dlssnr-amd/dlssnr-amd.default.ini"
             ;;
-        openrr-amd|opennr-rr)
-            rm -rf -- "$game/$rel/shaders" "$game/$rel/shaders-gfx11" "$game/$rel/lang" "$game/$rel/cache" "$game/$rel/aco"
-            rm -f -- "$game/$rel/nvngx_dlssd.dll" "$game/$rel/OpenRR_LICENSE.txt" "$game/$rel/OpenRR_THIRD_PARTY.md"
+        OtterRR|openrr-amd|opennr-rr)
+            rm -rf -- "$game/$rel/shaders" "$game/$rel/shaders-gfx11" "$game/$rel/lang" "$game/$rel/cache" "$game/$rel/aco" "$game/$rel/patches" "$game/$rel/tools"
+            rm -f -- "$game/$rel/nvngx_dlssd.dll" "$game/$rel/OtterRR_LICENSE.txt" "$game/$rel/OtterRR_NOTICE.txt" "$game/$rel/OtterRR_THIRD_PARTY.md" \
+                "$game/$rel/OpenRR_LICENSE.txt" "$game/$rel/OpenRR_NOTICE.txt" "$game/$rel/OpenRR_THIRD_PARTY.md"
             ;;
     esac
     find "$game/$rel" -depth -type d -exec rmdir -- {} + 2>/dev/null || true
@@ -276,7 +277,9 @@ remove_installed() {
         done < <(tac "$manifest" 2>/dev/null)
         rm -f -- "$manifest"
     else
-        rm -rf -- "$game/openrr-amd" "$game/opennr-rr" "$game/openrr-amd.ini" "$game/openrr-amd.log" "$game/openrr-control.bin" "$game/openrr-amd-crash.dmp" "$game/openrr-ngx-host.dll"
+        rm -rf -- "$game/OtterRR" "$game/openrr-amd" "$game/opennr-rr" \
+            "$game/OtterRR.ini" "$game/OtterRR.log" "$game/OtterRR.dred" "$game/OtterRR-crash.dmp" \
+            "$game/openrr-amd.ini" "$game/openrr-amd.log" "$game/openrr-amd.dred" "$game/openrr-control.bin" "$game/openrr-amd-crash.dmp" "$game/openrr-ngx-host.dll"
     fi
     if [[ -d "$backup" ]]; then
         find "$backup" -depth -type d -exec rmdir -- {} + 2>/dev/null || true
@@ -292,7 +295,7 @@ collect_logs() {
     tmp=$(mktemp -d)
     mkdir -p "$tmp/logs" "$tmp/settings"
     shopt -s nullglob nocaseglob
-    for f in "$game"/*.log; do tail -c 20000000 -- "$f" > "$tmp/logs/$(basename -- "$f")"; done
+    for f in "$game"/*.log "$game"/*.dred; do tail -c 20000000 -- "$f" > "$tmp/logs/$(basename -- "$f")"; done
     for f in "$game"/*.ini "$game"/dlssnr-amd-install.txt "$game"/amd-presr-install.txt; do
         [[ -f "$f" ]] && cp -- "$f" "$tmp/settings/" || true
     done
@@ -351,12 +354,12 @@ if [[ -z "$want_nr" ]]; then
     fi
 fi
 
-# 3. Ask whether to install openrr-amd.asi (OpenRR v0.1.7.1plus5 Ray Reconstruction)
+# 3. Ask whether to install OtterRR.asi (OtterRR Ray Reconstruction)
 if [[ -z "$want_openrr" ]]; then
     want_openrr="on"
     if [[ -t 0 ]]; then
         echo
-        read -r -p "Install openrr-amd.asi (OpenRR v0.1.7.1plus5 DLSS Ray Reconstruction)? [Y/n]: " pick || pick=""
+        read -r -p "Install OtterRR.asi (OtterRR DLSS Ray Reconstruction)? [Y/n]: " pick || pick=""
         [[ "$pick" == "n" || "$pick" == "N" ]] && want_openrr="off"
     fi
 fi
@@ -534,11 +537,11 @@ prior_openrr_spoof=$( { sed -n 's/^# openrr_spoof=\(full\|auto\)$/\1/Ip' "$manif
 prior_openrr_spoof=${prior_openrr_spoof,,}
 prior_openrr_installed=0
 # Capture legacy installation evidence before remove_installed deletes the plugin/config.
-if [[ -n "$prior_openrr_spoof" || -f "$game/openrr-amd.ini" ]] ||
-   grep -Eiq '^F (OptiScaler/plugins/|plugins/)?openrr(-amd)?\.asi[[:space:]]*$' "$manifest" 2>/dev/null; then
+if [[ -n "$prior_openrr_spoof" || -f "$game/OtterRR.ini" || -f "$game/openrr-amd.ini" ]] ||
+   grep -Eiq '^F (OptiScaler/plugins/|plugins/)?(otterrr|openrr(-amd)?)\.asi[[:space:]]*$' "$manifest" 2>/dev/null; then
     prior_openrr_installed=1
 fi
-for prior_plugin in OptiScaler/plugins/openrr-amd.asi OptiScaler/plugins/openrr.asi plugins/openrr-amd.asi plugins/openrr.asi; do
+for prior_plugin in OptiScaler/plugins/OtterRR.asi OptiScaler/plugins/openrr-amd.asi OptiScaler/plugins/openrr.asi plugins/OtterRR.asi plugins/openrr-amd.asi plugins/openrr.asi; do
     if [[ -f "$game/$prior_plugin" ]]; then prior_openrr_installed=1; fi
 done
 if [[ $openrr_spoof_explicit == 0 && -n "$prior_openrr_spoof" ]]; then openrr_spoof=$prior_openrr_spoof; fi
@@ -546,7 +549,7 @@ if [[ -f "$manifest" ]]; then
     is_update=1
     if [[ $overwrite_ini == 0 ]]; then
         ini_preserve_tmp=$(mktemp -d)
-        for ini_name in "OptiScaler.ini" "dlssnr-amd.ini" "openrr-amd.ini"; do
+        for ini_name in "OptiScaler.ini" "dlssnr-amd.ini" "OtterRR.ini" "openrr-amd.ini"; do
             if [[ -f "$game/$ini_name" ]]; then
                 cp -f -- "$game/$ini_name" "$ini_preserve_tmp/$ini_name"
             fi
@@ -576,10 +579,17 @@ record "D OptiScaler/plugins"
 if [[ "$want_nr" == "on" && -f "$here/OptiScaler/plugins/dlssnr-amd.asi" ]]; then
     put_file "$here/OptiScaler/plugins/dlssnr-amd.asi" "OptiScaler/plugins/dlssnr-amd.asi"
 fi
-if [[ "$want_openrr" == "on" && -f "$here/OptiScaler/plugins/openrr-amd.asi" ]]; then
-    put_file "$here/OptiScaler/plugins/openrr-amd.asi" "OptiScaler/plugins/openrr-amd.asi"
-elif [[ "$want_openrr" == "on" && -f "$here/OptiScaler/plugins/openrr.asi" ]]; then
-    put_file "$here/OptiScaler/plugins/openrr.asi" "OptiScaler/plugins/openrr-amd.asi"
+otterrr_v2=0
+if [[ "$want_openrr" == "on" ]]; then
+    if [[ -f "$here/OptiScaler/plugins/OtterRR.asi" ]]; then
+        otterrr_v2=1
+        rm -f -- "$game/OptiScaler/plugins/openrr-amd.asi" "$game/OptiScaler/plugins/openrr.asi" "$game/plugins/openrr-amd.asi" "$game/plugins/openrr.asi"
+        put_file "$here/OptiScaler/plugins/OtterRR.asi" "OptiScaler/plugins/OtterRR.asi"
+    elif [[ -f "$here/OptiScaler/plugins/openrr-amd.asi" ]]; then
+        put_file "$here/OptiScaler/plugins/openrr-amd.asi" "OptiScaler/plugins/openrr-amd.asi"
+    elif [[ -f "$here/OptiScaler/plugins/openrr.asi" ]]; then
+        put_file "$here/OptiScaler/plugins/openrr.asi" "OptiScaler/plugins/openrr-amd.asi"
+    fi
 fi
 # Proactively remove legacy openrr-ngx-host.dll left over from OpenRR <= v0.1.7plus6.
 rm -f -- "$game/OptiScaler/plugins/openrr-ngx-host.dll" "$game/plugins/openrr-ngx-host.dll" "$game/openrr-ngx-host.dll"
@@ -720,37 +730,68 @@ if [[ "$want_nr" == "on" ]]; then
     record "L dlssnr-amd.log"; record "L dlssnr-amd-crash.dmp"
 fi
 
-# 8. Install openrr-amd.asi resources if enabled
+# 8. Install OtterRR (or legacy openrr-amd) resources if enabled
 if [[ "$want_openrr" == "on" ]]; then
-    put_tree "$here/openrr-amd" "openrr-amd"
-    rm -rf -- "$game/openrr-amd/aco"
-    if [[ ! -f "$game/openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" && -f "$here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" ]]; then
-        mkdir -p -- "$game/openrr-amd/lang/fonts"
-        cp -f -- "$here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" "$game/openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf"
+    rr_dir="openrr-amd"
+    rr_ini="openrr-amd.ini"
+    rr_sec="OpenRR"
+    if [[ $otterrr_v2 == 1 || -d "$here/OtterRR" ]]; then
+        otterrr_v2=1
+        rr_dir="OtterRR"
+        rr_ini="OtterRR.ini"
+        rr_sec="OtterRR"
+        if [[ -z "$dlssd" && -f "$game/openrr-amd/nvngx_dlssd.dll" ]]; then
+            dlssd_stage_tmp=$(mktemp)
+            cp -f -- "$game/openrr-amd/nvngx_dlssd.dll" "$dlssd_stage_tmp"
+            dlssd="$dlssd_stage_tmp"
+        fi
+        rm -rf -- "$game/openrr-amd" "$game/opennr-rr"
+    fi
+    put_tree "$here/$rr_dir" "$rr_dir"
+    rm -rf -- "$game/$rr_dir/aco"
+    if [[ ! -f "$game/$rr_dir/lang/fonts/NotoSansCJKsc-Regular.ttf" && -f "$here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" ]]; then
+        mkdir -p -- "$game/$rr_dir/lang/fonts"
+        cp -f -- "$here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" "$game/$rr_dir/lang/fonts/NotoSansCJKsc-Regular.ttf"
     fi
     rr_ini_fresh=0
-    if [[ $is_update == 1 && $overwrite_ini == 0 && -n "$ini_preserve_tmp" && -f "$ini_preserve_tmp/openrr-amd.ini" ]]; then
-        put_file "$ini_preserve_tmp/openrr-amd.ini" "openrr-amd.ini"
-    elif [[ -f "$here/openrr-amd.ini" ]]; then
-        put_file "$here/openrr-amd.ini" "openrr-amd.ini"
-        rr_ini_fresh=1
+    if [[ $otterrr_v2 == 1 ]]; then
+        if [[ $is_update == 1 && $overwrite_ini == 0 && -n "$ini_preserve_tmp" && -f "$ini_preserve_tmp/OtterRR.ini" ]]; then
+            put_file "$ini_preserve_tmp/OtterRR.ini" "OtterRR.ini"
+        elif [[ $is_update == 1 && $overwrite_ini == 0 && -n "$ini_preserve_tmp" && -f "$ini_preserve_tmp/openrr-amd.ini" ]]; then
+            put_file "$ini_preserve_tmp/openrr-amd.ini" "openrr-amd.ini"
+            rr_ini="openrr-amd.ini"
+            rr_sec="OpenRR"
+        elif [[ -f "$here/OtterRR.ini" ]]; then
+            put_file "$here/OtterRR.ini" "OtterRR.ini"
+            rr_ini_fresh=1
+        fi
+    else
+        if [[ $is_update == 1 && $overwrite_ini == 0 && -n "$ini_preserve_tmp" && -f "$ini_preserve_tmp/openrr-amd.ini" ]]; then
+            put_file "$ini_preserve_tmp/openrr-amd.ini" "openrr-amd.ini"
+        elif [[ -f "$here/openrr-amd.ini" ]]; then
+            put_file "$here/openrr-amd.ini" "openrr-amd.ini"
+            rr_ini_fresh=1
+        fi
     fi
-    if [[ $want_zh_plugins == 1 && -f "$game/openrr-amd.ini" ]]; then
-        set_ini_key "$game/openrr-amd.ini" "OpenRR" "Language" "zh-CN" "$([[ $rr_ini_fresh == 1 ]] && echo 0 || echo 1)"
+    if [[ $want_zh_plugins == 1 && -f "$game/$rr_ini" ]]; then
+        set_ini_key "$game/$rr_ini" "$rr_sec" "Language" "zh-CN" "$([[ $rr_ini_fresh == 1 ]] && echo 0 || echo 1)"
     fi
     if [[ -z "$dlssd" ]]; then
-        for cand in "$here/nvngx_dlssd.dll" "$here/openrr-amd/nvngx_dlssd.dll" "$game/nvngx_dlssd.dll"; do
+        for cand in "$here/nvngx_dlssd.dll" "$here/OtterRR/nvngx_dlssd.dll" "$here/openrr-amd/nvngx_dlssd.dll" "$game/nvngx_dlssd.dll"; do
             [[ -f "$cand" ]] && { dlssd="$cand"; break; }
         done
     fi
     if [[ -n "$dlssd" && -f "$dlssd" ]]; then
-        cp -f -- "$dlssd" "$game/openrr-amd/nvngx_dlssd.dll"
-        record "F openrr-amd/nvngx_dlssd.dll"
+        cp -f -- "$dlssd" "$game/$rr_dir/nvngx_dlssd.dll"
+        record "F $rr_dir/nvngx_dlssd.dll"
     fi
-    # Configure OptiScaler's native PLUGINS -> OpenRR menu font unconditionally when OpenRR is installed
-    # (only when TTFFontPath / FontSize are currently unset or auto).
-    if [[ -f "$game/OptiScaler.ini" && -f "$game/openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" ]]; then
-        python3 - "$game/OptiScaler.ini" "$game/openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" <<'PY'
+    if [[ -n "${dlssd_stage_tmp:-}" && -f "$dlssd_stage_tmp" ]]; then
+        rm -f -- "$dlssd_stage_tmp"
+    fi
+    # Configure OptiScaler's native PLUGINS -> OtterRR menu font unconditionally when OtterRR is installed
+    # (when TTFFontPath / FontSize are currently unset, auto, or point to a deleted legacy openrr-amd font path).
+    if [[ -f "$game/OptiScaler.ini" && -f "$game/$rr_dir/lang/fonts/NotoSansCJKsc-Regular.ttf" ]]; then
+        python3 - "$game/OptiScaler.ini" "$game/$rr_dir/lang/fonts/NotoSansCJKsc-Regular.ttf" <<'PY'
 import os, re, sys
 opti_ini, font_file = sys.argv[1:3]
 def strip_q(v):
@@ -758,10 +799,14 @@ def strip_q(v):
     if len(v) >= 2 and ((v[0] == '"' and v[-1] == '"') or (v[0] == "'" and v[-1] == "'")):
         return v[1:-1].strip()
     return v
-def is_unset(v):
+def is_unset_or_stale_legacy(v):
     if v is None: return True
     v = strip_q(v)
-    return (not v) or bool(re.match(r"^auto(?:\s*[;#].*)?$", v, re.IGNORECASE))
+    if (not v) or bool(re.match(r"^auto(?:\s*[;#].*)?$", v, re.IGNORECASE)):
+        return True
+    if re.search(r"(?:^|[\\/])openrr-amd[\\/]lang[\\/]fonts[\\/]", v, re.IGNORECASE):
+        return True
+    return False
 raw = open(opti_ini, "rb").read().decode("utf-8", errors="surrogateescape")
 nl = "\r\n" if "\r\n" in raw else "\n"
 lines = raw.split(nl)
@@ -775,12 +820,12 @@ for line in lines:
             kl = e.group(1).casefold()
             if kl == "ttffontpath" and cur_ttf is None: cur_ttf = e.group(2)
             elif kl == "fontsize" and cur_size is None: cur_size = e.group(2)
-if not is_unset(cur_ttf):
+if not is_unset_or_stale_legacy(cur_ttf):
     sys.exit(0)
 abs_font = os.path.realpath(font_file)
 wine_font = ("Z:" + abs_font.replace("/", "\\")) if abs_font.startswith("/") else abs_font
 updates = {"UseHQFont": "true", "TTFFontPath": wine_font}
-if is_unset(cur_size):
+if cur_size is None or not strip_q(cur_size) or re.match(r"^auto(?:\s*[;#].*)?$", strip_q(cur_size), re.IGNORECASE):
     updates["FontSize"] = "16"
 lookup = {k.casefold(): v for k, v in updates.items()}
 sec, seen = None, set()
@@ -806,7 +851,8 @@ if missing:
 open(opti_ini, "wb").write(nl.join(lines).encode("utf-8", errors="surrogateescape"))
 PY
     fi
-    record "L openrr-amd.log"; record "L openrr-control.bin"; record "L openrr-amd-crash.dmp"
+    record "L OtterRR.log"; record "L OtterRR.dred"; record "L OtterRR-crash.dmp"
+    record "L openrr-amd.log"; record "L openrr-amd.dred"; record "L openrr-control.bin"; record "L openrr-amd-crash.dmp"
 fi
 
 record "L OptiScaler.log"
@@ -816,11 +862,11 @@ echo
 echo "Installed into: $game"
 echo "  OptiScaler proxy:  $proxy"
 echo "  dlssnr-amd.asi:    $want_nr$([[ "$want_nr" == "on" ]] && echo " (model: $model)")"
-echo "  openrr-amd.asi:    $want_openrr"
+echo "  OtterRR.asi:       $want_openrr"
 echo "  OptiPatcher.asi:   $want_optipatcher"
 echo
 echo "Steam Launch Options (required for Proton to load $proxy):"
 echo "  WINEDLLOVERRIDES=\"${proxy_stem}=n,b\" %command%"
 echo
-echo "In game: Insert opens OptiScaler (PLUGINS -> OpenRR); End opens NR Control."
+echo "In game: Insert opens OptiScaler (PLUGINS -> OtterRR); End opens NR Control."
 echo "Uninstall: bash install.sh \"$game\" remove"

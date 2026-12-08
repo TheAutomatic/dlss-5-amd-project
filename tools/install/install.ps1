@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Install official OptiScaler together with dlssnr-amd.asi and openrr-amd.asi into a game folder.
+  Install official OptiScaler together with dlssnr-amd.asi and OtterRR.asi into a game folder.
   Run OptiScalerNRLauncher.exe, or pass -GameDir to Setup.ps1.
 #>
 [CmdletBinding()]
@@ -671,10 +671,12 @@ if (Test-Path -LiteralPath $priorRecordPath -PathType Leaf) {
     if (-not $priorInstallMode -and $priorRecordIsProject) { $priorInstallMode = 'optiscaler' }
 }
 # Capture legacy installation evidence before an uninstall/update removes it.
-$priorOpenRrInstalled = [bool]$priorOpenRrSpoof -or (Test-Path -LiteralPath (Join-Path $game 'openrr-amd.ini') -PathType Leaf)
+$priorOpenRrInstalled = [bool]$priorOpenRrSpoof -or
+    (Test-Path -LiteralPath (Join-Path $game 'OtterRR.ini') -PathType Leaf) -or
+    (Test-Path -LiteralPath (Join-Path $game 'openrr-amd.ini') -PathType Leaf)
 $priorOpenSrInstalled = Test-Path -LiteralPath (Join-Path $game 'opensr-amd') -PathType Container
 foreach ($priorDir in $priorOpenRrPluginDirs) {
-    foreach ($priorName in @('openrr-amd.asi', 'openrr.asi')) {
+    foreach ($priorName in @('OtterRR.asi', 'openrr-amd.asi', 'openrr.asi')) {
         if (Test-Path -LiteralPath (Join-Path $priorDir $priorName) -PathType Leaf) { $priorOpenRrInstalled = $true }
     }
     if (Test-Path -LiteralPath (Join-Path $priorDir 'opensr-amd.asi') -PathType Leaf) { $priorOpenSrInstalled = $true }
@@ -1134,12 +1136,15 @@ function Resolve-LauncherHotUpdateDir([string]$Component, [string]$RequiredSubDi
     } catch { return $null }
 }
 $hotDlssnrRoot = Resolve-LauncherHotUpdateDir 'dlssnr' 'dlssnr-amd\aco' @('OptiScaler\plugins\dlssnr-amd.asi', 'dlssnr-amd.asi') $bundledDlssnrVer
-$hotOpenRrRoot = Resolve-LauncherHotUpdateDir 'openrr' 'openrr-amd\shaders' @('OptiScaler\plugins\openrr-amd.asi', 'openrr-amd.asi') $bundledOpenRrVer
+$hotOpenRrRoot = Resolve-LauncherHotUpdateDir 'openrr' 'OtterRR\shaders' @('OptiScaler\plugins\OtterRR.asi', 'OtterRR.asi') $bundledOpenRrVer
+if (-not $hotOpenRrRoot) {
+    $hotOpenRrRoot = Resolve-LauncherHotUpdateDir 'openrr' 'openrr-amd\shaders' @('OptiScaler\plugins\openrr-amd.asi', 'openrr-amd.asi') $bundledOpenRrVer
+}
 $hotOpenSrRoot = Resolve-LauncherHotUpdateDir 'opensr' 'opensr-amd\shaders' @('OptiScaler\plugins\opensr-amd.asi', 'opensr-amd.asi') $bundledOpenSrVer
 $hotCameraFiltersRoot = Resolve-LauncherHotUpdateDir 'camera-filters' '' @('OptiScaler\plugins\CameraFilters.asi', 'CameraFilters.asi') $bundledCameraFiltersVer
 $hotRtxMcRoot = Resolve-LauncherHotUpdateDir 'rtx-remix-mc' '' @('remixbridge.dll', 'rtx-remix-mc\remixbridge.dll') $bundledRtxMcVer
 if ($hotDlssnrRoot) { Write-Host "Using hot-updated mochizuki (DLSSNR-AMD) cache: $hotDlssnrRoot" -ForegroundColor Cyan }
-if ($hotOpenRrRoot) { Write-Host "Using hot-updated OpenRR-ASI cache: $hotOpenRrRoot" -ForegroundColor Cyan }
+if ($hotOpenRrRoot) { Write-Host "Using hot-updated OtterRR cache: $hotOpenRrRoot" -ForegroundColor Cyan }
 if ($hotOpenSrRoot) { Write-Host "Using hot-updated OpenSR-ASI cache: $hotOpenSrRoot" -ForegroundColor Cyan }
 if ($hotCameraFiltersRoot) { Write-Host "Using hot-updated CameraFilters-ASI cache: $hotCameraFiltersRoot" -ForegroundColor Cyan }
 if ($hotRtxMcRoot) { Write-Host "Using hot-updated RTX Remix Minecraft patch cache: $hotRtxMcRoot" -ForegroundColor Cyan }
@@ -1528,7 +1533,7 @@ if ($installMochizuki) {
 function Test-ExcludedDlssdFolder([string]$name) {
     if ([string]::IsNullOrEmpty($name)) { return $true }
     if ($name -imatch 'backup') { return $true }
-    return ($name.ToLowerInvariant() -in @('openrr-amd', 'opennr-rr', 'opensr-amd', 'dlssnr-amd'))
+    return ($name.ToLowerInvariant() -in @('otterrr', 'openrr-amd', 'opennr-rr', 'opensr-amd', 'dlssnr-amd'))
 }
 
 function Test-ClimbableGameSubdir([string]$name) {
@@ -1709,8 +1714,10 @@ if ($wantOpenRr) {
     foreach ($cand in @(
         (Join-Path $Root 'nvngx_dlssd.dll'),
         (Join-Path $release 'nvngx_dlssd.dll'),
+        (Join-Path $Root 'OtterRR\nvngx_dlssd.dll'),
         (Join-Path $Root 'openrr-amd\nvngx_dlssd.dll'),
         (Join-Path $Root 'opennr-rr\nvngx_dlssd.dll'),
+        (Join-Path $game 'OtterRR\nvngx_dlssd.dll'),
         (Join-Path $game 'openrr-amd\nvngx_dlssd.dll'),
         (Join-Path $game 'opennr-rr\nvngx_dlssd.dll'),
         (Join-Path $game 'nvngx_dlssd.dll')
@@ -1722,33 +1729,49 @@ if ($wantOpenRr) {
     }
     if (-not $userDlssd) {
         if ($openRrExplicit) {
-            Fail 'OpenRR model preparation failed: put nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0) beside Setup.bat (or import it in the Launcher), or uncheck OpenRR.'
+            Fail 'OtterRR model preparation failed: put nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0) beside Setup.bat (or import it in the Launcher), or uncheck OtterRR.'
         } elseif ($Backend -ieq 'none' -or (-not $installMochizuki)) {
             $wantOpenRr = $false
-            Write-Host 'Skipping OpenRR ASI plugin (nvngx_dlssd.dll 310.9.1.0 / 310.9.16.0 is not present).' -ForegroundColor Cyan
+            Write-Host 'Skipping OtterRR ASI plugin (nvngx_dlssd.dll 310.9.1.0 / 310.9.16.0 is not present).' -ForegroundColor Cyan
         } else {
             $wantOpenRr = $false
-            Write-Host 'Skipping OpenRR ASI plugin (nvngx_dlssd.dll 310.9.1.0 / 310.9.16.0 is not present; put nvngx_dlssd.dll beside Setup.bat to enable OpenRR).' -ForegroundColor Cyan
+            Write-Host 'Skipping OtterRR ASI plugin (nvngx_dlssd.dll 310.9.1.0 / 310.9.16.0 is not present; put nvngx_dlssd.dll beside Setup.bat to enable OtterRR).' -ForegroundColor Cyan
         }
     }
 }
 $openRrShadersSrc = $null
 $openRrShadersGfx11Src = $null
 $openRrAssetsSrc = $null
+$openRrLayoutV2 = $false
 if ($wantOpenRr) {
     $rrAssetCands = @()
-    if ($hotOpenRrRoot) { $rrAssetCands += (Join-Path $hotOpenRrRoot 'openrr-amd') }
-    $rrAssetCands += @((Join-Path $release 'openrr-amd'), (Join-Path $Root 'openrr-amd'))
-    $openRrAssetsSrc = $rrAssetCands |
-        Where-Object { Test-Path -LiteralPath (Join-Path $_ 'shaders') -PathType Container } |
-        Select-Object -First 1
+    if ($hotOpenRrRoot) {
+        $rrAssetCands += @(
+            @{ Path = (Join-Path $hotOpenRrRoot 'OtterRR'); V2 = $true },
+            @{ Path = (Join-Path $hotOpenRrRoot 'openrr-amd'); V2 = $false }
+        )
+    }
+    $rrAssetCands += @(
+        @{ Path = (Join-Path $release 'OtterRR'); V2 = $true },
+        @{ Path = (Join-Path $Root 'OtterRR'); V2 = $true },
+        @{ Path = (Join-Path $release 'openrr-amd'); V2 = $false },
+        @{ Path = (Join-Path $Root 'openrr-amd'); V2 = $false }
+    )
+    foreach ($cand in $rrAssetCands) {
+        if (Test-Path -LiteralPath (Join-Path $cand.Path 'shaders') -PathType Container) {
+            $openRrAssetsSrc = $cand.Path
+            $openRrLayoutV2 = [bool]$cand.V2
+            break
+        }
+    }
     if ($openRrAssetsSrc) {
+        $rrDirLabel = if ($openRrLayoutV2) { 'OtterRR' } else { 'openrr-amd' }
         foreach ($reqRr in @(
             'aco\gfx1201\openrr-d3d12-v1\manifest.msgpack',
             'aco\gfx1200\openrr-d3d12-v1\manifest.msgpack'
         )) {
             if (-not (Test-Path -LiteralPath (Join-Path $openRrAssetsSrc $reqRr) -PathType Leaf)) {
-                Fail "Incomplete OpenRR ASI package: missing openrr-amd\$reqRr. Re-extract the complete update."
+                Fail "Incomplete OtterRR ASI package: missing $rrDirLabel\$reqRr. Re-extract the complete update."
             }
         }
         $openRrShadersSrc = Join-Path $openRrAssetsSrc 'shaders'
@@ -1756,13 +1779,18 @@ if ($wantOpenRr) {
         if (Test-Path -LiteralPath $gfx11Cand -PathType Container) { $openRrShadersGfx11Src = $gfx11Cand }
     } else {
         $openRrShadersSrc = @(
+            (Join-Path $release 'OtterRR\shaders'), (Join-Path $Root 'OtterRR\shaders'),
             (Join-Path $release 'openrr-amd\shaders'), (Join-Path $Root 'openrr-amd\shaders'),
             (Join-Path $release 'opennr-rr\shaders'), (Join-Path $Root 'opennr-rr\shaders')
         ) | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -First 1
         $openRrShadersGfx11Src = @(
+            (Join-Path $release 'OtterRR\shaders-gfx11'), (Join-Path $Root 'OtterRR\shaders-gfx11'),
             (Join-Path $release 'openrr-amd\shaders-gfx11'), (Join-Path $Root 'openrr-amd\shaders-gfx11'),
             (Join-Path $release 'opennr-rr\shaders-gfx11'), (Join-Path $Root 'opennr-rr\shaders-gfx11')
         ) | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -First 1
+        if ($openRrShadersSrc -and $openRrShadersSrc -match '(?i)[\\/]OtterRR[\\/]shaders$') {
+            $openRrLayoutV2 = $true
+        }
     }
 }
 # ---- LumeniteFX Kernel (ReShade routes only; fetched and verified before any changes) ----------
@@ -1892,6 +1920,7 @@ if ($InstallMode -like 'reshade-feeder*' -and $Lumenite -eq 'on') {
 $gameIni = Join-Path $game 'OptiScaler.ini'
 $anyExistingIni = (Test-Path -LiteralPath $gameIni -PathType Leaf) -or
     (Test-Path -LiteralPath (Join-Path $game 'dlssnr-amd.ini') -PathType Leaf) -or
+    (Test-Path -LiteralPath (Join-Path $game 'OtterRR.ini') -PathType Leaf) -or
     (Test-Path -LiteralPath (Join-Path $game 'openrr-amd.ini') -PathType Leaf) -or
     (Test-Path -LiteralPath (Join-Path $game 'CameraFilters.ini') -PathType Leaf) -or
     (Test-Path -LiteralPath (Join-Path $game 'ReShade.ini') -PathType Leaf) -or
@@ -1929,7 +1958,7 @@ if ($uninstallFirst) {
             }
         }
         if (-not $overwriteIni -and -not $modeSwitching) {
-            foreach ($iniName in @('dlssnr-amd.ini', 'OptiScaler.ini', 'openrr-amd.ini', 'CameraFilters.ini', 'ReShade.ini', 'ReShadePreset.ini')) {
+            foreach ($iniName in @('dlssnr-amd.ini', 'OptiScaler.ini', 'OtterRR.ini', 'openrr-amd.ini', 'CameraFilters.ini', 'ReShade.ini', 'ReShadePreset.ini')) {
                 $existingIniFile = Join-Path $game $iniName
                 if (Test-Path -LiteralPath $existingIniFile -PathType Leaf) {
                     $preservedUserInis[$iniName] = Save-ReinstallSource $existingIniFile
@@ -1941,7 +1970,7 @@ if ($uninstallFirst) {
             $optiSource = Save-ReinstallSource $optiDllCand
             $release = [IO.Path]::GetDirectoryName($optiSource)
         }
-        foreach ($name in @('OptiScaler.ini', 'OptiScaler', 'rtx-remix-mc', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'openrr-amd.ini', 'standalone', 'reshade', 'dxvk', 'vulkan', 'Licenses')) {
+        foreach ($name in @('OptiScaler.ini', 'OptiScaler', 'rtx-remix-mc', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'OtterRR.ini', 'openrr-amd.ini', 'standalone', 'reshade', 'dxvk', 'vulkan', 'Licenses')) {
             $path = Join-Path $release $name
             if (Test-Path -LiteralPath $path) { $null = Save-ReinstallSource $path }
             if ($Root -ne $release) {
@@ -1999,7 +2028,7 @@ if ($uninstallFirst) {
     & $powershell -NoProfile -ExecutionPolicy Bypass -File $ps1Src -GameDir $game -NonInteractive -NoPause
     if ($LASTEXITCODE -ne 0) { Fail "Uninstall failed (exit code $LASTEXITCODE). Installation stopped; fix the reported error and run Setup again." }
     if ($preservedUserInis.Count -gt 0 -and -not $overwriteIni -and -not $modeSwitching) {
-        foreach ($iniName in @('dlssnr-amd.ini', 'OptiScaler.ini', 'openrr-amd.ini', 'CameraFilters.ini')) {
+        foreach ($iniName in @('dlssnr-amd.ini', 'OptiScaler.ini', 'OtterRR.ini', 'openrr-amd.ini', 'CameraFilters.ini')) {
             if ($preservedUserInis.ContainsKey($iniName) -and (Test-Path -LiteralPath $preservedUserInis[$iniName] -PathType Leaf)) {
                 Copy-Item -LiteralPath $preservedUserInis[$iniName] -Destination (Join-Path $game $iniName) -Force
             }
@@ -2019,7 +2048,7 @@ if (Test-Path -LiteralPath $priorInstallMark -PathType Leaf) {
             if ($cleanLine -match '^(?i)extPlugin=([a-f0-9]{64})\|(.+)$') {
                 $extSha = $Matches[1].ToLowerInvariant()
                 $extPath = [IO.Path]::GetFullPath($Matches[2].Trim())
-                if ([IO.Path]::GetFileName($extPath) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi', 'redrt_dx12_probe.asi') -and
+                if ([IO.Path]::GetFileName($extPath) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'OtterRR.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi', 'redrt_dx12_probe.asi') -and
                     -not $extPath.StartsWith($gameRootPrefixForExt, [StringComparison]::OrdinalIgnoreCase)) {
                     $priorExternalPlugins[$extPath] = $extSha
                 }
@@ -3654,7 +3683,7 @@ if ($isOptiMode -and -not $isRtxRemixMc) {
             if (-not (Test-Path -LiteralPath $srcPluginDir -PathType Container)) { continue }
             if ([IO.Path]::GetFullPath($srcPluginDir).TrimEnd('\', '/') -ieq [IO.Path]::GetFullPath($resolvedPluginsDir).TrimEnd('\', '/')) { continue }
             Get-ChildItem -LiteralPath $srcPluginDir -File -ErrorAction SilentlyContinue | Where-Object {
-                $_.Name -notmatch '(?i)^(OptiPatcher.*|dlssnr-amd|openrr|openrr-amd)\.asi$' -and
+                $_.Name -notmatch '(?i)^(OptiPatcher.*|dlssnr-amd|otterrr|openrr|openrr-amd)\.asi$' -and
                     $_.Name -notin @('README.txt', 'OptScaler-NR-plugins-README.txt') -and
                     $_.Extension -in @('.asi', '.ini', '.txt', '.json')
             } | ForEach-Object {
@@ -3676,66 +3705,97 @@ if ($isOptiMode -and -not $isRtxRemixMc) {
     }
 }
 
-# OpenRR ASI plugin (openrr-amd.asi + openrr-amd.ini + openrr-amd/{shaders,shaders-gfx11,aco,lang} + optional nvngx_dlssd.dll 310.9.1 / 310.9.16)
+# OtterRR (formerly OpenRR-ASI) plugin (OtterRR.asi + OtterRR.ini + OtterRR/{shaders,shaders-gfx11,aco,patches,lang,tools} + optional nvngx_dlssd.dll 310.9.1 / 310.9.16; legacy openrr-amd layout fallback)
 $openRrPluginDir = try { Get-PluginsTargetDirectory $game $gameIni } catch { Join-Path $game 'OptiScaler\plugins' }
 $gameFullPrefixForRr = [IO.Path]::GetFullPath($game).TrimEnd('\', '/') + '\'
 
 if ($wantOpenRr) {
     $openRrAsiSrc = $null
     $openRrAsiCands = @()
-    if ($hotOpenRrRoot) {
-        $openRrAsiCands += @((Join-Path $hotOpenRrRoot 'OptiScaler\plugins\openrr-amd.asi'), (Join-Path $hotOpenRrRoot 'openrr-amd.asi'))
+    if ($openRrLayoutV2) {
+        if ($hotOpenRrRoot) {
+            $openRrAsiCands += @((Join-Path $hotOpenRrRoot 'OptiScaler\plugins\OtterRR.asi'), (Join-Path $hotOpenRrRoot 'OtterRR.asi'))
+        }
+        $openRrAsiCands += @(
+            (Join-Path $release 'OptiScaler\plugins\OtterRR.asi'),
+            (Join-Path $Root 'OptiScaler\plugins\OtterRR.asi'),
+            (Join-Path $release 'plugins\OtterRR.asi'),
+            (Join-Path $Root 'OtterRR.asi')
+        )
+    } else {
+        if ($hotOpenRrRoot) {
+            $openRrAsiCands += @(
+                (Join-Path $hotOpenRrRoot 'OptiScaler\plugins\OtterRR.asi'),
+                (Join-Path $hotOpenRrRoot 'OtterRR.asi'),
+                (Join-Path $hotOpenRrRoot 'OptiScaler\plugins\openrr-amd.asi'),
+                (Join-Path $hotOpenRrRoot 'openrr-amd.asi')
+            )
+        }
+        $openRrAsiCands += @(
+            (Join-Path $release 'OptiScaler\plugins\OtterRR.asi'),
+            (Join-Path $Root 'OptiScaler\plugins\OtterRR.asi'),
+            (Join-Path $release 'OptiScaler\plugins\openrr-amd.asi'),
+            (Join-Path $Root 'OptiScaler\plugins\openrr-amd.asi'),
+            (Join-Path $release 'plugins\openrr-amd.asi'),
+            (Join-Path $Root 'openrr-amd.asi'),
+            (Join-Path $release 'OptiScaler\plugins\openrr.asi'),
+            (Join-Path $Root 'OptiScaler\plugins\openrr.asi'),
+            (Join-Path $release 'plugins\openrr.asi'),
+            (Join-Path $Root 'openrr.asi')
+        )
     }
-    $openRrAsiCands += @(
-        (Join-Path $release 'OptiScaler\plugins\openrr-amd.asi'),
-        (Join-Path $Root 'OptiScaler\plugins\openrr-amd.asi'),
-        (Join-Path $release 'plugins\openrr-amd.asi'),
-        (Join-Path $Root 'openrr-amd.asi'),
-        (Join-Path $release 'OptiScaler\plugins\openrr.asi'),
-        (Join-Path $Root 'OptiScaler\plugins\openrr.asi'),
-        (Join-Path $release 'plugins\openrr.asi'),
-        (Join-Path $Root 'openrr.asi')
-    )
     foreach ($cand in $openRrAsiCands) {
         if (Test-Path -LiteralPath $cand -PathType Leaf) { $openRrAsiSrc = $cand; break }
     }
+    if ($openRrAsiSrc -and ([IO.Path]::GetFileName($openRrAsiSrc) -ieq 'OtterRR.asi')) {
+        $openRrLayoutV2 = $true
+    }
+    $openRrAsiName = if ($openRrLayoutV2) { 'OtterRR.asi' } else { 'openrr-amd.asi' }
     if (-not (Test-Path -LiteralPath $openRrPluginDir -PathType Container)) {
         [void][IO.Directory]::CreateDirectory($openRrPluginDir)
     }
-    $openRrTargetFull = [IO.Path]::GetFullPath((Join-Path $openRrPluginDir 'openrr-amd.asi'))
+    $openRrTargetFull = [IO.Path]::GetFullPath((Join-Path $openRrPluginDir $openRrAsiName))
     $openRrTargetRel = if ($openRrTargetFull.StartsWith($gameFullPrefixForRr, [StringComparison]::OrdinalIgnoreCase)) {
         $openRrTargetFull.Substring($gameFullPrefixForRr.Length)
     } else { $null }
+    # Remove any stale/legacy ASI copies (including openrr-amd.asi when upgrading to OtterRR.asi)
+    # to prevent OptiScaler from dual-loading both plugins.
     foreach ($staleAsiPath in @(
+        (Join-Path $openRrPluginDir 'OtterRR.asi'),
+        (Join-Path $openRrPluginDir 'openrr-amd.asi'),
         (Join-Path $openRrPluginDir 'openrr.asi'),
-        (Join-Path $game 'OptiScaler\plugins\openrr.asi'),
+        (Join-Path $game 'OptiScaler\plugins\OtterRR.asi'),
         (Join-Path $game 'OptiScaler\plugins\openrr-amd.asi'),
-        (Join-Path $game 'plugins\openrr.asi'),
-        (Join-Path $game 'plugins\openrr-amd.asi')
+        (Join-Path $game 'OptiScaler\plugins\openrr.asi'),
+        (Join-Path $game 'plugins\OtterRR.asi'),
+        (Join-Path $game 'plugins\openrr-amd.asi'),
+        (Join-Path $game 'plugins\openrr.asi')
     )) {
         if ([IO.Path]::GetFullPath($staleAsiPath) -ine $openRrTargetFull -and (Test-Path -LiteralPath $staleAsiPath -PathType Leaf)) {
-            [void](Remove-PluginFileChecked $staleAsiPath)
+            if (Remove-PluginFileChecked $staleAsiPath) {
+                Write-Host "Removed stale/legacy RR plugin ($staleAsiPath)." -ForegroundColor Cyan
+            }
         }
     }
     if ($openRrAsiSrc) {
         if (Test-ValidPePlugin $openRrAsiSrc) {
             if ($openRrTargetRel) {
                 Install-One $openRrAsiSrc $openRrTargetRel
-                Write-Host "Installed OpenRR ASI plugin ($openRrTargetRel)." -ForegroundColor Green
+                Write-Host "Installed OtterRR ASI plugin ($openRrTargetRel)." -ForegroundColor Green
             } else {
                 Copy-Item -LiteralPath $openRrAsiSrc -Destination $openRrTargetFull -Force
                 if (-not $script:installedExternalPlugins) { $script:installedExternalPlugins = New-Object System.Collections.Generic.List[string] }
                 $script:installedExternalPlugins.Add(("{0}|{1}" -f (Get-Sha256 $openRrTargetFull).ToLowerInvariant(), $openRrTargetFull))
-                Write-Host "Installed OpenRR ASI plugin ($openRrTargetFull)." -ForegroundColor Green
+                Write-Host "Installed OtterRR ASI plugin ($openRrTargetFull)." -ForegroundColor Green
             }
         } else {
             if (Test-Path -LiteralPath $openRrTargetFull -PathType Leaf) {
                 [void](Remove-PluginFileChecked $openRrTargetFull)
             }
-            Write-Host 'NOTE: openrr-amd.asi is currently a 0-byte placeholder; skipped copying empty .asi into plugins directory.' -ForegroundColor Cyan
+            Write-Host "NOTE: $openRrAsiName is currently a 0-byte placeholder; skipped copying empty .asi into plugins directory." -ForegroundColor Cyan
         }
     }
-    # OpenRR v0.1.7.1plus+ registers natively via OptiScaler Plugin API v3 and no longer uses openrr-ngx-host.dll.
+    # OtterRR / OpenRR v0.1.7.1plus+ registers natively via OptiScaler Plugin API v3 and no longer uses openrr-ngx-host.dll.
     # Proactively remove any legacy openrr-ngx-host.dll left over from <= v0.1.7plus6 upgrades.
     foreach ($staleHostPath in @(
         (Join-Path $openRrPluginDir 'openrr-ngx-host.dll'),
@@ -3750,34 +3810,71 @@ if ($wantOpenRr) {
         }
     }
     $openRrIniCands = @()
-    if ($hotOpenRrRoot) { $openRrIniCands += @((Join-Path $hotOpenRrRoot 'openrr-amd.ini'), (Join-Path $hotOpenRrRoot 'OptiScaler\openrr-amd.ini')) }
-    $openRrIniCands += @((Join-Path $release 'openrr-amd.ini'), (Join-Path $Root 'openrr-amd.ini'))
+    if ($openRrLayoutV2) {
+        if ($hotOpenRrRoot) { $openRrIniCands += @((Join-Path $hotOpenRrRoot 'OtterRR.ini'), (Join-Path $hotOpenRrRoot 'OptiScaler\OtterRR.ini')) }
+        $openRrIniCands += @((Join-Path $release 'OtterRR.ini'), (Join-Path $Root 'OtterRR.ini'))
+    } else {
+        if ($hotOpenRrRoot) { $openRrIniCands += @((Join-Path $hotOpenRrRoot 'openrr-amd.ini'), (Join-Path $hotOpenRrRoot 'OptiScaler\openrr-amd.ini')) }
+        $openRrIniCands += @((Join-Path $release 'openrr-amd.ini'), (Join-Path $Root 'openrr-amd.ini'))
+    }
     $openRrIniSrc = Find-FirstFile $openRrIniCands
-    $gameOpenRrIni = Join-Path $game 'openrr-amd.ini'
-    $openRrIniExisted = Test-Path -LiteralPath $gameOpenRrIni -PathType Leaf
-    $openRrIniFresh = (-not $openRrIniExisted) -or $overwriteIni
-    if ($openRrIniFresh -and $openRrIniSrc) {
-        Copy-Item -LiteralPath $openRrIniSrc -Destination $gameOpenRrIni -Force
-        Write-Host $(if ($openRrIniExisted) { 'Replaced openrr-amd.ini with the package file.' } else { 'Installed openrr-amd.ini.' }) -ForegroundColor Green
-    } elseif ($openRrIniExisted) {
-        $rrIniBytes = [IO.File]::ReadAllBytes($gameOpenRrIni)
+    $gameOtterRrIni = Join-Path $game 'OtterRR.ini'
+    $gameLegacyRrIni = Join-Path $game 'openrr-amd.ini'
+    $stripUtf8Bom = {
+        param([string]$iniFilePath)
+        $rrIniBytes = [IO.File]::ReadAllBytes($iniFilePath)
         if ($rrIniBytes.Length -ge 3 -and $rrIniBytes[0] -eq 0xEF -and $rrIniBytes[1] -eq 0xBB -and $rrIniBytes[2] -eq 0xBF) {
             $cleanRrBytes = New-Object byte[] ($rrIniBytes.Length - 3)
             [Array]::Copy($rrIniBytes, 3, $cleanRrBytes, 0, $cleanRrBytes.Length)
-            [IO.File]::WriteAllBytes($gameOpenRrIni, $cleanRrBytes)
+            [IO.File]::WriteAllBytes($iniFilePath, $cleanRrBytes)
         }
     }
-    if ($asiMenuLanguage -eq 'zh-CN' -and (Test-Path -LiteralPath $gameOpenRrIni -PathType Leaf)) {
-        if ($openRrIniFresh) {
-            Set-IniSettings $gameOpenRrIni 'OpenRR' ([ordered]@{ 'Language' = 'zh-CN' })
-        } else {
-            Set-IniSettings $gameOpenRrIni 'OpenRR' ([ordered]@{ 'Language' = 'zh-CN' }) -OnlyMissing
+    if ($openRrLayoutV2) {
+        $otterIniExisted = Test-Path -LiteralPath $gameOtterRrIni -PathType Leaf
+        $legacyIniExisted = Test-Path -LiteralPath $gameLegacyRrIni -PathType Leaf
+        $otterIniFresh = $overwriteIni -or ((-not $otterIniExisted) -and (-not $legacyIniExisted))
+        if ($otterIniFresh -and $openRrIniSrc) {
+            Copy-Item -LiteralPath $openRrIniSrc -Destination $gameOtterRrIni -Force
+            Write-Host $(if ($otterIniExisted) { 'Replaced OtterRR.ini with the package file.' } else { 'Installed OtterRR.ini.' }) -ForegroundColor Green
+            if ($asiMenuLanguage -eq 'zh-CN') {
+                Set-IniSettings $gameOtterRrIni 'OtterRR' ([ordered]@{ 'Language' = 'zh-CN' })
+            }
+        } elseif ($otterIniExisted) {
+            & $stripUtf8Bom $gameOtterRrIni
+            if ($asiMenuLanguage -eq 'zh-CN') {
+                Set-IniSettings $gameOtterRrIni 'OtterRR' ([ordered]@{ 'Language' = 'zh-CN' }) -OnlyMissing
+            }
+        } elseif ($legacyIniExisted) {
+            # Preserve legacy openrr-amd.ini without shadowing it with a fresh OtterRR.ini; OtterRR falls back to reading it.
+            & $stripUtf8Bom $gameLegacyRrIni
+            if ($asiMenuLanguage -eq 'zh-CN') {
+                Set-IniSettings $gameLegacyRrIni 'OpenRR' ([ordered]@{ 'Language' = 'zh-CN' }) -OnlyMissing
+            }
+            Write-Host 'Preserved existing legacy openrr-amd.ini (OtterRR reads it automatically).' -ForegroundColor Cyan
+        }
+    } else {
+        $openRrIniExisted = Test-Path -LiteralPath $gameLegacyRrIni -PathType Leaf
+        $openRrIniFresh = (-not $openRrIniExisted) -or $overwriteIni
+        if ($openRrIniFresh -and $openRrIniSrc) {
+            Copy-Item -LiteralPath $openRrIniSrc -Destination $gameLegacyRrIni -Force
+            Write-Host $(if ($openRrIniExisted) { 'Replaced openrr-amd.ini with the package file.' } else { 'Installed openrr-amd.ini.' }) -ForegroundColor Green
+        } elseif ($openRrIniExisted) {
+            & $stripUtf8Bom $gameLegacyRrIni
+        }
+        if ($asiMenuLanguage -eq 'zh-CN' -and (Test-Path -LiteralPath $gameLegacyRrIni -PathType Leaf)) {
+            if ($openRrIniFresh) {
+                Set-IniSettings $gameLegacyRrIni 'OpenRR' ([ordered]@{ 'Language' = 'zh-CN' })
+            } else {
+                Set-IniSettings $gameLegacyRrIni 'OpenRR' ([ordered]@{ 'Language' = 'zh-CN' }) -OnlyMissing
+            }
         }
     }
     Set-OpenRrSpoof $gameIni $(if ($OpenRrSpoof -eq 'full') { 'full' } else { 'auto' }) $game
+    $rrDirName = if ($openRrLayoutV2) { 'OtterRR' } else { 'openrr-amd' }
+    $rrDir = Join-Path $game $rrDirName
     if ($openRrAssetsSrc -or $openRrShadersSrc) {
         if (-not $userDlssd) {
-            foreach ($cand in @((Join-Path $Root 'nvngx_dlssd.dll'), (Join-Path $release 'nvngx_dlssd.dll'), (Join-Path $Root 'openrr-amd\nvngx_dlssd.dll'), (Join-Path $Root 'opennr-rr\nvngx_dlssd.dll'), (Join-Path $game 'openrr-amd\nvngx_dlssd.dll'), (Join-Path $game 'opennr-rr\nvngx_dlssd.dll'), (Join-Path $game 'nvngx_dlssd.dll'))) {
+            foreach ($cand in @((Join-Path $Root 'nvngx_dlssd.dll'), (Join-Path $release 'nvngx_dlssd.dll'), (Join-Path $Root 'OtterRR\nvngx_dlssd.dll'), (Join-Path $Root 'openrr-amd\nvngx_dlssd.dll'), (Join-Path $Root 'opennr-rr\nvngx_dlssd.dll'), (Join-Path $game 'OtterRR\nvngx_dlssd.dll'), (Join-Path $game 'openrr-amd\nvngx_dlssd.dll'), (Join-Path $game 'opennr-rr\nvngx_dlssd.dll'), (Join-Path $game 'nvngx_dlssd.dll'))) {
                 if (Test-SupportedOpenRrDlssdVersion $cand) {
                     $userDlssd = $cand
                     break
@@ -3785,32 +3882,38 @@ if ($wantOpenRr) {
             }
         }
         $gameRootDlssd = Join-Path $game 'nvngx_dlssd.dll'
-        $existingRrDlssd = Join-Path $game 'openrr-amd\nvngx_dlssd.dll'
         $staleRrDlssd = $false
         $rrDlssdStage = $null
-        if (Test-Path -LiteralPath $existingRrDlssd -PathType Leaf) {
-            $staleRrDlssd = $true
-            try {
+        foreach ($existingRrDlssd in @(
+            (Join-Path $game 'OtterRR\nvngx_dlssd.dll'),
+            (Join-Path $game 'openrr-amd\nvngx_dlssd.dll')
+        )) {
+            if (Test-Path -LiteralPath $existingRrDlssd -PathType Leaf) {
                 if (Test-SupportedOpenRrDlssdVersion $existingRrDlssd) {
-                    $staleRrDlssd = $false
-                    $rrDlssdStage = Join-Path $game ('.openrr-dlssd-' + [guid]::NewGuid().ToString('N') + '.dll')
-                    Move-Item -LiteralPath $existingRrDlssd -Destination $rrDlssdStage -Force -ErrorAction Stop
-                    if ($userDlssd -and ([IO.Path]::GetFullPath($userDlssd) -ieq [IO.Path]::GetFullPath($existingRrDlssd))) {
-                        $userDlssd = $rrDlssdStage
+                    try {
+                        $rrDlssdStage = Join-Path $game ('.openrr-dlssd-' + [guid]::NewGuid().ToString('N') + '.dll')
+                        Move-Item -LiteralPath $existingRrDlssd -Destination $rrDlssdStage -Force -ErrorAction Stop
+                        $staleRrDlssd = $false
+                        if ($userDlssd -and ([IO.Path]::GetFullPath($userDlssd) -ieq [IO.Path]::GetFullPath($existingRrDlssd))) {
+                            $userDlssd = $rrDlssdStage
+                        }
+                        break
+                    } catch {
+                        $rrDlssdStage = $null
                     }
+                } elseif (-not $rrDlssdStage) {
+                    $staleRrDlssd = $true
                 }
-            } catch {
-                $rrDlssdStage = $null
             }
         }
         $gameHasRootDlssd31091 = $false
         if ((-not $staleRrDlssd) -and (-not (Test-Path -LiteralPath (Join-Path $game '_storage_') -PathType Container)) -and (Test-SupportedOpenRrDlssdVersion $gameRootDlssd)) {
             $gameHasRootDlssd31091 = $true
         }
-        $rrDir = Join-Path $game 'openrr-amd'
         $legacyOpenRrManifest = Join-Path $game 'openrr-shaders-install.txt'
         try {
-            Remove-OwnedTreeSafe $rrDir
+            Remove-OwnedTreeSafe (Join-Path $game 'OtterRR')
+            Remove-OwnedTreeSafe (Join-Path $game 'openrr-amd')
             Remove-OwnedTreeSafe (Join-Path $game 'opennr-rr')
             if (Test-Path -LiteralPath $legacyOpenRrManifest -PathType Leaf) {
                 Remove-Item -LiteralPath $legacyOpenRrManifest -Force -ErrorAction SilentlyContinue
@@ -3852,30 +3955,32 @@ if ($wantOpenRr) {
                 }
             }
             if ($gameHasRootDlssd31091) {
-                Write-Host 'Using game-bundled nvngx_dlssd.dll (310.9.1 / 310.9.16) beside OptiScaler; skipped redundant copy into openrr-amd\.' -ForegroundColor Green
+                Write-Host "Using game-bundled nvngx_dlssd.dll (310.9.1 / 310.9.16) beside OptiScaler; skipped redundant copy into $rrDirName\." -ForegroundColor Green
             } elseif ($rrDlssdStage -and (Test-Path -LiteralPath $rrDlssdStage -PathType Leaf)) {
                 Move-Item -LiteralPath $rrDlssdStage -Destination (Join-Path $rrDir 'nvngx_dlssd.dll') -Force -ErrorAction Stop
                 $rrDlssdStage = $null
-                Write-Host 'Reused existing openrr-amd\nvngx_dlssd.dll (310.9.1 / 310.9.16).' -ForegroundColor Green
+                Write-Host "Reused existing $rrDirName\nvngx_dlssd.dll (310.9.1 / 310.9.16)." -ForegroundColor Green
             } elseif ($userDlssd) {
-                Install-One $userDlssd 'openrr-amd\nvngx_dlssd.dll'
-                Write-Host "Installed user-supplied nvngx_dlssd.dll (310.9.1 / 310.9.16) into openrr-amd\nvngx_dlssd.dll." -ForegroundColor Green
+                Install-One $userDlssd "$rrDirName\nvngx_dlssd.dll"
+                Write-Host "Installed user-supplied nvngx_dlssd.dll (310.9.1 / 310.9.16) into $rrDirName\nvngx_dlssd.dll." -ForegroundColor Green
             }
-            Write-Host 'Installed OpenRR resources (openrr-amd\shaders, shaders-gfx11, aco, lang).' -ForegroundColor Green
+            Write-Host "Installed OtterRR resources ($rrDirName\shaders, shaders-gfx11, aco, lang$(if ($openRrLayoutV2) { ', patches, tools' } else { '' }))." -ForegroundColor Green
         } finally {
             if ($rrDlssdStage -and (Test-Path -LiteralPath $rrDlssdStage -PathType Leaf)) {
                 Remove-Item -LiteralPath $rrDlssdStage -Force -ErrorAction SilentlyContinue
             }
         }
     }
-    # Configure OptiScaler's native PLUGINS -> OpenRR menu font unconditionally when OpenRR is installed:
-    # set UseHQFont=true, absolute TTFFontPath, and FontSize=16 only when TTFFontPath / FontSize are unset/auto.
-    $cjkFontFile = Join-Path $game 'openrr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'
+    # Configure OptiScaler's native PLUGINS -> OtterRR menu font unconditionally when OtterRR is installed:
+    # set UseHQFont=true, absolute TTFFontPath, and FontSize=16 when TTFFontPath is unset/auto or points
+    # to a deleted legacy openrr-amd\lang\fonts\ path.
+    $cjkFontFile = Join-Path $rrDir 'lang\fonts\NotoSansCJKsc-Regular.ttf'
     if ((Test-Path -LiteralPath $cjkFontFile -PathType Leaf) -and
         (Test-Path -LiteralPath $gameIni -PathType Leaf)) {
         $curTtfFont = Get-IniSetting $gameIni 'Menu' 'TTFFontPath'
         $curTtfTrim = if ($curTtfFont) { $curTtfFont.Trim().Trim('"', "'") } else { '' }
-        if (-not $curTtfTrim -or $curTtfTrim -match '^(?i)auto(?:\s*[;#].*)?$') {
+        $isMissingLegacyRrFont = $curTtfTrim -and ($curTtfTrim -match '(?i)(?:^|[\\/])openrr-amd[\\/]lang[\\/]fonts[\\/]') -and (-not (Test-Path -LiteralPath $curTtfTrim -PathType Leaf))
+        if (-not $curTtfTrim -or $curTtfTrim -match '^(?i)auto(?:\s*[;#].*)?$' -or $isMissingLegacyRrFont) {
             $cjkFontFull = [IO.Path]::GetFullPath($cjkFontFile)
             $menuFontPatch = [ordered]@{
                 'UseHQFont'   = 'true'
@@ -3887,12 +3992,13 @@ if ($wantOpenRr) {
                 $menuFontPatch['FontSize'] = '16'
             }
             Set-IniSettings $gameIni 'Menu' $menuFontPatch
-            Write-Host "Configured OpenRR menu font in OptiScaler.ini ([Menu] UseHQFont=true, TTFFontPath=$cjkFontFull$(if ($menuFontPatch.Contains('FontSize')) { ', FontSize=16' } else { '' }))." -ForegroundColor Green
+            Write-Host "Configured OtterRR menu font in OptiScaler.ini ([Menu] UseHQFont=true, TTFFontPath=$cjkFontFull$(if ($menuFontPatch.Contains('FontSize')) { ', FontSize=16' } else { '' }))." -ForegroundColor Green
         }
     }
 } else {
-    if ($isOptiMode -and $priorOpenRrInstalled) { Set-OpenRrSpoof $gameIni 'reset' } # OpenRR was installed before: hand spoofing back.
+    if ($isOptiMode -and $priorOpenRrInstalled) { Set-OpenRrSpoof $gameIni 'reset' } # OtterRR was installed before: hand spoofing back.
     foreach ($stalePluginAsi in @(
+        (Join-Path $openRrPluginDir 'OtterRR.asi'),
         (Join-Path $openRrPluginDir 'openrr-amd.asi'),
         (Join-Path $openRrPluginDir 'openrr.asi'),
         (Join-Path $openRrPluginDir 'openrr-ngx-host.dll')
@@ -3901,16 +4007,17 @@ if ($wantOpenRr) {
             [void](Remove-PluginFileChecked $stalePluginAsi)
         }
     }
-    foreach ($staleRr in @('OptiScaler\plugins\openrr.asi', 'OptiScaler\plugins\openrr-amd.asi', 'OptiScaler\plugins\openrr-ngx-host.dll', 'plugins\openrr.asi', 'plugins\openrr-amd.asi', 'plugins\openrr-ngx-host.dll', 'openrr-ngx-host.dll', 'openrr-amd.ini', 'openrr-amd.log', 'openrr-amd-crash.dmp', 'openrr-control.bin', 'opennr_rr.log', 'OpenNrRrRuntime.dll', 'opennr_rr.dll', 'OptiScaler\OpenNrRrRuntime.dll', 'OptiScaler\opennr_rr.dll', 'openrr-shaders-install.txt')) {
+    foreach ($staleRr in @('OptiScaler\plugins\OtterRR.asi', 'OptiScaler\plugins\openrr.asi', 'OptiScaler\plugins\openrr-amd.asi', 'OptiScaler\plugins\openrr-ngx-host.dll', 'plugins\OtterRR.asi', 'plugins\openrr.asi', 'plugins\openrr-amd.asi', 'plugins\openrr-ngx-host.dll', 'openrr-ngx-host.dll', 'OtterRR.ini', 'OtterRR.log', 'OtterRR.dred', 'OtterRR-crash.dmp', 'openrr-amd.ini', 'openrr-amd.log', 'openrr-amd.dred', 'openrr-amd-crash.dmp', 'openrr-control.bin', 'opennr_rr.log', 'OpenNrRrRuntime.dll', 'opennr_rr.dll', 'OptiScaler\OpenNrRrRuntime.dll', 'OptiScaler\opennr_rr.dll', 'openrr-shaders-install.txt')) {
         $stalePath = Join-Path $game $staleRr
         if (Test-Path -LiteralPath $stalePath -PathType Leaf) {
             Remove-Item -LiteralPath $stalePath -Force -ErrorAction SilentlyContinue
         }
     }
+    Remove-OwnedTreeSafe (Join-Path $game 'OtterRR')
     Remove-OwnedTreeSafe (Join-Path $game 'openrr-amd')
     Remove-OwnedTreeSafe (Join-Path $game 'opennr-rr')
 
-    Write-Host 'Removed/skipped OpenRR ASI plugin (unchecked).' -ForegroundColor Cyan
+    Write-Host 'Removed/skipped OtterRR ASI plugin (unchecked).' -ForegroundColor Cyan
 }
 
 # OpenSR ASI plugin (opensr-amd.asi + opensr-amd/{shaders,shaders-gfx11,lang} + [Upscalers] Dx12Upscaler=OpenSR)
@@ -4098,6 +4205,7 @@ if ($wantCameraFilters) {
         if (-not $curTtfTrim -or $curTtfTrim -match '^(?i)auto(?:\s*[;#].*)?$') {
             $cfFontFile = Find-FirstFile @(
                 (Join-Path $game 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+                (Join-Path $game 'OtterRR\lang\fonts\NotoSansCJKsc-Regular.ttf'),
                 (Join-Path $game 'openrr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
                 (Join-Path $game 'opensr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
             )
@@ -4352,7 +4460,8 @@ if ($installMochizuki) {
     Write-Host "  Mochizuki model: $MochizukiModels (active: $activeModelStr)" -ForegroundColor Green
 }
 if ($wantOpenRr) {
-    Write-Host "  OpenRR ASI:     Installed (OptiScaler/plugins/openrr-amd.asi + openrr-amd/{shaders,aco,lang})" -ForegroundColor Green
+    $rrSummaryAsi = if ($openRrLayoutV2) { 'OptiScaler/plugins/OtterRR.asi + OtterRR/{shaders,aco,patches,lang,tools}' } else { 'OptiScaler/plugins/openrr-amd.asi + openrr-amd/{shaders,aco,lang}' }
+    Write-Host "  OtterRR ASI:    Installed ($rrSummaryAsi)" -ForegroundColor Green
 }
 if ($wantOpenSr) {
     Write-Host "  OpenSR ASI:     Installed (OptiScaler/plugins/opensr-amd.asi + opensr-amd/{shaders,shaders-gfx11,lang}, Dx12Upscaler=OpenSR)" -ForegroundColor Green

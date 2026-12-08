@@ -209,8 +209,9 @@ namespace OptScalerNR.Launcher
                     var destOrigPack = Path.Combine(root, "dlssnr-amd", "CC_SILVER_AARDWOLD.bin");
                     bool hasOrig = NonEmptyFile(destOrigPack);
                     var destDlssd = Path.Combine(root, "nvngx_dlssd.dll");
+                    var destDlssdOtter = Path.Combine(root, "OtterRR", "nvngx_dlssd.dll");
                     var destDlssdSub = Path.Combine(root, "openrr-amd", "nvngx_dlssd.dll");
-                    bool hasDlssd = IsSupportedOpenRrDlssd(destDlssd) || IsSupportedOpenRrDlssd(destDlssdSub);
+                    bool hasDlssd = IsSupportedOpenRrDlssd(destDlssd) || IsSupportedOpenRrDlssd(destDlssdOtter) || IsSupportedOpenRrDlssd(destDlssdSub);
 
                     if (hasNr && hasSmall && hasOrig && hasDlssd)
                     {
@@ -266,7 +267,7 @@ namespace OptScalerNR.Launcher
                     {
                         foreach (var dir in searchDirs)
                         {
-                            foreach (var rel in new[] { "nvngx_dlssd.dll", @"openrr-amd\nvngx_dlssd.dll", @"opennr-rr\nvngx_dlssd.dll" })
+                            foreach (var rel in new[] { "nvngx_dlssd.dll", @"OtterRR\nvngx_dlssd.dll", @"openrr-amd\nvngx_dlssd.dll", @"opennr-rr\nvngx_dlssd.dll" })
                             {
                                 var cand = Path.Combine(dir, rel);
                                 if (IsSupportedOpenRrDlssd(cand))
@@ -311,14 +312,14 @@ namespace OptScalerNR.Launcher
             {
                 EnsureSharedModelSources(root);
                 if (IsSupportedOpenRrDlssd(Path.Combine(root, "nvngx_dlssd.dll"))) return true;
-                if (IsSupportedOpenRrDlssd(Path.Combine(root, "openrr-amd", "nvngx_dlssd.dll")) || IsSupportedOpenRrDlssd(Path.Combine(root, "opennr-rr", "nvngx_dlssd.dll"))) return true;
+                if (IsSupportedOpenRrDlssd(Path.Combine(root, "OtterRR", "nvngx_dlssd.dll")) || IsSupportedOpenRrDlssd(Path.Combine(root, "openrr-amd", "nvngx_dlssd.dll")) || IsSupportedOpenRrDlssd(Path.Combine(root, "opennr-rr", "nvngx_dlssd.dll"))) return true;
             }
             if (_selectedGame != null && !string.IsNullOrEmpty(_selectedGame.Exe))
             {
                 var gameDir = Path.GetDirectoryName(_selectedGame.Exe);
                 if (!string.IsNullOrEmpty(gameDir))
                 {
-                    if (IsSupportedOpenRrDlssd(Path.Combine(gameDir, "openrr-amd", "nvngx_dlssd.dll")) || IsSupportedOpenRrDlssd(Path.Combine(gameDir, "opennr-rr", "nvngx_dlssd.dll"))) return true;
+                    if (IsSupportedOpenRrDlssd(Path.Combine(gameDir, "OtterRR", "nvngx_dlssd.dll")) || IsSupportedOpenRrDlssd(Path.Combine(gameDir, "openrr-amd", "nvngx_dlssd.dll")) || IsSupportedOpenRrDlssd(Path.Combine(gameDir, "opennr-rr", "nvngx_dlssd.dll"))) return true;
                     if (IsSupportedOpenRrDlssd(Path.Combine(gameDir, "nvngx_dlssd.dll"))) return true;
                 }
             }
@@ -332,7 +333,7 @@ namespace OptScalerNR.Launcher
             if (_mochiCheck != null && _mochiCheck.IsChecked == true && BackendHintsContain(FindBackend("mochizuki"), "mochi-source", "mochi-unsupported-source"))
                 wanted += (wanted.Length == 0 ? "" : " / ") + L("nvngx_dlssnr.dll（Mochizuki 模型源，310.9.16 或 310.8.0）", "nvngx_dlssnr.dll (Mochizuki model source, 310.9.16 or 310.8.0)");
             if (IsOptiScalerSelectedMode() && !IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true && !HasValidOpenRrDlssd())
-                wanted += (wanted.Length == 0 ? "" : " / ") + L("nvngx_dlssd.dll（OpenRR 光线重建模型源，310.9.1.0 或 310.9.16.0）", "nvngx_dlssd.dll (OpenRR model source, 310.9.1.0 or 310.9.16.0)");
+                wanted += (wanted.Length == 0 ? "" : " / ") + L("nvngx_dlssd.dll（OtterRR 光线重建模型源，310.9.1.0 或 310.9.16.0）", "nvngx_dlssd.dll (OtterRR model source, 310.9.1.0 or 310.9.16.0)");
             if (wanted.Length == 0) return false;
             message = L("缺少模型源：", "Missing model source: ") + wanted +
                       L("。点击右侧按钮导入，文件会复制到启动器目录，对所有游戏生效。", ". Import it with the button on the right; the file is copied into the launcher folder and applies to every game.");
@@ -355,7 +356,8 @@ namespace OptScalerNR.Launcher
             bool isPlaceholderAsi = false;
             try {
                 var root = ResolveImportRoot();
-                var asiPath = Path.Combine(root, "OptiScaler", "plugins", "openrr-amd.asi");
+                var asiPath = Path.Combine(root, "OptiScaler", "plugins", "OtterRR.asi");
+                if (!File.Exists(asiPath)) asiPath = Path.Combine(root, "OptiScaler", "plugins", "openrr-amd.asi");
                 if (!File.Exists(asiPath)) asiPath = Path.Combine(root, "OptiScaler", "plugins", "openrr.asi");
                 if (File.Exists(asiPath) && new FileInfo(asiPath).Length == 0) isPlaceholderAsi = true;
             } catch { }

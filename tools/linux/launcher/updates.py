@@ -1415,7 +1415,7 @@ def safe_extract_zip(
             if not rel:
                 continue
             low = rel.lower()
-            if any(low == sp or low.startswith(sp + "/") for sp in skip_prefixes):
+            if any(low == sp.lower() or low.startswith(sp.lower() + "/") for sp in skip_prefixes):
                 continue
             with zf.open(info, "r") as fp:
                 _write_exclusive_stream(dest_dir / rel, fp, budget, mode=0o644)
@@ -1532,8 +1532,30 @@ class UpdateManager:
         doc["path"] = target_dir
         return doc
 
+    @staticmethod
+    def _find_openrr_stage_layout(root: Path) -> Optional[tuple[Path, Path, Optional[Path], int]]:
+        v2_asi = root / "OptiScaler" / "plugins" / "OtterRR.asi"
+        if not v2_asi.is_file():
+            v2_asi = root / "OtterRR.asi"
+        v2_assets = root / "OtterRR"
+        if _is_valid_pe_file(v2_asi, bits=64) and v2_assets.is_dir():
+            v2_ini = root / "OtterRR.ini"
+            if not v2_ini.is_file():
+                v2_ini = root / "OptiScaler" / "OtterRR.ini"
+            return v2_asi, v2_assets, (v2_ini if v2_ini.is_file() else None), 2
+        v1_asi = root / "OptiScaler" / "plugins" / "openrr-amd.asi"
+        if not v1_asi.is_file():
+            v1_asi = root / "openrr-amd.asi"
+        v1_assets = root / "openrr-amd"
+        if _is_valid_pe_file(v1_asi, bits=64) and v1_assets.is_dir():
+            v1_ini = root / "openrr-amd.ini"
+            if not v1_ini.is_file():
+                v1_ini = root / "OptiScaler" / "openrr-amd.ini"
+            return v1_asi, v1_assets, (v1_ini if v1_ini.is_file() else None), 1
+        return None
+
     def active_openrr_override(self) -> Optional[dict]:
-        """Return active hot-updated OpenRR pointer ``{path, version, sha256, ...}`` if valid & newer than bundled."""
+        """Return active hot-updated OtterRR / OpenRR pointer ``{path, version, sha256, ...}`` if valid & newer than bundled."""
         if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_openrr):
             return None
         ptr = self._read_active_pointer(self._openrr_root)
@@ -1545,17 +1567,14 @@ class UpdateManager:
             if cmp_val is not None and cmp_val <= 0:
                 return None
         root = ptr["path"]
-        asi = root / "OptiScaler" / "plugins" / "openrr-amd.asi"
-        if not asi.is_file():
-            asi = root / "openrr-amd.asi"
-        if not _is_valid_pe_file(asi, bits=64) or not (root / "openrr-amd").is_dir():
+        found = self._find_openrr_stage_layout(root)
+        if not found:
             return None
+        asi, assets_dir, ini, layout_schema = found
         ptr["asiPath"] = asi
-        ptr["assetsDir"] = root / "openrr-amd"
-        ini = root / "openrr-amd.ini"
-        if not ini.is_file():
-            ini = root / "OptiScaler" / "openrr-amd.ini"
-        ptr["iniPath"] = ini if ini.is_file() else None
+        ptr["assetsDir"] = assets_dir
+        ptr["iniPath"] = ini
+        ptr["layoutSchema"] = layout_schema
         return ptr
 
     def active_camera_filters_override(self) -> Optional[dict]:
@@ -2765,7 +2784,7 @@ class UpdateManager:
 
     SUPPORTED_LAYOUT_SCHEMAS = {
         "dlssnr": (1, 2),
-        "openrr": (1,),
+        "openrr": (1, 2),
         "cameraFilters": (1,),
         "rtxRemixMc": (1,),
     }
@@ -2844,15 +2863,20 @@ class UpdateManager:
         stage = self._openrr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
         final_dir = self._openrr_root / sha12
         try:
-            safe_extract_zip(zip_bytes, stage, skip_prefixes=("openrr-amd/aco",), strip_single_root=False)
+            safe_extract_zip(zip_bytes, stage, skip_prefixes=("otterrr/aco", "openrr-amd/aco"), strip_single_root=False)
             self._verify_archive_compat(stage, "openrr")
-            asi = stage / "OptiScaler" / "plugins" / "openrr-amd.asi"
-            if not asi.is_file():
-                asi = stage / "openrr-amd.asi"
-            if not _is_valid_pe_file(asi, bits=64):
-                raise ValueError("OpenRR archive missing valid 64-bit openrr-amd.asi.")
-            if not (stage / "openrr-amd").is_dir():
-                raise ValueError("OpenRR archive missing openrr-amd/ assets directory.")
+            compat_schema = None
+            compat_path = stage / "compat.json"
+            if compat_path.is_file():
+                try:
+                    compat_schema = json.loads(compat_path.read_text(encoding="utf-8")).get("layoutSchema")
+                except Exception:
+                    compat_schema = None
+            found = self._find_openrr_stage_layout(stage)
+            if not found:
+                raise ValueError("OtterRR / OpenRR archive missing valid 64-bit OtterRR.asi + OtterRR/ (or legacy openrr-amd.asi + openrr-amd/).")
+            if compat_schema == 2 and found[3] != 2:
+                raise ValueError("OtterRR layoutSchema 2 archive missing OtterRR.asi + OtterRR/.")
             with self._lock:
                 if final_dir.exists():
                     shutil.rmtree(final_dir)

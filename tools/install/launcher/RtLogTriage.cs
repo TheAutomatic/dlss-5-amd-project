@@ -46,12 +46,12 @@ namespace OptScalerNR.Launcher
             {
                 if (includeBothLanguages)
                 {
-                    sb.AppendLine("未发现 RT / OpenRR / Vulkan Validation 诊断日志。");
-                    sb.AppendLine("No RT / OpenRR / Vulkan Validation logs found.");
+                    sb.AppendLine("未发现 RT / OtterRR / Vulkan Validation 诊断日志。");
+                    sb.AppendLine("No RT / OtterRR / Vulkan Validation logs found.");
                 }
                 else
                 {
-                    sb.AppendLine(preferChinese ? "未发现 RT / OpenRR / Vulkan Validation 诊断日志。" : "No RT / OpenRR / Vulkan Validation logs found.");
+                    sb.AppendLine(preferChinese ? "未发现 RT / OtterRR / Vulkan Validation 诊断日志。" : "No RT / OtterRR / Vulkan Validation logs found.");
                 }
                 return sb.ToString();
             }
@@ -396,7 +396,7 @@ namespace OptScalerNR.Launcher
                         string.Equals((vk.AdapterVendorId ?? "").Trim(), "0x1002", StringComparison.OrdinalIgnoreCase))
                         return true;
                 }
-                else if (low == "openrr-amd.log" || low == "openrr_rr.log" || low == "opennr_rr.log")
+                else if (low == "otterrr.log" || low == "openrr-amd.log" || low == "openrr_rr.log" || low == "opennr_rr.log")
                 {
                     var l = ReadTextLimited(f.FullName, 512 * 1024).ToLowerInvariant();
                     if (l.Contains("amd") || l.Contains("radeon") || l.Contains("rdna")) return true;
@@ -784,7 +784,8 @@ namespace OptScalerNR.Launcher
             {
                 var lowName = f.Name.ToLowerInvariant();
                 if (!f.Extension.Equals(".log", StringComparison.OrdinalIgnoreCase)) continue;
-                if (lowName != "openrr-amd.log" && lowName != "openrr_rr.log" && lowName != "opennr_rr.log" &&
+                if (lowName != "otterrr.log" && !lowName.StartsWith("otterrr", StringComparison.Ordinal) &&
+                    lowName != "openrr-amd.log" && lowName != "openrr_rr.log" && lowName != "opennr_rr.log" &&
                     !lowName.StartsWith("openrr-amd", StringComparison.Ordinal))
                     continue;
                 var text = ReadTextLimited(f.FullName, 4 * 1024 * 1024);
@@ -811,10 +812,10 @@ namespace OptScalerNR.Launcher
                     hadIssue = true;
                     outList.Add(new RtTriageFinding {
                         Severity = RtTriageSeverity.Yellow, Category = "openrr", Code = "OPENRR_LOG_ERRORS",
-                        TitleZh = "OpenRR 日志报告 " + errCount + " 条错误/失败信息",
-                        TitleEn = "OpenRR log reports " + errCount + " error/failure entries",
+                        TitleZh = "OtterRR 日志报告 " + errCount + " 条错误/失败信息",
+                        TitleEn = "OtterRR log reports " + errCount + " error/failure entries",
                         DetailZh = "检测到初始化或运行时错误记录，请检查日志详细信息。",
-                        DetailEn = "Initialization or runtime failure entries found in OpenRR log.",
+                        DetailEn = "Initialization or runtime failure entries found in OtterRR log.",
                         Evidence = f.Name + ": " + string.Join("; ", errSamples)
                     });
                 }
@@ -824,8 +825,8 @@ namespace OptScalerNR.Launcher
                     hadIssue = true;
                     outList.Add(new RtTriageFinding {
                         Severity = RtTriageSeverity.Yellow, Category = "openrr", Code = "OPENRR_DIRECT_OUTPUT_OFF",
-                        TitleZh = "OpenRR 未走 direct_output 直写路径（命中拷贝回退）",
-                        TitleEn = "OpenRR direct_output=0 (copy fallback active)",
+                        TitleZh = "OtterRR 未走 direct_output 直写路径（命中拷贝回退）",
+                        TitleEn = "OtterRR direct_output=0 (copy fallback active)",
                         DetailZh = "会引入额外拷贝与耗时，请检查输出贴图格式/UAV 兼容性。",
                         DetailEn = "Direct UAV output is disabled, incurring copy overhead.",
                         Evidence = f.Name
@@ -836,8 +837,8 @@ namespace OptScalerNR.Launcher
                     hadIssue = true;
                     outList.Add(new RtTriageFinding {
                         Severity = RtTriageSeverity.Yellow, Category = "openrr", Code = "OPENRR_SAMPLER_OFF",
-                        TitleZh = "OpenRR sampler=0（打包路径退化）",
-                        TitleEn = "OpenRR sampler=0 active",
+                        TitleZh = "OtterRR sampler=0（打包路径退化）",
+                        TitleEn = "OtterRR sampler=0 active",
                         DetailZh = "请确认是否存在 pack 耗时升高或未启用最新采样器优化。",
                         DetailEn = "Sampler fast path is disabled (sampler=0).",
                         Evidence = f.Name
@@ -848,8 +849,8 @@ namespace OptScalerNR.Launcher
                     hadIssue = true;
                     outList.Add(new RtTriageFinding {
                         Severity = RtTriageSeverity.Red, Category = "openrr", Code = "OPENRR_VRAM_PRESSURE",
-                        TitleZh = "OpenRR 日志出现显存超限/分配失败",
-                        TitleEn = "OpenRR VRAM budget exceeded or OOM reported",
+                        TitleZh = "OtterRR 日志出现显存超限/分配失败",
+                        TitleEn = "OtterRR VRAM budget exceeded or OOM reported",
                         DetailZh = "请适当降低游戏内纹理解析池（Texture Pool）或超分质量档位。",
                         DetailEn = "Reduce texture pool size or RT resolution scale to free VRAM.",
                         Evidence = f.Name
@@ -868,20 +869,20 @@ namespace OptScalerNR.Launcher
                     hadIssue = true;
                     outList.Add(new RtTriageFinding {
                         Severity = RtTriageSeverity.Yellow, Category = "openrr", Code = "OPENRR_SLOW_PACK",
-                        TitleZh = string.Format(CultureInfo.InvariantCulture, "OpenRR pack 耗时偏高（峰值 {0:0.00} ms）", maxPack),
-                        TitleEn = string.Format(CultureInfo.InvariantCulture, "OpenRR high pack latency (peak {0:0.00} ms)", maxPack),
-                        DetailZh = "可能未命中 FP8 / direct_output 优化，建议更新 OpenRR-ASI。",
+                        TitleZh = string.Format(CultureInfo.InvariantCulture, "OtterRR pack 耗时偏高（峰值 {0:0.00} ms）", maxPack),
+                        TitleEn = string.Format(CultureInfo.InvariantCulture, "OtterRR high pack latency (peak {0:0.00} ms)", maxPack),
+                        DetailZh = "可能未命中 FP8 / direct_output 优化，建议更新 OtterRR。",
                         DetailEn = "Pack latency exceeded 1.5 ms; verify FP8/direct path.",
                         Evidence = f.Name
                     });
                 }
 
-                if (!hadIssue && (low.Contains("openrr") || low.Contains("fp8") || low.Contains("wmma") || low.Contains("fmt=")))
+                if (!hadIssue && (low.Contains("otterrr") || low.Contains("openrr") || low.Contains("fp8") || low.Contains("wmma") || low.Contains("fmt=")))
                 {
                     outList.Add(new RtTriageFinding {
                         Severity = RtTriageSeverity.Green, Category = "openrr", Code = "OPENRR_HEALTHY",
-                        TitleZh = "OpenRR 光线重建日志未见异常",
-                        TitleEn = "OpenRR Ray Reconstruction log healthy",
+                        TitleZh = "OtterRR 光线重建日志未见异常",
+                        TitleEn = "OtterRR Ray Reconstruction log healthy",
                         DetailZh = "未发现错误、direct_output=0、sampler=0、爆显存或异常 pack 耗时。",
                         DetailEn = "No errors, copy fallback, VRAM exhaustion, or slow pack stalls detected.",
                         Evidence = f.Name

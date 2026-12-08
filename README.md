@@ -44,8 +44,8 @@
 |---|---|---|
 | **[OptiScaler](https://github.com/optiscaler/OptiScaler)** + **[OptiPatcher](https://github.com/optiscaler/OptiPatcher)**<br>（官方桥接框架与 DLSS 解锁） | 上游官方 Nightly / Rolling 构建（校验 SHA-256，支持自行替换其他第三方构建） | 负责通用超分辨率转换（DLSS/XeSS/FSR → FSR 3.1 / FSR 4 / XeSS）与帧生成（DLSSG → FSR3 FG / XeFG），通过内置 ASI Loader 加载 `OptiScaler\plugins\*.asi`；搭配 `OptiPatcher.asi` 解锁 270+ 款游戏原生 DLSS 选项 |
 | **`dlssnr-amd.asi`**<br>（DLSSNR-AMD · 神经渲染插件） | **[mochizuki0323 / DLSSNR-AMD](https://gitlab.com/mochizuki0323/DLSSNR-AMD)**<br>**[TheAutomatic / DLSSNR-AMD](https://github.com/TheAutomatic/DLSSNR-AMD)** | 在 AMD **RX 9000 (RDNA4)** 与 **RX 7000 / 700M / 800M / 8000S (RDNA3 / 3.5)** 上运行 DLSS 神经渲染；支持 **D3D12 Direct-ELF**、**D3D11→D3D12 桥接** 与 **Vulkan ACO**，提供 OptiScaler / Standalone / 32 & 64 位 ReShade 路线及 RenoDX / wilsjo2 双风格 |
-| **`openrr-amd.asi`**<br>（OpenRR · DLSS 光线重建插件） | **[Storm (Matheus) / OpenRR](https://github.com/OpenNeuralRendering/OpenRR)**<br>**[TheAutomatic / OpenRR-ASI](https://github.com/TheAutomatic/OpenRR-ASI)** | 在 AMD **RDNA4（已实测）** 与 **RDNA3 / RDNA3.5（实验性）** 上原生运行 NVIDIA **DLSS 光线重建（Ray Reconstruction / DLSS-RR）** 网络；支持 **D3D12 Direct-ELF** 与 **Vulkan**，可与 `dlssnr-amd.asi` 及 ReShade / RenoDX 共存 |
-| **[RedRT](https://github.com/TheAutomatic/RedRT)**<br>（Vulkan 光追层诊断与支持，Windows） | **[TheAutomatic / RedRT](https://github.com/TheAutomatic/RedRT)** | 面向 AMD RDNA4 的 Vulkan 光追加速层（Wave32 稀疏光追解锁）；启动器内置 RedRT 状态检测、运行诊断配置与一键热更同步，可与 OpenRR / RTX Remix 协同工作 |
+| **`OtterRR.asi`**<br>（OtterRR · DLSS 光线重建插件，原 OpenRR-ASI） | **[Storm (Matheus) / OpenRR](https://github.com/OpenNeuralRendering/OpenRR)**<br>**[TheAutomatic / OpenRR-ASI](https://github.com/TheAutomatic/OpenRR-ASI)** | 在 AMD **RDNA4（已实测）** 与 **RDNA3 / RDNA3.5（实验性）** 上原生运行 NVIDIA **DLSS 光线重建（Ray Reconstruction / DLSS-RR）** 网络；支持 **D3D12 Direct-ELF** 与 **Vulkan**，可与 `dlssnr-amd.asi` 及 ReShade / RenoDX 共存 |
+| **[RedRT](https://github.com/TheAutomatic/RedRT)**<br>（Vulkan 光追层诊断与支持，Windows） | **[TheAutomatic / RedRT](https://github.com/TheAutomatic/RedRT)** | 面向 AMD RDNA4 的 Vulkan 光追加速层（Wave32 稀疏光追解锁）；启动器内置 RedRT 状态检测、运行诊断配置与一键热更同步，可与 OtterRR / RTX Remix 协同工作 |
 | **[rtx-remix-minecraft-amd-patch](https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch)**<br>（RTX Remix for Minecraft 兼容补丁） | **[NVIDIAGameWorks / rtx-remix-minecraft](https://github.com/NVIDIAGameWorks/rtx-remix-minecraft)**（上游 Apache-2.0）<br>**[TheAutomatic / rtx-remix-minecraft-amd-patch](https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch)** | 自动扫描 PrismLauncher / `.minecraft\remix-sdk` 实例；原名部署 `OptiScaler.dll`、自动备份并应用解锁 AMD 硬件 **Wave32 稀疏光追（~2.5× 路径光追提速）** 的 `remixbridge.dll`（卸载可无损还原），并自动启用 `VulkanExtensionSpoofing = true` |
 | **`CameraFilters.asi`**<br>（CameraFilters · 相机滤镜与后期） | **[D-PhoebeFOX / CameraFilters](https://github.com/D-PhoebeFOX/CameraFilters)**<br>**[TheAutomatic / CameraFilters](https://github.com/TheAutomatic/CameraFilters)** | 游戏内相机色彩、胶片滤镜与实时后期调色 ASI 插件；安装后按 `Insert` 打开 OptiScaler 菜单 → `PLUGINS` → `Camera Filters` 实时调节 |
 | **`opensr-amd.asi`**<br>（OpenSR · DLSS 超分插件，Windows） | **[TheAutomatic / OpenSR](https://github.com/TheAutomatic/OpenSR)** | 在 AMD 显卡上通过 OptiScaler（`Dx12Upscaler=OpenSR`）原生运行 DLSS Super Resolution，运行时自动加载游戏或 `opensr-amd/` 内的 `nvngx_dlss.dll`（Preset K/L/M 需 `310.5.3+`） |
@@ -65,7 +65,7 @@
 4. **按需勾选要安装的 `.asi` 插件与配套组件**：
    - **[☑] `dlssnr-amd.asi`（DLSS 神经渲染 · Mochizuki）**：
      - 首次使用时，若提示缺少模型源，点击 **“导入模型源文件…”** 选择自备的 `nvngx_dlssnr.dll`（支持 `310.9.16`［含新旧双模型］或 `310.8.0`［含原版模型］）。启动器会将其保存至启动器目录，并在安装时自动提取与合成模型权重，后续给其他游戏安装直接复用。
-   - **[☑] `openrr-amd.asi`（OpenRR 光线重建）**：
+   - **[☑] `OtterRR.asi`（OtterRR 光线重建）**：
      - 仅支持原生包含 NVIDIA 光线重建的游戏。若本机游戏目录中已含 `310.9.1.0` 或 `310.9.16.0` 版 `nvngx_dlssd.dll` 会自动识别复用；若提示缺少模型源，点击卡片右侧 **“导入 nvngx_dlssd.dll…”** 选择一次 **`310.9.1.0` 或 `310.9.16.0`** 版 `nvngx_dlssd.dll` 即可全局复用。
    - **RedRT Vulkan 光追层（Windows 可选）**：支持在启动器内直接检测 RedRT 层状态、配置诊断选项并同步已导入/热更的 RedRT 包。
    - **[☐] `CameraFilters.asi`（CameraFilters 相机滤镜）**：部署实时调色/胶片滤镜插件，游戏内按 `Insert` → `PLUGINS` → `Camera Filters` 调节。
@@ -81,8 +81,8 @@
 
 | 包 | 适用 | 安装路线 |
 | --- | --- | --- |
-| `OptiScaler-NR-Linux-x86_64-<版本>.tar.gz` | 64 位游戏 | OptiScaler（含 DLSSNR-AMD + OpenRR + CameraFilters + OptiPatcher）+ 三条 ReShade Feeder 路线 + 实验性 RTX Remix MC |
-| `OptiScaler-NR-Linux-i686-<版本>.tar.gz` | 32 位游戏 | 仅 ReShade Feeder 路线（OptiScaler 与 OpenRR 只有 64 位） |
+| `OptiScaler-NR-Linux-x86_64-<版本>.tar.gz` | 64 位游戏 | OptiScaler（含 DLSSNR-AMD + OtterRR + CameraFilters + OptiPatcher）+ 三条 ReShade Feeder 路线 + 实验性 RTX Remix MC |
+| `OptiScaler-NR-Linux-i686-<版本>.tar.gz` | 32 位游戏 | 仅 ReShade Feeder 路线（OptiScaler 与 OtterRR 只有 64 位） |
 
 ```bash
 tar -xzf OptiScaler-NR-Linux-x86_64-<版本>.tar.gz && cd OptiScaler-NR-Linux-x86_64-<版本>
@@ -106,14 +106,14 @@ WINEDLLOVERRIDES="dxgi=n,b" %command%
 - **多渲染后端与兼容路线**：支持 **D3D12 Direct-ELF**（零跨设备拷贝原生命令列表执行）、**D3D11 → D3D12 桥接** 与 **Vulkan 桥接/原生路径**，覆盖 OptiScaler / Standalone / 32 & 64 位 ReShade Feeder 路线。
 - **双后处理风格**：支持 **RenoDX 风格**（默认，还原 RenoDX 色调映射）与 **wilsjo2 风格**（原版 OptiScaler-NR 风格），支持在启动器中一键导入/导出 **`MZ5` 画风分享码**。
 
-### 二、`openrr-amd.asi`（OpenRR · DLSS 光线重建）
+### 二、`OtterRR.asi`（OtterRR · DLSS 光线重建）
 - **支持显卡**：**AMD Radeon RX 9000 系列（RDNA4，已实测）** 与 **RX 7000 / 700M / 800M / 8000S 系列（RDNA3 / RDNA3.5，实验性）**，需搭配 `nvngx_dlssd.dll`（`310.9.1.0` 或 `310.9.16.0`）。
 - **核心功能**：接管游戏的 `NVSDK_NGX_Feature_RayReconstruction`（DLSS 光线重建）调用，在原生支持路径追踪 / 光线重建的游戏（如《赛博朋克 2077》《心灵杀手 2》《夺宝奇兵：古老之圈》《Minecraft RTX Remix》等）中运行神经网络光线重建降噪。
 - **双后端与无缝共存**：支持 **D3D12 Direct-ELF** 与 **Vulkan**；与 `dlssnr-amd.asi`、ReShade / RenoDX 良好共存，并兼容 Linux / Proton（`vkd3d-proton`，需 Mesa RADV ≥ 26.3）。
-- **显卡伪装（Spoofing）策略**：默认按游戏使用 `auto` 策略（将 `OptiScaler.ini` 中 `[Spoofing]` 的 `Dxgi` 设为 `auto`，同时保持 `Vulkan = true` 与 `VulkanExtensionSpoofing = true`），在为 AMD/Intel 显卡默认开启伪装以解锁光线重建的同时，遵循 OptiScaler 内置的 `CheckQuirks` 兼容保护与 OptiPatcher（避免部分游戏因强行伪装而回退至软件光追）；若极少数游戏需要绕过兼容保护强制全局伪装，可在 OpenRR 卡片勾选 **“强制全局 DXGI 显卡伪装（覆盖兼容保护）”**（命令行对应 Windows `-OpenRrSpoof full|auto` / Linux `--openrr-spoof full|auto`），将 `Dxgi` 强制设为 `true`（`full`；关闭 OpenRR 时三项均恢复为 `auto`）。选择保留现有 `OptiScaler.ini` 时也仅更新这三项，不改动其余自定义配置；命令行未显式指定时自动沿用上次记录的策略。
+- **显卡伪装（Spoofing）策略**：默认按游戏使用 `auto` 策略（将 `OptiScaler.ini` 中 `[Spoofing]` 的 `Dxgi` 设为 `auto`，同时保持 `Vulkan = true` 与 `VulkanExtensionSpoofing = true`），在为 AMD/Intel 显卡默认开启伪装以解锁光线重建的同时，遵循 OptiScaler 内置的 `CheckQuirks` 兼容保护与 OptiPatcher（避免部分游戏因强行伪装而回退至软件光追）；若极少数游戏需要绕过兼容保护强制全局伪装，可在 OtterRR 卡片勾选 **“强制全局 DXGI 显卡伪装（覆盖兼容保护）”**（命令行对应 Windows `-OpenRrSpoof full|auto` / Linux `--openrr-spoof full|auto`），将 `Dxgi` 强制设为 `true`（`full`；关闭 OtterRR 时三项均恢复为 `auto`）。选择保留现有 `OptiScaler.ini` 时也仅更新这三项，不改动其余自定义配置；命令行未显式指定时自动沿用上次记录的策略。
 
 ### 三、`RedRT` 与 `RTX Remix for Minecraft`（光追加速与诊断）
-- **RedRT（Windows）**：启动器内置 RedRT Vulkan 光追层状态检测、运行诊断配置与热更/本地包同步，帮助 AMD RDNA4 用户在 Vulkan 光追路径（如 RTX Remix 等）中启用与排查 Wave32 稀疏光追加速，与 OpenRR 良好协同。
+- **RedRT（Windows）**：启动器内置 RedRT Vulkan 光追层状态检测、运行诊断配置与热更/本地包同步，帮助 AMD RDNA4 用户在 Vulkan 光追路径（如 RTX Remix 等）中启用与排查 Wave32 稀疏光追加速，与 OtterRR 良好协同。
 - **RTX Remix for Minecraft AMD 补丁**：自动扫描 PrismLauncher / `.minecraft\remix-sdk`，部署 `OptiScaler.dll` 与 AMD 兼容版 `remixbridge.dll`（卸载自动无损还原原版）。
 
 ### 四、`CameraFilters.asi`（CameraFilters · 相机滤镜与后期）
@@ -130,7 +130,7 @@ WINEDLLOVERRIDES="dxgi=n,b" %command%
 
 | 快捷键 | 呼出的菜单 / 功能 | 说明 |
 |---|---|---|
-| **`Insert (Ins)`** | **OptiScaler 主菜单** + **OpenRR 侧边栏** | 调节超分辨率（FSR / XeSS）与帧生成；若安装了 `openrr-amd.asi`，**OpenRR 设置面板会跟随 `Insert` 键同步在右侧弹出/收起** |
+| **`Insert (Ins)`** | **OptiScaler 主菜单** + **OtterRR 侧边栏** | 调节超分辨率（FSR / XeSS）与帧生成；若安装了 `OtterRR.asi`，**OtterRR 设置面板会跟随 `Insert` 键同步在右侧弹出/收起** |
 | **`End`** | **NR Control（Mochizuki 神经渲染控制面板）** | 调节 `dlssnr-amd.asi` 的全部参数：实时切换 4 套神经网络、切换 RenoDX / wilsjo2 风格、配置多渲染层（NR 链）与 Pass 次数、开启 HUD 修复与显存/性能诊断 |
 | **`Ctrl + F11`** | 快捷循环切换 NR 网络 | 在已安装的神经渲染模型之间一键切换 |
 | **`F5`** | NR 前后对比截图 | 同时保存同一帧开启/关闭 NR 的对比截图至游戏目录 `NR Screenshots\` |
@@ -142,7 +142,7 @@ WINEDLLOVERRIDES="dxgi=n,b" %command%
 1. **配套运行库兼容修复（XeSS / FidelityFX）**：
    - 若游戏自带的旧版 `libxess.dll` / `libxell.dll` / `amd_fidelityfx_*.dll` 导致超分或帧生成异常，可在启动器中选中游戏后点击 **“兼容修复”**，一键备份原文件并替换为包内新版；随时可点 **“恢复原文件”** 无损还原。
 2. **一键反馈问题日志**：
-   - 遇到任何问题时，点击主界面顶部的 **“反馈问题日志”** 按钮，启动器会自动收集游戏目录下的 `OptiScaler.log`、`dlssnr-amd.log`、`openrr-amd.log`、配置文件、系统硬件/驱动信息与最近两天的驱动崩溃事件，打包成 `.zip` 生成到桌面。
+   - 遇到任何问题时，点击主界面顶部的 **“反馈问题日志”** 按钮，启动器会自动收集游戏目录下的 `OptiScaler.log`、`dlssnr-amd.log`、`OtterRR.log`、配置文件、系统硬件/驱动信息与最近两天的驱动崩溃事件，打包成 `.zip` 生成到桌面。
 3. **干净卸载**：
    - 在启动器中选中游戏点击 **“卸载”**（或双击游戏目录中的 `Uninstall_OptiScaler_NR.bat`），即可完整移除所有注入代理、`.asi` 插件、着色器、日志与历史残留文件（RTX Remix MC 模式会自动还原原始 `remixbridge.dll`），恢复游戏原始状态（启动器目录中已提取的模型仍保留，方便下次给任意游戏秒装）。
 
@@ -163,7 +163,7 @@ WINEDLLOVERRIDES="dxgi=n,b" %command%
 - **[RTX Remix for Minecraft AMD Patch](https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch)** (`remixbridge.dll`) — **PolyForm Noncommercial License 1.0.0**：衍生自 [NVIDIAGameWorks/rtx-remix-minecraft](https://github.com/NVIDIAGameWorks/rtx-remix-minecraft)（**Apache License 2.0**；含 NVIDIA Remix C API 头文件 **MIT License**）；
 - **[OptiScaler](https://github.com/optiscaler/OptiScaler)** — **GPL-3.0 License**：官方原版超分辨率与帧生成桥接框架（作为独立聚合分发，DLL 本体未做修改，不施加额外限制；对应源码与版本说明见 `Licenses/OptiScaler_SOURCE.txt`，支持自行替换其他第三方构建）；
 - **[TheAutomatic / DLSSNR-AMD](https://github.com/TheAutomatic/DLSSNR-AMD)** (`dlssnr-amd.asi`) — **PolyForm Noncommercial License 1.0.0**（本分支修改与发行构建），衍生自 **[Mochizuki / DLSSNR-AMD](https://gitlab.com/mochizuki0323/DLSSNR-AMD)**（**MIT License**，© mochizuki0323）：AMD RDNA4 / RDNA3 神经网络渲染核心、D3D12 Direct-ELF / D3D11 桥接路径、ACO 机器码记录与 NR Control 插件；
-- **[TheAutomatic / OpenRR-ASI](https://github.com/TheAutomatic/OpenRR-ASI)** (`openrr-amd.asi`) — **PolyForm Noncommercial License 1.0.0**（本分支插件修改与发行构建），衍生自 **[Storm (Matheus) / OpenRR](https://github.com/OpenNeuralRendering/OpenRR)**（**MIT License**，© 2026 OpenNR）：AMD RDNA4 / RDNA3 开源 DLSS 光线重建（Ray Reconstruction）运行时与独立 ASI 插件；
+- **[TheAutomatic / OpenRR-ASI (OtterRR)](https://github.com/TheAutomatic/OpenRR-ASI)** (`OtterRR.asi`) — **PolyForm Noncommercial License 1.0.0**（本分支插件修改与发行构建），衍生自 **[Storm (Matheus) / OpenRR](https://github.com/OpenNeuralRendering/OpenRR)**（**MIT License**，© 2026 OpenNR）：AMD RDNA4 / RDNA3 开源 DLSS 光线重建（Ray Reconstruction）运行时与独立 ASI 插件；
 - **[TheAutomatic / RedRT](https://github.com/TheAutomatic/RedRT)** — AMD RDNA4 Vulkan 光追加速层（启动器提供诊断与本地/热更层同步支持）；
 - **[D-PhoebeFOX / CameraFilters](https://github.com/D-PhoebeFOX/CameraFilters)** / **[TheAutomatic / CameraFilters](https://github.com/TheAutomatic/CameraFilters)** (`CameraFilters.asi`) — 随包附带原许可文本（见 `Licenses/CameraFilters_LICENSE.txt`）：游戏内相机与后期滤镜 ASI 插件；
 - **[TheAutomatic / OpenSR](https://github.com/TheAutomatic/OpenSR)** (`opensr-amd.asi`) — 随包附带许可与第三方声明（见 `Licenses/OpenSR_LICENSE.txt`、`Licenses/OpenSR_THIRD_PARTY.md`）：AMD 平台 OpenSR 超分辨率 ASI 插件；

@@ -699,9 +699,12 @@ namespace OptScalerNR.Launcher
                         if (File.Exists(pkgMochiPath)) using (var s = File.OpenRead(pkgMochiPath)) pkgMochiHash = hash.ComputeHash(s);
                         string pkgOpenRrPath = updMgr != null ? updMgr.ResolveActiveBinaryPath("openrr") : null;
                         if (string.IsNullOrEmpty(pkgOpenRrPath) || !File.Exists(pkgOpenRrPath)) {
-                            pkgOpenRrPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\openrr-amd.asi");
+                            pkgOpenRrPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\OtterRR.asi");
+                            if (!File.Exists(pkgOpenRrPath)) pkgOpenRrPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\openrr-amd.asi");
                             if (!File.Exists(pkgOpenRrPath)) pkgOpenRrPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\openrr.asi");
                         }
+                        bool pkgOpenRrIsV2 = !string.IsNullOrEmpty(pkgOpenRrPath) &&
+                            string.Equals(Path.GetFileName(pkgOpenRrPath), "OtterRR.asi", StringComparison.OrdinalIgnoreCase);
                         if (File.Exists(pkgOpenRrPath) && new FileInfo(pkgOpenRrPath).Length > 0)
                             using (var s = File.OpenRead(pkgOpenRrPath)) pkgOpenRrHash = hash.ComputeHash(s);
                         string pkgOpenSrPath = updMgr != null ? updMgr.ResolveActiveBinaryPath("opensr") : null;
@@ -793,10 +796,17 @@ namespace OptScalerNR.Launcher
                                         else if (expectsMochi) diff = true;
                                     }
                                     if (!diff && pkgOpenRrHash != null) {
-                                        string gameOpenRr = Path.Combine(pluginDir, "openrr-amd.asi");
-                                        if (!File.Exists(gameOpenRr)) gameOpenRr = Path.Combine(pluginDir, "openrr.asi");
-                                        if (File.Exists(gameOpenRr)) diff = fileDiffers(gameOpenRr, pkgOpenRrHash);
-                                        else if (expectsOpenRr || Directory.Exists(Path.Combine(directory, @"openrr-amd\shaders")) || Directory.Exists(Path.Combine(directory, @"opennr-rr\shaders"))) diff = true;
+                                        string gameOtterRr = Path.Combine(pluginDir, "OtterRR.asi");
+                                        string gameLegacyRr = Path.Combine(pluginDir, "openrr-amd.asi");
+                                        if (!File.Exists(gameLegacyRr)) gameLegacyRr = Path.Combine(pluginDir, "openrr.asi");
+                                        if (pkgOpenRrIsV2) {
+                                            if (File.Exists(gameOtterRr)) diff = fileDiffers(gameOtterRr, pkgOpenRrHash) || File.Exists(gameLegacyRr);
+                                            else if (File.Exists(gameLegacyRr) || expectsOpenRr || Directory.Exists(Path.Combine(directory, @"OtterRR\shaders")) || Directory.Exists(Path.Combine(directory, @"openrr-amd\shaders")) || Directory.Exists(Path.Combine(directory, @"opennr-rr\shaders"))) diff = true;
+                                        } else {
+                                            string gameOpenRr = File.Exists(gameOtterRr) ? gameOtterRr : gameLegacyRr;
+                                            if (File.Exists(gameOpenRr)) diff = fileDiffers(gameOpenRr, pkgOpenRrHash);
+                                            else if (expectsOpenRr || Directory.Exists(Path.Combine(directory, @"OtterRR\shaders")) || Directory.Exists(Path.Combine(directory, @"openrr-amd\shaders")) || Directory.Exists(Path.Combine(directory, @"opennr-rr\shaders"))) diff = true;
+                                        }
                                     }
                                     if (!diff && pkgOptiPatcherHash != null) {
                                         string gameOp = Path.Combine(pluginDir, "OptiPatcher.asi");
@@ -844,14 +854,26 @@ namespace OptScalerNR.Launcher
                                     }
                                 }
                                 if (!different && pkgOpenRrHash != null) {
-                                    string gameOpenRr = Path.Combine(pluginDir, "openrr-amd.asi");
-                                    if (!File.Exists(gameOpenRr)) gameOpenRr = Path.Combine(pluginDir, "openrr.asi");
-                                    if (File.Exists(gameOpenRr)) {
-                                        byte[] grHash;
-                                        using (var gr = File.OpenRead(gameOpenRr)) grHash = hash.ComputeHash(gr);
-                                        different = !pkgOpenRrHash.SequenceEqual(grHash);
-                                    } else if (expectsOpenRr || Directory.Exists(Path.Combine(directory, @"openrr-amd\shaders")) || Directory.Exists(Path.Combine(directory, @"opennr-rr\shaders"))) {
-                                        different = true;
+                                    string gameOtterRr = Path.Combine(pluginDir, "OtterRR.asi");
+                                    string gameLegacyRr = Path.Combine(pluginDir, "openrr-amd.asi");
+                                    if (!File.Exists(gameLegacyRr)) gameLegacyRr = Path.Combine(pluginDir, "openrr.asi");
+                                    if (pkgOpenRrIsV2) {
+                                        if (File.Exists(gameOtterRr)) {
+                                            byte[] grHash;
+                                            using (var gr = File.OpenRead(gameOtterRr)) grHash = hash.ComputeHash(gr);
+                                            different = !pkgOpenRrHash.SequenceEqual(grHash) || File.Exists(gameLegacyRr);
+                                        } else if (File.Exists(gameLegacyRr) || expectsOpenRr || Directory.Exists(Path.Combine(directory, @"OtterRR\shaders")) || Directory.Exists(Path.Combine(directory, @"openrr-amd\shaders")) || Directory.Exists(Path.Combine(directory, @"opennr-rr\shaders"))) {
+                                            different = true;
+                                        }
+                                    } else {
+                                        string gameOpenRr = File.Exists(gameOtterRr) ? gameOtterRr : gameLegacyRr;
+                                        if (File.Exists(gameOpenRr)) {
+                                            byte[] grHash;
+                                            using (var gr = File.OpenRead(gameOpenRr)) grHash = hash.ComputeHash(gr);
+                                            different = !pkgOpenRrHash.SequenceEqual(grHash);
+                                        } else if (expectsOpenRr || Directory.Exists(Path.Combine(directory, @"OtterRR\shaders")) || Directory.Exists(Path.Combine(directory, @"openrr-amd\shaders")) || Directory.Exists(Path.Combine(directory, @"opennr-rr\shaders"))) {
+                                            different = true;
+                                        }
                                     }
                                 }
                                 if (!different && pkgOpenSrHash != null) {

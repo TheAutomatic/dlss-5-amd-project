@@ -934,8 +934,8 @@ namespace OptScalerNR.Launcher
             if (detected == "openrr")
             {
                 DialogTheme.Show(_window,
-                    L("检测到你选择的文件「" + fileName + "」是 openrr-amd.ini（OpenRR 光线重建配置），不能导入为 " + expectedName + "！\n\n请重新选择正确的 " + expectedName + "。",
-                      "The selected file \"" + fileName + "\" is an openrr-amd.ini (OpenRR Ray Reconstruction config) and cannot be imported as " + expectedName + ".\n\nPlease choose a valid " + expectedName + "."),
+                    L("检测到你选择的文件「" + fileName + "」是 OtterRR.ini / openrr-amd.ini（OtterRR 光线重建配置），不能导入为 " + expectedName + "！\n\n请重新选择正确的 " + expectedName + "。",
+                      "The selected file \"" + fileName + "\" is an OtterRR.ini / openrr-amd.ini (OtterRR Ray Reconstruction config) and cannot be imported as " + expectedName + ".\n\nPlease choose a valid " + expectedName + "."),
                     L("配置文件类型错误", "Wrong configuration file"),
                     MessageBoxButton.OK, MessageBoxImage.Error);
                 SetIniStatus("wrong-openrr", "");
@@ -955,10 +955,10 @@ namespace OptScalerNR.Launcher
             if (!string.Equals(fileName, expectedName, StringComparison.OrdinalIgnoreCase))
             {
                 var prompt = isAsi
-                    ? L("你选择的文件名为「" + fileName + "」，不是标准的 dlssnr-amd.ini。\n\n请确认这确实是 dlssnr-amd（神经渲染）配置文件，不要把 OptiScaler.ini、openrr-amd.ini 或 ReShade.ini 导错位置。\n\n确认无误并继续导入吗？",
-                        "The selected file is named \"" + fileName + "\", not \"dlssnr-amd.ini\".\n\nPlease make sure this is actually a dlssnr-amd (Neural Rendering) configuration file and not OptiScaler.ini, openrr-amd.ini, or ReShade.ini.\n\nContinue importing it as dlssnr-amd.ini?")
-                    : L("你选择的文件名为「" + fileName + "」，不是标准的 OptiScaler.ini。\n\n请确认这确实是 OptiScaler 配置文件，不要把 dlssnr-amd.ini、openrr-amd.ini 或 ReShade.ini 导错位置，否则会导致 OptiScaler 无法正常工作。\n\n确认无误并继续导入吗？",
-                        "The selected file is named \"" + fileName + "\", not \"OptiScaler.ini\".\n\nPlease make sure this is actually an OptiScaler configuration file and not dlssnr-amd.ini, openrr-amd.ini, or ReShade.ini—importing the wrong INI can break OptiScaler.\n\nContinue importing it as OptiScaler.ini?");
+                    ? L("你选择的文件名为「" + fileName + "」，不是标准的 dlssnr-amd.ini。\n\n请确认这确实是 dlssnr-amd（神经渲染）配置文件，不要把 OptiScaler.ini、OtterRR.ini / openrr-amd.ini 或 ReShade.ini 导错位置。\n\n确认无误并继续导入吗？",
+                        "The selected file is named \"" + fileName + "\", not \"dlssnr-amd.ini\".\n\nPlease make sure this is actually a dlssnr-amd (Neural Rendering) configuration file and not OptiScaler.ini, OtterRR.ini / openrr-amd.ini, or ReShade.ini.\n\nContinue importing it as dlssnr-amd.ini?")
+                    : L("你选择的文件名为「" + fileName + "」，不是标准的 OptiScaler.ini。\n\n请确认这确实是 OptiScaler 配置文件，不要把 dlssnr-amd.ini、OtterRR.ini / openrr-amd.ini 或 ReShade.ini 导错位置，否则会导致 OptiScaler 无法正常工作。\n\n确认无误并继续导入吗？",
+                        "The selected file is named \"" + fileName + "\", not \"OptiScaler.ini\".\n\nPlease make sure this is actually an OptiScaler configuration file and not dlssnr-amd.ini, OtterRR.ini / openrr-amd.ini, or ReShade.ini—importing the wrong INI can break OptiScaler.\n\nContinue importing it as OptiScaler.ini?");
                 if (DialogTheme.Show(_window, prompt, L("请确认配置文件名称", "Confirm configuration file"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                     return false;
             }
@@ -1141,7 +1141,7 @@ namespace OptScalerNR.Launcher
                 case "invalidasi": text = L("不是有效的 dlssnr-amd.ini。", "Not a valid dlssnr-amd.ini."); break;
                 case "wrong-dlssnr": text = L("已阻止导入：该文件是 dlssnr-amd.ini，请改用「dlssnr-amd 配置 → 导入…」。", "Import blocked: this file is dlssnr-amd.ini. Use \"dlssnr-amd config -> Import…\" instead."); break;
                 case "wrong-optiscaler": text = L("已阻止导入：该文件是 OptiScaler.ini，请改用「OptiScaler 配置 → 导入…」。", "Import blocked: this file is OptiScaler.ini. Use \"OptiScaler config -> Import…\" instead."); break;
-                case "wrong-openrr": text = L("已阻止导入：该文件是 openrr-amd.ini，请勿导入到此处。", "Import blocked: this file is openrr-amd.ini and cannot be imported here."); break;
+                case "wrong-openrr": text = L("已阻止导入：该文件是 OtterRR.ini / openrr-amd.ini，请勿导入到此处。", "Import blocked: this file is OtterRR.ini / openrr-amd.ini and cannot be imported here."); break;
                 case "wrong-reshade": text = L("已阻止导入：该文件是 ReShade.ini，请勿导入到此处。", "Import blocked: this file is ReShade.ini and cannot be imported here."); break;
                 case "extension": text = L("只能导入 .ini 文件。", "Only .ini files can be imported."); break;
                 case "source": text = L("导入文件不存在。", "The import file does not exist."); break;

@@ -118,13 +118,14 @@ jobs:
               (pkg_dir / "install.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
               (pkg_dir / "reshade" / "dlssnr_amd.addon64").write_bytes(b"\x00" * 16)
               (pkg_dir / "OptiScaler-NR-package.json").write_text(json.dumps({
-                  "version": "2.1.1",
+                  "version": "2.3.1-alpha1",
                   "arch": "x86_64",
                   "bits": 64,
-                  "upstreamVersion": "0.1.0m6",
-                  "openrrVersion": "0.1.7.1plus3",
+                  "upstreamVersion": "0.1.1m1",
+                  "openrrVersion": "1.0.0-beta1",
               }), encoding="utf-8")
-              make_pe64(pkg_dir / "optiscaler" / "asi" / "openrr-amd.asi")
+              make_pe64(pkg_dir / "optiscaler" / "asi" / "OtterRR.asi")
+              (pkg_dir / "OtterRR").mkdir(parents=True)
               make_pe64(pkg_dir / "optiscaler" / "asi" / "OptiPatcher.asi")
               (pkg_dir / "dlssnr-amd" / "CC_SMALL_FP8_OPTIMIZED.bin").write_bytes(b"\x00" * 16)
 

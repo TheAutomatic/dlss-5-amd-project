@@ -42,8 +42,8 @@ La serie `2.x` deja atrás las compilaciones modificadas de `OptiScaler.dll` y a
 |---|---|---|
 | **[OptiScaler](https://github.com/optiscaler/OptiScaler)** + **[OptiPatcher](https://github.com/optiscaler/OptiPatcher)**<br>(Puente oficial y desbloqueo DLSS) | Compilaciones oficiales Nightly / Rolling upstream (verificadas por SHA-256; reemplazable por otras compilaciones) | Conversión universal de reescalado (DLSS/XeSS/FSR → FSR 3.1 / FSR 4 / XeSS) y generación de fotogramas (DLSSG → FSR3 FG / XeFG), cargando `OptiScaler\plugins\*.asi`; `OptiPatcher.asi` desbloquea opciones DLSS nativas en más de 270 juegos |
 | **`dlssnr-amd.asi`**<br>(DLSSNR-AMD · DLSS Neural Rendering) | **[mochizuki0323 / DLSSNR-AMD](https://gitlab.com/mochizuki0323/DLSSNR-AMD)**<br>**[TheAutomatic / DLSSNR-AMD](https://github.com/TheAutomatic/DLSSNR-AMD)** | Ejecuta DLSS Neural Rendering en GPUs AMD **RX 9000 (RDNA4)** y **RX 7000 / 700M / 800M / 8000S (RDNA3 / 3.5)**; soporta **D3D12 Direct-ELF**, **puente D3D11→D3D12** y **Vulkan ACO**, con rutas OptiScaler / Standalone / ReShade (32 y 64 bits) |
-| **`openrr-amd.asi`**<br>(OpenRR · DLSS Ray Reconstruction) | **[Storm (Matheus) / OpenRR](https://github.com/OpenNeuralRendering/OpenRR)**<br>**[TheAutomatic / OpenRR-ASI](https://github.com/TheAutomatic/OpenRR-ASI)** | Ejecuta la red **DLSS Ray Reconstruction (DLSS-RR)** de forma nativa en GPUs AMD **RDNA4 (probado)** y **RDNA3 / RDNA3.5 (experimental)**; soporta **D3D12 Direct-ELF** y **Vulkan**, coexistiendo con `dlssnr-amd.asi` y ReShade / RenoDX |
-| **[RedRT](https://github.com/TheAutomatic/RedRT)**<br>(Diagnóstico y capa Vulkan RT, Windows) | **[TheAutomatic / RedRT](https://github.com/TheAutomatic/RedRT)** | Capa de aceleración de trazado de rayos Vulkan (Wave32 sparse RT en AMD RDNA4); el lanzador integra comprobación de estado, diagnóstico y sincronización de la capa junto con OpenRR / RTX Remix |
+| **`OtterRR.asi`**<br>(OtterRR · DLSS Ray Reconstruction, antes OpenRR-ASI) | **[Storm (Matheus) / OpenRR](https://github.com/OpenNeuralRendering/OpenRR)**<br>**[TheAutomatic / OpenRR-ASI](https://github.com/TheAutomatic/OpenRR-ASI)** | Ejecuta la red **DLSS Ray Reconstruction (DLSS-RR)** de forma nativa en GPUs AMD **RDNA4 (probado)** y **RDNA3 / RDNA3.5 (experimental)**; soporta **D3D12 Direct-ELF** y **Vulkan**, coexistiendo con `dlssnr-amd.asi` y ReShade / RenoDX |
+| **[RedRT](https://github.com/TheAutomatic/RedRT)**<br>(Diagnóstico y capa Vulkan RT, Windows) | **[TheAutomatic / RedRT](https://github.com/TheAutomatic/RedRT)** | Capa de aceleración de trazado de rayos Vulkan (Wave32 sparse RT en AMD RDNA4); el lanzador integra comprobación de estado, diagnóstico y sincronización de la capa junto con OtterRR / RTX Remix |
 | **[rtx-remix-minecraft-amd-patch](https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch)**<br>(Parche RTX Remix for Minecraft) | **[NVIDIAGameWorks / rtx-remix-minecraft](https://github.com/NVIDIAGameWorks/rtx-remix-minecraft)** (Apache-2.0)<br>**[TheAutomatic / rtx-remix-minecraft-amd-patch](https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch)** | Escanea instancias de PrismLauncher / `.minecraft\remix-sdk`, despliega `OptiScaler.dll` sin renombrar, respalda y parchea `remixbridge.dll` desbloqueando **Wave32 RTX Sparse Rendering (~2.5× más rápido en PT)** (restaurable al desinstalar) y activa `VulkanExtensionSpoofing = true` |
 | **`CameraFilters.asi`**<br>(CameraFilters · Filtros y posprocesado) | **[D-PhoebeFOX / CameraFilters](https://github.com/D-PhoebeFOX/CameraFilters)**<br>**[TheAutomatic / CameraFilters](https://github.com/TheAutomatic/CameraFilters)** | Plugin ASI de filtros de cámara, color y posprocesado en tiempo real; accesible en el juego vía `Insert` → `PLUGINS` → `Camera Filters` |
 | **`opensr-amd.asi`**<br>(OpenSR · DLSS Super Resolution, Windows) | **[TheAutomatic / OpenSR](https://github.com/TheAutomatic/OpenSR)** | Ejecuta DLSS Super Resolution de forma nativa en GPUs AMD vía OptiScaler (`Dx12Upscaler=OpenSR`), cargando automáticamente `nvngx_dlss.dll` desde `opensr-amd/` o la carpeta del juego (`310.5.3+` para Preset K/L/M) |
@@ -63,7 +63,7 @@ La serie `2.x` deja atrás las compilaciones modificadas de `OptiScaler.dll` y a
 4. **Marcar los plugins `.asi` y componentes que desee instalar**:
    - **[☑] `dlssnr-amd.asi` (DLSS Neural Rendering · Mochizuki)**:
      - La primera vez, pulse **"Import model source file…"** y elija su `nvngx_dlssnr.dll` (`310.9.16` o `310.8.0`). El lanzador lo copiará en su carpeta y extraerá los modelos automáticamente para todos los juegos futuros.
-   - **[☑] `openrr-amd.asi` (OpenRR Ray Reconstruction)**:
+   - **[☑] `OtterRR.asi` (OtterRR Ray Reconstruction)**:
      - Compatible con juegos con Ray Reconstruction nativo. Si ya existe `nvngx_dlssd.dll` `310.9.1.0` o `310.9.16.0` en algún juego instalado, se detecta automáticamente; si se solicita, pulse **"Import nvngx_dlssd.dll…"** una vez y elija `nvngx_dlssd.dll` versión **`310.9.1.0` o `310.9.16.0`**.
    - **Capa Vulkan RedRT (Windows, Opcional)**: Diagnóstico integrado y sincronización en un clic para paquetes RedRT.
    - **[☐] `CameraFilters.asi` (CameraFilters)**: Instala filtros de cámara y posprocesado en tiempo real (`Insert` → `PLUGINS` → `Camera Filters`).
@@ -73,7 +73,7 @@ La serie `2.x` deja atrás las compilaciones modificadas de `OptiScaler.dll` y a
 
 ### Lanzador gráfico en Linux / SteamOS (Proton, experimental)
 
-Descargue `OptiScaler-NR-Linux-x86_64-<version>.tar.gz` (juegos de 64 bits: OptiScaler con DLSSNR-AMD + OpenRR + CameraFilters + OptiPatcher + ReShade + RTX Remix MC experimental) o `OptiScaler-NR-Linux-i686-<version>.tar.gz` (juegos de 32 bits: solo ReShade Feeder):
+Descargue `OptiScaler-NR-Linux-x86_64-<version>.tar.gz` (juegos de 64 bits: OptiScaler con DLSSNR-AMD + OtterRR + CameraFilters + OptiPatcher + ReShade + RTX Remix MC experimental) o `OptiScaler-NR-Linux-i686-<version>.tar.gz` (juegos de 32 bits: solo ReShade Feeder):
 
 ```bash
 tar -xzf OptiScaler-NR-Linux-x86_64-<version>.tar.gz && cd OptiScaler-NR-Linux-x86_64-<version>
@@ -88,7 +88,7 @@ En las **Opciones de lanzamiento** de Steam, copie la línea mostrada por el lan
 ## 3. Capacidades de los plugins y componentes
 
 - **`dlssnr-amd.asi` (DLSSNR-AMD · DLSS Neural Rendering)**: Soporta **RX 9000 (RDNA4)** y **RX 7000 / 700M / 800M / 8000S (RDNA3 / RDNA3.5)** en las 4 redes (`CC_SMALL_FP8`, `CC_SMALL_FP8_OPTIMIZED`, `CC_SILVER_AARDWOLD`, `CC_SILVER_AARDWOLD_OPTIMIZED` con INT4), con ejecución **D3D12 Direct-ELF**, **puente D3D11→D3D12** y **Vulkan**.
-- **`openrr-amd.asi` (OpenRR · DLSS Ray Reconstruction)**: Soporta **RDNA4 (probado)** y **RDNA3 / RDNA3.5 (experimental)** (con `nvngx_dlssd.dll` `310.9.1.0` o `310.9.16.0`), ejecutando reconstrucción de rayos neuronal en **D3D12 Direct-ELF** y **Vulkan** sin conflictos con `dlssnr-amd.asi` ni ReShade / RenoDX, además de compatibilidad con Linux / Proton (`vkd3d-proton`, Mesa RADV ≥ 26.3).
+- **`OtterRR.asi` (OtterRR · DLSS Ray Reconstruction)**: Soporta **RDNA4 (probado)** y **RDNA3 / RDNA3.5 (experimental)** (con `nvngx_dlssd.dll` `310.9.1.0` o `310.9.16.0`), ejecutando reconstrucción de rayos neuronal en **D3D12 Direct-ELF** y **Vulkan** sin conflictos con `dlssnr-amd.asi` ni ReShade / RenoDX, además de compatibilidad con Linux / Proton (`vkd3d-proton`, Mesa RADV ≥ 26.3).
 - **`RedRT` y `RTX Remix for Minecraft`**: Diagnóstico y sincronización de la capa Vulkan RT **RedRT** (Wave32 sparse RT en AMD RDNA4, Windows) y despliegue/restauración limpia de `OptiScaler.dll` + `remixbridge.dll` parcheado para Minecraft RTX Remix.
 - **`CameraFilters.asi` (CameraFilters)**: Filtros de cámara, color y posprocesado en tiempo real accesibles desde `Insert` → `PLUGINS` → `Camera Filters`.
 - **`opensr-amd.asi` (OpenSR · DLSS Super Resolution, Windows)**: Activa `Dx12Upscaler=OpenSR` para ejecutar DLSS Super Resolution de forma nativa en AMD cargando `nvngx_dlss.dll` desde `opensr-amd/` o la carpeta del juego (`310.5.3+` para Preset K/L/M).
@@ -101,7 +101,7 @@ En las **Opciones de lanzamiento** de Steam, copie la línea mostrada por el lan
 
 | Tecla | Menú / Función | Descripción |
 |---|---|---|
-| **`Insert (Ins)`** | **Menú OptiScaler** + **Panel OpenRR** | Ajusta el reescalado y la generación de fotogramas; si `openrr-amd.asi` está instalado, el **panel de OpenRR se abre y cierra junto con `Insert`** |
+| **`Insert (Ins)`** | **Menú OptiScaler** + **Panel OtterRR** | Ajusta el reescalado y la generación de fotogramas; si `OtterRR.asi` está instalado, el **panel de OtterRR se abre y cierra junto con `Insert`** |
 | **`End`** | **NR Control (Panel Mochizuki NR)** | Ajusta todos los parámetros de `dlssnr-amd.asi`: cambio de red en vivo, estilo RenoDX / wilsjo2, Passes (1–3), HUD fix y diagnóstico |
 | **`Ctrl + F11`** | Cambiar red NR | Alterna rápidamente entre las redes neuronales instaladas |
 | **`F5`** | Captura comparativa NR | Guarda capturas con y sin NR en la carpeta `NR Screenshots\` del juego |
@@ -111,7 +111,7 @@ En las **Opciones de lanzamiento** de Steam, copie la línea mostrada por el lan
 ## 5. Reparación de compatibilidad, registros y desinstalación
 
 - **Reparación de compatibilidad (XeSS / FidelityFX)**: Permite respaldar y actualizar `libxess.dll` / `libxell.dll` / `amd_fidelityfx_*.dll` del juego en un clic y restaurarlos cuando quiera.
-- **Registros de reporte de errores (Bug report logs)**: Pulse el botón superior en el lanzador para generar un archivo `.zip` en el Escritorio con `OptiScaler.log`, `dlssnr-amd.log`, `openrr-amd.log`, archivos `.ini`, información del sistema y eventos recientes de fallos del controlador.
+- **Registros de reporte de errores (Bug report logs)**: Pulse el botón superior en el lanzador para generar un archivo `.zip` en el Escritorio con `OptiScaler.log`, `dlssnr-amd.log`, `OtterRR.log`, archivos `.ini`, información del sistema y eventos recientes de fallos del controlador.
 - **Desinstalación limpia**: Pulse **"Uninstall"** en el lanzador (o ejecute `Uninstall_OptiScaler_NR.bat` en la carpeta del juego) para eliminar todos los archivos instalados y restaurar el `remixbridge.dll` original en RTX Remix MC.
 
 ---
@@ -128,7 +128,7 @@ Los textos completos de licencia de todos los componentes upstream y de terceros
 - **[RTX Remix for Minecraft AMD Patch](https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch)** (`remixbridge.dll`) — **PolyForm Noncommercial License 1.0.0** (derivado de [NVIDIAGameWorks/rtx-remix-minecraft](https://github.com/NVIDIAGameWorks/rtx-remix-minecraft), **Apache License 2.0**; cabecera C API **MIT License**)
 - **[OptiScaler](https://github.com/optiscaler/OptiScaler)** — **GPL-3.0 License** (agregado independiente sin modificar; código fuente correspondiente en `Licenses/OptiScaler_SOURCE.txt`)
 - **[TheAutomatic / DLSSNR-AMD](https://github.com/TheAutomatic/DLSSNR-AMD)** (`dlssnr-amd.asi`) — **PolyForm Noncommercial License 1.0.0** (modificaciones de TheAutomatic), derivado de **[Mochizuki / DLSSNR-AMD](https://gitlab.com/mochizuki0323/DLSSNR-AMD)** (**MIT License**, © mochizuki0323)
-- **[TheAutomatic / OpenRR-ASI](https://github.com/TheAutomatic/OpenRR-ASI)** (`openrr-amd.asi`) — **PolyForm Noncommercial License 1.0.0** (modificaciones de TheAutomatic), derivado de **[Storm (Matheus) / OpenRR](https://github.com/OpenNeuralRendering/OpenRR)** (**MIT License**, © 2026 OpenNR)
+- **[TheAutomatic / OpenRR-ASI (OtterRR)](https://github.com/TheAutomatic/OpenRR-ASI)** (`OtterRR.asi`) — **PolyForm Noncommercial License 1.0.0** (modificaciones de TheAutomatic), derivado de **[Storm (Matheus) / OpenRR](https://github.com/OpenNeuralRendering/OpenRR)** (**MIT License**, © 2026 OpenNR)
 - **[TheAutomatic / RedRT](https://github.com/TheAutomatic/RedRT)** — capa Vulkan RT para AMD RDNA4 (diagnóstico y sincronización integrados en el lanzador)
 - **[D-PhoebeFOX / CameraFilters](https://github.com/D-PhoebeFOX/CameraFilters)** / **[TheAutomatic / CameraFilters](https://github.com/TheAutomatic/CameraFilters)** (`CameraFilters.asi`) — licencia en `Licenses/CameraFilters_LICENSE.txt`
 - **[TheAutomatic / OpenSR](https://github.com/TheAutomatic/OpenSR)** (`opensr-amd.asi`) — licencia y avisos en `Licenses/OpenSR_LICENSE.txt` y `Licenses/OpenSR_THIRD_PARTY.md`

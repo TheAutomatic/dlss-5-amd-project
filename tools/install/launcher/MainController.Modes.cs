@@ -224,11 +224,11 @@ namespace OptScalerNR.Launcher
                 "RTX Remix for Minecraft 使用体素光线追踪画面，一般不建议同时启用神经渲染（Mochizuki / DLSSNR）：\n\n" +
                 "• 可能导致方块像素纹理观感失真或画面闪烁\n" +
                 "• 额外占用显存与 GPU 开销\n\n" +
-                "日常游玩建议仅使用 OpenRR 光线重建。确定仍要解锁 Mochizuki（NR）的安装选项吗？",
+                "日常游玩建议仅使用 OtterRR 光线重建。确定仍要解锁 Mochizuki（NR）的安装选项吗？",
                 "RTX Remix for Minecraft uses voxel path-traced visuals, where Neural Rendering (Mochizuki / DLSSNR) is generally not recommended:\n\n" +
                 "• May cause voxel texture distortion or shimmering\n" +
                 "• Adds extra VRAM and GPU overhead\n\n" +
-                "For normal play, OpenRR alone is recommended. Unlock Mochizuki (NR) installation anyway?");
+                "For normal play, OtterRR alone is recommended. Unlock Mochizuki (NR) installation anyway?");
             if (DialogTheme.Show(_window, msg, _window.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
             _mcMochiUnlockedByGame[key] = true;
@@ -301,13 +301,13 @@ namespace OptScalerNR.Launcher
             if (string.IsNullOrEmpty(key)) return;
             var msg = L(
                 "未在当前游戏目录中检测到原生 nvngx_dlssd.dll，该游戏可能不支持 DLSS 光线重建（Ray Reconstruction）。\n\n" +
-                "• 对没有光线重建的游戏强行安装 OpenRR 不会带来任何画质或光追效果，反而可能导致异常或冲突\n" +
-                "• 如仅需 DLSS 神经渲染或普通超分，请保持 OpenRR 关闭\n\n" +
-                "确定要强制解锁此游戏的 OpenRR 选项吗？（仅建议高级用户）",
+                "• 对没有光线重建的游戏强行安装 OtterRR 不会带来任何画质或光追效果，反而可能导致异常或冲突\n" +
+                "• 如仅需 DLSS 神经渲染或普通超分，请保持 OtterRR 关闭\n\n" +
+                "确定要强制解锁此游戏的 OtterRR 选项吗？（仅建议高级用户）",
                 "No native nvngx_dlssd.dll was found in this game's folder. This game may not support NVIDIA DLSS Ray Reconstruction.\n\n" +
-                "• Installing OpenRR on a game without Ray Reconstruction has no visual benefit and may cause issues or conflicts\n" +
-                "• For standard upscaling or Neural Rendering only, leave OpenRR off\n\n" +
-                "Force-unlock OpenRR for this game anyway? (Advanced users only)");
+                "• Installing OtterRR on a game without Ray Reconstruction has no visual benefit and may cause issues or conflicts\n" +
+                "• For standard upscaling or Neural Rendering only, leave OtterRR off\n\n" +
+                "Force-unlock OtterRR for this game anyway? (Advanced users only)");
             if (DialogTheme.Show(_window, msg, _window.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
             _openRrForceUnlockedByGame[key] = true;
@@ -786,7 +786,7 @@ namespace OptScalerNR.Launcher
             SetLabel("InstallModeHeading", "安装模式", "Installation Mode");
             SetLabel("ModeOptiTitle", "OptiScaler", "OptiScaler");
             SetLabel("ModeOptiTag", "推荐", "Default");
-            SetCardDescription("ModeOptiDesc", "大多数场景选这个", "Best for most cases", "DLSS / FSR / XeSS 现代游戏 · 支持 OpenRR / OpenSR / CameraFilters / OptiPatcher", "Modern DLSS / FSR / XeSS games · OpenRR, OpenSR, CameraFilters & OptiPatcher");
+            SetCardDescription("ModeOptiDesc", "大多数场景选这个", "Best for most cases", "DLSS / FSR / XeSS 现代游戏 · 支持 OtterRR / OpenSR / CameraFilters / OptiPatcher", "Modern DLSS / FSR / XeSS games · OtterRR, OpenSR, CameraFilters & OptiPatcher");
             SetLabel("ModeStandaloneTitle", "独立直通", "Standalone");
             SetLabel("ModeStandaloneTag", "直通", "Direct");
             SetCardDescription("ModeStandaloneDesc", "视频播放器、OBS 等非游戏程序", "Video players, OBS and other apps", "DX11/12 / Vulkan · 视频 / OBS / 任意程序 · 免超分接管", "DX11/12 / Vulkan · video players, OBS, generic apps");
@@ -795,9 +795,9 @@ namespace OptScalerNR.Launcher
             SetCardDescription("ModeReShadeDesc", "推荐老游戏和 DX9 游戏", "Best for older and DX9 games", "DX9 (DXVK) / DX10-12 / Vulkan 老游戏 · 支持 LumeniteFX", "DX9 (DXVK) / DX10-12 / Vulkan legacy games · LumeniteFX");
             SetLabel("RtxRemixMcTitle", "RTX Remix for Minecraft Java", "RTX Remix for Minecraft Java");
             SetLabel("RtxRemixMcTag", "专用模式", "Dedicated");
-            SetCardDescription("RtxRemixMcDesc", "自动部署并备份原文件，卸载可还原。建议只开 OpenRR。", "Auto-deploys with backups. Uninstall restores originals. Use OpenRR only.",
-                "自动向 remix-sdk\\ 原名部署 OptiScaler.dll 与 AMD 兼容版 remixbridge.dll（自动备份 NVIDIA 原版，完整卸载可无损还原），并自动启用 VulkanExtensionSpoofing = true。建议使用 OpenRR 光线重建；Mochizuki 神经渲染默认锁定且不建议用于 MC。",
-                "Deploys unrenamed OptiScaler.dll + AMD-patched remixbridge.dll into remix-sdk\\ (backs up original NVIDIA remixbridge.dll for clean uninstall) and automatically sets VulkanExtensionSpoofing = true. OpenRR is recommended; Mochizuki NR is locked and not recommended for MC by default.");
+            SetCardDescription("RtxRemixMcDesc", "自动部署并备份原文件，卸载可还原。建议只开 OtterRR。", "Auto-deploys with backups. Uninstall restores originals. Use OtterRR only.",
+                "自动向 remix-sdk\\ 原名部署 OptiScaler.dll 与 AMD 兼容版 remixbridge.dll（自动备份 NVIDIA 原版，完整卸载可无损还原），并自动启用 VulkanExtensionSpoofing = true。建议使用 OtterRR 光线重建；Mochizuki 神经渲染默认锁定且不建议用于 MC。",
+                "Deploys unrenamed OptiScaler.dll + AMD-patched remixbridge.dll into remix-sdk\\ (backs up original NVIDIA remixbridge.dll for clean uninstall) and automatically sets VulkanExtensionSpoofing = true. OtterRR is recommended; Mochizuki NR is locked and not recommended for MC by default.");
             SetLabel("MochiRequiredText", "当前模式必选", "Required");
             SetCardDescription("MochiCollapsedText", "Minecraft 默认关闭 Mochizuki", "Mochizuki is off by default for Minecraft",
                 "RTX Remix Minecraft 不推荐使用神经渲染（Mochizuki NR），已默认锁定",
@@ -809,14 +809,14 @@ namespace OptScalerNR.Launcher
                 "⚠ 不建议在 RTX Remix Minecraft 中启用神经渲染（NR）：可能导致像素纹理风格失真、闪烁或额外性能开销，仅建议自行测试。",
                 "⚠ Not recommended for RTX Remix Minecraft: Neural Rendering (NR) may cause voxel texture distortion, shimmering, or extra GPU overhead; for testing only.");
             SetLabel("OpenRrCollapsedText",
-                "当前模式仅适用 DLSSNR-AMD；OpenRR / OpenSR / CameraFilters / OptiPatcher 已自动禁用",
-                "Current mode runs DLSSNR-AMD only; OpenRR, OpenSR, CameraFilters & OptiPatcher are disabled.");
+                "当前模式仅适用 DLSSNR-AMD；OtterRR / OpenSR / CameraFilters / OptiPatcher 已自动禁用",
+                "Current mode runs DLSSNR-AMD only; OtterRR, OpenSR, CameraFilters & OptiPatcher are disabled.");
             SetLabel("UnlockOpenRrBtn", "强制解锁", "Force unlock");
             SetLabel("RelockOpenRrBtn", "重新锁定", "Lock again");
             SetLabel("OpenRrNoDlssdWarningBadgeText", "未检测到原生 DLSSD", "No native DLSSD");
             SetLabel("OpenRrNoDlssdWarningText",
                 "⚠ 当前游戏未检测到原生 nvngx_dlssd.dll（可能不支持 DLSS 光线重建）：强行安装通常无效，仅建议高级用户手动测试。",
-                "⚠ No native nvngx_dlssd.dll detected in this game (may not support DLSS Ray Reconstruction): forcing OpenRR usually has no effect; for advanced testing only.");
+                "⚠ No native nvngx_dlssd.dll detected in this game (may not support DLSS Ray Reconstruction): forcing OtterRR usually has no effect; for advanced testing only.");
             SetLabel("SwitchToOptiScalerBtn", "切回 OptiScaler", "Switch to OptiScaler");
 
             SetLabel("StandaloneCardHeading", "独立直通配置", "Standalone Configuration");
@@ -850,7 +850,7 @@ namespace OptScalerNR.Launcher
             SetLabel("LumeniteZipBrowseBtn", "选择本地 ZIP", "Browse ZIP");
             SetLabel("LumeniteZipClearBtn", "清除", "Clear");
 
-            SetLabel("OpenRrUnsupportedText", "OpenRR 已锁定：未检测到原生 DLSSD", "OpenRR locked: no native DLSSD detected");
+            SetLabel("OpenRrUnsupportedText", "OtterRR 已锁定：未检测到原生 DLSSD", "OtterRR locked: no native DLSSD detected");
             ((TextBlock)_window.FindName("OpenRrUnsupportedText")).ToolTip = L("游戏可能不支持 DLSS 光线重建；强制解锁仅供高级用户测试。", "This game may not support DLSS Ray Reconstruction. Force unlock is for advanced testing only.");
             UpdateModeBanners();
         }

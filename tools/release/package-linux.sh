@@ -478,8 +478,22 @@ with zipfile.ZipFile(src) as z:
             continue
         parts = n.split("/")
         if n.startswith("/") or ".." in parts:
-            sys.exit("unsafe entry in OpenRR archive: %s" % n)
-        if n == "OptiScaler/plugins/openrr-amd.asi":
+            sys.exit("unsafe entry in OtterRR/OpenRR archive: %s" % n)
+        if n == "OptiScaler/plugins/OtterRR.asi":
+            target = os.path.join(stage, "optiscaler", "asi", "OtterRR.asi")
+        elif n == "OtterRR.ini":
+            target = os.path.join(stage, "OtterRR.ini")
+        elif n.startswith("OtterRR/"):
+            if len(parts) >= 2 and parts[1] == "aco":
+                continue
+            # Deduplicate CJK font (~13 MB saved): dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf is
+            # kept as the single canonical copy and copied into OtterRR/lang/fonts/ at install time.
+            if n == "OtterRR/lang/fonts/NotoSansCJKsc-Regular.ttf" and os.path.isfile(
+                os.path.join(stage, "dlssnr-amd", "lang", "fonts", "NotoSansCJKsc-Regular.ttf")
+            ):
+                continue
+            target = os.path.join(stage, *parts)
+        elif n == "OptiScaler/plugins/openrr-amd.asi":
             target = os.path.join(stage, "optiscaler", "asi", "openrr-amd.asi")
         elif n == "openrr-amd.ini":
             target = os.path.join(stage, "openrr-amd.ini")
@@ -634,15 +648,35 @@ required = [
 if arch == "x86_64":
     required += [
         "optiscaler/release/OptiScaler.dll", "optiscaler/asi/dlssnr-amd.asi", "reshade/dlssnr_amd.addon64",
-        "optiscaler/asi/openrr-amd.asi", "optiscaler/asi/CameraFilters.asi", "optiscaler/asi/OptiPatcher.asi", "openrr-amd.ini",
-        "openrr-amd/shaders/ae.spv", "openrr-amd/shaders-gfx11/ae.spv", "openrr-amd/lang/zh-CN.txt",
-        "openrr-amd/OpenRR_LICENSE.txt", "licenses/OptiPatcher_SOURCE.txt",
-        "licenses/CameraFilters_LICENSE.txt",
+        "optiscaler/asi/CameraFilters.asi", "optiscaler/asi/OptiPatcher.asi",
+        "licenses/OptiPatcher_SOURCE.txt", "licenses/CameraFilters_LICENSE.txt",
         "rtx-remix-mc/remixbridge.dll", "licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt",
         "licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt",
     ]
-    if os.path.isdir(os.path.join(stage, "openrr-amd", "aco")):
-        sys.exit("x86_64 Linux package unexpectedly contains Windows-only openrr-amd/aco/")
+    has_rr_v2 = os.path.isfile(os.path.join(stage, "optiscaler", "asi", "OtterRR.asi"))
+    has_rr_v1 = os.path.isfile(os.path.join(stage, "optiscaler", "asi", "openrr-amd.asi"))
+    if has_rr_v2 == has_rr_v1:
+        if has_rr_v2 and has_rr_v1:
+            sys.exit("x86_64 Linux package mixes OtterRR.asi (layoutSchema 2) and legacy openrr-amd.asi (layoutSchema 1)")
+        sys.exit("REQUIRED COMPONENT MISSING: optiscaler/asi/OtterRR.asi (or legacy optiscaler/asi/openrr-amd.asi)")
+    if has_rr_v2:
+        required += [
+            "optiscaler/asi/OtterRR.asi", "OtterRR.ini",
+            "OtterRR/shaders/ae.spv", "OtterRR/shaders-gfx11/ae.spv", "OtterRR/lang/zh-CN.txt",
+            "OtterRR/OtterRR_LICENSE.txt", "OtterRR/OtterRR_THIRD_PARTY.md",
+        ]
+        if not os.path.isdir(os.path.join(stage, "OtterRR", "patches")):
+            sys.exit("REQUIRED COMPONENT MISSING: OtterRR/patches/")
+    else:
+        required += [
+            "optiscaler/asi/openrr-amd.asi", "openrr-amd.ini",
+            "openrr-amd/shaders/ae.spv", "openrr-amd/shaders-gfx11/ae.spv", "openrr-amd/lang/zh-CN.txt",
+            "openrr-amd/OpenRR_LICENSE.txt",
+        ]
+    if os.path.isdir(os.path.join(stage, "OtterRR", "aco")) or os.path.isdir(os.path.join(stage, "openrr-amd", "aco")):
+        sys.exit("x86_64 Linux package unexpectedly contains Windows-only OtterRR/aco/ or openrr-amd/aco/")
+    if os.path.exists(os.path.join(stage, "OtterRR", "lang", "fonts", "NotoSansCJKsc-Regular.ttf")):
+        sys.exit("x86_64 Linux package unexpectedly duplicates OtterRR/lang/fonts/NotoSansCJKsc-Regular.ttf")
     if os.path.exists(os.path.join(stage, "openrr-amd", "lang", "fonts", "NotoSansCJKsc-Regular.ttf")):
         sys.exit("x86_64 Linux package unexpectedly duplicates openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf")
     if os.path.exists(os.path.join(stage, "optiscaler", "asi", "opensr-amd.asi")) or os.path.isdir(os.path.join(stage, "opensr-amd")):
@@ -651,8 +685,8 @@ else:
     required += ["reshade/dlssnr_amd.addon32"]
     if os.path.isdir(os.path.join(stage, "optiscaler")):
         sys.exit("i686 package unexpectedly contains optiscaler/")
-    if os.path.isdir(os.path.join(stage, "openrr-amd")):
-        sys.exit("i686 package unexpectedly contains openrr-amd/")
+    if os.path.isdir(os.path.join(stage, "OtterRR")) or os.path.isdir(os.path.join(stage, "openrr-amd")):
+        sys.exit("i686 package unexpectedly contains OtterRR/ or openrr-amd/")
     if os.path.isdir(os.path.join(stage, "opensr-amd")):
         sys.exit("i686 package unexpectedly contains opensr-amd/")
     if os.path.isdir(os.path.join(stage, "rtx-remix-mc")):

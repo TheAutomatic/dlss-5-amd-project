@@ -22,8 +22,8 @@ const STR = {
     st_missing: 'Folder missing',
     r_optiscaler: 'OptiScaler', r_rtxmc: 'RTX Remix for Minecraft (Java)', r_reshade: 'ReShade Feeder', r_vulkan: 'ReShade Feeder · Vulkan', r_dx9: 'ReShade Feeder · D3D9 depth',
     rs_optiscaler: 'OptiScaler', rs_rtxmc: 'RTX Remix MC', rs_reshade: 'ReShade D3D10–12', rs_vulkan: 'ReShade Vulkan/D3D9', rs_dx9: 'ReShade D3D9 depth',
-    rd_optiscaler: 'Games with a DLSS, FSR or XeSS option. OptiScaler upscales, NR / OpenRR / CameraFilters run as plugins. Best quality.',
-    rd_rtxmc: 'Experimental on Linux (Wine / Proton / Bottles + Windows PrismLauncher & Windows Java): deploys OptiScaler.dll + AMD-patched remixbridge.dll (backs up original for clean uninstall) and enables VulkanExtensionSpoofing = true. OpenRR recommended; Mochizuki NR off by default.',
+    rd_optiscaler: 'Games with a DLSS, FSR or XeSS option. OptiScaler upscales, NR / OtterRR / CameraFilters run as plugins. Best quality.',
+    rd_rtxmc: 'Experimental on Linux (Wine / Proton / Bottles + Windows PrismLauncher & Windows Java): deploys OptiScaler.dll + AMD-patched remixbridge.dll (backs up original for clean uninstall) and enables VulkanExtensionSpoofing = true. OtterRR recommended; Mochizuki NR off by default.',
     rtxmc_tag: 'Experimental · Wine / Proton',
     rd_reshade: 'D3D10 / 11 / 12 games without a usable upscaler. ReShade with VORT motion vectors.',
     rd_vulkan: 'Vulkan games, or D3D9 games (DXVK turns D3D9 into Vulkan under Proton).',
@@ -33,7 +33,7 @@ const STR = {
     sec_route: 'Install route', sec_plugins: 'ASI plugins (OptiScaler)', sec_options: 'Options', sec_model: 'Model', sec_launch: 'Steam launch options',
     sec_output: 'Installer output',
     p_nr: 'Mochizuki NR {ver} (Neural Rendering)', p_nr_d: 'DLSS 5 Neural Rendering plugin (dlssnr-amd.asi). Requires nvngx_dlssnr.dll on first install.',
-    p_openrr: 'OpenRR {ver} (Ray Reconstruction)',
+    p_openrr: 'OtterRR {ver} (Ray Reconstruction)',
     p_openrr_d: 'DLSS Ray Reconstruction on AMD RX 9000 (RDNA4) & experimental RX 7000 (RDNA3), Mesa RADV ≥ 26.3.',
     p_cf: 'CameraFilters {ver} (Post-Processing Filters)',
     p_cf_d: 'Post-processing filter plugin · Grading / Sharpen / HDR (in-game: Insert → PLUGINS).',
@@ -41,10 +41,10 @@ const STR = {
     p_spoof: 'Force global GPU spoofing (Dxgi=true, Vulkan=true)',
     p_spoof_d: 'Off by default (recommended): sets Dxgi=auto and Vulkan=true (idTech RT titles like TheGreatCircle / DOOMTheDarkAges auto-exempt to Vulkan=auto for CheckQuirks; VulkanExtensionSpoofing stays on).',
     p_optipatcher: 'OptiPatcher', p_optipatcher_d: 'Optional DLSS spoofing enhancement plugin (OptiPatcher.asi).',
-    dlssd_ok: 'nvngx_dlssd.dll cached in this package', dlssd_ok_d: 'Copied into openrr-amd/ automatically during install.',
+    dlssd_ok: 'nvngx_dlssd.dll cached in this package', dlssd_ok_d: 'Copied into OtterRR/ automatically during install.',
     dlssd_game: 'Game folder already has nvngx_dlssd.dll', dlssd_game_d: 'Used automatically, or pick a 310.9.1.0 / 310.9.16.0 nvngx_dlssd.dll below to cache in this package.',
     dlssd_need: 'nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) not cached yet',
-    dlssd_need_d: 'Optional now, required in game for OpenRR. Pick nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0) or a zip containing it to cache in this package.',
+    dlssd_need_d: 'Optional now, required in game for OtterRR. Pick nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0) or a zip containing it to cache in this package.',
     dlssd_ph: '/path/to/nvngx_dlssd.dll or .zip', other_dlssd: 'Use another DLL',
     o_model: 'Starting network',
     o_model_d: 'All four networks are installed and switchable in game (Ctrl+F11). This sets the one the game starts with.',
@@ -87,7 +87,7 @@ const STR = {
     out_idle: 'Nothing yet. The installer’s output appears here.', clear: 'Clear',
     j_install: 'Installing', j_remove: 'Uninstalling', j_logs: 'Packing logs', j_done: 'Finished', j_failed: 'Failed',
     sum_install: 'Will install <b>{route}</b> into this folder', sum_re: 'Installed: <b>{route}</b> — reinstall replaces it',
-    sum_need_model: 'Choose the model file first', sum_need_plugin: 'Enable Mochizuki NR, OpenRR, or CameraFilters first', sum_busy: 'Working…',
+    sum_need_model: 'Choose the model file first', sum_need_plugin: 'Enable Mochizuki NR, OtterRR, or CameraFilters first', sum_busy: 'Working…',
     w_bits: '{exe} is {b}-bit, but this is the {pb}-bit package. Its DLLs will not load — use the RedOtter Linux {other} package.',
     w_bits_t: 'Bitness mismatch', w_foreign_t: 'Another mod', w_foreign: '{file} is in the game folder but was not installed by RedOtter. Installing replaces it.',
     w_noexe_t: 'No game exe', w_noexe: 'No Windows .exe was found here. Use “Change…” to pick the folder that holds the game’s exe (for Unreal games: <project>/Binaries/Win64).',
@@ -99,7 +99,7 @@ const STR = {
     cancel: 'Cancel', close: 'Close',
     set_appearance: 'Appearance', set_lang: 'Language', set_theme: 'Theme', light: 'Light', dark: 'Dark', system: 'System',
     set_author: 'Author: TheAutomatic', set_prev: 'Previously OptiScalerNR', set_license: 'Free · Noncommercial (PolyForm 1.0.0)',
-    set_pkg: 'Package', set_ver: 'Version', set_arch: 'Architecture', set_up: 'DLSSNR-AMD', set_openrr: 'OpenRR', set_cf: 'CameraFilters', set_rtx_mc: 'RTX Remix MC', set_path: 'Folder', set_model: 'Model cache',
+    set_pkg: 'Package', set_ver: 'Version', set_arch: 'Architecture', set_up: 'DLSSNR-AMD', set_openrr: 'OtterRR', set_cf: 'CameraFilters', set_rtx_mc: 'RTX Remix MC', set_path: 'Folder', set_model: 'Model cache',
     set_int: 'Integration', set_desktop: 'App menu entry', set_desktop_d: 'Adds “RedOtter” to your application menu (~/.local/share/applications).',
     add: 'Add', remove: 'Remove', set_quit: 'Quit launcher', set_quit_d: 'Stops the local server. Closing this window does the same after a moment.',
     quit: 'Quit', open: 'Open',
@@ -113,8 +113,8 @@ const STR = {
     notice: 'This tool is free. If you paid for it, request a refund and report the seller.',
     stopped: 'The launcher has stopped', stopped_d: 'You can close this window.', lost: 'Connection to the launcher lost — retrying…',
     e_model_required: 'Choose nvngx_dlssnr.dll (or its zip) first — the package has no model yet.',
-    e_plugin_required: 'Enable at least one plugin (Mochizuki NR, OpenRR, or CameraFilters).',
-    e_openrr_unavailable: 'OpenRR is only available on the x86_64 OptiScaler route.',
+    e_plugin_required: 'Enable at least one plugin (Mochizuki NR, OtterRR, or CameraFilters).',
+    e_openrr_unavailable: 'OtterRR is only available on the x86_64 OptiScaler route.',
     e_camerafilters_unavailable: 'CameraFilters is only available on the x86_64 OptiScaler route.',
     e_optipatcher_unavailable: 'OptiPatcher is only available on the x86_64 OptiScaler route.',
     e_rtx_mc_unavailable: 'RTX Remix Minecraft patch is only available on the x86_64 package.',
@@ -135,7 +135,7 @@ const STR = {
     upd_auto: 'Check for updates on startup', upd_pre: 'Include pre-releases',
     upd_hot_head: 'Components & online data', upd_all: 'Update all',
     upd_dnr_title: 'mochizuki',
-    upd_orr_title: 'OpenRR',
+    upd_orr_title: 'OtterRR',
     upd_cf_title: 'CameraFilters',
     upd_rtx_mc_title: 'RTX Remix Minecraft',
     upd_comp_bundled: 'Bundled {ver}', upd_comp_override: 'Hot-updated {ver}',
@@ -150,7 +150,7 @@ const STR = {
     upd_btn: 'Update', upd_btn_idle: 'Check', upd_updating: 'Updating…', upd_reset: 'Reset',
     upd_inline_upd: 'Update', upd_inline_preset: 'New', upd_inline_tip: 'Update available · Open Settings',
     upd_alerts_lbl: 'Update alerts', upd_alerts_all: 'All on', upd_alerts_part: '{n}/5 on', upd_alerts_off: 'Off',
-    upd_al_launcher: 'Launcher', upd_al_data: 'Presets & online data', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OpenRR', upd_al_cf: 'CameraFilters',
+    upd_al_launcher: 'Launcher', upd_al_data: 'Presets & online data', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OtterRR', upd_al_cf: 'CameraFilters',
     upd_alerts_hint: 'Launcher alerts appear in the top bar; component hints appear inline beside each item.',
     upd_net_lbl: 'Proxy & mirror (optional)',
     upd_net_system: 'System', upd_net_direct: 'Direct', upd_net_mirror: 'Mirror',
@@ -195,8 +195,8 @@ const STR = {
     st_installed: '已安装', st_not: '未安装', st_foreign: '检测到其他模组', st_noexe: '未找到 Windows exe', st_missing: '文件夹不存在',
     r_optiscaler: 'OptiScaler', r_rtxmc: 'RTX Remix for Minecraft（Java 版）', r_reshade: 'ReShade Feeder', r_vulkan: 'ReShade Feeder · Vulkan', r_dx9: 'ReShade Feeder · D3D9 深度',
     rs_optiscaler: 'OptiScaler', rs_rtxmc: 'RTX Remix MC', rs_reshade: 'ReShade D3D10–12', rs_vulkan: 'ReShade Vulkan/D3D9', rs_dx9: 'ReShade D3D9 深度',
-    rd_optiscaler: '适用于有 DLSS、FSR 或 XeSS 选项的游戏。OptiScaler 负责超分，NR / OpenRR / CameraFilters 作为其插件运行，画质最佳。',
-    rd_rtxmc: 'Linux 实验性支持（需在 Wine / Proton / Bottles 中运行 Windows 版 PrismLauncher 与 Windows Java）：自动向 remix-sdk/ 原名部署 OptiScaler.dll 与 AMD 兼容版 remixbridge.dll（自动备份原版，卸载无损还原），并启用 VulkanExtensionSpoofing = true。推荐开启 OpenRR；Mochizuki 默认关闭。',
+    rd_optiscaler: '适用于有 DLSS、FSR 或 XeSS 选项的游戏。OptiScaler 负责超分，NR / OtterRR / CameraFilters 作为其插件运行，画质最佳。',
+    rd_rtxmc: 'Linux 实验性支持（需在 Wine / Proton / Bottles 中运行 Windows 版 PrismLauncher 与 Windows Java）：自动向 remix-sdk/ 原名部署 OptiScaler.dll 与 AMD 兼容版 remixbridge.dll（自动备份原版，卸载无损还原），并启用 VulkanExtensionSpoofing = true。推荐开启 OtterRR；Mochizuki 默认关闭。',
     rtxmc_tag: '实验性 · Wine / Proton',
     rd_reshade: '适用于没有可用超分选项的 D3D10 / 11 / 12 游戏。ReShade + VORT 运动矢量。',
     rd_vulkan: '适用于 Vulkan 游戏，或 D3D9 游戏（Proton 下 DXVK 会把 D3D9 转为 Vulkan）。',
@@ -205,7 +205,7 @@ const STR = {
     current: '已安装',
     sec_route: '安装路线', sec_plugins: 'ASI 插件选择（画质 & 滤镜 & 光线重建）', sec_options: '选项', sec_model: '模型', sec_launch: 'Steam 启动选项', sec_output: '安装程序输出',
     p_nr: 'Mochizuki NR {ver}（神经渲染）', p_nr_d: 'DLSS 5 神经渲染插件（dlssnr-amd.asi），首次安装需要 nvngx_dlssnr.dll。',
-    p_openrr: 'OpenRR {ver}（光线重建）',
+    p_openrr: 'OtterRR {ver}（光线重建）',
     p_openrr_d: '适用于 RX 9000（RDNA4）及实验性 RX 7000（RDNA3），需 Mesa RADV ≥ 26.3（仅限光线重建游戏）。',
     p_cf: 'CameraFilters {ver}（相机滤镜）',
     p_cf_d: '画质滤镜插件 · 调色 / 锐化 / HDR 等（游戏内按 Insert → PLUGINS 开启）。',
@@ -213,10 +213,10 @@ const STR = {
     p_spoof: '强制全局显卡伪装（Dxgi=true、Vulkan=true）',
     p_spoof_d: '默认关闭（推荐）：Dxgi=auto，Vulkan 默认 true（《夺宝奇兵》《DOOM：黑暗时代》等 idTech 游戏自动豁免为 Vulkan=auto 交由 CheckQuirks 处理，Vulkan 扩展伪装保持开启）。',
     p_optipatcher: 'OptiPatcher', p_optipatcher_d: '可选的 DLSS 伪装增强插件（OptiPatcher.asi）。',
-    dlssd_ok: 'nvngx_dlssd.dll 已缓存在此包中', dlssd_ok_d: '安装 OpenRR 时会自动复制到游戏 openrr-amd/ 目录。',
+    dlssd_ok: 'nvngx_dlssd.dll 已缓存在此包中', dlssd_ok_d: '安装 OtterRR 时会自动复制到游戏 OtterRR/ 目录。',
     dlssd_game: '游戏目录中已有 nvngx_dlssd.dll', dlssd_game_d: '安装时会自动复制，也可在下方选择 310.9.1.0 或 310.9.16.0 版缓存到此包中。',
     dlssd_need: '尚未缓存 nvngx_dlssd.dll（310.9.1.0 / 310.9.16.0）',
-    dlssd_need_d: '现在可选，但游戏内启用 OpenRR 需要它。选择 nvngx_dlssd.dll（310.9.1.0 或 310.9.16.0）或包含它的 zip 即可缓存到此包。',
+    dlssd_need_d: '现在可选，但游戏内启用 OtterRR 需要它。选择 nvngx_dlssd.dll（310.9.1.0 或 310.9.16.0）或包含它的 zip 即可缓存到此包。',
     dlssd_ph: '/路径/nvngx_dlssd.dll 或 .zip', other_dlssd: '使用其他 DLL',
     o_model: '启动网络', o_model_d: '四个网络都会安装，游戏中可随时切换（Ctrl+F11）。此处仅设置游戏启动时使用的网络。',
     m_CC_SMALL_FP8: 'CC_SMALL_FP8 —— 默认（310.9.16）', m_CC_SMALL_FP8_OPTIMIZED: 'CC_SMALL_FP8_OPTIMIZED —— 更快（RX 7000 / 9000）',
@@ -256,7 +256,7 @@ const STR = {
     out_idle: '暂无输出。安装程序的输出会显示在这里。', clear: '清空',
     j_install: '正在安装', j_remove: '正在卸载', j_logs: '正在打包日志', j_done: '已完成', j_failed: '失败',
     sum_install: '将把 <b>{route}</b> 安装到此文件夹', sum_re: '已安装：<b>{route}</b> —— 重新安装将替换它',
-    sum_need_model: '请先选择模型文件', sum_need_plugin: '请至少启用 Mochizuki NR、OpenRR 或 CameraFilters', sum_busy: '处理中…',
+    sum_need_model: '请先选择模型文件', sum_need_plugin: '请至少启用 Mochizuki NR、OtterRR 或 CameraFilters', sum_busy: '处理中…',
     w_bits: '{exe} 是 {b} 位程序，而这是 {pb} 位包，其 DLL 无法加载 —— 请使用 RedOtter Linux {other} 包。',
     w_bits_t: '位数不匹配', w_foreign_t: '其他模组', w_foreign: '游戏文件夹中有 {file}，但并非 RedOtter 安装。安装会替换它。',
     w_noexe_t: '未找到游戏 exe', w_noexe: '此处没有找到 Windows .exe。请用“更改…”选择游戏 exe 所在的文件夹（虚幻引擎游戏：<项目>/Binaries/Win64）。',
@@ -304,7 +304,7 @@ const STR = {
     upd_auto: '启动时检查更新', upd_pre: '包含预览版',
     upd_hot_head: '组件与在线资料', upd_all: '全部更新',
     upd_dnr_title: 'mochizuki',
-    upd_orr_title: 'OpenRR',
+    upd_orr_title: 'OtterRR',
     upd_cf_title: 'CameraFilters',
     upd_rtx_mc_title: 'RTX Remix Minecraft',
     upd_comp_bundled: '内置 {ver}', upd_comp_override: '已热更新 {ver}',
@@ -676,7 +676,7 @@ function renderDetail() {
   const installedPlugins = [];
   if (installed && (g.status.route === 'optiscaler' || g.status.route === 'rtx-remix-mc')) {
     if (g.status.nr) installedPlugins.push('NR');
-    if (g.status.openrr) installedPlugins.push('OpenRR');
+    if (g.status.openrr) installedPlugins.push('OtterRR');
     if (g.status.cameraFilters) installedPlugins.push('CameraFilters');
     if (g.status.optipatcher) installedPlugins.push('OptiPatcher');
   }
@@ -901,7 +901,7 @@ function renderDetail() {
 }
 
 function lineHtml(l) {
-  const cls = l.s === 'err' ? 'err' : l.s === 'sys' ? 'sys' : /^(Installed the|Steam launch options|Uninstalled from|Logs packed|OpenRR |CameraFilters |OptiPatcher)/.test(l.t) ? 'hl' : '';
+  const cls = l.s === 'err' ? 'err' : l.s === 'sys' ? 'sys' : /^(Installed the|Steam launch options|Uninstalled from|Logs packed|OtterRR |OpenRR |CameraFilters |OptiPatcher)/.test(l.t) ? 'hl' : '';
   return `<span class="${cls}">${esc(l.t)}</span>\n`;
 }
 function scrollConsole() { const c = $('#console'); if (c) c.scrollTop = c.scrollHeight; }
@@ -918,7 +918,7 @@ function renderStatus() {
     el.innerHTML = `<span class="spinner"></span><span>${esc(t('scanning'))}</span>`;
   } else {
     const inst = S.games.filter((g) => g.status.installed).length;
-    const orr = p.openrr && p.openrr.available ? ` · OpenRR ${p.openrr.version || '0.1.7.1plus6'}` : '';
+    const orr = p.openrr && p.openrr.available ? ` · OtterRR ${p.openrr.version || '1.0.0-beta1'}` : '';
     const cf = p.cameraFilters && p.cameraFilters.available ? ` · CameraFilters ${p.cameraFilters.version || '2.0.0'}` : '';
     el.innerHTML = `<span class="dot ok" style="opacity:${p.ok ? 1 : 0}"></span><span>${esc(t('ready'))} · ${esc(t('games_n', { n: S.games.length }))}${inst ? ` · ${esc(t('inst_n', { n: inst }))}` : ''}${p.upstreamVersion ? ` · DLSSNR-AMD ${esc(p.upstreamVersion)}` : ''}${esc(orr)}${esc(cf)}</span>`;
   }

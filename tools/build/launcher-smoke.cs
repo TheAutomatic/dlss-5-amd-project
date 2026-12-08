@@ -571,9 +571,11 @@ static class LauncherSmoke
         Check((bool)schemaMethod.Invoke(null, new object[] { "dlssnr", 2 }), "layoutSchema 2 supported for dlssnr");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "dlssnr", 3 }), "unsupported layoutSchema 3 rejected for dlssnr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "openrr", 0 }), "missing layoutSchema defaults to 1");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "openrr", 1 }), "layoutSchema 1 supported for openrr");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "openrr", 2 }), "layoutSchema 2 supported for openrr");
+        Check(!(bool)schemaMethod.Invoke(null, new object[] { "openrr", 3 }), "unsupported layoutSchema 3 rejected for openrr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "opensr", 1 }), "layoutSchema 1 supported for opensr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 1 }), "layoutSchema 1 supported for rtxRemixMc");
-        Check(!(bool)schemaMethod.Invoke(null, new object[] { "openrr", 2 }), "unsupported layoutSchema 2 rejected");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "opensr", 2 }), "unsupported layoutSchema 2 rejected for opensr");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 2 }), "unsupported layoutSchema 2 rejected for cameraFilters");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 2 }), "unsupported layoutSchema 2 rejected for rtxRemixMc");
@@ -581,6 +583,8 @@ static class LauncherSmoke
         var iniProfilesType = asm.GetType("OptScalerNR.Launcher.IniProfiles", true);
         var detectIniKind = iniProfilesType.GetMethod("DetectIniKind", BindingFlags.Static | BindingFlags.Public);
         Check((string)detectIniKind.Invoke(null, new object[] { "[AntiLatency]\nEnabled=1\n" }) == "dlssnr", "IniProfiles recognizes [AntiLatency] as dlssnr");
+        Check((string)detectIniKind.Invoke(null, new object[] { "[OtterRR]\nEnabled=true\n" }) == "openrr", "IniProfiles recognizes [OtterRR] as openrr");
+        Check((string)detectIniKind.Invoke(null, new object[] { "[OpenRR]\nEnabled=true\n" }) == "openrr", "IniProfiles recognizes legacy [OpenRR] as openrr");
 
         var canonMethod = updType.GetMethod("CanonicalReleaseUrl", BindingFlags.Static | BindingFlags.Public);
         Check((string)canonMethod.Invoke(null, new object[] { "v2.2.0" }) == "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0", "canonical release URL synthesized");
@@ -930,6 +934,19 @@ static class LauncherSmoke
                 Directory.CreateDirectory(newBase);
                 var legMgr = Activator.CreateInstance(updType, new object[] { legBase, "2.2.0-alpha3" });
                 var stageOpenRrMethod = updType.GetMethod("StageOpenRrZip", BindingFlags.Instance | BindingFlags.Public);
+                var resolveOpenRrMethod = updType.GetMethod("ResolveActiveOpenRr", BindingFlags.Instance | BindingFlags.Public);
+                var otterResolveBinMethod = updType.GetMethod("ResolveActiveBinaryPath", BindingFlags.Instance | BindingFlags.Public);
+                var otterZip = BuildSmokeZip(new[] { "OptiScaler/plugins/OtterRR.asi", "OtterRR/shaders/s.spv", "OtterRR.ini" }, new[] { pe64, dummySpv, System.Text.Encoding.UTF8.GetBytes("[OtterRR]\nEnabled=true\n") });
+                var otterSha = (string)shaMethod.Invoke(null, new object[] { otterZip });
+                var otterTestMgr = Activator.CreateInstance(updType, new object[] { Path.Combine(migRoot, "otter-v2"), "2.3.1-alpha1" });
+                Check((bool)stageOpenRrMethod.Invoke(otterTestMgr, new object[] { otterZip, "9.9.0-beta1", otterSha, "2026-12-08" }),
+                    "StageOpenRrZip accepts OtterRR layoutSchema 2 archive (OtterRR.asi + OtterRR/shaders)");
+                var otterPtr = resolveOpenRrMethod.Invoke(otterTestMgr, null);
+                var otterBin = (string)otterResolveBinMethod.Invoke(otterTestMgr, new object[] { "openrr" });
+                Check(otterPtr != null && !string.IsNullOrEmpty(otterBin) && otterBin.EndsWith("OtterRR.asi", StringComparison.OrdinalIgnoreCase),
+                    "ResolveActiveOpenRr and ResolveActiveBinaryPath resolve OtterRR.asi");
+                if (otterTestMgr is IDisposable) ((IDisposable)otterTestMgr).Dispose();
+
                 var orrZip = BuildSmokeZip(new[] { "OptiScaler/plugins/openrr-amd.asi", "openrr-amd/shaders/s.spv" }, new[] { pe64, dummySpv });
                 var orrSha = (string)shaMethod.Invoke(null, new object[] { orrZip });
                 Check((bool)stageDlssnrMethod.Invoke(legMgr, new object[] { zip64, null, "0.9.0m99", sha64, "2026-12-04", pkgEmpty }),
@@ -1443,7 +1460,7 @@ static class LauncherSmoke
         }
         foreach (var language in new[] { "en", "zh" }) {
             Invoke("SetLanguage", language);
-            Check((string)((Button)Find("OpenRrAsiButton")).Content == "OpenRR-ASI", "OpenRR community label: " + language);
+            Check((string)((Button)Find("OpenRrAsiButton")).Content == "OtterRR", "OtterRR community label: " + language);
             Check((string)((Button)Find("OpenSrButton")).Content == "OpenSR", "OpenSR community label: " + language);
             Check((string)((Button)Find("CameraFiltersButton")).Content == "CameraFilters", "CameraFilters community label: " + language);
             Check((string)((Button)Find("RtxRemixMcPatchButton")).Content == (language == "zh" ? "RTX Remix MC 补丁" : "RTX Remix MC patch"), "RTX Remix community label: " + language);

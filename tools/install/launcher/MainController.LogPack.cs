@@ -60,8 +60,8 @@ namespace OptScalerNR.Launcher
                 if (copied == 0 && events == null)
                 {
                     DialogTheme.Show(_window,
-                        L("未在游戏目录中找到可收集的日志（无 OptiScaler / mochizuki / OpenRR / ReShade / RedRT 日志）。\n请先运行一次游戏再执行打包。",
-                          "No logs found in the game directory (no OptiScaler, mochizuki, OpenRR, ReShade, or RedRT logs).\nPlease run the game once before packing logs."),
+                        L("未在游戏目录中找到可收集的日志（无 OptiScaler / mochizuki / OtterRR / ReShade / RedRT 日志）。\n请先运行一次游戏再执行打包。",
+                          "No logs found in the game directory (no OptiScaler, mochizuki, OtterRR, ReShade, or RedRT logs).\nPlease run the game once before packing logs."),
                         L("反馈问题日志", "Bug report logs"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -136,7 +136,7 @@ namespace OptScalerNR.Launcher
                     ? L("光追体检结果：红灯（发现关键异常）", "RT Health Triage: RED (Critical issue found)")
                     : triage.Status == RtTriageSeverity.Yellow
                         ? L("光追体检结果：黄灯（发现警告项）", "RT Health Triage: YELLOW (Warnings)")
-                        : L("光追体检结果：绿灯（未见光追/OpenRR 异常）", "RT Health Triage: GREEN (Healthy)");
+                        : L("光追体检结果：绿灯（未见光追/OtterRR 异常）", "RT Health Triage: GREEN (Healthy)");
 
                 var triageBox = new Border
                 {
@@ -180,12 +180,12 @@ namespace OptScalerNR.Launcher
             {
                 Text = L(
                     "压缩包包含以下内容：\n" +
-                    "• 游戏目录（含受保护目录的 Documents / LocalAppData）下的 OptiScaler / mochizuki / OpenRR / ReShade 运行日志、崩溃转储与 INI 配置文件\n" +
+                    "• 游戏目录（含受保护目录的 Documents / LocalAppData）下的 OptiScaler / mochizuki / OtterRR / ReShade 运行日志、崩溃转储与 INI 配置文件\n" +
                     "• 启动器安装日志、系统硬件概况（显卡型号、驱动版本、内存容量）\n" +
                     "• 近两天的显卡驱动超时重置 (TDR) 与游戏崩溃记录\n\n" +
                     "向开发者反馈问题时，请直接发送该压缩包。",
                     "The archive contains:\n" +
-                    "• OptiScaler / mochizuki / OpenRR / ReShade runtime logs, crash dumps, and INI configs (including Documents / LocalAppData for protected folders)\n" +
+                    "• OptiScaler / mochizuki / OtterRR / ReShade runtime logs, crash dumps, and INI configs (including Documents / LocalAppData for protected folders)\n" +
                     "• Launcher install log and system summary (GPU, driver version, RAM capacity)\n" +
                     "• Graphics driver timeout reset (TDR) and game crash events from the past 2 days\n\n" +
                     "When reporting an issue to the developer, please share this archive directly."
@@ -261,7 +261,8 @@ namespace OptScalerNR.Launcher
 
         static readonly string[] GameLogPatterns = {
             "OptiScaler.log", "OptiScaler.?.log", "OptiScaler.ini",
-            "opennr_rr.log", "opennr_rr*.log", "openrr.log", "openrr*.log", "openrr.ini", "openrr-amd.log", "openrr-amd*.log", "openrr-amd.ini", "openrr-amd-crash.dmp",
+            "OtterRR.log", "OtterRR*.log", "OtterRR.dred", "OtterRR.ini", "OtterRR-crash.dmp",
+            "opennr_rr.log", "opennr_rr*.log", "openrr.log", "openrr*.log", "openrr.ini", "openrr-amd.log", "openrr-amd*.log", "openrr-amd.dred", "openrr-amd.ini", "openrr-amd-crash.dmp",
             "opensr.log", "opensr*.log", "opensr-amd.log", "opensr-amd*.log", "opensr-amd-crash.dmp",
             "CameraFilters.log", "CameraFilters*.log", "CameraFilters.ini",
             "dlssnr-amd.ini", "dlssnr-amd.default.ini", "nr-report.txt", "nr-report-series.txt",

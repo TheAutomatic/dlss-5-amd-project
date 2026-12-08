@@ -741,12 +741,12 @@ namespace OptScalerNR.Launcher
                 if (_replaceIni != null) _replaceIni.Content = isZh ? "覆盖现有配置" : "Replace existing configuration";
                 SetLabel("OptiPatcherToggle", "安装 OptiPatcher", "Install OptiPatcher");
                 ApplyOptiPatcherTooltip(IsOptiPatcherSupported(_selectedGame, (_selectedGame == null || _recommendations == null) ? null : _recommendations.Match(_selectedGame)));
-                SetLabel("OpenRrToggle", "OpenRR " + CurrentBundledVersion("openrr"), "OpenRR " + CurrentBundledVersion("openrr"));
+                SetLabel("OpenRrToggle", "OtterRR " + CurrentBundledVersion("openrr"), "OtterRR " + CurrentBundledVersion("openrr"));
                 SetLabel("OpenRrAutoSpoofToggle",
                     "强制全局显卡伪装（覆盖兼容保护）",
                     "Force global GPU spoofing (override quirks)");
                 RefreshOpenRrCard();
-                if (_openRrToggle != null) _openRrToggle.ToolTip = L("勾选时部署 openrr-amd.asi 与 openrr-amd/（shaders / aco / lang），并在检测到您自备或导入的 nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) 时放入 openrr-amd/。取消勾选时移除 openrr-amd.asi。", "Installs openrr-amd.asi and openrr-amd/ (shaders / aco / lang), and places your supplied/imported nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) into openrr-amd/. When unchecked, removes openrr-amd.asi.");
+                if (_openRrToggle != null) _openRrToggle.ToolTip = L("勾选时部署 OtterRR.asi 与 OtterRR/（shaders / aco / patches / lang / tools），并在检测到您自备或导入的 nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) 时放入 OtterRR/。取消勾选时移除 OtterRR.asi。", "Installs OtterRR.asi and OtterRR/ (shaders / aco / patches / lang / tools), and places your supplied/imported nvngx_dlssd.dll (310.9.1.0 / 310.9.16.0) into OtterRR/. When unchecked, removes OtterRR.asi.");
                 SetLabel("OpenSrToggle", "OpenSR " + CurrentBundledVersion("opensr"), "OpenSR " + CurrentBundledVersion("opensr"));
                 SetLabel("OpenSrExperimentalTag", "实验性", "Experimental");
                 RefreshOpenSrCard();
@@ -2229,8 +2229,8 @@ namespace OptScalerNR.Launcher
             var modeTag = string.IsNullOrEmpty(installedMode) ? "" : (" [" + FormatModeShortTag(installedMode) + "]");
             var isZh = _language == "zh";
             var msg = isZh
-                ? ("确定要从以下目录完整卸载 RedOtter" + modeTag + " 吗？\n" + dir + "\n\n将还原备份的游戏原文件，并清理本目录的 OptiScaler / dlssnr-amd / openrr-amd / opensr-amd 等组件及模型、缓存；公共 %LOCALAPPDATA%\\DLSSNR-AMD 数据不会受到影响。")
-                : ("Uninstall RedOtter" + modeTag + " from:\n" + dir + "\n\nThis restores backed-up game files and removes the project's OptiScaler / dlssnr-amd / openrr-amd / opensr-amd folders, models, and caches from this directory. Shared data under %LOCALAPPDATA%\\DLSSNR-AMD is untouched.");
+                ? ("确定要从以下目录完整卸载 RedOtter" + modeTag + " 吗？\n" + dir + "\n\n将还原备份的游戏原文件，并清理本目录的 OptiScaler / dlssnr-amd / OtterRR / openrr-amd / opensr-amd 等组件及模型、缓存；公共 %LOCALAPPDATA%\\DLSSNR-AMD 数据不会受到影响。")
+                : ("Uninstall RedOtter" + modeTag + " from:\n" + dir + "\n\nThis restores backed-up game files and removes the project's OptiScaler / dlssnr-amd / OtterRR / openrr-amd / opensr-amd folders, models, and caches from this directory. Shared data under %LOCALAPPDATA%\\DLSSNR-AMD is untouched.");
 
             var confirm = DialogTheme.Show(_window, msg, _window.Title, MessageBoxButton.OKCancel, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.OK) return;
@@ -2681,7 +2681,7 @@ namespace OptScalerNR.Launcher
         {
             var directory = _selectedGame != null && !string.IsNullOrEmpty(_selectedGame.Exe) ? Path.GetDirectoryName(_selectedGame.Exe) : null;
             var picker = new OpenFileDialog {
-                Title = L("缺少 OpenRR 模型源：选择 nvngx_dlssd.dll（需 310.9.1.0 或 310.9.16.0）", "OpenRR model source missing: select nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0)"),
+                Title = L("缺少 OtterRR 模型源：选择 nvngx_dlssd.dll（需 310.9.1.0 或 310.9.16.0）", "OtterRR model source missing: select nvngx_dlssd.dll (310.9.1.0 or 310.9.16.0)"),
                 Filter = "nvngx_dlssd*.dll (310.9.1 / 310.9.16)|nvngx_dlssd*.dll|DLL (*.dll)|*.dll", CheckFileExists = true,
                 FileName = "nvngx_dlssd.dll", RestoreDirectory = true
             };
@@ -2694,7 +2694,7 @@ namespace OptScalerNR.Launcher
                     throw new IOException(L("请选择 nvngx_dlssd.dll（或 nvngx_dlssd*.dll）文件。", "Please choose an nvngx_dlssd.dll (or nvngx_dlssd*.dll) file."));
                 ValidateModelSourcePe(source);
                 if (!IsSupportedOpenRrDlssd(source))
-                    throw new IOException(L("所选文件不是 310.9.1.0 或 310.9.16.0 版本的 nvngx_dlssd.dll。OpenRR 仅支持 310.9.1.0 / 310.9.16.0。", "The selected file is not nvngx_dlssd.dll version 310.9.1.0 or 310.9.16.0. OpenRR requires 310.9.1.0 / 310.9.16.0."));
+                    throw new IOException(L("所选文件不是 310.9.1.0 或 310.9.16.0 版本的 nvngx_dlssd.dll。OtterRR 仅支持 310.9.1.0 / 310.9.16.0。", "The selected file is not nvngx_dlssd.dll version 310.9.1.0 or 310.9.16.0. OtterRR requires 310.9.1.0 / 310.9.16.0."));
                 var root = ResolveImportRoot();
                 Directory.CreateDirectory(root);
                 var destination = Path.Combine(root, "nvngx_dlssd.dll");
@@ -2714,7 +2714,8 @@ namespace OptScalerNR.Launcher
         {
             if (string.IsNullOrEmpty(name)) return true;
             if (name.IndexOf("backup", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-            return string.Equals(name, "openrr-amd", StringComparison.OrdinalIgnoreCase) ||
+            return string.Equals(name, "OtterRR", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "openrr-amd", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "opennr-rr", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "opensr-amd", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "dlssnr-amd", StringComparison.OrdinalIgnoreCase);
@@ -3045,20 +3046,20 @@ namespace OptScalerNR.Launcher
                             if (isRtxMc)
                             {
                                 warnMsg = L(
-                                    "当前未启用 OpenRR 光线重建与神经渲染（Mochizuki），本次将仅安装基础版 OptiScaler 与 AMD 兼容版 remixbridge.dll。\n\n是否继续？",
-                                    "Neither OpenRR (Ray Reconstruction) nor Mochizuki Neural Rendering is enabled. Only base OptiScaler and AMD-patched remixbridge.dll will be installed.\n\nContinue anyway?");
+                                    "当前未启用 OtterRR 光线重建与神经渲染（Mochizuki），本次将仅安装基础版 OptiScaler 与 AMD 兼容版 remixbridge.dll。\n\n是否继续？",
+                                    "Neither OtterRR (Ray Reconstruction) nor Mochizuki Neural Rendering is enabled. Only base OptiScaler and AMD-patched remixbridge.dll will be installed.\n\nContinue anyway?");
                             }
                             else if (!rrOn && !srOn && !cfOn)
                             {
                                 warnMsg = L(
-                                    "当前未启用神经渲染（Mochizuki）、OpenRR 光线重建、OpenSR 超分辨率与 CameraFilters，本次将仅安装官方基础版 OptiScaler（支持超分与帧生成）。\n\n是否继续？",
-                                    "None of Mochizuki Neural Rendering, OpenRR, OpenSR, or CameraFilters are enabled. Only official base OptiScaler will be installed.\n\nContinue anyway?");
+                                    "当前未启用神经渲染（Mochizuki）、OtterRR 光线重建、OpenSR 超分辨率与 CameraFilters，本次将仅安装官方基础版 OptiScaler（支持超分与帧生成）。\n\n是否继续？",
+                                    "None of Mochizuki Neural Rendering, OtterRR, OpenSR, or CameraFilters are enabled. Only official base OptiScaler will be installed.\n\nContinue anyway?");
                             }
                             else
                             {
                                 var zhList = new List<string>();
                                 var enList = new List<string>();
-                                if (rrOn) { zhList.Add("OpenRR 光线重建"); enList.Add("OpenRR"); }
+                                if (rrOn) { zhList.Add("OtterRR 光线重建"); enList.Add("OtterRR"); }
                                 if (srOn) { zhList.Add("OpenSR 超分辨率"); enList.Add("OpenSR"); }
                                 if (cfOn) { zhList.Add("CameraFilters 相机滤镜"); enList.Add("CameraFilters"); }
                                 var addonsZh = string.Join("、", zhList.ToArray()) + "插件";
@@ -3089,8 +3090,8 @@ namespace OptScalerNR.Launcher
                 if (!GameDirectoryHasNativeDlssdDll(dir))
                 {
                     var rrWarn = L(
-                        "未在当前游戏目录中检测到原生 nvngx_dlssd.dll，该游戏可能不支持 DLSS 光线重建（Ray Reconstruction）。\n\n是否仍要安装 OpenRR？",
-                        "No native nvngx_dlssd.dll was found in the game folder. This game may not support DLSS Ray Reconstruction.\n\nInstall OpenRR anyway?");
+                        "未在当前游戏目录中检测到原生 nvngx_dlssd.dll，该游戏可能不支持 DLSS 光线重建（Ray Reconstruction）。\n\n是否仍要安装 OtterRR？",
+                        "No native nvngx_dlssd.dll was found in the game folder. This game may not support DLSS Ray Reconstruction.\n\nInstall OtterRR anyway?");
                     if (DialogTheme.Show(_window, rrWarn, _window.Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                     {
                         ReleaseLock();

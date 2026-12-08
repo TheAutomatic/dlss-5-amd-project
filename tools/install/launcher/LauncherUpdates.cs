@@ -1436,6 +1436,7 @@ namespace OptScalerNR.Launcher
                     }
                     if (allUnderRoot && !string.IsNullOrEmpty(onlyRoot) &&
                         !string.Equals(onlyRoot, "OptiScaler", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(onlyRoot, "OtterRR", StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(onlyRoot, "openrr-amd", StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(onlyRoot, "opensr-amd", StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(onlyRoot, "dlssnr-amd", StringComparison.OrdinalIgnoreCase))
@@ -1528,6 +1529,34 @@ namespace OptScalerNR.Launcher
             catch { return null; }
         }
 
+        static bool TryFindStagedOpenRrPayload(string root, out string asiPath, out string shadersDir, out int detectedSchema)
+        {
+            asiPath = null;
+            shadersDir = null;
+            detectedSchema = 0;
+            var v2Asi = Path.Combine(root, "OptiScaler", "plugins", "OtterRR.asi");
+            if (!File.Exists(v2Asi)) v2Asi = Path.Combine(root, "OtterRR.asi");
+            var v2Shaders = Path.Combine(root, "OtterRR", "shaders");
+            if (IsValidPeFile(v2Asi, true, true, 32 * 1024 * 1024) && Directory.Exists(v2Shaders))
+            {
+                asiPath = v2Asi;
+                shadersDir = v2Shaders;
+                detectedSchema = 2;
+                return true;
+            }
+            var v1Asi = Path.Combine(root, "OptiScaler", "plugins", "openrr-amd.asi");
+            if (!File.Exists(v1Asi)) v1Asi = Path.Combine(root, "openrr-amd.asi");
+            var v1Shaders = Path.Combine(root, "openrr-amd", "shaders");
+            if (IsValidPeFile(v1Asi, true, true, 32 * 1024 * 1024) && Directory.Exists(v1Shaders))
+            {
+                asiPath = v1Asi;
+                shadersDir = v1Shaders;
+                detectedSchema = 1;
+                return true;
+            }
+            return false;
+        }
+
         public ActiveComponentPointer ResolveActiveOpenRr()
         {
             var ptr = ReadActivePointer(_openRrRoot);
@@ -1535,10 +1564,9 @@ namespace OptScalerNR.Launcher
             var cmp = CompareComponentVersions(ptr.Version, GetBundledVersion("openrr"));
             if (cmp.HasValue && cmp.Value <= 0) return null;
             var root = Path.Combine(_openRrRoot, ptr.Dir);
-            var asi = Path.Combine(root, "OptiScaler", "plugins", "openrr-amd.asi");
-            if (!File.Exists(asi)) asi = Path.Combine(root, "openrr-amd.asi");
-            if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024)) return null;
-            if (!Directory.Exists(Path.Combine(root, "openrr-amd", "shaders"))) return null;
+            string asi, shadersDir;
+            int schema;
+            if (!TryFindStagedOpenRrPayload(root, out asi, out shadersDir, out schema)) return null;
             return ptr;
         }
 
@@ -1654,8 +1682,9 @@ namespace OptScalerNR.Launcher
                     var ptr = ResolveActiveOpenRr();
                     if (ptr == null) return null;
                     var root = Path.Combine(_openRrRoot, ptr.Dir);
-                    var asi = Path.Combine(root, "OptiScaler", "plugins", "openrr-amd.asi");
-                    return File.Exists(asi) ? asi : Path.Combine(root, "openrr-amd.asi");
+                    string asi, shadersDir;
+                    int schema;
+                    return TryFindStagedOpenRrPayload(root, out asi, out shadersDir, out schema) ? asi : null;
                 }
                 if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase))
                 {
@@ -3390,7 +3419,7 @@ namespace OptScalerNR.Launcher
         {
             var eff = layoutSchema <= 0 ? 1 : layoutSchema;
             if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
-            if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase)) return eff == 1;
+            if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
             if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase)) return eff == 1;
@@ -3429,13 +3458,13 @@ namespace OptScalerNR.Launcher
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
-                VerifyArchiveCompatJson(stage, "openrr");
-                var asi = Path.Combine(stage, "OptiScaler", "plugins", "openrr-amd.asi");
-                if (!File.Exists(asi)) asi = Path.Combine(stage, "openrr-amd.asi");
-                if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024))
-                    throw new InvalidDataException("OpenRR archive missing valid 64-bit openrr-amd.asi.");
-                if (!Directory.Exists(Path.Combine(stage, "openrr-amd", "shaders")))
-                    throw new InvalidDataException("OpenRR archive missing openrr-amd/shaders.");
+                var compatSchema = VerifyArchiveCompatJson(stage, "openrr");
+                string asi, shadersDir;
+                int detectedSchema;
+                if (!TryFindStagedOpenRrPayload(stage, out asi, out shadersDir, out detectedSchema))
+                    throw new InvalidDataException("OtterRR / OpenRR archive missing valid 64-bit OtterRR.asi + OtterRR/shaders (or legacy openrr-amd.asi + openrr-amd/shaders).");
+                if (compatSchema == 2 && detectedSchema != 2)
+                    throw new InvalidDataException("OtterRR layoutSchema 2 archive missing OtterRR.asi + OtterRR/shaders.");
                 lock (_gate)
                 {
                     var ptr = new ActiveComponentPointer

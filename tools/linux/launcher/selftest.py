@@ -1044,6 +1044,28 @@ class TestUpdates(unittest.TestCase):
             mgr.reset("openrr")
             self.assertIsNone(mgr.active_openrr_override())
 
+            # 1a) OtterRR layoutSchema 2 zip hot-update skips OtterRR/aco/, activates, and resets cleanly
+            otter_buf = _io.BytesIO()
+            with zipfile.ZipFile(otter_buf, "w") as zf:
+                zf.writestr("OptiScaler/plugins/OtterRR.asi", pe64 + b"OTTERV2")
+                zf.writestr("OtterRR/shaders/ae.spv", b"NEWSPV2")
+                zf.writestr("OtterRR/aco/gfx1201/win-only.nrp", b"SKIPME")
+                zf.writestr("OtterRR.ini", b"[OtterRR]\nEnabled = true\n")
+                zf.writestr("compat.json", json.dumps({"component": "openrr", "layoutSchema": 2}))
+            otter_bytes = otter_buf.getvalue()
+            otter_sha = hashlib.sha256(otter_bytes).hexdigest()
+            self.assertTrue(mgr._stage_openrr_archive(otter_bytes, "1.0.0-beta1", otter_sha, "2026-12-08"))
+            otter_ov = mgr.active_openrr_override()
+            self.assertIsNotNone(otter_ov)
+            self.assertEqual(otter_ov["version"], "1.0.0-beta1")
+            self.assertEqual(otter_ov["layoutSchema"], 2)
+            self.assertEqual(otter_ov["asiPath"].name, "OtterRR.asi")
+            self.assertEqual(otter_ov["assetsDir"].name, "OtterRR")
+            self.assertTrue(otter_ov["iniPath"].name == "OtterRR.ini")
+            self.assertFalse((otter_ov["assetsDir"] / "aco").exists())
+            mgr.reset("openrr")
+            self.assertIsNone(mgr.active_openrr_override())
+
             # 1b) CameraFilters zip hot-update activates, verifies PE64, rejects bad compat.json, and resets
             cf_buf = _io.BytesIO()
             with zipfile.ZipFile(cf_buf, "w") as zf:
@@ -1138,9 +1160,11 @@ class TestUpdates(unittest.TestCase):
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("dlssnr", 2))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("dlssnr", 3))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", None))
+            self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", 1))
+            self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", 2))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 1))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 1))
-            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("openrr", 2))
+            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("openrr", 3))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 2))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 2))
 
@@ -1202,11 +1226,19 @@ class TestUpdates(unittest.TestCase):
 
             bad_schema_zip = _io.BytesIO()
             with zipfile.ZipFile(bad_schema_zip, "w") as zf:
+                zf.writestr("OptiScaler/plugins/OtterRR.asi", pe64)
+                zf.writestr("OtterRR/shaders/ae.spv", b"NEWSPV")
+                zf.writestr("compat.json", json.dumps({"component": "openrr", "layoutSchema": 3}))
+            with self.assertRaises(ValueError):
+                mgr._stage_openrr_archive(bad_schema_zip.getvalue(), "2.0.0", hashlib.sha256(bad_schema_zip.getvalue()).hexdigest(), "2026-12-08")
+
+            mismatch_v2_zip = _io.BytesIO()
+            with zipfile.ZipFile(mismatch_v2_zip, "w") as zf:
                 zf.writestr("OptiScaler/plugins/openrr-amd.asi", pe64)
                 zf.writestr("openrr-amd/shaders/ae.spv", b"NEWSPV")
                 zf.writestr("compat.json", json.dumps({"component": "openrr", "layoutSchema": 2}))
             with self.assertRaises(ValueError):
-                mgr._stage_openrr_archive(bad_schema_zip.getvalue(), "0.2.0", hashlib.sha256(bad_schema_zip.getvalue()).hexdigest(), "2026-12-02")
+                mgr._stage_openrr_archive(mismatch_v2_zip.getvalue(), "1.0.0-beta1", hashlib.sha256(mismatch_v2_zip.getvalue()).hexdigest(), "2026-12-08")
 
             bad_min_zip = _io.BytesIO()
             with zipfile.ZipFile(bad_min_zip, "w") as zf:
@@ -1845,9 +1877,68 @@ class TestAddons(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             game = Path(td) / "Game"
             make_pe(game / "openrr-amd" / "nvngx_dlssd.dll", 64)
+            make_pe(game / "OtterRR" / "nvngx_dlssd.dll", 64)
             self.assertFalse(library.has_native_dlssd(game))
             make_pe(game / "Plugins" / "x86_64" / "nvngx_dlssd.dll", 64)
             self.assertTrue(library.has_native_dlssd(game))
+
+    def test_otterrr_v2_upgrade_cleans_legacy_openrr_and_preserves_ini(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "pkg"
+            game = Path(td) / "game"
+            (root / "optiscaler" / "asi").mkdir(parents=True)
+            (root / "optiscaler" / "asi" / "OtterRR.asi").write_bytes(b"OTTER_ASI")
+            (root / "OtterRR" / "shaders").mkdir(parents=True)
+            (root / "OtterRR" / "shaders" / "ae.spv").write_bytes(b"SPV2")
+            (root / "OtterRR" / "lang").mkdir(parents=True)
+            (root / "OtterRR" / "lang" / "zh-CN.txt").write_text("zh", encoding="utf-8")
+            (root / "OtterRR" / "patches").mkdir(parents=True)
+            (root / "OtterRR" / "patches" / "q3c.onrwdiff").write_bytes(b"PATCH")
+            (root / "OtterRR.ini").write_text("[OtterRR]\nEnabled = true\nLanguage = English\n", encoding="utf-8")
+            (root / "dlssnr-amd" / "lang" / "fonts").mkdir(parents=True)
+            (root / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf").write_bytes(b"FONT")
+
+            # Legacy v1 OpenRR installation in game directory
+            (game / "OptiScaler" / "plugins").mkdir(parents=True)
+            (game / "OptiScaler" / "plugins" / "openrr-amd.asi").write_bytes(b"OLD_OPENRR")
+            (game / "openrr-amd" / "shaders").mkdir(parents=True)
+            (game / "openrr-amd" / "shaders" / "old.spv").write_bytes(b"OLD")
+            make_pe(game / "openrr-amd" / "nvngx_dlssd.dll", 64, 4096)
+            (game / "openrr-amd.ini").write_text("[OpenRR]\nUserKey = 42\nLanguage = English\n", encoding="utf-8")
+            (game / "OptiScaler.ini").write_text(
+                "[Plugins]\nLoadAsiPlugins=auto\n"
+                "[Menu]\nUseHQFont=true\nFontSize=16\nTTFFontPath=openrr-amd\\lang\\fonts\\NotoSansCJKsc-Regular.ttf\n"
+                "[Spoofing]\nDxgi=auto\nVulkan=auto\nVulkanExtensionSpoofing=auto\n",
+                encoding="utf-8",
+            )
+
+            pkg = Package(root)
+            self.assertTrue(pkg.has_openrr)
+            self.assertTrue(pkg.openrr_is_v2)
+            logs = []
+            rc = addons.apply_optiscaler_addons(
+                pkg, game, want_nr=False, want_openrr=True, openrr_spoof="auto",
+                want_optipatcher=False, dlssd_path=None, log=lambda s, m: logs.append((s, m)), lang="zh",
+            )
+            self.assertEqual(rc, 0, logs)
+            self.assertTrue((game / "OptiScaler" / "plugins" / "OtterRR.asi").is_file())
+            self.assertFalse((game / "OptiScaler" / "plugins" / "openrr-amd.asi").exists())
+            self.assertFalse((game / "openrr-amd").exists())
+            self.assertTrue((game / "OtterRR" / "shaders" / "ae.spv").is_file())
+            self.assertTrue((game / "OtterRR" / "patches" / "q3c.onrwdiff").is_file())
+            self.assertTrue((game / "OtterRR" / "nvngx_dlssd.dll").is_file())
+            self.assertTrue((game / "OtterRR" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf").is_file())
+            # Existing legacy openrr-amd.ini preserved (not shadowed by a fresh OtterRR.ini) and language updated
+            self.assertFalse((game / "OtterRR.ini").exists())
+            legacy_ini = (game / "openrr-amd.ini").read_text(encoding="utf-8")
+            self.assertIn("UserKey = 42", legacy_ini)
+            self.assertIn("Language = zh-CN", legacy_ini)
+            # Stale OptiScaler.ini TTFFontPath refreshed from openrr-amd\... to OtterRR\...
+            opti_ini = (game / "OptiScaler.ini").read_text(encoding="utf-8")
+            ttf_val = library.ini_value(opti_ini, "Menu", "TTFFontPath") or ""
+            self.assertTrue(ttf_val.endswith("\\OtterRR\\lang\\fonts\\NotoSansCJKsc-Regular.ttf"), ttf_val)
+            self.assertNotIn("openrr-amd", ttf_val.lower())
+            self.assertTrue(library.detect_install(game)["openrr"])
 
     def test_preserve_existing_user_files_on_install_and_uninstall(self):
         with tempfile.TemporaryDirectory() as td:
@@ -2253,10 +2344,13 @@ class E2E(unittest.TestCase):
                 self.assertTrue(g["status"]["openrr"])
                 self.assertTrue(g["status"]["optipatcher"])
                 self.assertEqual(g["status"]["openrrSpoof"], "auto")
-                self.assertTrue((own / "OptiScaler" / "plugins" / "openrr-amd.asi").is_file())
+                openrr_v2 = (pkg / "optiscaler" / "asi" / "OtterRR.asi").is_file()
+                rr_asi_name = "OtterRR.asi" if openrr_v2 else "openrr-amd.asi"
+                rr_dir_name = "OtterRR" if openrr_v2 else "openrr-amd"
+                self.assertTrue((own / "OptiScaler" / "plugins" / rr_asi_name).is_file())
                 self.assertTrue((own / "OptiScaler" / "plugins" / "OptiPatcher.asi").is_file())
-                self.assertTrue((own / "openrr-amd" / "nvngx_dlssd.dll").is_file())
-                self.assertFalse((own / "openrr-amd" / "aco").exists())
+                self.assertTrue((own / rr_dir_name / "nvngx_dlssd.dll").is_file())
+                self.assertFalse((own / rr_dir_name / "aco").exists())
                 opti_ini_raw = (own / "OptiScaler.ini").read_text(encoding="utf-8", errors="replace")
                 self.assertEqual(library.ini_value(opti_ini_raw, "Spoofing", "Dxgi"), "auto")
                 self.assertEqual(library.ini_value(opti_ini_raw, "Spoofing", "Vulkan"), "true")
@@ -2379,12 +2473,15 @@ class E2E(unittest.TestCase):
                 self.assertEqual(g["status"]["model"], "CC_SMALL_FP8")
                 self.assertEqual(g["status"]["style"], "renodx")
                 if route == "optiscaler" and bits == 64:
+                    openrr_v2 = (pkg / "optiscaler" / "asi" / "OtterRR.asi").is_file()
+                    rr_dir_name = "OtterRR" if openrr_v2 else "openrr-amd"
+                    rr_ini_name = "OtterRR.ini" if openrr_v2 else "openrr-amd.ini"
                     self.assertTrue(g["status"]["nr"])
                     self.assertTrue(g["status"]["openrr"])
                     self.assertTrue(g["status"]["optipatcher"])
                     self.assertEqual(g["status"]["openrrSpoof"], "full")
-                    self.assertTrue((own / "openrr-amd" / "nvngx_dlssd.dll").is_file())
-                    self.assertTrue((own / "openrr-amd.ini").is_file())
+                    self.assertTrue((own / rr_dir_name / "nvngx_dlssd.dll").is_file())
+                    self.assertTrue((own / rr_ini_name).is_file())
                 self.assertEqual(g["record"]["launch"], expected_launch[route])
                 self.assertEqual(job["result"]["launch"], expected_launch[route])
                 self.check_manifest(own)
@@ -2396,6 +2493,7 @@ class E2E(unittest.TestCase):
                 if route == "optiscaler" and bits == 64:
                     self.assertFalse(g["status"]["openrr"])
                     self.assertFalse((own / "openrr-amd").exists())
+                    self.assertFalse((own / "OtterRR").exists())
                 self.assertIn("Found a previous installation, removing it first.", [ln["t"] for ln in job["lines"]])
                 self.check_manifest(own)
                 # remove: alternate between the launcher API and uninstall.sh
@@ -2449,6 +2547,7 @@ class E2E(unittest.TestCase):
             self.assertEqual((src / "install.sh").read_bytes(), src_install)
             self.assertFalse((src / "dlssnr-amd" / "CC_SILVER_AARDWOLD.bin").exists())
             self.assertFalse((src / "openrr-amd" / "nvngx_dlssd.dll").exists())
+            self.assertFalse((src / "OtterRR" / "nvngx_dlssd.dll").exists())
         finally:
             for fx in fixtures:
                 try:

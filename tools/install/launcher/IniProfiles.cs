@@ -199,7 +199,7 @@ namespace OptScalerNR.Launcher
         static readonly Regex DlssnrExclusiveSection = new Regex(
             @"(?im)^\s*\[(Network|Preprocess|RenoDX|wilsjo2|Layer[1-9]|NRControl|D3D12Passthrough|DlssNr|NR|AntiLatency)\][ \t]*(?:[;#][^\r\n]*)?\r?$");
         static readonly Regex OpenRrExclusiveSection = new Regex(
-            @"(?im)^\s*\[OpenRR\][ \t]*(?:[;#][^\r\n]*)?\r?$");
+            @"(?im)^\s*\[(?:OpenRR|OtterRR)\][ \t]*(?:[;#][^\r\n]*)?\r?$");
         static readonly Regex ReShadeExclusiveKey = new Regex(
             @"(?im)^\s*(EffectSearchPaths|TextureSearchPaths|PresetPath)\s*=");
         static readonly Regex OptiScalerExclusiveSection = new Regex(

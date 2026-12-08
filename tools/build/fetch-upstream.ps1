@@ -264,6 +264,7 @@ function Test-ForbiddenPayloadRel([string]$Rel) {
     if ($leaf -match $ForbiddenNamePattern) { return $true }
     if ($norm.StartsWith('dlssnr-amd/aco-cache/', [StringComparison]::OrdinalIgnoreCase)) { return $true }
     if ($norm.StartsWith('openrr-amd/cache/', [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    if ($norm.StartsWith('OtterRR/cache/', [StringComparison]::OrdinalIgnoreCase)) { return $true }
     return $false
 }
 
@@ -322,15 +323,22 @@ function Get-Dlssnr32DestRel([string]$Rel) {
 
 function Get-OpenRrDestRel([string]$Rel, [switch]$AllowNormalizedFallback, [string]$SourceRoot = '') {
     $norm = $Rel.Replace('\', '/')
+    if ($norm -eq 'OptiScaler/plugins/OtterRR.asi') { return 'OptiScaler/plugins/OtterRR.asi' }
+    if ($norm -eq 'OtterRR.ini') { return 'OtterRR.ini' }
     if ($norm -eq 'OptiScaler/plugins/openrr-amd.asi') { return 'OptiScaler/plugins/openrr-amd.asi' }
     if ($norm -eq 'openrr-amd.ini') { return 'openrr-amd.ini' }
     if ($AllowNormalizedFallback) {
+        if ($norm -in @('OtterRR.asi', 'plugins/OtterRR.asi')) {
+            return 'OptiScaler/plugins/OtterRR.asi'
+        }
+        if ($norm -eq 'OptiScaler/OtterRR.ini') { return 'OtterRR.ini' }
         if ($norm -in @('openrr-amd.asi', 'plugins/openrr-amd.asi', 'OptiScaler/plugins/openrr.asi', 'plugins/openrr.asi')) {
             return 'OptiScaler/plugins/openrr-amd.asi'
         }
         if ($norm -eq 'OptiScaler/openrr-amd.ini') { return 'openrr-amd.ini' }
         if ($norm.StartsWith('Licenses/')) { return $norm }
     }
+    if ($norm.StartsWith('OtterRR/')) { return $norm }
     if ($norm.StartsWith('openrr-amd/')) { return $norm }
     return $null
 }
@@ -663,35 +671,64 @@ function Stage-OpenRrPayload([string]$DestDir, [bool]$CustomMode) {
             }
         }
 
+        $hasOtterV2 = Test-Path -LiteralPath (Join-RelPath $stageTmp 'OptiScaler/plugins/OtterRR.asi') -PathType Leaf
+        $hasLegacyV1 = Test-Path -LiteralPath (Join-RelPath $stageTmp 'OptiScaler/plugins/openrr-amd.asi') -PathType Leaf
+        if (-not ($hasOtterV2 -xor $hasLegacyV1)) {
+            if ($hasOtterV2 -and $hasLegacyV1) {
+                throw 'OtterRR/OpenRR payload mixes layoutSchema 2 (OtterRR.asi) and legacy layoutSchema 1 (openrr-amd.asi).'
+            }
+            throw 'Missing OptiScaler/plugins/OtterRR.asi (or legacy openrr-amd.asi) in OtterRR/OpenRR payload'
+        }
+
         $rrLicDir = Join-Path $stageTmp 'Licenses'
         New-Item -ItemType Directory -Force -Path $rrLicDir | Out-Null
         $rrLegacyMit = Join-Path $rrLicDir 'OpenRR_MIT.txt'
         if (Test-Path -LiteralPath $rrLegacyMit -PathType Leaf) {
             Remove-Item -LiteralPath $rrLegacyMit -Force -ErrorAction SilentlyContinue
         }
-        $rrLic = Join-RelPath $stageTmp 'openrr-amd/OpenRR_LICENSE.txt'
-        $rrNotice = Join-RelPath $stageTmp 'openrr-amd/OpenRR_NOTICE.txt'
-        $rrThird = Join-RelPath $stageTmp 'openrr-amd/OpenRR_THIRD_PARTY.md'
-        $rrLicDest = Join-Path $rrLicDir 'OpenRR_LICENSE.txt'
-        $rrNoticeDest = Join-Path $rrLicDir 'OpenRR_NOTICE.txt'
-        $rrThirdDest = Join-Path $rrLicDir 'OpenRR_THIRD_PARTY.md'
-        if ((Test-Path -LiteralPath $rrLic -PathType Leaf) -and -not (Test-Path -LiteralPath $rrLicDest -PathType Leaf)) {
-            Copy-Item -LiteralPath $rrLic -Destination $rrLicDest -Force
+        if ($hasOtterV2) {
+            $rrLic = Join-RelPath $stageTmp 'OtterRR/OtterRR_LICENSE.txt'
+            $rrNotice = Join-RelPath $stageTmp 'OtterRR/OtterRR_NOTICE.txt'
+            $rrThird = Join-RelPath $stageTmp 'OtterRR/OtterRR_THIRD_PARTY.md'
+            $rrLicDest = Join-Path $rrLicDir 'OtterRR_LICENSE.txt'
+            $rrNoticeDest = Join-Path $rrLicDir 'OtterRR_NOTICE.txt'
+            $rrThirdDest = Join-Path $rrLicDir 'OtterRR_THIRD_PARTY.md'
+            if ((Test-Path -LiteralPath $rrLic -PathType Leaf) -and -not (Test-Path -LiteralPath $rrLicDest -PathType Leaf)) {
+                Copy-Item -LiteralPath $rrLic -Destination $rrLicDest -Force
+            }
+            if ((Test-Path -LiteralPath $rrNotice -PathType Leaf) -and -not (Test-Path -LiteralPath $rrNoticeDest -PathType Leaf)) {
+                Copy-Item -LiteralPath $rrNotice -Destination $rrNoticeDest -Force
+            }
+            if ((Test-Path -LiteralPath $rrThird -PathType Leaf) -and -not (Test-Path -LiteralPath $rrThirdDest -PathType Leaf)) {
+                Copy-Item -LiteralPath $rrThird -Destination $rrThirdDest -Force
+            }
+            if (-not (Test-Path -LiteralPath $rrLicDest -PathType Leaf)) { throw 'Missing OtterRR_LICENSE.txt / Licenses/OtterRR_LICENSE.txt in OtterRR payload' }
+            if (-not (Test-Path -LiteralPath $rrThirdDest -PathType Leaf)) { throw 'Missing OtterRR_THIRD_PARTY.md / Licenses/OtterRR_THIRD_PARTY.md in OtterRR payload' }
+            Assert-PeBinary -Path (Join-RelPath $stageTmp 'OptiScaler/plugins/OtterRR.asi')
+        } else {
+            $rrLic = Join-RelPath $stageTmp 'openrr-amd/OpenRR_LICENSE.txt'
+            $rrNotice = Join-RelPath $stageTmp 'openrr-amd/OpenRR_NOTICE.txt'
+            $rrThird = Join-RelPath $stageTmp 'openrr-amd/OpenRR_THIRD_PARTY.md'
+            $rrLicDest = Join-Path $rrLicDir 'OpenRR_LICENSE.txt'
+            $rrNoticeDest = Join-Path $rrLicDir 'OpenRR_NOTICE.txt'
+            $rrThirdDest = Join-Path $rrLicDir 'OpenRR_THIRD_PARTY.md'
+            if ((Test-Path -LiteralPath $rrLic -PathType Leaf) -and -not (Test-Path -LiteralPath $rrLicDest -PathType Leaf)) {
+                Copy-Item -LiteralPath $rrLic -Destination $rrLicDest -Force
+            }
+            if ((Test-Path -LiteralPath $rrNotice -PathType Leaf) -and -not (Test-Path -LiteralPath $rrNoticeDest -PathType Leaf)) {
+                Copy-Item -LiteralPath $rrNotice -Destination $rrNoticeDest -Force
+            }
+            if ((Test-Path -LiteralPath $rrThird -PathType Leaf) -and -not (Test-Path -LiteralPath $rrThirdDest -PathType Leaf)) {
+                Copy-Item -LiteralPath $rrThird -Destination $rrThirdDest -Force
+            }
+            if (-not (Test-Path -LiteralPath $rrLicDest -PathType Leaf)) { throw 'Missing OpenRR_LICENSE.txt / Licenses/OpenRR_LICENSE.txt in OpenRR payload' }
+            if (-not (Test-Path -LiteralPath $rrThirdDest -PathType Leaf)) { throw 'Missing OpenRR_THIRD_PARTY.md / Licenses/OpenRR_THIRD_PARTY.md in OpenRR payload' }
+            Assert-PeBinary -Path (Join-RelPath $stageTmp 'OptiScaler/plugins/openrr-amd.asi')
         }
-        if ((Test-Path -LiteralPath $rrNotice -PathType Leaf) -and -not (Test-Path -LiteralPath $rrNoticeDest -PathType Leaf)) {
-            Copy-Item -LiteralPath $rrNotice -Destination $rrNoticeDest -Force
-        }
-        if ((Test-Path -LiteralPath $rrThird -PathType Leaf) -and -not (Test-Path -LiteralPath $rrThirdDest -PathType Leaf)) {
-            Copy-Item -LiteralPath $rrThird -Destination $rrThirdDest -Force
-        }
-        if (-not (Test-Path -LiteralPath $rrLicDest -PathType Leaf)) { throw 'Missing OpenRR_LICENSE.txt / Licenses/OpenRR_LICENSE.txt in OpenRR payload' }
-        if (-not (Test-Path -LiteralPath $rrThirdDest -PathType Leaf)) { throw 'Missing OpenRR_THIRD_PARTY.md / Licenses/OpenRR_THIRD_PARTY.md in OpenRR payload' }
-
-        Assert-PeBinary -Path (Join-RelPath $stageTmp 'OptiScaler/plugins/openrr-amd.asi')
 
         if (-not $CustomMode) {
             $wantOpenRrStamp = @{
-                schema        = 2
+                schema        = 3
                 archiveSha256 = $pins.openrr.archiveSha256.ToLowerInvariant()
             }
             [IO.File]::WriteAllText((Join-Path $stageTmp '.stamp.json'), (($wantOpenRrStamp | ConvertTo-Json -Depth 4) + "`n"), [Text.UTF8Encoding]::new($false))
@@ -706,17 +743,20 @@ function Stage-OpenRrPayload([string]$DestDir, [bool]$CustomMode) {
 
 if ($isCustomOpenRr) {
     Stage-OpenRrPayload -DestDir $openRrDir -CustomMode $true
-    Write-Host "Staged custom OpenRR-ASI payload -> $openRrDir" -ForegroundColor Green
+    Write-Host "Staged custom OtterRR/OpenRR-ASI payload -> $openRrDir" -ForegroundColor Green
 } else {
     $wantOpenRrStamp = @{
-        schema        = 2
+        schema        = 3
         archiveSha256 = $pins.openrr.archiveSha256.ToLowerInvariant()
     }
     $openRrCachedOk = $false
-    if ((Test-Path -LiteralPath $openRrStampPath -PathType Leaf) -and
-        (Test-Path -LiteralPath (Join-RelPath $openRrDir 'OptiScaler/plugins/openrr-amd.asi') -PathType Leaf) -and
+    $hasCachedV2 = (Test-Path -LiteralPath (Join-RelPath $openRrDir 'OptiScaler/plugins/OtterRR.asi') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-RelPath $openRrDir 'OtterRR/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-RelPath $openRrDir 'Licenses/OtterRR_LICENSE.txt') -PathType Leaf)
+    $hasCachedV1 = (Test-Path -LiteralPath (Join-RelPath $openRrDir 'OptiScaler/plugins/openrr-amd.asi') -PathType Leaf) -and
         (Test-Path -LiteralPath (Join-RelPath $openRrDir 'openrr-amd/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack') -PathType Leaf) -and
-        (Test-Path -LiteralPath (Join-RelPath $openRrDir 'Licenses/OpenRR_LICENSE.txt') -PathType Leaf)) {
+        (Test-Path -LiteralPath (Join-RelPath $openRrDir 'Licenses/OpenRR_LICENSE.txt') -PathType Leaf)
+    if ((Test-Path -LiteralPath $openRrStampPath -PathType Leaf) -and ($hasCachedV2 -xor $hasCachedV1)) {
         try {
             $cur = Get-Content -LiteralPath $openRrStampPath -Raw -Encoding UTF8 | ConvertFrom-Json
             if ($cur.schema -eq $wantOpenRrStamp.schema -and $cur.archiveSha256 -eq $wantOpenRrStamp.archiveSha256) {
@@ -726,7 +766,7 @@ if ($isCustomOpenRr) {
     }
     if (-not $openRrCachedOk) {
         Stage-OpenRrPayload -DestDir $openRrDir -CustomMode $false
-        Write-Host "Extracted OpenRR-ASI $($pins.openrr.version) -> $openRrDir" -ForegroundColor Green
+        Write-Host "Extracted OtterRR/OpenRR-ASI $($pins.openrr.version) -> $openRrDir" -ForegroundColor Green
     }
 }
 
