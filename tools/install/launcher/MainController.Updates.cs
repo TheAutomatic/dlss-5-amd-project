@@ -1376,7 +1376,7 @@ namespace OptScalerNR.Launcher
             SetLabel("UpdatesOpenSrTitle", "OpenSR", "OpenSR");
             SetLabel("UpdatesCameraFiltersTitle", "CameraFilters", "CameraFilters");
             SetLabel("UpdatesRtxMcTitle", "RTX Remix Minecraft", "RTX Remix Minecraft");
-            SetLabel("UpdatesRedRtTitle", "RedRT Vulkan 光追层", "RedRT Vulkan RT Layer");
+            SetLabel("UpdatesRedRtTitle", "RedRT 光追层（RTX Remix 专用）", "RedRT RT Layer (RTX Remix)");
             SetLabel("UpdatesPresetsTitle", "内置预设库 (Al菲比)", "Preset Library (Al菲比)");
             SetLabel("UpdatesOverridesTitle", "游戏代理与兼容规则", "Game Proxy & Compat Rules");
             SetLabel("UpdatesOptiPatcherTitle", "OptiPatcher", "OptiPatcher");
@@ -1727,6 +1727,9 @@ namespace OptScalerNR.Launcher
             if (_updatesRedRtDivider != null) _updatesRedRtDivider.Visibility = redRtRowVis;
             if (_updatesRedRtMeta != null)
             {
+                _updatesRedRtMeta.ToolTip = L(
+                    "仅对 RTX Remix 约 360+ 款 Vulkan 光追游戏生效：搭配 OtterRR 可解锁约 2.5× 光追性能与 2× 以上游戏帧数",
+                    "RTX Remix (~360+ Vulkan RT games) only: unlocks ~2.5× RT performance and 2×+ FPS with OtterRR");
                 var redCur = !string.IsNullOrEmpty(snap.RedRtActiveVersion) ? snap.RedRtActiveVersion : (!string.IsNullOrEmpty(snap.RedRtBundledVersion) ? snap.RedRtBundledVersion : "");
                 if (_updatesActiveItem == "redrt")
                     SetPlainUpdateMeta(_updatesRedRtMeta, FormatDownloadProgressMeta(zh));

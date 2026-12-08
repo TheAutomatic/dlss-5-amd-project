@@ -277,13 +277,13 @@ namespace OptScalerNR.Launcher
             var status = RedRtDiagnostics.InspectLayerStatus(_packageRoot, ActiveRedRtUpdateDir());
             var cfg = RedRtDiagnostics.LoadConfig();
 
-            SetLabel("RedRtSectionHeading", "RedRT Vulkan 光追修复层", "RedRT Vulkan Ray-Tracing Layer");
-            SetLabel("RedRtLayerTitle", "RedRT Implicit Vulkan Layer", "RedRT Implicit Vulkan Layer");
+            SetLabel("RedRtSectionHeading", "RedRT 光追加速与修复层（RTX Remix 专用）", "RedRT Ray-Tracing Layer (RTX Remix)");
+            SetLabel("RedRtLayerTitle", "RedRT Vulkan 光追层", "RedRT Vulkan RT Layer");
             if (_redRtLayerDesc != null)
             {
                 _redRtLayerDesc.Text = L(
-                    "注册表级全局 Vulkan 隐式层（写入 HKCU，无需修改游戏目录；默认不启用诊断日志，零额外开销）。",
-                    "User-level Vulkan implicit layer registered under HKCU without modifying game files (diagnostics default to Off for 0 overhead).");
+                    "当前版本仅对 RTX Remix 这一大类（约 360+ 款 Vulkan 光追重制游戏）生效：搭配 OtterRR 光线重建可解锁最高约 2.5× 光追性能与 2× 以上游戏帧数，并修复远景黑贴图；对 DX11 / DX12 及其他非 Remix 游戏零影响（全局 HKCU 隐式层，无需修改游戏目录，默认关闭诊断日志零开销）。",
+                    "Currently applies only to RTX Remix titles (~360+ Vulkan ray-traced games): paired with OtterRR Ray Reconstruction, unlocks up to ~2.5× ray-tracing performance and 2×+ game FPS while fixing distant black mipmap textures. Zero effect on DX11/DX12 or non-Remix games (global HKCU implicit layer, no game files modified, diagnostics off by default).");
             }
 
             if (_redRtLayerStatusBadge != null && _redRtLayerStatusText != null)
@@ -430,8 +430,8 @@ namespace OptScalerNR.Launcher
             if (_redRtRecommendText != null)
             {
                 _redRtRecommendText.Text = L(
-                    "检测到 RTX Remix 游戏（Vulkan 光追）：推荐启用 RedRT（搭配 OtterRR 开启光线重建可解锁 Wave32 稀疏光追提速；Mipgen 远景黑贴图修复可独立生效；对 DX11 / DX12 及其他游戏无任何影响）。",
-                    "RTX Remix (Vulkan RT) detected: Enable RedRT (unlocks Wave32 sparse RT speedup alongside OtterRR Ray Reconstruction; fixes mipgen black textures standalone; zero effect on DX11/DX12 or non-Remix games).");
+                    "检测到 RTX Remix 游戏（Vulkan 光追）：强烈推荐启用 RedRT！搭配 OtterRR 光线重建可解锁最高约 2.5× 光追性能与 2× 以上游戏帧数，并独立修复远景黑贴图（仅对 RTX Remix 生效，对 DX11 / DX12 及其他游戏无任何影响）。",
+                    "RTX Remix (Vulkan RT) detected: Enable RedRT to unlock up to ~2.5× ray-tracing performance and 2×+ game FPS alongside OtterRR Ray Reconstruction, plus standalone distant black-texture fixes (RTX Remix only; zero effect on DX11/DX12 or other games).");
             }
             if (_redRtRecommendActionBtn != null)
             {
