@@ -1,5 +1,7 @@
 # Auto-sync assets/updates/manifest.json from upstream GitHub Releases.
-# - Instant (~20-30s) on repository_dispatch (`upstream-release`) from companion repos.
+# - Instant (~20-30s) via least-privilege workflow_dispatch from companion repos
+#   (PAT needs ONLY `Actions: Read and write` on this repo — ZERO `Contents` permission).
+#   Legacy repository_dispatch (`upstream-release`) is kept for backward compatibility.
 # - Staggered every 3 hours (`17 */3 * * *`, off `:00`) as a rolling OptiPatcher poller and safety net.
 # - Manual workflow_dispatch with optional component filter and dry_run mode.
 
