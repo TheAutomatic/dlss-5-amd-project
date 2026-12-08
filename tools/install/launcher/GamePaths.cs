@@ -895,4 +895,312 @@ namespace OptScalerNR.Launcher
             return list.ToArray();
         }
     }
+
+    public sealed class UeShippingRedirect
+    {
+        public string OriginalPath;
+        public string RecommendedExe;
+        public string[] Candidates;
+        public string GameRoot;
+        public bool MatchedBootstrapVersionInfo;
+        public bool HasEngineDir;
+    }
+
+    public static class UeBootstrapper
+    {
+        static readonly string[] ExcludedProjectDirs = new[]
+        {
+            "engine", "_commonredist", "redist", "__installer", "directx",
+            "windowsapps", ".git", "optiscaler", "dlssnr-amd", "person-model", "updates"
+        };
+
+        static bool IsReparsePoint(string path)
+        {
+            try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+            catch { return true; }
+        }
+
+        static bool IsExcludedProjectDir(string dirName)
+        {
+            if (string.IsNullOrEmpty(dirName)) return true;
+            for (int i = 0; i < ExcludedProjectDirs.Length; i++)
+            {
+                if (string.Equals(dirName, ExcludedProjectDirs[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        public static bool IsInsideUeBinariesDir(string exePath)
+        {
+            if (string.IsNullOrEmpty(exePath)) return false;
+            try
+            {
+                var dir = Path.GetDirectoryName(exePath);
+                if (string.IsNullOrEmpty(dir)) return false;
+                var parts = dir.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 2) return false;
+                var leaf = parts[parts.Length - 1];
+                var parent = parts[parts.Length - 2];
+                if (!string.Equals(parent, "Binaries", StringComparison.OrdinalIgnoreCase)) return false;
+                return string.Equals(leaf, "Win64", StringComparison.OrdinalIgnoreCase) ||
+                       string.Equals(leaf, "WinGDK", StringComparison.OrdinalIgnoreCase) ||
+                       string.Equals(leaf, "Win32", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        public static bool IsShippingExeName(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            try
+            {
+                var leaf = Path.GetFileName(path);
+                return !string.IsNullOrEmpty(leaf) && leaf.EndsWith("-Shipping.exe", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        public static bool IsBootstrapVersionInfo(string internalName, string originalFilename, string fileDescription)
+        {
+            return ContainsBootstrapToken(internalName) ||
+                   ContainsBootstrapToken(originalFilename) ||
+                   ContainsBootstrapToken(fileDescription);
+        }
+
+        static bool ContainsBootstrapToken(string value)
+        {
+            return !string.IsNullOrEmpty(value) &&
+                   value.IndexOf("BootstrapPackagedGame", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool HasBootstrapVersionInfo(string exePath)
+        {
+            if (string.IsNullOrEmpty(exePath)) return false;
+            try
+            {
+                if (!File.Exists(exePath) || IsReparsePoint(exePath)) return false;
+                var vi = FileVersionInfo.GetVersionInfo(exePath);
+                if (vi == null) return false;
+                return IsBootstrapVersionInfo(vi.InternalName, vi.OriginalFilename, vi.FileDescription);
+            }
+            catch { return false; }
+        }
+
+        public static bool HasUeEngineDir(string rootDir)
+        {
+            if (string.IsNullOrEmpty(rootDir)) return false;
+            try
+            {
+                var direct = Path.Combine(rootDir, "Engine");
+                if (Directory.Exists(direct) && !IsReparsePoint(direct)) return true;
+                var content = Path.Combine(rootDir, "Content");
+                if (Directory.Exists(content) && !IsReparsePoint(content))
+                {
+                    var contentEngine = Path.Combine(content, "Engine");
+                    if (Directory.Exists(contentEngine) && !IsReparsePoint(contentEngine)) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        static bool IsExcludedShippingExe(string fullPath)
+        {
+            if (FolderGameScanner.Auxiliary(fullPath)) return true;
+            var stem = Path.GetFileNameWithoutExtension(fullPath) ?? "";
+            var lower = stem.ToLowerInvariant();
+            if (lower.IndexOf("crashreport", StringComparison.Ordinal) >= 0 ||
+                lower.IndexOf("dedicatedserver", StringComparison.Ordinal) >= 0)
+                return true;
+            var suffixes = new[] { "-win64-shipping", "-wingdk-shipping", "-win32-shipping", "-shipping" };
+            for (int i = 0; i < suffixes.Length; i++)
+            {
+                if (lower.EndsWith(suffixes[i], StringComparison.Ordinal) && stem.Length > suffixes[i].Length)
+                {
+                    var stripped = stem.Substring(0, stem.Length - suffixes[i].Length);
+                    if (FolderGameScanner.Auxiliary(stripped + ".exe")) return true;
+                    break;
+                }
+            }
+            return false;
+        }
+
+        static void CollectShippingInProjectRoot(string projDir, string excludeFull, HashSet<string> seen, List<string> results)
+        {
+            if (string.IsNullOrEmpty(projDir) || !Directory.Exists(projDir) || IsReparsePoint(projDir)) return;
+            var binaries = Path.Combine(projDir, "Binaries");
+            if (!Directory.Exists(binaries) || IsReparsePoint(binaries)) return;
+
+            var arches = new[] { "Win64", "WinGDK" };
+            for (int i = 0; i < arches.Length; i++)
+            {
+                var archDir = Path.Combine(binaries, arches[i]);
+                if (!Directory.Exists(archDir) || IsReparsePoint(archDir)) continue;
+                try
+                {
+                    foreach (var exe in Directory.EnumerateFiles(archDir, "*.exe"))
+                    {
+                        if (IsReparsePoint(exe)) continue;
+                        var full = GamePaths.Normalize(exe);
+                        if (string.IsNullOrEmpty(full)) continue;
+                        if (!string.IsNullOrEmpty(excludeFull) && string.Equals(full, excludeFull, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!IsShippingExeName(full)) continue;
+                        if (IsExcludedShippingExe(full)) continue;
+                        if (seen.Add(full)) results.Add(full);
+                    }
+                }
+                catch { }
+            }
+        }
+
+        static void CollectProjectRoots(string containerDir, string excludeFull, HashSet<string> seen, List<string> results)
+        {
+            if (string.IsNullOrEmpty(containerDir) || !Directory.Exists(containerDir) || IsReparsePoint(containerDir)) return;
+            CollectShippingInProjectRoot(containerDir, excludeFull, seen, results);
+            try
+            {
+                foreach (var sub in Directory.EnumerateDirectories(containerDir))
+                {
+                    if (IsReparsePoint(sub)) continue;
+                    var name = Path.GetFileName(sub);
+                    if (IsExcludedProjectDir(name)) continue;
+                    CollectShippingInProjectRoot(sub, excludeFull, seen, results);
+                }
+            }
+            catch { }
+        }
+
+        static int ShippingTier(string exePath, bool preferGdk)
+        {
+            var leaf = Path.GetFileName(exePath) ?? "";
+            if (leaf.EndsWith("-WinGDK-Shipping.exe", StringComparison.OrdinalIgnoreCase)) return preferGdk ? 0 : 1;
+            if (leaf.EndsWith("-Win64-Shipping.exe", StringComparison.OrdinalIgnoreCase)) return preferGdk ? 1 : 0;
+            return 2;
+        }
+
+        public static string[] FindShippingCandidates(string rootDir, string excludeExePath = null)
+        {
+            var empty = new string[0];
+            if (string.IsNullOrEmpty(rootDir) || GamePaths.IsWindowsAppsPath(rootDir)) return empty;
+            try
+            {
+                var fullRoot = Path.GetFullPath(rootDir).TrimEnd('\\', '/');
+                if (fullRoot.EndsWith(":")) fullRoot += "\\";
+                if (!Directory.Exists(fullRoot) || IsReparsePoint(fullRoot)) return empty;
+
+                string excludeFull = null;
+                if (!string.IsNullOrEmpty(excludeExePath))
+                {
+                    try { excludeFull = Path.GetFullPath(excludeExePath); } catch { }
+                }
+
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var found = new List<string>();
+                CollectProjectRoots(fullRoot, excludeFull, seen, found);
+
+                var contentDir = Path.Combine(fullRoot, "Content");
+                if (Directory.Exists(contentDir) && !IsReparsePoint(contentDir))
+                {
+                    CollectProjectRoots(contentDir, excludeFull, seen, found);
+                }
+
+                if (found.Count == 0) return empty;
+
+                bool preferGdk = File.Exists(Path.Combine(fullRoot, "MicrosoftGame.Config")) ||
+                                 File.Exists(Path.Combine(contentDir, "MicrosoftGame.Config")) ||
+                                 fullRoot.IndexOf(@"\XboxGames\", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                var lengths = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < found.Count; i++)
+                {
+                    long len = 0;
+                    try { len = new FileInfo(found[i]).Length; } catch { }
+                    lengths[found[i]] = len;
+                }
+
+                found.Sort(delegate(string a, string b)
+                {
+                    int ta = ShippingTier(a, preferGdk);
+                    int tb = ShippingTier(b, preferGdk);
+                    if (ta != tb) return ta.CompareTo(tb);
+                    long la = lengths[a];
+                    long lb = lengths[b];
+                    if (la != lb) return lb.CompareTo(la);
+                    return StringComparer.OrdinalIgnoreCase.Compare(a, b);
+                });
+                return found.ToArray();
+            }
+            catch { return empty; }
+        }
+
+        public static UeShippingRedirect DetectForExe(string exePath)
+        {
+            var norm = GamePaths.Normalize(exePath);
+            if (string.IsNullOrEmpty(norm) || !File.Exists(norm) || IsReparsePoint(norm)) return null;
+            if (IsInsideUeBinariesDir(norm) || IsShippingExeName(norm)) return null;
+
+            string dir;
+            try { dir = Path.GetDirectoryName(norm); }
+            catch { return null; }
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return null;
+
+            bool hasBootstrapInfo = HasBootstrapVersionInfo(norm);
+            bool hasEngineDir = HasUeEngineDir(dir);
+            if (!hasBootstrapInfo && !hasEngineDir) return null;
+
+            var candidates = FindShippingCandidates(dir, norm);
+            if (candidates.Length == 0) return null;
+
+            return new UeShippingRedirect
+            {
+                OriginalPath = norm,
+                RecommendedExe = candidates[0],
+                Candidates = candidates,
+                GameRoot = dir,
+                MatchedBootstrapVersionInfo = hasBootstrapInfo,
+                HasEngineDir = hasEngineDir
+            };
+        }
+
+        public static UeShippingRedirect DetectForFolder(string folderPath)
+        {
+            if (string.IsNullOrEmpty(folderPath) || GamePaths.IsWindowsAppsPath(folderPath)) return null;
+            string root;
+            try
+            {
+                root = Path.GetFullPath(folderPath).TrimEnd('\\', '/');
+                if (root.EndsWith(":")) root += "\\";
+            }
+            catch { return null; }
+            if (!Directory.Exists(root) || IsReparsePoint(root)) return null;
+
+            bool hasEngineDir = HasUeEngineDir(root);
+            var candidates = FindShippingCandidates(root, null);
+            if (candidates.Length == 0) return null;
+
+            bool hasWin64OrGdk = false;
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                var leaf = Path.GetFileName(candidates[i]) ?? "";
+                if (leaf.EndsWith("-Win64-Shipping.exe", StringComparison.OrdinalIgnoreCase) ||
+                    leaf.EndsWith("-WinGDK-Shipping.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasWin64OrGdk = true;
+                    break;
+                }
+            }
+            if (!hasEngineDir && !hasWin64OrGdk) return null;
+
+            return new UeShippingRedirect
+            {
+                OriginalPath = root,
+                RecommendedExe = candidates[0],
+                Candidates = candidates,
+                GameRoot = root,
+                MatchedBootstrapVersionInfo = false,
+                HasEngineDir = hasEngineDir
+            };
+        }
+    }
 }

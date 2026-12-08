@@ -93,6 +93,10 @@ static class LauncherSmoke
                 CheckProxyModes(args[1]);
                 return FinishSmoke();
             }
+            if (args.Length > 3 && args[3] == "ue-bootstrap") {
+                CheckUeBootstrapperAndTriage(args[1]);
+                return FinishSmoke();
+            }
             Check(_window.FindName("ShowAdvancedOptions") == null, "Settings advanced toggle removed");
             Check(_window.Icon != null, "embedded window icon loaded");
             Check(((Image)Find("AppTitleIcon")).Source != null, "embedded title-bar icon loaded");
@@ -498,6 +502,7 @@ static class LauncherSmoke
             CheckGameBitness(args[1]);
             CheckHardwareSelection();
             CheckCommunityLinks();
+            CheckUeBootstrapperAndTriage(args[1]);
             CheckUpdatesCenter();
         }
         catch (Exception ex)
@@ -1015,6 +1020,166 @@ static class LauncherSmoke
 
         ((Button)Find("SettingsCloseButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Pump(150);
+    }
+
+    static void CheckUeBootstrapperAndTriage(string settingsDirectory)
+    {
+        var asm = _controller.GetType().Assembly;
+        var ueType = asm.GetType("OptScalerNR.Launcher.UeBootstrapper", true);
+        var isInside = ueType.GetMethod("IsInsideUeBinariesDir", BindingFlags.Static | BindingFlags.Public);
+        var isBootVi = ueType.GetMethod("IsBootstrapVersionInfo", BindingFlags.Static | BindingFlags.Public);
+        var detectExe = ueType.GetMethod("DetectForExe", BindingFlags.Static | BindingFlags.Public);
+        var detectFolder = ueType.GetMethod("DetectForFolder", BindingFlags.Static | BindingFlags.Public);
+
+        Check((bool)isInside.Invoke(null, new object[] { @"D:\Games\Proj\Binaries\Win64\Proj-Win64-Shipping.exe" }), "IsInsideUeBinariesDir recognizes Binaries\\Win64");
+        Check((bool)isInside.Invoke(null, new object[] { @"D:\Games\Proj\Binaries\WinGDK\Proj-WinGDK-Shipping.exe" }), "IsInsideUeBinariesDir recognizes Binaries\\WinGDK");
+        Check((bool)isInside.Invoke(null, new object[] { @"D:\Games\Proj\Binaries\Win32\Proj-Win32-Shipping.exe" }), "IsInsideUeBinariesDir recognizes Binaries\\Win32");
+        Check(!(bool)isInside.Invoke(null, new object[] { @"D:\Games\Proj\Proj.exe" }), "IsInsideUeBinariesDir rejects top-level game EXE");
+
+        Check((bool)isBootVi.Invoke(null, new object[] { "BootstrapPackagedGame", "", "" }), "IsBootstrapVersionInfo matches InternalName");
+        Check((bool)isBootVi.Invoke(null, new object[] { "", "BootstrapPackagedGame.exe", "" }), "IsBootstrapVersionInfo matches OriginalFilename");
+        Check((bool)isBootVi.Invoke(null, new object[] { "", "", "Unreal BootstrapPackagedGame stub" }), "IsBootstrapVersionInfo matches FileDescription");
+        Check(!(bool)isBootVi.Invoke(null, new object[] { "Sandfall", "Sandfall-Win64-Shipping.exe", "Sandfall" }), "IsBootstrapVersionInfo rejects real shipping binary");
+
+        var tmpRoot = Path.Combine(settingsDirectory, "ue-bootstrap-smoke-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // 1) Standard UE packaged game layout (Steam/Epic): <root>\MyGame.exe + Engine\ + MyGame\Binaries\Win64\MyGame-Win64-Shipping.exe
+            var ueSteam = Path.Combine(tmpRoot, "MyUeGame");
+            var ueSteamEngBin = Path.Combine(ueSteam, "Engine", "Binaries", "Win64");
+            var ueSteamWin64 = Path.Combine(ueSteam, "MyGame", "Binaries", "Win64");
+            var ueSteamWinGdk = Path.Combine(ueSteam, "MyGame", "Binaries", "WinGDK");
+            Directory.CreateDirectory(ueSteamEngBin);
+            Directory.CreateDirectory(ueSteamWin64);
+            Directory.CreateDirectory(ueSteamWinGdk);
+            var stubExe = Path.Combine(ueSteam, "MyGame.exe");
+            var shipWin64 = Path.Combine(ueSteamWin64, "MyGame-Win64-Shipping.exe");
+            var shipWinGdk = Path.Combine(ueSteamWinGdk, "MyGame-WinGDK-Shipping.exe");
+            var crashShip = Path.Combine(ueSteamWin64, "CrashReportClient-Win64-Shipping.exe");
+            var serverShip = Path.Combine(ueSteamWin64, "MyGameDedicatedServer-Win64-Shipping.exe");
+            var engCrash = Path.Combine(ueSteamEngBin, "CrashReportClient-Win64-Shipping.exe");
+            File.WriteAllBytes(stubExe, new byte[128]);
+            File.WriteAllBytes(shipWin64, new byte[4096]);
+            File.WriteAllBytes(shipWinGdk, new byte[4096]);
+            File.WriteAllBytes(crashShip, new byte[8192]);
+            File.WriteAllBytes(serverShip, new byte[8192]);
+            File.WriteAllBytes(engCrash, new byte[8192]);
+
+            var redir = detectExe.Invoke(null, new object[] { stubExe });
+            Check(redir != null, "DetectForExe detects top-level UE bootstrapper");
+            Check(string.Equals((string)Member(redir, "RecommendedExe"), shipWin64, StringComparison.OrdinalIgnoreCase),
+                "DetectForExe prefers Win64-Shipping.exe on non-GDK layout and ignores crash/server/Engine EXEs");
+            Check(string.Equals((string)Member(redir, "GameRoot"), ueSteam, StringComparison.OrdinalIgnoreCase),
+                "DetectForExe records game root directory");
+            var cands = (string[])Member(redir, "Candidates");
+            Check(cands != null && cands.Length == 2, "DetectForExe returns both Win64 and WinGDK shipping candidates only");
+            Check(detectExe.Invoke(null, new object[] { shipWin64 }) == null,
+                "DetectForExe does not redirect an EXE already inside Binaries\\Win64");
+
+            var folderRedir = detectFolder.Invoke(null, new object[] { ueSteam });
+            Check(folderRedir != null && string.Equals((string)Member(folderRedir, "RecommendedExe"), shipWin64, StringComparison.OrdinalIgnoreCase),
+                "DetectForFolder detects UE root folder and picks Win64-Shipping.exe");
+
+            // 2) Xbox/GDK layout with MicrosoftGame.Config + Content\Engine + WinGDK-Shipping.exe
+            var ueGdk = Path.Combine(tmpRoot, "XboxUeGame");
+            var ueGdkContent = Path.Combine(ueGdk, "Content");
+            Directory.CreateDirectory(Path.Combine(ueGdkContent, "Engine"));
+            var gdkBin = Path.Combine(ueGdkContent, "Sandfall", "Binaries", "WinGDK");
+            var win64Bin = Path.Combine(ueGdkContent, "Sandfall", "Binaries", "Win64");
+            Directory.CreateDirectory(gdkBin);
+            Directory.CreateDirectory(win64Bin);
+            File.WriteAllText(Path.Combine(ueGdkContent, "MicrosoftGame.Config"), "<Game/>");
+            var gdkStub = Path.Combine(ueGdk, "gamelaunch.exe");
+            var gdkShip = Path.Combine(gdkBin, "Sandfall-WinGDK-Shipping.exe");
+            var win64Ship = Path.Combine(win64Bin, "Sandfall-Win64-Shipping.exe");
+            File.WriteAllBytes(gdkStub, new byte[64]);
+            File.WriteAllBytes(gdkShip, new byte[2048]);
+            File.WriteAllBytes(win64Ship, new byte[2048]);
+            var gdkRedir = detectExe.Invoke(null, new object[] { gdkStub });
+            Check(gdkRedir != null && string.Equals((string)Member(gdkRedir, "RecommendedExe"), gdkShip, StringComparison.OrdinalIgnoreCase),
+                "DetectForExe prefers WinGDK-Shipping.exe for Xbox/GDK packages");
+
+            // 3) Non-UE game should never trigger redirect
+            var nonUe = Path.Combine(tmpRoot, "PlainGame");
+            Directory.CreateDirectory(nonUe);
+            var plainExe = Path.Combine(nonUe, "PlainGame.exe");
+            File.WriteAllBytes(plainExe, new byte[256]);
+            Check(detectExe.Invoke(null, new object[] { plainExe }) == null, "DetectForExe ignores non-UE EXE");
+            Check(detectFolder.Invoke(null, new object[] { nonUe }) == null, "DetectForFolder ignores non-UE folder");
+
+            // 4) Non-mandatory UE redirect dialog renders cleanly in zh/en for both EXE and Folder modes
+            var buildDlg = _controller.GetType().GetMethod("BuildUeRedirectDialogForSmoke", BindingFlags.Instance | BindingFlags.NonPublic);
+            Check(buildDlg != null, "BuildUeRedirectDialogForSmoke exists");
+            if (buildDlg != null && redir != null)
+            {
+                foreach (var lang in new[] { "zh", "en" })
+                {
+                    Invoke("SetLanguage", lang);
+                    foreach (var isFolder in new[] { false, true })
+                    {
+                        var dlg = (Window)buildDlg.Invoke(_controller, new object[] { isFolder ? folderRedir : redir, isFolder });
+                        Check(dlg != null, "UE redirect dialog constructed: " + lang + "-" + (isFolder ? "folder" : "exe"));
+                        if (dlg != null)
+                        {
+                            dlg.WindowStartupLocation = WindowStartupLocation.Manual;
+                            dlg.Left = -3000; dlg.Top = -3000;
+                            dlg.Show();
+                            Pump(200);
+                            if (lang == "zh" && !isFolder) ShotWindow(dlg, "win-ue-redirect-zh");
+                            dlg.Close();
+                            Pump(100);
+                        }
+                    }
+                }
+            }
+
+            // 5) RtLogTriage flags CheckQuirks Game Name: BootstrapPackagedGame as Red
+            var triageType = asm.GetType("OptScalerNR.Launcher.RtLogTriage", true);
+            var analyzeMethod = triageType.GetMethod("AnalyzeDirectory", BindingFlags.Static | BindingFlags.Public);
+            var bootLogDir = Path.Combine(tmpRoot, "triage-boot");
+            Directory.CreateDirectory(bootLogDir);
+            File.WriteAllText(Path.Combine(bootLogDir, "OptiScaler.log"),
+                "[12:00:00.000] [info] OptiScaler loaded\r\n[12:00:00.010] [info] CheckQuirks Game Name: BootstrapPackagedGame\r\n");
+            var bootReport = analyzeMethod.Invoke(null, new object[] { bootLogDir, stubExe });
+            Check(bootReport != null && Convert.ToString(Member(bootReport, "Status")) == "Red",
+                "RtLogTriage marks BootstrapPackagedGame OptiScaler.log as Red");
+            var bootFindings = (System.Collections.IList)Member(bootReport, "Findings");
+            bool sawBootFinding = false;
+            if (bootFindings != null)
+            {
+                foreach (var f in bootFindings)
+                {
+                    if ((string)Member(f, "Code") == "OPTISCALER_UE_BOOTSTRAPPER")
+                    {
+                        sawBootFinding = Convert.ToString(Member(f, "Severity")) == "Red" &&
+                            !string.IsNullOrEmpty((string)Member(f, "TitleZh")) &&
+                            !string.IsNullOrEmpty((string)Member(f, "TitleEn")) &&
+                            !string.IsNullOrEmpty((string)Member(f, "DetailZh")) &&
+                            !string.IsNullOrEmpty((string)Member(f, "DetailEn")) &&
+                            ((string)Member(f, "Evidence")).IndexOf("BootstrapPackagedGame", StringComparison.OrdinalIgnoreCase) >= 0;
+                    }
+                }
+            }
+            Check(sawBootFinding, "RtLogTriage emits bilingual Red OPTISCALER_UE_BOOTSTRAPPER finding");
+
+            var cleanLogDir = Path.Combine(tmpRoot, "triage-clean");
+            Directory.CreateDirectory(cleanLogDir);
+            File.WriteAllText(Path.Combine(cleanLogDir, "OptiScaler.log"),
+                "[12:00:00.000] [info] OptiScaler loaded\r\n[12:00:00.010] [info] CheckQuirks Game Name: MyGame-Win64-Shipping\r\n");
+            var cleanReport = analyzeMethod.Invoke(null, new object[] { cleanLogDir, shipWin64 });
+            var cleanFindings = (System.Collections.IList)Member(cleanReport, "Findings");
+            bool cleanFlaggedBoot = false;
+            if (cleanFindings != null)
+            {
+                foreach (var f in cleanFindings)
+                    if ((string)Member(f, "Code") == "OPTISCALER_UE_BOOTSTRAPPER") cleanFlaggedBoot = true;
+            }
+            Check(!cleanFlaggedBoot, "RtLogTriage does not false-flag normal Shipping EXE OptiScaler.log");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tmpRoot)) Directory.Delete(tmpRoot, true); } catch { }
+        }
     }
 
     static void CheckHardwareSelection()

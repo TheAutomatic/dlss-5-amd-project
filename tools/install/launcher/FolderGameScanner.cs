@@ -172,7 +172,7 @@ namespace OptScalerNR.Launcher
                     }
                 }
             }
-            bool auxiliary=Auxiliary(path);
+            bool auxiliary=Auxiliary(path)||UeBootstrapper.HasBootstrapVersionInfo(path);
             var rel=path.Substring(root.Length).TrimStart('\\','/');
             int rank=(apis.Count==0 ? 50 : apis.All(a=>a=="DXGI") ? 20 : 0)+(auxiliary ? 100 : 0)+(image.Architecture=="x64" ? 0 : 200);
             if(path.IndexOf("shipping.exe",StringComparison.OrdinalIgnoreCase)>=0)rank-=3;

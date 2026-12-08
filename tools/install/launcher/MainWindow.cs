@@ -1390,9 +1390,28 @@ namespace OptScalerNR.Launcher
             if (RejectWindowsApps(exePath)) return;
             var norm = GamePaths.Normalize(exePath);
             if (string.IsNullOrEmpty(norm) || !GamePaths.CanUse(norm)) return;
+            var origNorm = norm;
+            string ueRoot = null;
+            var ueRedirect = UeBootstrapper.DetectForExe(norm);
+            if (ueRedirect != null)
+            {
+                string chosenExe;
+                var decision = PromptUeRedirect(ueRedirect, false, out chosenExe);
+                if (decision == UeRedirectDecision.Cancel) return;
+                if (decision == UeRedirectDecision.Switch && !string.IsNullOrEmpty(chosenExe))
+                {
+                    var switched = GamePaths.Normalize(chosenExe);
+                    if (!string.IsNullOrEmpty(switched) && GamePaths.CanUse(switched))
+                    {
+                        norm = switched;
+                        ueRoot = ueRedirect.GameRoot;
+                    }
+                }
+            }
             var restored = new List<string>();
             foreach (var pair in _hiddenGames)
-                if (string.Equals(pair.Value, norm, StringComparison.OrdinalIgnoreCase)) restored.Add(pair.Key);
+                if (string.Equals(pair.Value, norm, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(pair.Value, origNorm, StringComparison.OrdinalIgnoreCase)) restored.Add(pair.Key);
             foreach (var id in restored) _hiddenGames.Remove(id);
             SaveSettings();
 
@@ -1415,9 +1434,12 @@ namespace OptScalerNR.Launcher
             if (found == null)
             {
                 var dir = Path.GetDirectoryName(norm);
-                var folderName = Path.GetFileName(dir);
-                var name = Path.GetFileNameWithoutExtension(norm);
-                if (!string.IsNullOrEmpty(folderName) && !folderName.Equals("bin", StringComparison.OrdinalIgnoreCase)
+                var gameRoot = !string.IsNullOrEmpty(ueRoot) ? ueRoot : dir;
+                var folderName = string.IsNullOrEmpty(gameRoot) ? "" : Path.GetFileName(gameRoot.TrimEnd('\\', '/'));
+                var name = !string.IsNullOrEmpty(ueRoot)
+                    ? (!string.IsNullOrEmpty(folderName) ? folderName : Path.GetFileNameWithoutExtension(origNorm))
+                    : Path.GetFileNameWithoutExtension(norm);
+                if (string.IsNullOrEmpty(ueRoot) && !string.IsNullOrEmpty(folderName) && !folderName.Equals("bin", StringComparison.OrdinalIgnoreCase)
                     && !folderName.Equals("win64", StringComparison.OrdinalIgnoreCase) && !folderName.Equals("wingdk", StringComparison.OrdinalIgnoreCase))
                 {
                     name = folderName;
@@ -1427,7 +1449,7 @@ namespace OptScalerNR.Launcher
                     Id = "manual:" + Guid.NewGuid().ToString("N"),
                     Name = name,
                     Exe = norm,
-                    Root = dir,
+                    Root = gameRoot,
                     Source = "Manual",
                     Installed = IsDirectoryInstalled(dir)
                 };

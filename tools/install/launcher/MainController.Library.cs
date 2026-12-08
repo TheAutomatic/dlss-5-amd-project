@@ -189,6 +189,179 @@ namespace OptScalerNR.Launcher
             DialogTheme.Show(_window, L("请从 XboxGames 游戏目录中选择，不要选择 WindowsApps。", "Select the game in XboxGames, not WindowsApps."), _window.Title);
             return true;
         }
+        enum UeRedirectDecision
+        {
+            Switch,
+            KeepOriginal,
+            Cancel
+        }
+
+        sealed class UeRedirectDialogState
+        {
+            public UeRedirectDecision Decision = UeRedirectDecision.Cancel;
+            public string SelectedExe;
+        }
+
+        Window CreateUeRedirectDialog(UeShippingRedirect redirect, bool isFolder, out UeRedirectDialogState state)
+        {
+            var dialogState = new UeRedirectDialogState
+            {
+                Decision = UeRedirectDecision.Cancel,
+                SelectedExe = redirect != null ? redirect.RecommendedExe : null
+            };
+            state = dialogState;
+
+            var title = isFolder
+                ? L("检测到虚幻引擎游戏主程序", "Unreal Engine main executable detected")
+                : L("检测到虚幻引擎启动壳（BootstrapPackagedGame）", "Unreal Engine bootstrapper detected");
+            var dialog = DialogTheme.Create(_window, title, 640);
+            var panel = new StackPanel { Margin = new Thickness(22) };
+
+            panel.Children.Add(new TextBlock
+            {
+                Text = isFolder
+                    ? L("在所选文件夹中检测到虚幻引擎（Unreal Engine）游戏主程序（*-Shipping.exe）。直接绑定主程序可确保 OptiScaler / DLSSNR 安装到正确的渲染进程目录。\n\n你可以直接绑定检测到的主程序（推荐），也可以仅添加文件夹。",
+                        "An Unreal Engine main executable (*-Shipping.exe) was detected in this folder. Binding it now ensures OptiScaler / DLSSNR installs to the real game binary directory.\n\nYou can bind the detected main executable (recommended), or keep a folder-only entry.")
+                    : L("你选择的 EXE 看起来是虚幻引擎（Unreal Engine）外层启动壳。将 OptiScaler / DLSSNR 安装到启动壳所在目录通常不会生效，真正渲染游戏的主程序通常位于 Binaries\\Win64 目录下。\n\n你可以切换到检测到的主程序（推荐），也可以保留原选择。",
+                        "The selected EXE appears to be an Unreal Engine top-level bootstrapper stub. Installing OptiScaler / DLSSNR next to the bootstrapper usually has no effect because the real game renderer runs from Binaries\\Win64.\n\nYou can switch to the detected main executable (recommended), or keep your original selection."),
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = LauncherTheme.Brush("ThemeInk"),
+                Margin = new Thickness(0, 0, 0, 14)
+            });
+
+            panel.Children.Add(new TextBlock
+            {
+                Text = isFolder ? L("所选文件夹", "Selected folder") : L("当前选择的 EXE", "Selected EXE"),
+                Foreground = LauncherTheme.Brush("ThemeMuted"),
+                FontSize = 11.5,
+                Margin = new Thickness(0, 0, 0, 5)
+            });
+            var origBox = new Border
+            {
+                Background = LauncherTheme.Brush("ThemeSubtle"),
+                BorderBrush = LauncherTheme.Brush("ThemeBorder"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            origBox.Child = new TextBlock
+            {
+                Text = redirect != null ? (redirect.OriginalPath ?? "") : "",
+                Foreground = LauncherTheme.Brush("ThemeInk"),
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap
+            };
+            panel.Children.Add(origBox);
+
+            panel.Children.Add(new TextBlock
+            {
+                Text = L("检测到的主程序（推荐）", "Detected main executable (recommended)"),
+                Foreground = LauncherTheme.Brush("ThemeMuted"),
+                FontSize = 11.5,
+                Margin = new Thickness(0, 0, 0, 5)
+            });
+
+            ComboBox candidateCombo = null;
+            if (redirect != null && redirect.Candidates != null && redirect.Candidates.Length > 1)
+            {
+                candidateCombo = new ComboBox { Margin = new Thickness(0, 0, 0, 16) };
+                for (int i = 0; i < redirect.Candidates.Length; i++)
+                {
+                    var cand = redirect.Candidates[i];
+                    var display = cand;
+                    if (!string.IsNullOrEmpty(redirect.GameRoot) &&
+                        cand.StartsWith(redirect.GameRoot.TrimEnd('\\', '/') + "\\", StringComparison.OrdinalIgnoreCase))
+                    {
+                        display = cand.Substring(redirect.GameRoot.TrimEnd('\\', '/').Length + 1);
+                    }
+                    candidateCombo.Items.Add(new ComboBoxItem { Content = display, Tag = cand, ToolTip = cand });
+                }
+                candidateCombo.SelectedIndex = 0;
+                candidateCombo.SelectionChanged += delegate
+                {
+                    var item = candidateCombo.SelectedItem as ComboBoxItem;
+                    if (item != null && item.Tag is string) dialogState.SelectedExe = (string)item.Tag;
+                };
+                panel.Children.Add(candidateCombo);
+            }
+            else
+            {
+                var targetBox = new Border
+                {
+                    Background = LauncherTheme.Brush("ThemeSubtle"),
+                    BorderBrush = LauncherTheme.Brush("ThemeBorder"),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(10, 8, 10, 8),
+                    Margin = new Thickness(0, 0, 0, 16)
+                };
+                targetBox.Child = new TextBlock
+                {
+                    Text = redirect != null ? (redirect.RecommendedExe ?? "") : "",
+                    Foreground = LauncherTheme.Brush("ThemeInk"),
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 12,
+                    TextWrapping = TextWrapping.Wrap
+                };
+                panel.Children.Add(targetBox);
+            }
+
+            var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+            var cancelBtn = new Button { Content = L("取消", "Cancel"), MinWidth = 84, Margin = new Thickness(4), IsCancel = true };
+            cancelBtn.Click += delegate { dialogState.Decision = UeRedirectDecision.Cancel; dialog.DialogResult = false; };
+            var keepBtn = new Button
+            {
+                Content = isFolder ? L("仅添加文件夹", "Keep folder only") : L("保留原选择", "Keep original"),
+                MinWidth = 112,
+                Margin = new Thickness(4)
+            };
+            keepBtn.Click += delegate { dialogState.Decision = UeRedirectDecision.KeepOriginal; dialog.DialogResult = true; };
+            var switchBtn = new Button
+            {
+                Content = isFolder ? L("绑定主程序（推荐）", "Bind main EXE") : L("切换到主程序（推荐）", "Switch to main EXE"),
+                MinWidth = 136,
+                Margin = new Thickness(4)
+            };
+            DialogTheme.Primary(dialog, switchBtn);
+            switchBtn.Click += delegate
+            {
+                if (candidateCombo != null)
+                {
+                    var item = candidateCombo.SelectedItem as ComboBoxItem;
+                    if (item != null && item.Tag is string) dialogState.SelectedExe = (string)item.Tag;
+                }
+                dialogState.Decision = UeRedirectDecision.Switch;
+                dialog.DialogResult = true;
+            };
+
+            buttons.Children.Add(cancelBtn);
+            buttons.Children.Add(keepBtn);
+            buttons.Children.Add(switchBtn);
+            panel.Children.Add(buttons);
+            DialogTheme.SetContent(dialog, panel);
+            return dialog;
+        }
+
+        Window BuildUeRedirectDialogForSmoke(UeShippingRedirect redirect, bool isFolder)
+        {
+            UeRedirectDialogState unusedState;
+            return CreateUeRedirectDialog(redirect, isFolder, out unusedState);
+        }
+
+        UeRedirectDecision PromptUeRedirect(UeShippingRedirect redirect, bool isFolder, out string selectedExe)
+        {
+            selectedExe = redirect != null ? redirect.RecommendedExe : null;
+            if (redirect == null || string.IsNullOrEmpty(redirect.RecommendedExe)) return UeRedirectDecision.KeepOriginal;
+            if (_window == null || !_window.IsVisible) return UeRedirectDecision.KeepOriginal;
+
+            UeRedirectDialogState state;
+            var dialog = CreateUeRedirectDialog(redirect, isFolder, out state);
+            dialog.ShowDialog();
+            selectedExe = state.SelectedExe;
+            return state.Decision;
+        }
+
         void AddFolderFromPath(string path)
         {
             if(_writeBusy || RejectWindowsApps(path) || !Directory.Exists(path))return;
@@ -199,6 +372,54 @@ namespace OptScalerNR.Launcher
             if(!string.IsNullOrEmpty(detectedSdk)){AddRtxRemixSdkEntry(detectedSdk);return;}
             RestoreHiddenPath(root);
             var game=_allGames.Find(g=>SamePath(g.RootDirectory,root));
+            if(game==null || !game.HasExecutable)
+            {
+                var ueRedirect = UeBootstrapper.DetectForFolder(root);
+                if (ueRedirect != null)
+                {
+                    string chosenExe;
+                    var decision = PromptUeRedirect(ueRedirect, true, out chosenExe);
+                    if (decision == UeRedirectDecision.Cancel) return;
+                    if (decision == UeRedirectDecision.Switch && !string.IsNullOrEmpty(chosenExe))
+                    {
+                        var normExe = GamePaths.Normalize(chosenExe);
+                        if (!string.IsNullOrEmpty(normExe) && GamePaths.CanUse(normExe))
+                        {
+                            RestoreHiddenPath(normExe);
+                            if (game == null)
+                            {
+                                game = _allGames.Find(g => SamePath(g.Exe, normExe));
+                            }
+                            if (game == null)
+                            {
+                                game = new GameInfo
+                                {
+                                    Id = "manual:" + Guid.NewGuid().ToString("N"),
+                                    Name = Path.GetFileName(root.TrimEnd('\\', '/')),
+                                    Root = root,
+                                    Source = "Manual"
+                                };
+                                if (string.IsNullOrEmpty(game.Name)) game.Name = root;
+                                _allGames.Add(game);
+                            }
+                            else if (string.IsNullOrEmpty(game.Root))
+                            {
+                                game.Root = root;
+                            }
+                            game.Exe = normExe;
+                            game.ExeOverride = true;
+                            game.Installed = IsDirectoryInstalled(Path.GetDirectoryName(normExe));
+                            if (!string.IsNullOrEmpty(game.Id)) _hiddenGames.Remove(game.Id);
+                            SaveSettings();
+                            SaveLibraryCache();
+                            RecheckPackageComparison(game);
+                            RefreshGameListView();
+                            SelectGame(game);
+                            return;
+                        }
+                    }
+                }
+            }
             if(game==null){game=new GameInfo{Id="manual:"+Guid.NewGuid().ToString("N"),Name=Path.GetFileName(root.TrimEnd('\\','/')),Root=root,Source="Manual"};if(string.IsNullOrEmpty(game.Name))game.Name=root;_allGames.Add(game);}
             SaveSettings();SaveLibraryCache();RefreshGameListView();SelectGame(game);
         }
@@ -294,12 +515,32 @@ namespace OptScalerNR.Launcher
             RefreshGameListView();
             SelectGame(game);
         }
-        void BindExecutable(GameInfo game,string path)
+        void BindExecutable(GameInfo game,string path,bool promptUeRedirect=true)
         {
             if (RejectWindowsApps(path)) return;
             var normal=GamePaths.Normalize(path);
             if(game==null||string.IsNullOrEmpty(normal)||!GamePaths.CanUse(normal))return;
-            if(string.IsNullOrEmpty(game.Root))game.Root=Path.GetDirectoryName(normal);
+            string ueRoot=null;
+            if(promptUeRedirect)
+            {
+                var ueRedirect=UeBootstrapper.DetectForExe(normal);
+                if(ueRedirect!=null)
+                {
+                    string chosenExe;
+                    var decision=PromptUeRedirect(ueRedirect,false,out chosenExe);
+                    if(decision==UeRedirectDecision.Cancel)return;
+                    if(decision==UeRedirectDecision.Switch&&!string.IsNullOrEmpty(chosenExe))
+                    {
+                        var switched=GamePaths.Normalize(chosenExe);
+                        if(!string.IsNullOrEmpty(switched)&&GamePaths.CanUse(switched))
+                        {
+                            normal=switched;
+                            ueRoot=ueRedirect.GameRoot;
+                        }
+                    }
+                }
+            }
+            if(string.IsNullOrEmpty(game.Root))game.Root=!string.IsNullOrEmpty(ueRoot)?ueRoot:Path.GetDirectoryName(normal);
             game.Exe=normal;game.ExeOverride=true;
             var normalDir=Path.GetDirectoryName(normal);
             game.Installed=File.Exists(Path.Combine(normalDir,"amd-presr-install.txt"))||!string.IsNullOrEmpty(PeProbe.DetectInstalledMode(normalDir));

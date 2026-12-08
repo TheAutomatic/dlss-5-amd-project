@@ -182,6 +182,7 @@ namespace OptScalerNR.Launcher
         static readonly Regex VuidRegex = new Regex(@"\b(VUID-[A-Za-z0-9_.:-]+|SYNC-HAZARD-[A-Za-z0-9_.:-]+)\b", RegexOptions.Compiled);
         static readonly Regex PackMsRegex = new Regex(@"\bpack(?:_ms)?[=:]\s*([0-9]+(?:\.[0-9]+)?)\s*(?:ms)?\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         static readonly Regex OptiLogRegex = new Regex(@"^optiscaler(?:\.\d+)?\.log$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        static readonly Regex BootstrapQuirksRegex = new Regex(@"CheckQuirks\s+Game\s+Name\s*:\s*BootstrapPackagedGame\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         static readonly Regex OpenRrErrRegex = new Regex(@"(?:\[error\]|\b(?:fatal|abort|failed|initialization error)\b)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         public static RtTriageReport AnalyzeDirectory(string rootDir, string gameExe = null)
@@ -684,6 +685,7 @@ namespace OptScalerNR.Launcher
                 }
             }
 
+            bool flaggedUeBootstrapper = false;
             foreach (var f in files)
             {
                 if (f.Name.Equals("OptiScaler.ini", StringComparison.OrdinalIgnoreCase))
@@ -728,6 +730,19 @@ namespace OptScalerNR.Launcher
                     var errs = new List<string>();
                     foreach (var line in Regex.Split(text, @"\r\n|\r|\n"))
                     {
+                        if (!flaggedUeBootstrapper && BootstrapQuirksRegex.IsMatch(line))
+                        {
+                            flaggedUeBootstrapper = true;
+                            var trimmedBoot = line.Trim();
+                            outList.Add(new RtTriageFinding {
+                                Severity = RtTriageSeverity.Red, Category = "install", Code = "OPTISCALER_UE_BOOTSTRAPPER",
+                                TitleZh = "OptiScaler / NR 被安装到了虚幻引擎启动壳（BootstrapPackagedGame）",
+                                TitleEn = "OptiScaler / NR was installed into an Unreal Engine bootstrapper stub (BootstrapPackagedGame)",
+                                DetailZh = "日志显示进程为外层启动壳（BootstrapPackagedGame），而非真正渲染游戏的主程序。请先卸载当前目录，再将游戏 EXE 更换为 <游戏目录>\\<项目名>\\Binaries\\Win64\\*-Win64-Shipping.exe（或 WinGDK）后重新安装。",
+                                DetailEn = "OptiScaler loaded inside the Unreal Engine bootstrapper stub (BootstrapPackagedGame) instead of the real game binary. Uninstall from this directory, switch the game EXE to <Game>\\<Project>\\Binaries\\Win64\\*-Win64-Shipping.exe (or WinGDK), and reinstall.",
+                                Evidence = f.Name + ": " + (trimmedBoot.Length > 160 ? trimmedBoot.Substring(0, 160) : trimmedBoot)
+                            });
+                        }
                         var l = line.ToLowerInvariant();
                         if (l.Contains("[error]") || l.Contains("critical"))
                         {
