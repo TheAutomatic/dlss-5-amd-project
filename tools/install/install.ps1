@@ -3509,15 +3509,35 @@ function Install-OptiPatcherPlugin {
     $installed = $false
     if ($downloadSucceeded) {
         Write-Host 'Downloaded latest OptiPatcher.asi successfully.' -ForegroundColor Green
-        # Update cache in package only when PE validation succeeded
-        $pkgPluginDirs = @((Join-Path $release 'OptiScaler\plugins'), (Join-Path $release 'plugins'))
-        foreach ($pd in $pkgPluginDirs) {
-            if (Test-Path -LiteralPath $pd -PathType Container) {
-                try {
-                    Copy-Item -LiteralPath $tempDownload -Destination (Join-Path $pd 'OptiPatcher.asi') -Force
-                    Write-Host "Updated package plugin cache: $(Join-Path $pd 'OptiPatcher.asi')" -ForegroundColor Green
-                } catch { }
-            }
+        # Cache PE-validated download in the launcher updates cache (never mutate the immutable bundled copy)
+        foreach ($updRoot in @(Get-LauncherUpdatesRoots)) {
+            if ([string]::IsNullOrWhiteSpace($updRoot)) { continue }
+            try {
+                if (-not (Test-Path -LiteralPath $updRoot -PathType Container)) {
+                    [void][IO.Directory]::CreateDirectory($updRoot)
+                }
+                $updItem = Get-Item -LiteralPath $updRoot -Force -ErrorAction SilentlyContinue
+                if ($updItem -and ($updItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+                $cacheAsi = Join-Path $updRoot 'OptiPatcher.asi'
+                $cacheMeta = Join-Path $updRoot 'OptiPatcher.meta.json'
+                $existingAsi = if (Test-Path -LiteralPath $cacheAsi) { Get-Item -LiteralPath $cacheAsi -Force -ErrorAction SilentlyContinue } else { $null }
+                if ($existingAsi -and ($existingAsi.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+                $existingMeta = if (Test-Path -LiteralPath $cacheMeta) { Get-Item -LiteralPath $cacheMeta -Force -ErrorAction SilentlyContinue } else { $null }
+                if ($existingMeta -and ($existingMeta.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+                Copy-Item -LiteralPath $tempDownload -Destination $cacheAsi -Force
+                $nowUtc = [DateTime]::UtcNow
+                $unixNow = [long][Math]::Floor(($nowUtc - [DateTime]::SpecifyKind([DateTime]'1970-01-01', [DateTimeKind]::Utc)).TotalSeconds)
+                $metaJson = ([ordered]@{
+                    version = ('rolling-' + $nowUtc.ToString('yyyy-MM-dd'))
+                    updated = $nowUtc.ToString('yyyy-MM-dd')
+                    sha256 = (Get-Sha256 $cacheAsi).ToLowerInvariant()
+                    downloadedAt = $unixNow
+                } | ConvertTo-Json -Compress)
+                $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+                [IO.File]::WriteAllText($cacheMeta, $metaJson, $utf8NoBom)
+                Write-Host "Updated launcher OptiPatcher cache: $cacheAsi" -ForegroundColor Green
+                break
+            } catch { }
         }
         Install-OptiPatcherFile $tempDownload
         $installed = $true

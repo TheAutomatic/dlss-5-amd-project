@@ -994,6 +994,92 @@ static class LauncherSmoke
                 Check(customTargets.Length == 1 &&
                       string.Equals((string)Member(customTargets.GetValue(0), "Path"), fakeCustomDir, StringComparison.OrdinalIgnoreCase),
                     "CollectLocalDataTargets isolates custom settings directory from real LocalAppData");
+
+                // Verify OptiPatcher live rolling JSON parsing, static fallback freshness guard, and idle row force-check
+                var parseOpMethod = updType.GetMethod("ParseOptiPatcherRollingReleaseJson", BindingFlags.Static | BindingFlags.Public);
+                var isStaleOpMethod = updType.GetMethod("IsOptiPatcherStaticFallbackStale", BindingFlags.Static | BindingFlags.Public);
+                var opShaNew = "274a9e8da6cd9a106de6048a0a33c4e5c2015a83af96ab9851ca6b99640fe885";
+                var opRollingUrl = "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi";
+                var validRollingJson = "{\"tag_name\":\"rolling\",\"draft\":false,\"published_at\":\"2026-12-01T00:00:00Z\",\"assets\":[{" +
+                    "\"name\":\"OptiPatcher.asi\",\"browser_download_url\":\"" + opRollingUrl + "\"," +
+                    "\"digest\":\"sha256:" + opShaNew + "\",\"updated_at\":\"2026-12-05T21:15:35Z\"}]}";
+                var parsedOp = parseOpMethod.Invoke(null, new object[] { validRollingJson, "2.1.1-alpha4" });
+                Check(parsedOp != null &&
+                      (string)Member(parsedOp, "Sha256") == opShaNew &&
+                      (string)Member(parsedOp, "Updated") == "2026-12-05" &&
+                      (string)Member(parsedOp, "Url") == opRollingUrl &&
+                      (string)Member(parsedOp, "Source") == "github-rolling" &&
+                      (string)Member(parsedOp, "MinLauncherVersion") == "2.1.1-alpha4",
+                    "ParseOptiPatcherRollingReleaseJson extracts asset digest, updated_at, url, and live source");
+
+                var missingDigestJson = "{\"tag_name\":\"rolling\",\"draft\":false,\"assets\":[{\"name\":\"OptiPatcher.asi\",\"browser_download_url\":\"" + opRollingUrl + "\",\"updated_at\":\"2026-12-05T21:15:35Z\"}]}";
+                var badDigestJson = "{\"tag_name\":\"rolling\",\"draft\":false,\"assets\":[{\"name\":\"OptiPatcher.asi\",\"browser_download_url\":\"" + opRollingUrl + "\",\"digest\":\"sha256:not-a-valid-sha\"}]}";
+                var badHostJson = "{\"tag_name\":\"rolling\",\"draft\":false,\"assets\":[{\"name\":\"OptiPatcher.asi\",\"browser_download_url\":\"https://evil.example.com/OptiPatcher.asi\",\"digest\":\"sha256:" + opShaNew + "\"}]}";
+                var draftJson = "{\"tag_name\":\"rolling\",\"draft\":true,\"assets\":[{\"name\":\"OptiPatcher.asi\",\"browser_download_url\":\"" + opRollingUrl + "\",\"digest\":\"sha256:" + opShaNew + "\"}]}";
+                Check(parseOpMethod.Invoke(null, new object[] { missingDigestJson, "" }) == null &&
+                      parseOpMethod.Invoke(null, new object[] { badDigestJson, "" }) == null &&
+                      parseOpMethod.Invoke(null, new object[] { badHostJson, "" }) == null &&
+                      parseOpMethod.Invoke(null, new object[] { draftJson, "" }) == null,
+                    "ParseOptiPatcherRollingReleaseJson fails closed on missing/malformed digest, bad host, or draft");
+
+                var opPkg = Path.Combine(tmpBvRoot, "pkg-op-fresh");
+                var opBundled = Path.Combine(opPkg, "OptiScaler", "plugins", "OptiPatcher.asi");
+                Directory.CreateDirectory(Path.GetDirectoryName(opBundled));
+                File.WriteAllBytes(opBundled, pe64);
+                File.SetLastWriteTimeUtc(opBundled, new DateTime(2026, 12, 6, 12, 0, 0, DateTimeKind.Utc));
+                var opCfg = Path.Combine(tmpBvRoot, "cfg-op-fresh");
+                Directory.CreateDirectory(Path.Combine(opCfg, "updates"));
+                var staleSha = new string('b', 64);
+                File.WriteAllText(Path.Combine(opCfg, "updates", "updates-state.json"),
+                    "{\"directMetadata\":true,\"checkedAt\":1796500000,\"lastStatus\":\"ok\",\"manifest\":{\"schema\":1," +
+                    "\"optipatcher\":{\"version\":\"v0.42-rolling\",\"updated\":\"2026-12-04\",\"url\":\"" + opRollingUrl + "\",\"sha256\":\"" + staleSha + "\"}}}");
+                var opMgr = Activator.CreateInstance(updType, new object[] { opCfg, "2.3.1-alpha1" });
+                try
+                {
+                    var snapStaleOp = getSnapMethod.Invoke(opMgr, new object[] { true, opPkg, null });
+                    Check(!(bool)Member(snapStaleOp, "OptiPatcherUpdateAvailable"),
+                        "Freshness guard suppresses OptiPatcherUpdateAvailable when static manifest updated is strictly older than local file");
+
+                    var binItemType = asm.GetType("OptScalerNR.Launcher.UpdateManifestBinaryItem", true);
+                    var sameDayStatic = Activator.CreateInstance(binItemType);
+                    binItemType.GetField("Updated").SetValue(sameDayStatic, "2026-12-06");
+                    binItemType.GetField("Url").SetValue(sameDayStatic, opRollingUrl);
+                    binItemType.GetField("Sha256").SetValue(sameDayStatic, staleSha);
+                    Check(!(bool)isStaleOpMethod.Invoke(null, new object[] { sameDayStatic, opBundled, "" }),
+                        "Freshness guard allows same-day static manifest update");
+                    Check(!(bool)isStaleOpMethod.Invoke(null, new object[] { parsedOp, opBundled, "" }),
+                        "Freshness guard does not suppress authoritative live github-rolling digest");
+
+                    var opState = stateField.GetValue(opMgr);
+                    var opManifest = opState.GetType().GetField("Manifest").GetValue(opState);
+                    opManifest.GetType().GetField("OptiPatcher").SetValue(opManifest, parsedOp);
+                    var snapLiveOp = getSnapMethod.Invoke(opMgr, new object[] { true, opPkg, null });
+                    Check((bool)Member(snapLiveOp, "OptiPatcherUpdateAvailable") &&
+                          (string)Member(snapLiveOp, "OptiPatcherRemoteUpdated") == "2026-12-05",
+                        "Live github-rolling OptiPatcher digest flags OptiPatcherUpdateAvailable when local SHA differs");
+
+                    var shouldForceMethod = _controller.GetType().GetMethod("ShouldForceCheckOnRowAction", BindingFlags.Static | BindingFlags.NonPublic);
+                    var snapType = asm.GetType("OptScalerNR.Launcher.UpdateStatusSnapshot", true);
+                    var idleSnap = Activator.CreateInstance(snapType);
+                    snapType.GetField("CheckedAt").SetValue(idleSnap, 1796500000L);
+                    snapType.GetField("State").SetValue(idleSnap, "ok");
+                    snapType.GetField("OpenRrUpdateAvailable").SetValue(idleSnap, false);
+                    snapType.GetField("OptiPatcherUpdateAvailable").SetValue(idleSnap, false);
+                    Check((bool)shouldForceMethod.Invoke(null, new object[] { idleSnap, "openrr" }) &&
+                          (bool)shouldForceMethod.Invoke(null, new object[] { idleSnap, "optipatcher" }) &&
+                          (bool)shouldForceMethod.Invoke(null, new object[] { idleSnap, "all" }),
+                        "ShouldForceCheckOnRowAction returns true for idle component rows, optipatcher, and all");
+
+                    snapType.GetField("OpenRrUpdateAvailable").SetValue(idleSnap, true);
+                    snapType.GetField("OptiPatcherUpdateAvailable").SetValue(idleSnap, true);
+                    Check(!(bool)shouldForceMethod.Invoke(null, new object[] { idleSnap, "openrr" }) &&
+                          (bool)shouldForceMethod.Invoke(null, new object[] { idleSnap, "optipatcher" }),
+                        "ShouldForceCheckOnRowAction skips redundant check on non-rolling active row while keeping optipatcher live-checked");
+                }
+                finally
+                {
+                    if (opMgr is IDisposable) ((IDisposable)opMgr).Dispose();
+                }
             }
             finally
             {

@@ -1258,6 +1258,151 @@ class TestUpdates(unittest.TestCase):
             self.assertFalse((pkg_root / res["backup"]).exists())
             self.assertEqual(json.loads((pkg_root / "OptiScaler-NR-package.json").read_text())["version"], "2.1.1-alpha6")
 
+    def test_optipatcher_live_rolling_freshness_guard_and_idle_row_force_check(self):
+        import datetime as _dt
+        from unittest import mock
+
+        pe_buf = bytearray(4096)
+        pe_buf[0:2] = b"MZ"
+        struct.pack_into("<I", pe_buf, 0x3C, 0x80)
+        pe_buf[0x80:0x84] = b"PE\x00\x00"
+        struct.pack_into("<HHIIIHH", pe_buf, 0x84, 0x8664, 1, 0, 0, 0, 240, 0x2002)
+        struct.pack_into("<H", pe_buf, 0x98, 0x020B)
+        pe64_old = bytes(pe_buf)
+        pe_buf_new = bytearray(pe_buf)
+        pe_buf_new[-4:] = b"NEW1"
+        pe64_new = bytes(pe_buf_new)
+        sha_old = hashlib.sha256(pe64_old).hexdigest()
+        sha_new = hashlib.sha256(pe64_new).hexdigest()
+
+        # 1) Parse GitHub releases/tags/rolling JSON (valid + fail-closed cases)
+        rolling_json = json.dumps({
+            "tag_name": "rolling",
+            "draft": False,
+            "published_at": "2026-12-01T00:00:00Z",
+            "assets": [{
+                "name": "OptiPatcher.asi",
+                "browser_download_url": updates.OPTIPATCHER_ROLLING_URL,
+                "digest": f"sha256:{sha_new}",
+                "updated_at": "2026-12-05T21:15:35Z",
+            }],
+        })
+        parsed = updates.parse_optipatcher_rolling_release_json(rolling_json, "2.1.1-alpha4")
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["sha256"], sha_new)
+        self.assertEqual(parsed["updated"], "2026-12-05")
+        self.assertEqual(parsed["url"], updates.OPTIPATCHER_ROLLING_URL)
+        self.assertEqual(parsed["source"], updates.OPTIPATCHER_LIVE_SOURCE_TAG)
+        self.assertEqual(parsed["minLauncherVersion"], "2.1.1-alpha4")
+
+        for bad_payload in (
+            json.dumps({"tag_name": "rolling", "draft": True, "assets": [{"name": "OptiPatcher.asi", "browser_download_url": updates.OPTIPATCHER_ROLLING_URL, "digest": f"sha256:{sha_new}"}]}),
+            json.dumps({"tag_name": "rolling", "draft": False, "assets": [{"name": "OptiPatcher.asi", "browser_download_url": updates.OPTIPATCHER_ROLLING_URL}]}),
+            json.dumps({"tag_name": "rolling", "draft": False, "assets": [{"name": "OptiPatcher.asi", "browser_download_url": updates.OPTIPATCHER_ROLLING_URL, "digest": "sha256:badhex"}]}),
+            json.dumps({"tag_name": "rolling", "draft": False, "assets": [{"name": "OptiPatcher.asi", "browser_download_url": "https://evil.example.com/OptiPatcher.asi", "digest": f"sha256:{sha_new}"}]}),
+        ):
+            self.assertIsNone(updates.parse_optipatcher_rolling_release_json(bad_payload))
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            pkg_root = d / "pkg"
+            (pkg_root / "optiscaler" / "release").mkdir(parents=True)
+            (pkg_root / "optiscaler" / "asi").mkdir(parents=True)
+            (pkg_root / "reshade").mkdir(parents=True)
+            (pkg_root / "VERSION").write_text("2.3.1-alpha1\n", encoding="utf-8")
+            (pkg_root / "OptiScaler-NR-package.json").write_text(json.dumps({
+                "version": "2.3.1-alpha1", "arch": "x86_64", "bits": 64,
+                "upstreamVersion": "0.1.1m1", "openrrVersion": "0.1.8plus2", "cameraFiltersVersion": "3.1.2",
+            }), encoding="utf-8")
+            (pkg_root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI")
+            (pkg_root / "optiscaler" / "asi" / "openrr-amd.asi").write_bytes(pe64_old)
+            (pkg_root / "optiscaler" / "asi" / "CameraFilters.asi").write_bytes(pe64_old)
+            op_bundled = pkg_root / "optiscaler" / "asi" / "OptiPatcher.asi"
+            op_bundled.write_bytes(pe64_old)
+            # Set local bundled OptiPatcher.asi mtime to 2026-12-06 UTC (newer than static 2026-12-04 manifest)
+            ts_dec06 = _dt.datetime(2026, 12, 6, 12, 0, 0, tzinfo=_dt.timezone.utc).timestamp()
+            os.utime(op_bundled, (ts_dec06, ts_dec06))
+
+            pkg = Package(pkg_root)
+            mgr = updates.UpdateManager(d / "cache", pkg)
+
+            static_manifest = {
+                "schema": 1,
+                "generated": "2026-12-05",
+                "launcher": {"stable": {"version": "2.1.0", "tag": "v2.1.0"}},
+                "openrr": {
+                    "version": "0.1.8plus2",
+                    "layoutSchema": 1,
+                    "updated": "2026-12-05",
+                    "url": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v0.1.8plus2/OpenRR-v0.1.8plus2-OptiScaler.zip",
+                    "sha256": "a" * 64,
+                },
+                "optipatcher": {
+                    "version": "v0.42-rolling",
+                    "updated": "2026-12-04",
+                    "url": updates.OPTIPATCHER_ROLLING_URL,
+                    "sha256": "b" * 64,
+                    "minLauncherVersion": "2.1.1-alpha4",
+                },
+            }
+
+            calls = []
+            api_mode = {"mode": "live"}
+
+            def fake_http(url, max_bytes, timeout=15.0, mirror="", etag="", proxy=None, allow_custom_origin=False, same_host_only=False):
+                calls.append((url, etag))
+                if url == updates.MANIFEST_URL:
+                    return 200, json.dumps(static_manifest).encode("utf-8"), {"ETag": '"mf-1"'}
+                if url == updates.OPTIPATCHER_ROLLING_API_URL:
+                    if api_mode["mode"] == "live":
+                        return 200, rolling_json.encode("utf-8"), {"ETag": '"op-etag-1"'}
+                    if api_mode["mode"] == "304":
+                        self.assertEqual(etag, '"op-etag-1"')
+                        return 304, None, {"ETag": '"op-etag-1"'}
+                    raise RuntimeError("HTTP 403 rate limit")
+                if url == updates.OPTIPATCHER_ROLLING_URL:
+                    return 200, pe64_new, {}
+                raise RuntimeError(f"unexpected url: {url}")
+
+            with mock.patch.object(updates, "_network_disabled", return_value=False), \
+                 mock.patch.object(updates, "_http_get_bytes", side_effect=fake_http), \
+                 mock.patch.object(updates, "_head_releases_latest_tag", return_value=None):
+                # 2) Live rolling resolution overrides stale static manifest & caches ETag
+                st1 = mgr.check(force=True)
+                self.assertEqual(st1["state"], "ok")
+                self.assertTrue(st1["items"]["optipatcher"]["updateAvailable"])
+                self.assertEqual(st1["items"]["optipatcher"]["remoteSha"], sha_new[:12])
+                self.assertEqual(st1["items"]["optipatcher"]["remoteUpdated"], "2026-12-05")
+
+                # 3) Second check gets 304 from GitHub rolling API (0 quota) and keeps live digest even if manifest returned 200
+                api_mode["mode"] = "304"
+                st2 = mgr.check(force=True)
+                self.assertTrue(st2["items"]["optipatcher"]["updateAvailable"])
+                self.assertEqual(st2["items"]["optipatcher"]["remoteSha"], sha_new[:12])
+
+                # 4) API failure falls back to static manifest; freshness guard suppresses false update (2026-12-04 < local 2026-12-06)
+                api_mode["mode"] = "error"
+                st3 = mgr.check(force=True)
+                self.assertFalse(st3["items"]["optipatcher"]["updateAvailable"])
+                self.assertEqual(st3["items"]["optipatcher"]["remoteUpdated"], "2026-12-04")
+
+                # 5) Idle row "Check" forces a network re-check bypassing 6h cooldown and does NOT auto-apply when no update exists
+                before_calls = len(calls)
+                res_idle = mgr.apply("openrr")
+                self.assertGreater(len(calls), before_calls)
+                self.assertEqual(res_idle["updated"], [])
+                self.assertEqual(res_idle["skipped"], ["openrr"])
+
+                # 6) Idle optipatcher row click forces network re-check, resolves live rolling digest, downloads & verifies PE64 + SHA-256
+                api_mode["mode"] = "live"
+                before_calls = len(calls)
+                res_op = mgr.apply("optipatcher")
+                self.assertGreater(len(calls), before_calls)
+                self.assertEqual(res_op["updated"], ["optipatcher"])
+                self.assertEqual(res_op["status"]["items"]["optipatcher"]["localSha"], sha_new[:12])
+                self.assertFalse(res_op["status"]["items"]["optipatcher"]["updateAvailable"])
+                self.assertEqual(mgr.active_optipatcher_path().read_bytes(), pe64_new)
+
     def test_multi_source_sanitizers_selection_and_isolation(self):
         import io as _io
         import tarfile as _tf

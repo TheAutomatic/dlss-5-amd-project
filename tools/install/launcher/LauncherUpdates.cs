@@ -89,6 +89,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "draft")] public bool Draft = false;
         [DataMember(Name = "prerelease")] public bool Prerelease = false;
         [DataMember(Name = "published_at")] public string PublishedAt = null;
+        [DataMember(Name = "updated_at")] public string UpdatedAt = null;
         [DataMember(Name = "assets")] public GitHubAssetDto[] Assets = null;
     }
 
@@ -98,6 +99,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "name")] public string Name = null;
         [DataMember(Name = "browser_download_url")] public string BrowserDownloadUrl = null;
         [DataMember(Name = "digest")] public string Digest = null;
+        [DataMember(Name = "updated_at")] public string UpdatedAt = null;
     }
 
     [DataContract]
@@ -176,6 +178,8 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "lastStatus", EmitDefaultValue = false)] public string LastStatus;
         [DataMember(Name = "lastError", EmitDefaultValue = false)] public string LastError;
         [DataMember(Name = "manifestEtag", EmitDefaultValue = false)] public string ManifestEtag;
+        [DataMember(Name = "optiPatcherEtag", EmitDefaultValue = false)] public string OptiPatcherEtag;
+        [DataMember(Name = "optiPatcherLive", EmitDefaultValue = false)] public UpdateManifestBinaryItem OptiPatcherLive;
         [DataMember(Name = "directMetadata", EmitDefaultValue = false)] public bool DirectMetadata;
         [DataMember(Name = "fallbackStableTag", EmitDefaultValue = false)] public string FallbackStableTag;
         [DataMember(Name = "sourceManifestUrl", EmitDefaultValue = false)] public string SourceManifestUrl;
@@ -313,6 +317,9 @@ namespace OptScalerNR.Launcher
         public const string DlssnrGitLabPresetUrl = "https://gitlab.com/mochizuki0323/DLSSNR-AMD";
         public const string CameraFiltersUpstreamUrl = "https://github.com/D-PhoebeFOX/CameraFilters";
         public const string CameraFiltersForkUrl = "https://github.com/TheAutomatic/CameraFilters";
+        public const string OptiPatcherRollingUrl = "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi";
+        public const string OptiPatcherRollingApiUrl = "https://api.github.com/repos/optiscaler/OptiPatcher/releases/tags/rolling";
+        public const string OptiPatcherLiveSourceTag = "github-rolling";
 
         const long CooldownSeconds = 6 * 3600;
         const int MaxRedirects = 5;
@@ -492,6 +499,8 @@ namespace OptScalerNR.Launcher
                 {
                     _state.Manifest = null;
                     _state.FallbackStableTag = "";
+                    _state.OptiPatcherEtag = "";
+                    _state.OptiPatcherLive = null;
                     _dlssnrSourceError = "";
                     _cameraFiltersSourceError = "";
                 }
@@ -1251,6 +1260,110 @@ namespace OptScalerNR.Launcher
             if (DateTime.TryParseExact(raw.Trim(), new[] { "yyyy-MM-ddTHH:mm:ssZ", "yyyy-MM-dd" }, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out dt))
                 return (long)(dt - UnixEpoch).TotalSeconds;
             return 0;
+        }
+
+        static bool TryParseIsoDateUtc(string raw, out DateTime dtUtc, out bool hasTime)
+        {
+            dtUtc = DateTime.MinValue;
+            hasTime = false;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            var s = raw.Trim();
+            if (DateTime.TryParseExact(s, new[] { "yyyy-MM-ddTHH:mm:ssZ", "yyyy-MM-ddTHH:mm:ss.fffZ" }, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out dtUtc))
+            {
+                hasTime = true;
+                return true;
+            }
+            if (DateTime.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out dtUtc))
+            {
+                hasTime = false;
+                return true;
+            }
+            return false;
+        }
+
+        static string ExtractIsoDatePrefix(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            var s = raw.Trim();
+            if (s.Length >= 10)
+            {
+                DateTime dt;
+                var prefix = s.Substring(0, 10);
+                if (DateTime.TryParseExact(prefix, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out dt))
+                    return prefix;
+            }
+            return "";
+        }
+
+        public static bool IsDefaultOptiPatcherRollingUrl(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            return string.Equals(url.Trim(), OptiPatcherRollingUrl, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static UpdateManifestBinaryItem ParseOptiPatcherRollingReleaseJson(string json, string minLauncherVersion = "")
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            GitHubReleaseDto rel;
+            try { rel = JsonUtil.Read<GitHubReleaseDto>(json); }
+            catch { return null; }
+            if (rel == null || rel.Draft || rel.Assets == null || rel.Assets.Length == 0) return null;
+            for (var i = 0; i < rel.Assets.Length; i++)
+            {
+                var a = rel.Assets[i];
+                if (a == null) continue;
+                if (!string.Equals((a.Name ?? "").Trim(), "OptiPatcher.asi", StringComparison.OrdinalIgnoreCase)) continue;
+                var url = (a.BrowserDownloadUrl ?? "").Trim();
+                if (!IsAllowedManifestTargetUrl("optipatcher", url, null)) return null;
+                var digest = (a.Digest ?? "").Trim();
+                if (!digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) return null;
+                var sha = digest.Substring(7).Trim().ToLowerInvariant();
+                if (!Sha256Regex.IsMatch(sha)) return null;
+                var updated = ExtractIsoDatePrefix(a.UpdatedAt);
+                if (string.IsNullOrEmpty(updated)) updated = ExtractIsoDatePrefix(rel.UpdatedAt);
+                if (string.IsNullOrEmpty(updated)) updated = ExtractIsoDatePrefix(rel.PublishedAt);
+                return new UpdateManifestBinaryItem
+                {
+                    Version = !string.IsNullOrEmpty(updated) ? ("rolling-" + updated) : "rolling",
+                    Updated = updated,
+                    Url = url,
+                    Sha256 = sha,
+                    MinLauncherVersion = minLauncherVersion ?? "",
+                    Source = OptiPatcherLiveSourceTag
+                };
+            }
+            return null;
+        }
+
+        public static bool IsOptiPatcherStaticFallbackStale(UpdateManifestBinaryItem remoteOp, string activePath, string cachedMetaUpdated)
+        {
+            if (remoteOp == null) return false;
+            if (string.Equals(remoteOp.Source ?? "", OptiPatcherLiveSourceTag, StringComparison.OrdinalIgnoreCase)) return false;
+            if (string.IsNullOrWhiteSpace(remoteOp.Updated) || string.IsNullOrWhiteSpace(activePath)) return false;
+            DateTime remoteDt;
+            bool remoteHasTime;
+            if (!TryParseIsoDateUtc(remoteOp.Updated, out remoteDt, out remoteHasTime)) return false;
+            try
+            {
+                if (!File.Exists(activePath) || IsReparsePoint(activePath)) return false;
+                var localUtc = File.GetLastWriteTimeUtc(activePath);
+                DateTime metaDt;
+                bool metaHasTime;
+                if (TryParseIsoDateUtc(cachedMetaUpdated, out metaDt, out metaHasTime))
+                {
+                    if (remoteHasTime)
+                    {
+                        var cmpMeta = metaHasTime ? metaDt : metaDt.Date;
+                        if (cmpMeta > localUtc) localUtc = cmpMeta;
+                    }
+                    else
+                    {
+                        if (metaDt.Date > localUtc.Date) localUtc = metaDt.Date;
+                    }
+                }
+                return remoteHasTime ? (remoteDt < localUtc) : (remoteDt.Date < localUtc.Date);
+            }
+            catch { return false; }
         }
 
         // --- Safe Zip Extraction (compatible with .NET 4.5+, no ExternalAttributes) ---
@@ -2508,16 +2621,6 @@ namespace OptScalerNR.Launcher
                 var remoteOp = manifest != null ? manifest.OptiPatcher : null;
                 snap.OptiPatcherHasOverride = !string.IsNullOrEmpty(cachedOp);
                 snap.OptiPatcherLocalSha = activeOpSha.Length >= 12 ? activeOpSha.Substring(0, 12) : activeOpSha;
-                snap.OptiPatcherCompatible = remoteOp == null || MeetsMinVersion(remoteOp.MinLauncherVersion);
-                if (remoteOp != null)
-                {
-                    snap.OptiPatcherRemoteVersion = remoteOp.Version ?? "";
-                    snap.OptiPatcherRemoteUpdated = remoteOp.Updated ?? "";
-                    snap.OptiPatcherUpdateAvailable = snap.OptiPatcherCompatible &&
-                        !string.IsNullOrEmpty(remoteOp.Sha256) &&
-                        !string.IsNullOrEmpty(activeOpSha) &&
-                        !string.Equals(activeOpSha, remoteOp.Sha256, StringComparison.OrdinalIgnoreCase);
-                }
                 if (snap.OptiPatcherHasOverride && File.Exists(_optiPatcherMetaPath))
                 {
                     try
@@ -2526,6 +2629,19 @@ namespace OptScalerNR.Launcher
                         if (meta != null) snap.OptiPatcherOverrideUpdated = meta.Updated ?? "";
                     }
                     catch { }
+                }
+                snap.OptiPatcherCompatible = remoteOp == null || MeetsMinVersion(remoteOp.MinLauncherVersion);
+                if (remoteOp != null)
+                {
+                    snap.OptiPatcherRemoteVersion = remoteOp.Version ?? "";
+                    snap.OptiPatcherRemoteUpdated = remoteOp.Updated ?? "";
+                    var staleStaticOp = (!isCustomManifest || IsDefaultOptiPatcherRollingUrl(remoteOp.Url)) &&
+                        IsOptiPatcherStaticFallbackStale(remoteOp, activeOp, snap.OptiPatcherOverrideUpdated);
+                    snap.OptiPatcherUpdateAvailable = snap.OptiPatcherCompatible &&
+                        !staleStaticOp &&
+                        !string.IsNullOrEmpty(remoteOp.Sha256) &&
+                        !string.IsNullOrEmpty(activeOpSha) &&
+                        !string.Equals(activeOpSha, remoteOp.Sha256, StringComparison.OrdinalIgnoreCase);
                 }
 
                 // Presets overlay
@@ -2751,6 +2867,46 @@ namespace OptScalerNR.Launcher
             }
         }
 
+        void ResolveLiveOptiPatcherRolling(
+            string prevEtag,
+            UpdateManifestBinaryItem prevLive,
+            UpdateProxyConfig cleanProxy,
+            out UpdateManifestBinaryItem liveOut,
+            out string newEtagOut)
+        {
+            liveOut = null;
+            newEtagOut = prevEtag ?? "";
+            try
+            {
+                var res = FetchHttps(OptiPatcherRollingApiUrl, "GET", MaxJsonBytes, 12000, "", prevEtag ?? "", cleanProxy, true, true);
+                if (res.StatusCode == 304 && prevLive != null &&
+                    !string.IsNullOrEmpty(prevLive.Sha256) && Sha256Regex.IsMatch(prevLive.Sha256.ToLowerInvariant()) &&
+                    IsAllowedManifestTargetUrl("optipatcher", prevLive.Url, null))
+                {
+                    liveOut = new UpdateManifestBinaryItem
+                    {
+                        Version = prevLive.Version ?? "",
+                        Updated = prevLive.Updated ?? "",
+                        Url = prevLive.Url,
+                        Sha256 = prevLive.Sha256.ToLowerInvariant(),
+                        MinLauncherVersion = prevLive.MinLauncherVersion ?? "",
+                        Source = OptiPatcherLiveSourceTag
+                    };
+                    return;
+                }
+                if (res.StatusCode == 200 && res.Body != null)
+                {
+                    var parsed = ParseOptiPatcherRollingReleaseJson(Encoding.UTF8.GetString(res.Body));
+                    if (parsed != null)
+                    {
+                        liveOut = parsed;
+                        newEtagOut = res.ETag ?? "";
+                    }
+                }
+            }
+            catch { }
+        }
+
         public Task<UpdateStatusSnapshot> CheckAsync(bool force, bool includePrerelease, string mirror, string packageRoot, ProxyRecommendations recommendations, UpdateProxyConfig proxy)
         {
             return Task.Run(delegate
@@ -2762,11 +2918,15 @@ namespace OptScalerNR.Launcher
                     string customManifest;
                     string dnrSrc;
                     string cfSrc;
+                    string prevOpEtag;
+                    UpdateManifestBinaryItem prevOpLive;
                     lock (_gate)
                     {
                         customManifest = _customManifestUrl ?? "";
                         dnrSrc = _dlssnrSource ?? "";
                         cfSrc = _cameraFiltersSource ?? "";
+                        prevOpEtag = _state.OptiPatcherEtag ?? "";
+                        prevOpLive = _state.OptiPatcherLive;
                         var now = NowUnix();
                         if (!force && _state.CheckedAt > 0 && (now - _state.CheckedAt) < CooldownSeconds && _state.LastStatus == "ok")
                             return GetSnapshot(includePrerelease, packageRoot, recommendations);
@@ -2809,6 +2969,15 @@ namespace OptScalerNR.Launcher
                         catch { }
                     }
 
+                    var baseOp = manifest != null ? manifest.OptiPatcher : null;
+                    UpdateManifestBinaryItem liveOp = null;
+                    var newOpEtag = prevOpEtag;
+                    if (manifest != null && !isCustomManifest &&
+                        (baseOp == null || string.IsNullOrWhiteSpace(baseOp.Url) || IsDefaultOptiPatcherRollingUrl(baseOp.Url)))
+                    {
+                        ResolveLiveOptiPatcherRolling(prevOpEtag, prevOpLive, cleanProxy, out liveOp, out newOpEtag);
+                    }
+
                     var manifestFetched = manifest != null;
                     UpdateManifestDlssnrItem directDnr = null;
                     UpdateManifestBinaryItem directCf = null;
@@ -2835,14 +3004,24 @@ namespace OptScalerNR.Launcher
                         }
                         _dlssnrSourceError = dnrErr;
                         _cameraFiltersSourceError = cfErr;
-                        if (manifest == null && (directDnr != null || directCf != null) && _state.Manifest != null)
+                        if (manifest == null && (directDnr != null || directCf != null || liveOp != null) && _state.Manifest != null)
                             manifest = _state.Manifest;
-                        if (manifest == null && (directDnr != null || directCf != null))
+                        if (manifest == null && (directDnr != null || directCf != null || liveOp != null))
                             manifest = new UpdateManifestDocument { Schema = 1, Launcher = new UpdateManifestLauncher() };
+                        if (liveOp != null)
+                        {
+                            var minVer = (manifest != null && manifest.OptiPatcher != null && !string.IsNullOrEmpty(manifest.OptiPatcher.MinLauncherVersion))
+                                ? manifest.OptiPatcher.MinLauncherVersion
+                                : (liveOp.MinLauncherVersion ?? "");
+                            liveOp.MinLauncherVersion = minVer;
+                            _state.OptiPatcherLive = liveOp;
+                            _state.OptiPatcherEtag = newOpEtag;
+                        }
                         if (manifest != null)
                         {
                             if (!string.IsNullOrEmpty(dnrSrc)) manifest.Dlssnr = directDnr;
                             if (!string.IsNullOrEmpty(cfSrc)) manifest.CameraFilters = directCf;
+                            if (liveOp != null) manifest.OptiPatcher = liveOp;
                         }
 
                         if (manifest != null)
@@ -2983,12 +3162,25 @@ namespace OptScalerNR.Launcher
                     var spec = manifest.OptiPatcher;
                     if (spec == null) throw new InvalidOperationException("No OptiPatcher entry in manifest.");
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
-                    if (!IsAllowedManifestTargetUrl("optipatcher", spec.Url, manifestUrl) || !Sha256Regex.IsMatch(spec.Sha256))
+                    if (!IsAllowedManifestTargetUrl("optipatcher", spec.Url, manifestUrl) || string.IsNullOrEmpty(spec.Sha256) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid OptiPatcher manifest entry.");
                     var cachedOp = ResolveActiveOptiPatcherPath(packageRoot);
                     var activeOp = cachedOp ?? ResolveBundledOptiPatcherPath(packageRoot);
                     var activeOpSha = Sha256File(activeOp);
                     if (!string.IsNullOrEmpty(activeOpSha) && string.Equals(activeOpSha, spec.Sha256, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    var cachedOpMetaUpdated = "";
+                    if (!string.IsNullOrEmpty(cachedOp) && File.Exists(_optiPatcherMetaPath))
+                    {
+                        try
+                        {
+                            var opMeta = JsonUtil.Read<CachedBinaryMeta>(File.ReadAllText(_optiPatcherMetaPath, Encoding.UTF8));
+                            if (opMeta != null) cachedOpMetaUpdated = opMeta.Updated ?? "";
+                        }
+                        catch { }
+                    }
+                    if ((!isCustomManifest || IsDefaultOptiPatcherRollingUrl(spec.Url)) &&
+                        IsOptiPatcherStaticFallbackStale(spec, activeOp, cachedOpMetaUpdated))
                         return false;
                     EnsureUpdatesDirWritable();
                     var data = DownloadWithFallback(spec.Url, MaxBinaryBytes, 25000, cleanMirror, cleanProxy, isCustomManifest);
@@ -3032,6 +3224,8 @@ namespace OptScalerNR.Launcher
                     if (!IsAllowedManifestTargetUrl("launcherOverrides", spec.Url, manifestUrl) || !Sha256Regex.IsMatch(spec.Sha256))
                         throw new InvalidOperationException("Invalid launcherOverrides manifest entry.");
                     if (recommendations == null) throw new InvalidOperationException("Recommendation catalog unavailable.");
+                    if (spec.Revision <= recommendations.OverrideRevision)
+                        return false;
                     var data = DownloadWithFallback(spec.Url, MaxJsonBytes, 15000, cleanMirror, cleanProxy, isCustomManifest);
                     var actual = Sha256Hex(data);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))

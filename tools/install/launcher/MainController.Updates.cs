@@ -864,16 +864,47 @@ namespace OptScalerNR.Launcher
             SetStatus("当前启动器目录不可写入，请将启动器文件夹移动到其他位置后再试。", "Launcher folder is read-only. Move it to a writable location and retry.");
         }
 
+        internal static bool IsTargetUpdateAvailable(UpdateStatusSnapshot snap, string target)
+        {
+            if (snap == null || string.IsNullOrEmpty(target)) return false;
+            if (target == "dlssnr") return snap.DlssnrUpdateAvailable;
+            if (target == "openrr") return snap.OpenRrUpdateAvailable;
+            if (target == "opensr") return snap.OpenSrUpdateAvailable;
+            if (target == "cameraFilters") return snap.CameraFiltersUpdateAvailable;
+            if (target == "rtxRemixMc") return snap.RtxMcUpdateAvailable;
+            if (target == "redrt") return snap.RedRtUpdateAvailable;
+            if (target == "optipatcher") return snap.OptiPatcherUpdateAvailable;
+            if (target == "presetsOverlay") return snap.PresetsUpdateAvailable;
+            if (target == "launcherOverrides") return snap.OverridesUpdateAvailable;
+            return false;
+        }
+
+        internal static bool ShouldForceCheckOnRowAction(UpdateStatusSnapshot snap, string target)
+        {
+            if (snap == null || snap.CheckedAt <= 0 || snap.State != "ok") return true;
+            if (target == "all" || target == "optipatcher") return true;
+            return !IsTargetUpdateAvailable(snap, target);
+        }
+
         async void RunApplyUpdateAsync(string target)
         {
             if (_updates == null || _updatesChecking || !string.IsNullOrEmpty(_updatesBusyTarget) || _writeBusy) return;
+            var forceCheck = ShouldForceCheckOnRowAction(_lastUpdateSnapshot, target);
             _updatesBusyTarget = target;
             RefreshUpdatesUi();
             try
             {
                 var proxy = CurrentUpdateProxy();
-                await _updates.CheckAsync(false, EffectiveIncludePrerelease, _githubMirror, _packageRoot, _recommendations, proxy);
+                var snapAfterCheck = await _updates.CheckAsync(forceCheck, EffectiveIncludePrerelease, _githubMirror, _packageRoot, _recommendations, proxy);
                 if (_window.Dispatcher.HasShutdownStarted) return;
+                _lastUpdateSnapshot = snapAfterCheck;
+                if (forceCheck &&
+                    (snapAfterCheck.State == "offline" || snapAfterCheck.State == "error") &&
+                    (target == "all" || !IsTargetUpdateAvailable(snapAfterCheck, target)))
+                {
+                    SetStatus("检查更新失败（网络不可达），可稍后重试或配置代理/加速。", "Update check failed (offline). Retry later or configure proxy/mirror.");
+                    return;
+                }
 
                 if (target == "all")
                 {

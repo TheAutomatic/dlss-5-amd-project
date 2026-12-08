@@ -1634,10 +1634,12 @@ const ACT = {
   },
   async 'upd-apply'(el) {
     const target = el.dataset.target || '';
-    if (!target || S.updBusy) return;
+    if (!target || S.updBusy || S.updChecking) return;
+    const item = ((S.updates && S.updates.items) || {})[target] || {};
+    const forceCheck = !item.updateAvailable || target === 'optipatcher';
     S.updBusy = target; renderDialog();
     try {
-      const r = await api('/api/updates/apply', { target });
+      const r = await api('/api/updates/apply', { target, forceCheck });
       S.updates = r.updates || S.updates;
       if (S.info) {
         S.info.updates = S.updates;
@@ -1650,10 +1652,10 @@ const ACT = {
     finally { S.updBusy = ''; renderDialog(); }
   },
   async 'upd-apply-all'() {
-    if (S.updBusy) return;
+    if (S.updBusy || S.updChecking) return;
     S.updBusy = 'all'; renderDialog();
     try {
-      const r = await api('/api/updates/apply', { target: 'all' });
+      const r = await api('/api/updates/apply', { target: 'all', forceCheck: true });
       S.updates = r.updates || S.updates;
       if (S.info) {
         S.info.updates = S.updates;
@@ -1671,7 +1673,7 @@ const ACT = {
   },
   async 'upd-reset'(el) {
     const target = el.dataset.target || '';
-    if (!target || S.updBusy) return;
+    if (!target || S.updBusy || S.updChecking) return;
     S.updBusy = target; renderDialog();
     try {
       const r = await api('/api/updates/reset', { target });

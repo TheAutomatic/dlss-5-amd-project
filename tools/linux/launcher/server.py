@@ -727,9 +727,12 @@ class Handler(BaseHTTPRequestHandler):
         inc_pre = self.app.include_prerelease(s)
         mirror = s.get("githubMirror") or ""
         proxy = self.app.proxy_config(s)
+        force_check = bool(b.get("forceCheck", False))
         try:
             with self.app.operation():
-                res = self.app.updates.apply(target=target, mirror=mirror, include_prerelease=inc_pre, proxy=proxy)
+                res = self.app.updates.apply(
+                    target=target, mirror=mirror, include_prerelease=inc_pre, proxy=proxy, force_check=force_check
+                )
         except ApiError:
             raise
         except ValueError as e:

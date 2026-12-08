@@ -70,6 +70,9 @@ NOTIFY_KEYS = ("launcher", "data", "dlssnr", "openrr", "cameraFilters")
 DLSSNR_GITLAB_PRESET_URL = "https://gitlab.com/mochizuki0323/DLSSNR-AMD"
 CAMERA_FILTERS_UPSTREAM_URL = "https://github.com/D-PhoebeFOX/CameraFilters"
 CAMERA_FILTERS_FORK_URL = "https://github.com/TheAutomatic/CameraFilters"
+OPTIPATCHER_ROLLING_URL = "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi"
+OPTIPATCHER_ROLLING_API_URL = "https://api.github.com/repos/optiscaler/OptiPatcher/releases/tags/rolling"
+OPTIPATCHER_LIVE_SOURCE_TAG = "github-rolling"
 
 _GITHUB_ORIGIN_HOSTS = frozenset({
     "github.com",
@@ -1162,6 +1165,109 @@ def _parse_iso_date_ts(s: Optional[str]) -> float:
     return 0.0
 
 
+def _parse_iso_date_utc(s: Optional[str]) -> tuple[Optional[datetime.datetime], bool]:
+    if not s or not isinstance(s, str):
+        return None, False
+    txt = s.strip()
+    for fmt, has_time in (("%Y-%m-%dT%H:%M:%SZ", True), ("%Y-%m-%dT%H:%M:%S.%fZ", True), ("%Y-%m-%d", False)):
+        try:
+            dt = datetime.datetime.strptime(txt, fmt).replace(tzinfo=datetime.timezone.utc)
+            return dt, has_time
+        except ValueError:
+            continue
+    return None, False
+
+
+def _extract_iso_date_prefix(s: Optional[str]) -> str:
+    if not s or not isinstance(s, str):
+        return ""
+    txt = s.strip()
+    if len(txt) >= 10:
+        prefix = txt[:10]
+        try:
+            datetime.datetime.strptime(prefix, "%Y-%m-%d")
+            return prefix
+        except ValueError:
+            return ""
+    return ""
+
+
+def is_default_optipatcher_rolling_url(url: Optional[str]) -> bool:
+    return bool(url and isinstance(url, str) and url.strip().lower() == OPTIPATCHER_ROLLING_URL.lower())
+
+
+def parse_optipatcher_rolling_release_json(raw_json: str, min_launcher_version: str = "") -> Optional[dict]:
+    if not raw_json or not isinstance(raw_json, str):
+        return None
+    try:
+        rel = json.loads(raw_json)
+    except ValueError:
+        return None
+    if not isinstance(rel, dict) or rel.get("draft"):
+        return None
+    assets = rel.get("assets")
+    if not isinstance(assets, list) or not assets:
+        return None
+    for a in assets:
+        if not isinstance(a, dict):
+            continue
+        if str(a.get("name") or "").strip().lower() != "optipatcher.asi":
+            continue
+        url = str(a.get("browser_download_url") or "").strip()
+        if not _is_allowed_manifest_target_url("optipatcher", url, ""):
+            return None
+        digest = str(a.get("digest") or "").strip()
+        if not digest.lower().startswith("sha256:"):
+            return None
+        sha = digest[7:].strip().lower()
+        if not _SHA256_RE.match(sha):
+            return None
+        updated = (
+            _extract_iso_date_prefix(a.get("updated_at"))
+            or _extract_iso_date_prefix(rel.get("updated_at"))
+            or _extract_iso_date_prefix(rel.get("published_at"))
+        )
+        return {
+            "version": f"rolling-{updated}" if updated else "rolling",
+            "updated": updated,
+            "url": url,
+            "sha256": sha,
+            "minLauncherVersion": str(min_launcher_version or ""),
+            "source": OPTIPATCHER_LIVE_SOURCE_TAG,
+        }
+    return None
+
+
+def is_optipatcher_static_fallback_stale(
+    remote_op: Optional[dict],
+    active_path: Optional[Path],
+    cached_meta_updated: str = "",
+) -> bool:
+    if not isinstance(remote_op, dict) or active_path is None:
+        return False
+    if str(remote_op.get("source") or "").lower() == OPTIPATCHER_LIVE_SOURCE_TAG:
+        return False
+    remote_dt, remote_has_time = _parse_iso_date_utc(remote_op.get("updated"))
+    if remote_dt is None:
+        return False
+    try:
+        if not active_path.is_file() or active_path.is_symlink():
+            return False
+        local_dt = datetime.datetime.fromtimestamp(active_path.stat().st_mtime, tz=datetime.timezone.utc)
+        meta_dt, meta_has_time = _parse_iso_date_utc(cached_meta_updated)
+        if meta_dt is not None:
+            if remote_has_time:
+                cmp_meta = meta_dt if meta_has_time else meta_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+                if cmp_meta > local_dt:
+                    local_dt = cmp_meta
+            else:
+                if meta_dt.date() > local_dt.date():
+                    local_dt = meta_dt
+        return (remote_dt < local_dt) if remote_has_time else (remote_dt.date() < local_dt.date())
+    except OSError:
+        return False
+
+
 def _clean_archive_relpath(raw: str) -> Optional[str]:
     if not raw or "\x00" in raw:
         raise ValueError("Archive entry contains NUL byte.")
@@ -1365,6 +1471,8 @@ class UpdateManager:
             if manifest_changed:
                 self._state["manifest"] = None
                 self._state["fallbackStableTag"] = ""
+                self._state["optiPatcherEtag"] = ""
+                self._state["optiPatcherLive"] = None
                 self._dlssnr_source_error = ""
                 self._camera_filters_source_error = ""
             if dnr_changed:
@@ -1870,21 +1978,27 @@ class UpdateManager:
             active_op = cached_op or bundled_op
             active_op_sha = _sha256_file(active_op) if active_op else ""
             remote_op = manifest.get("optipatcher") if isinstance(manifest, dict) else None
-            op_compat = self._min_version_ok((remote_op or {}).get("minLauncherVersion") or "")
-            op_avail = bool(
-                op_supported
-                and remote_op
-                and op_compat
-                and active_op_sha
-                and remote_op.get("sha256")
-                and active_op_sha.lower() != remote_op["sha256"].lower()
-            )
             op_meta = {}
             if cached_op and self._optipatcher_meta.is_file():
                 try:
                     op_meta = json.loads(self._optipatcher_meta.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     pass
+            op_compat = self._min_version_ok((remote_op or {}).get("minLauncherVersion") or "")
+            stale_static_op = bool(
+                remote_op
+                and (not bool(self._manifest_url) or is_default_optipatcher_rolling_url(remote_op.get("url")))
+                and is_optipatcher_static_fallback_stale(remote_op, active_op, str(op_meta.get("updated") or ""))
+            )
+            op_avail = bool(
+                op_supported
+                and remote_op
+                and op_compat
+                and not stale_static_op
+                and active_op_sha
+                and remote_op.get("sha256")
+                and active_op_sha.lower() != remote_op["sha256"].lower()
+            )
 
             # Presets overlay
             overlay_path = self.active_presets_overlay_path()
@@ -2121,6 +2235,44 @@ class UpdateManager:
         except Exception as e:
             return None, str(e)
 
+    def _resolve_live_optipatcher_rolling(
+        self,
+        prev_etag: str,
+        prev_live: Optional[dict],
+        clean_proxy: dict,
+    ) -> tuple[Optional[dict], str]:
+        new_etag = prev_etag or ""
+        try:
+            st, raw, hdrs = _http_get_bytes(
+                OPTIPATCHER_ROLLING_API_URL,
+                MAX_JSON_BYTES,
+                timeout=12.0,
+                etag=prev_etag or "",
+                proxy=clean_proxy,
+                allow_custom_origin=True,
+                same_host_only=True,
+            )
+            if st == 304 and isinstance(prev_live, dict):
+                prev_sha = str(prev_live.get("sha256") or "").lower()
+                prev_url = str(prev_live.get("url") or "")
+                if _SHA256_RE.match(prev_sha) and _is_allowed_manifest_target_url("optipatcher", prev_url, ""):
+                    return {
+                        "version": str(prev_live.get("version") or ""),
+                        "updated": str(prev_live.get("updated") or ""),
+                        "url": prev_url,
+                        "sha256": prev_sha,
+                        "minLauncherVersion": str(prev_live.get("minLauncherVersion") or ""),
+                        "source": OPTIPATCHER_LIVE_SOURCE_TAG,
+                    }, new_etag
+            elif st == 200 and raw is not None:
+                parsed = parse_optipatcher_rolling_release_json(raw.decode("utf-8"))
+                if parsed is not None:
+                    ret_etag = hdrs.get("ETag") or hdrs.get("etag") or ""
+                    return parsed, ret_etag
+        except Exception:
+            pass
+        return None, new_etag
+
     def check(
         self,
         force: bool = False,
@@ -2137,6 +2289,8 @@ class UpdateManager:
             custom_manifest = self._manifest_url
             dnr_src = self._dlssnr_source
             cf_src = self._camera_filters_source
+            prev_op_etag = str(self._state.get("optiPatcherEtag") or "")
+            prev_op_live = self._state.get("optiPatcherLive")
             if not force and last > 0 and (now - last) < COOLDOWN_SECONDS and self._state.get("lastStatus") == "ok":
                 return self.status(include_prerelease=include_prerelease)
 
@@ -2174,6 +2328,16 @@ class UpdateManager:
             except Exception:
                 pass
 
+        base_op = manifest.get("optipatcher") if isinstance(manifest, dict) else None
+        live_op = None
+        new_op_etag = prev_op_etag
+        if manifest is not None and not is_custom_manifest and (
+            not isinstance(base_op, dict)
+            or not str(base_op.get("url") or "").strip()
+            or is_default_optipatcher_rolling_url(base_op.get("url"))
+        ):
+            live_op, new_op_etag = self._resolve_live_optipatcher_rolling(prev_op_etag, prev_op_live, clean_proxy)
+
         manifest_fetched = manifest is not None
         direct_dnr = None
         direct_cf = None
@@ -2197,8 +2361,19 @@ class UpdateManager:
                 return self.status(include_prerelease=include_prerelease)
             self._dlssnr_source_error = dnr_err
             self._camera_filters_source_error = cf_err
-            if manifest is None and (direct_dnr is not None or direct_cf is not None):
+            if manifest is None and (direct_dnr is not None or direct_cf is not None or live_op is not None):
                 manifest = dict(self._state.get("manifest") or {"schema": 1, "launcher": {}})
+            if live_op is not None:
+                live_op = dict(live_op)
+                existing_op = manifest.get("optipatcher") if isinstance(manifest, dict) else None
+                min_ver = (
+                    str(existing_op.get("minLauncherVersion") or "")
+                    if isinstance(existing_op, dict) and existing_op.get("minLauncherVersion")
+                    else str(live_op.get("minLauncherVersion") or "")
+                )
+                live_op["minLauncherVersion"] = min_ver
+                self._state["optiPatcherLive"] = live_op
+                self._state["optiPatcherEtag"] = new_op_etag
             if manifest is not None:
                 manifest = dict(manifest)
                 if dnr_src:
@@ -2211,6 +2386,8 @@ class UpdateManager:
                         manifest["cameraFilters"] = direct_cf
                     else:
                         manifest.pop("cameraFilters", None)
+                if live_op is not None:
+                    manifest["optipatcher"] = live_op
 
             if manifest is not None:
                 self._state["manifest"] = manifest
@@ -2320,6 +2497,7 @@ class UpdateManager:
         mirror: str = "",
         include_prerelease: bool = False,
         proxy: Optional[dict] = None,
+        force_check: bool = False,
     ) -> dict:
         """Download, SHA-256 verify, validate, and atomically apply a hot-update target."""
         if target not in ("dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
@@ -2329,8 +2507,22 @@ class UpdateManager:
         if _network_disabled():
             raise RuntimeError("Network is disabled.")
 
-        if not self._state.get("manifest") or not self._state.get("checkedAt"):
-            self.check(force=True, include_prerelease=include_prerelease, mirror=clean_mirror, proxy=clean_proxy)
+        pre_status = self.status(include_prerelease=include_prerelease)
+        pre_items = pre_status.get("items") or {}
+        should_force_check = (
+            bool(force_check)
+            or not self._state.get("manifest")
+            or not self._state.get("checkedAt")
+            or pre_status.get("state") != "ok"
+            or target in ("all", "optipatcher")
+            or not bool((pre_items.get(target) or {}).get("updateAvailable"))
+        )
+        if should_force_check:
+            checked = self.check(force=True, include_prerelease=include_prerelease, mirror=clean_mirror, proxy=clean_proxy)
+            if checked.get("state") in ("offline", "error") and (
+                target == "all" or not bool(((checked.get("items") or {}).get(target) or {}).get("updateAvailable"))
+            ):
+                raise RuntimeError(checked.get("error") or "Unable to reach GitHub.")
 
         if target == "all":
             targets = ["dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "presetsOverlay", "optipatcher"]
@@ -2386,12 +2578,23 @@ class UpdateManager:
                 if not self.pkg or self.pkg.bits != 64:
                     return False
                 raise ValueError("OptiPatcher is only supported on 64-bit (x86_64) packages.")
-            url = spec["url"]
-            expected_sha = spec["sha256"].lower()
+            url = str(spec.get("url") or "")
+            expected_sha = str(spec.get("sha256") or "").lower()
             if not _is_allowed_manifest_target_url("optipatcher", url, manifest_url) or not _SHA256_RE.match(expected_sha):
                 raise ValueError("Invalid OptiPatcher manifest entry.")
-            active_op = self.active_optipatcher_path() or self._bundled_optipatcher_path()
+            cached_op = self.active_optipatcher_path()
+            active_op = cached_op or self._bundled_optipatcher_path()
             if active_op and _sha256_file(active_op).lower() == expected_sha:
+                return False
+            op_meta_updated = ""
+            if cached_op and self._optipatcher_meta.is_file():
+                try:
+                    op_meta_updated = str(json.loads(self._optipatcher_meta.read_text(encoding="utf-8")).get("updated") or "")
+                except (OSError, ValueError):
+                    pass
+            if (not is_custom_manifest or is_default_optipatcher_rolling_url(url)) and is_optipatcher_static_fallback_stale(
+                spec, active_op, op_meta_updated
+            ):
                 return False
             data = self._download_with_fallback(
                 url, MAX_ASI_BYTES, 25.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
@@ -2423,6 +2626,14 @@ class UpdateManager:
                 raise ValueError("Invalid presetsOverlay manifest entry.")
             cur_path = self.active_presets_overlay_path()
             if cur_path and _sha256_file(cur_path).lower() == expected_sha:
+                return False
+            active_rev = presets_mod.BASE_REVISION
+            if cur_path:
+                try:
+                    active_rev = int(json.loads(cur_path.read_text(encoding="utf-8")).get("revision") or presets_mod.BASE_REVISION)
+                except (OSError, ValueError):
+                    pass
+            if int(spec.get("revision") or 0) <= active_rev:
                 return False
             data = self._download_with_fallback(
                 url, MAX_JSON_BYTES, 15.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
