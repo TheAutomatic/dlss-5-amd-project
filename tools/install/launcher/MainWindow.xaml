@@ -1380,6 +1380,10 @@
                       <TextBlock x:Name="UpdatesHotHeading" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"/>
                     </DockPanel>
                   </Border>
+                  <Border x:Name="UpdatesErrorBanner" Margin="16,2,16,6" Padding="10,7" CornerRadius="6"
+                          Background="{DynamicResource ThemeWarningBg}" Visibility="Collapsed">
+                    <TextBlock x:Name="UpdatesErrorText" FontSize="11.5" Foreground="{DynamicResource ThemeWarning}" TextWrapping="Wrap"/>
+                  </Border>
 
                   <!-- Row 1: mochizuki -->
                   <Border Padding="16,6">

@@ -731,7 +731,56 @@ class _MemoryBioTlsStream:
             pass
 
 
-def _read_http_response(stream, method: str, max_bytes: int):
+class _DownloadWatchdog:
+    """Enforces an overall transfer deadline and low-speed stall breaker."""
+
+    def __init__(
+        self,
+        total_timeout: float,
+        enable_stall: bool,
+        stall_window_s: float = 15.0,
+        min_bytes_per_sec: float = 16384.0,
+    ):
+        self.total_timeout = max(1.0, float(total_timeout))
+        self.enable_stall = bool(enable_stall)
+        self.stall_window_s = max(1.0, float(stall_window_s))
+        self.min_bytes_per_sec = max(1.0, float(min_bytes_per_sec))
+        self._start = time.monotonic()
+        self._total_bytes = 0
+        self._win_start_s = 0.0
+        self._win_start_bytes = 0
+
+    def remaining(self) -> float:
+        rem = self.total_timeout - (time.monotonic() - self._start)
+        if rem <= 0.0:
+            raise TimeoutError(
+                f"Download timed out after {int(self.total_timeout)}s; check proxy or GitHub mirror."
+            )
+        return rem
+
+    def record(self, delta_bytes: int) -> None:
+        self.check_elapsed(time.monotonic() - self._start, delta_bytes)
+
+    def check_elapsed(self, elapsed_s: float, delta_bytes: int) -> None:
+        if delta_bytes > 0:
+            self._total_bytes += delta_bytes
+        if elapsed_s > self.total_timeout:
+            raise TimeoutError(
+                f"Download timed out after {int(self.total_timeout)}s; check proxy or GitHub mirror."
+            )
+        if self.enable_stall:
+            win_s = elapsed_s - self._win_start_s
+            if win_s >= self.stall_window_s:
+                win_bytes = self._total_bytes - self._win_start_bytes
+                if win_bytes < self.min_bytes_per_sec * win_s:
+                    raise TimeoutError(
+                        f"Download stalled (< {int(self.min_bytes_per_sec // 1024)} KB/s for {int(self.stall_window_s)}s); check proxy or GitHub mirror."
+                    )
+                self._win_start_s = elapsed_s
+                self._win_start_bytes = self._total_bytes
+
+
+def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[_DownloadWatchdog] = None):
     """Parse an HTTP/1.1 response with fixed-length, chunked, or close-delimited framing."""
     raw = bytearray()
     while b"\r\n\r\n" not in raw:
@@ -741,6 +790,8 @@ def _read_http_response(stream, method: str, max_bytes: int):
         raw.extend(chunk)
         if len(raw) > MAX_HEADER_BYTES:
             raise ValueError("HTTP response headers too large.")
+        if watchdog is not None:
+            watchdog.remaining()
     sep = raw.index(b"\r\n\r\n")
     head_bytes = bytes(raw[:sep])
     leftover = bytes(raw[sep + 4:])
@@ -767,6 +818,8 @@ def _read_http_response(stream, method: str, max_bytes: int):
     if "chunked" in te:
         buf = bytearray(leftover)
         out = io.BytesIO()
+        if watchdog is not None and leftover:
+            watchdog.record(len(leftover))
 
         def ensure(need: int) -> None:
             while len(buf) < need:
@@ -774,6 +827,8 @@ def _read_http_response(stream, method: str, max_bytes: int):
                 if not c:
                     raise OSError("Truncated chunked HTTP response.")
                 buf.extend(c)
+                if watchdog is not None:
+                    watchdog.record(len(c))
 
         while True:
             while b"\r\n" not in buf:
@@ -783,6 +838,8 @@ def _read_http_response(stream, method: str, max_bytes: int):
                 if not c:
                     raise OSError("Truncated chunk size line.")
                 buf.extend(c)
+                if watchdog is not None:
+                    watchdog.record(len(c))
             idx = buf.index(b"\r\n")
             if idx > 4096:
                 raise ValueError("Chunk size line too long.")
@@ -806,6 +863,8 @@ def _read_http_response(stream, method: str, max_bytes: int):
                     raise OSError("Truncated chunked HTTP response.")
                 out.write(data)
                 remaining -= len(data)
+                if watchdog is not None:
+                    watchdog.record(len(data))
             ensure(2)
             if buf[:2] != b"\r\n":
                 raise ValueError("Missing CRLF after HTTP chunk.")
@@ -818,16 +877,23 @@ def _read_http_response(stream, method: str, max_bytes: int):
         if expected > max_bytes:
             raise ValueError("Response exceeds maximum allowed size.")
         out = io.BytesIO()
-        out.write(leftover[:expected])
+        init_chunk = leftover[:expected]
+        out.write(init_chunk)
+        if watchdog is not None and init_chunk:
+            watchdog.record(len(init_chunk))
         while out.tell() < expected:
             c = stream.recv(min(65536, expected - out.tell()))
             if not c:
                 raise OSError("Truncated HTTP response body.")
             out.write(c)
+            if watchdog is not None:
+                watchdog.record(len(c))
         return status, headers, out.getvalue()
 
     out = io.BytesIO()
     out.write(leftover)
+    if watchdog is not None and leftover:
+        watchdog.record(len(leftover))
     if out.tell() > max_bytes:
         raise ValueError("Response stream exceeded maximum allowed size.")
     while True:
@@ -837,11 +903,19 @@ def _read_http_response(stream, method: str, max_bytes: int):
         out.write(c)
         if out.tell() > max_bytes:
             raise ValueError("Response stream exceeded maximum allowed size.")
+        if watchdog is not None:
+            watchdog.record(len(c))
     return status, headers, out.getvalue()
 
 
 def _request_via_proxy_tunnel(
-    url: str, method: str, req_headers: dict, max_bytes: int, timeout: float, proxy: dict
+    url: str,
+    method: str,
+    req_headers: dict,
+    max_bytes: int,
+    timeout: float,
+    proxy: dict,
+    watchdog: Optional[_DownloadWatchdog] = None,
 ):
     parsed = urllib.parse.urlsplit(url)
     target_host = parsed.hostname or ""
@@ -852,10 +926,11 @@ def _request_via_proxy_tunnel(
     if any(ch in target_host or ch in path_q for ch in ("\r", "\n")):
         raise ValueError("Invalid characters in request URL.")
 
-    raw_sock = socket.create_connection((proxy["host"], proxy["port"]), timeout=timeout)
+    sock_timeout = min(float(timeout), watchdog.remaining()) if watchdog is not None else float(timeout)
+    raw_sock = socket.create_connection((proxy["host"], proxy["port"]), timeout=sock_timeout)
     stream = None
     try:
-        raw_sock.settimeout(timeout)
+        raw_sock.settimeout(sock_timeout)
         inner_ctx = ssl.create_default_context()
         inner_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         mode = proxy["mode"]
@@ -890,7 +965,7 @@ def _request_via_proxy_tunnel(
             lines.append(f"{k}: {v}")
         req_bytes = ("\r\n".join(lines) + "\r\n\r\n").encode("ascii")
         stream.sendall(req_bytes)
-        return _read_http_response(stream, method, max_bytes)
+        return _read_http_response(stream, method, max_bytes, watchdog=watchdog)
     finally:
         if stream is not None:
             try:
@@ -942,6 +1017,7 @@ def _open_https_once(
     allow_custom_origin: bool = False,
     initial_host: str = "",
     hop: int = 0,
+    watchdog: Optional[_DownloadWatchdog] = None,
 ):
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme.lower() != "https":
@@ -968,8 +1044,12 @@ def _open_https_once(
     if _host_is_private_or_internal(host, resolve_dns=resolve_dns):
         raise ValueError(f"Refusing private/internal host: {host}")
 
+    sock_timeout = min(float(timeout), 30.0)
+    if watchdog is not None:
+        sock_timeout = min(sock_timeout, watchdog.remaining())
+
     if use_tunnel:
-        return _request_via_proxy_tunnel(url, method, headers, max_bytes, timeout, eff_proxy)
+        return _request_via_proxy_tunnel(url, method, headers, max_bytes, sock_timeout, eff_proxy, watchdog=watchdog)
 
     req = urllib.request.Request(url, method=method, headers=headers)
     handlers = [_NoRedirect]
@@ -977,7 +1057,7 @@ def _open_https_once(
         handlers.append(urllib.request.ProxyHandler({}))
     opener = urllib.request.build_opener(*handlers)
     try:
-        resp = opener.open(req, timeout=timeout)
+        resp = opener.open(req, timeout=sock_timeout)
     except urllib.error.HTTPError as e:
         resp = e
     try:
@@ -996,6 +1076,8 @@ def _open_https_once(
             if body.tell() + len(buf) > max_bytes:
                 raise ValueError("Response stream exceeded maximum allowed size.")
             body.write(buf)
+            if watchdog is not None:
+                watchdog.record(len(buf))
         return status, resp_headers, body.getvalue()
     finally:
         try:
@@ -1023,8 +1105,10 @@ def _http_get_bytes(
     req_headers = {"User-Agent": "OptiScalerNR-Launcher-Linux"}
     if etag:
         req_headers["If-None-Match"] = etag
+    watchdog = _DownloadWatchdog(timeout, enable_stall=(max_bytes > MAX_JSON_BYTES))
 
     for hop in range(MAX_REDIRECTS + 1):
+        watchdog.remaining()
         if same_host_only and urllib.parse.urlsplit(cur_url).hostname != initial_host:
             raise ValueError("Refusing cross-host redirect.")
         status, resp_headers, body = _open_https_once(
@@ -1038,6 +1122,7 @@ def _http_get_bytes(
             allow_custom_origin=allow_custom_origin,
             initial_host=initial_host,
             hop=hop,
+            watchdog=watchdog,
         )
         if status in (301, 302, 303, 307, 308):
             loc = resp_headers.get("Location") or resp_headers.get("location") or ""
@@ -2681,7 +2766,7 @@ class UpdateManager:
             if not _is_allowed_manifest_target_url("openrr", url, manifest_url) or not _SHA256_RE.match(expected_sha):
                 raise ValueError("Invalid OpenRR manifest entry.")
             data = self._download_with_fallback(
-                url, MAX_COMPONENT_ARCHIVE_BYTES, 90.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+                url, MAX_COMPONENT_ARCHIVE_BYTES, 180.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
@@ -2710,7 +2795,7 @@ class UpdateManager:
             ):
                 raise ValueError("Invalid CameraFilters manifest entry.")
             data = self._download_with_fallback(
-                url, MAX_COMPONENT_ARCHIVE_BYTES, 60.0, "" if is_direct else clean_mirror, clean_proxy,
+                url, MAX_COMPONENT_ARCHIVE_BYTES, 90.0, "" if is_direct else clean_mirror, clean_proxy,
                 allow_custom_origin=is_direct or is_custom_manifest, same_host_only=not has_sha,
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
@@ -2731,7 +2816,7 @@ class UpdateManager:
             if not _is_allowed_manifest_target_url("rtxRemixMc", url, manifest_url) or not _SHA256_RE.match(expected_sha):
                 raise ValueError("Invalid RTX Remix Minecraft manifest entry.")
             data = self._download_with_fallback(
-                url, MAX_COMPONENT_ARCHIVE_BYTES, 60.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+                url, MAX_COMPONENT_ARCHIVE_BYTES, 90.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
@@ -2762,7 +2847,7 @@ class UpdateManager:
                 ):
                     raise ValueError("Invalid DLSSNR-AMD manifest entry for this architecture.")
                 data = self._download_with_fallback(
-                    url, MAX_DLSSNR_ARCHIVE_BYTES, 300.0, "" if is_direct else clean_mirror, clean_proxy,
+                    url, MAX_DLSSNR_ARCHIVE_BYTES, 420.0, "" if is_direct else clean_mirror, clean_proxy,
                     allow_custom_origin=is_direct or is_custom_manifest, same_host_only=not expected_sha,
                 )
                 actual_sha = hashlib.sha256(data).hexdigest()
@@ -3093,7 +3178,7 @@ class UpdateManager:
         if not _is_allowed_manifest_target_url("launcherArchive", url) or not _SHA256_RE.match(expected_sha):
             raise ValueError("Invalid launcher self-update manifest entry.")
 
-        data = self._download_with_fallback(url, MAX_LAUNCHER_ARCHIVE_BYTES, 60.0, clean_mirror, clean_proxy)
+        data = self._download_with_fallback(url, MAX_LAUNCHER_ARCHIVE_BYTES, 90.0, clean_mirror, clean_proxy)
         actual_sha = hashlib.sha256(data).hexdigest().lower()
         if actual_sha != expected_sha:
             raise ValueError("Launcher update archive SHA-256 mismatch.")

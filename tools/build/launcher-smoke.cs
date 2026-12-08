@@ -791,6 +791,41 @@ static class LauncherSmoke
                 Check(resolveDlssnrMethod.Invoke(bvMgr, null) == null && resolveCfMethod.Invoke(bvMgr, null) == null,
                     "ResolveActive* suppresses override equal to compiled bundled version when bundled-versions.json is absent");
 
+                // DownloadWatchdog: total deadline + low-speed (<16 KB/s over 15s) stall breaker
+                var wdType = updType.GetNestedType("DownloadWatchdog", BindingFlags.NonPublic | BindingFlags.Public);
+                Check(wdType != null, "DownloadWatchdog nested type exists");
+                var wdCtor = wdType.GetConstructor(new[] { typeof(int), typeof(bool), typeof(int), typeof(long) });
+                var wdCheck = wdType.GetMethod("CheckElapsed", BindingFlags.Instance | BindingFlags.Public);
+                var wdOk = wdCtor.Invoke(new object[] { 60000, true, 15000, 16384L });
+                wdCheck.Invoke(wdOk, new object[] { 15000L, 512L * 1024L });
+                wdCheck.Invoke(wdOk, new object[] { 30000L, 512L * 1024L });
+                Check(true, "DownloadWatchdog allows healthy transfer speed within deadline");
+
+                var wdStall = wdCtor.Invoke(new object[] { 180000, true, 15000, 16384L });
+                var stalledThrew = false;
+                try
+                {
+                    wdCheck.Invoke(wdStall, new object[] { 10000L, 4096L });
+                    wdCheck.Invoke(wdStall, new object[] { 15000L, 4096L });
+                }
+                catch (TargetInvocationException tex)
+                {
+                    stalledThrew = tex.InnerException is TimeoutException && tex.InnerException.Message.IndexOf("stalled", StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+                Check(stalledThrew, "DownloadWatchdog trips low-speed stall breaker (<16 KB/s for 15s)");
+
+                var wdTotal = wdCtor.Invoke(new object[] { 60000, true, 15000, 16384L });
+                var totalThrew = false;
+                try
+                {
+                    wdCheck.Invoke(wdTotal, new object[] { 60001L, 10L * 1024L * 1024L });
+                }
+                catch (TargetInvocationException tex)
+                {
+                    totalThrew = tex.InnerException is TimeoutException && tex.InnerException.Message.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+                Check(totalThrew, "DownloadWatchdog enforces total download deadline");
+
                 // Multi-source sanitizers, slim/full fallback selectors, cross-source activation, and custom manifest isolation
                 var sanitizeManifestMethod = updType.GetMethod("SanitizeManifestUrl", BindingFlags.Static | BindingFlags.Public);
                 var sanitizeSourceMethod = updType.GetMethod("SanitizeComponentSource", BindingFlags.Static | BindingFlags.Public);

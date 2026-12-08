@@ -983,6 +983,17 @@ class TestUpdates(unittest.TestCase):
         self.assertTrue(s4.startswith(b"\x04\x01\x01\xbb\x00\x00\x00\x01\x00github.com\x00"))
         s5 = updates._build_socks5_connect_request("github.com", 443)
         self.assertEqual(s5, b"\x05\x01\x00\x03\x0agithub.com\x01\xbb")
+        # DownloadWatchdog enforces both total deadline and low-speed (<16 KB/s for 15s) stall breaker
+        wd_ok = updates._DownloadWatchdog(60.0, enable_stall=True, stall_window_s=15.0, min_bytes_per_sec=16384.0)
+        wd_ok.check_elapsed(15.0, 512 * 1024)
+        wd_ok.check_elapsed(30.0, 512 * 1024)
+        wd_stall = updates._DownloadWatchdog(180.0, enable_stall=True, stall_window_s=15.0, min_bytes_per_sec=16384.0)
+        wd_stall.check_elapsed(10.0, 4096)
+        with self.assertRaises(TimeoutError):
+            wd_stall.check_elapsed(15.0, 4096)
+        wd_total = updates._DownloadWatchdog(60.0, enable_stall=True, stall_window_s=15.0, min_bytes_per_sec=16384.0)
+        with self.assertRaises(TimeoutError):
+            wd_total.check_elapsed(60.1, 10 * 1024 * 1024)
 
     def test_stage2_component_hot_updates_and_launcher_self_update(self):
         import io as _io
