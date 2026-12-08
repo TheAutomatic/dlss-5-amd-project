@@ -171,7 +171,6 @@ const STR = {
     upd_src_opt_cf_def: 'Default (Manifest)',
     upd_src_opt_gitlab: 'Upstream GitLab (mochizuki0323)',
     upd_src_opt_up: 'Upstream D-PhoebeFOX',
-    upd_src_opt_fork: 'TheAutomatic fork',
     upd_src_opt_cust: 'Custom repo URL',
     upd_src_save: 'Save & check', upd_src_reset: 'Reset default',
     upd_src_hint: 'Override mochizuki / CameraFilters with a GitHub or GitLab repo, or provide a community manifest.json (disables in-app launcher self-update).',
@@ -340,7 +339,6 @@ const STR = {
     upd_src_opt_cf_def: '默认（随清单）',
     upd_src_opt_gitlab: '上游 GitLab (mochizuki0323)',
     upd_src_opt_up: '上游 D-PhoebeFOX',
-    upd_src_opt_fork: 'TheAutomatic 分支',
     upd_src_opt_cust: '自定义仓库 URL',
     upd_src_save: '保存并检查', upd_src_reset: '恢复默认',
     upd_src_hint: '可为 mochizuki / CameraFilters 指定 GitHub 或 GitLab 仓库（dlssnr 自动优先极速精简包并兜底完整包），或填写社区 manifest.json（将禁用启动器一键自更新）。',
@@ -1194,11 +1192,12 @@ function updatesCardHtml() {
   const savedCompSrc = set.componentSources || {};
   const savedManifestUrl = set.updateManifestUrl || '';
   const savedDnrSrc = savedCompSrc.dlssnr || '';
-  const savedCfSrc = savedCompSrc.cameraFilters || '';
+  const rawSavedCfSrc = savedCompSrc.cameraFilters || '';
+  const savedCfSrc = rawSavedCfSrc.toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : rawSavedCfSrc;
   const customSrcCount = (savedManifestUrl ? 1 : 0) + (savedDnrSrc ? 1 : 0) + (savedCfSrc ? 1 : 0);
   const srcBadge = customSrcCount > 0 ? t('upd_src_cust', { n: customSrcCount }) : t('upd_src_def');
   const dnrSavedMode = !savedDnrSrc ? '' : (savedDnrSrc.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
-  const cfSavedMode = !savedCfSrc ? '' : (['upstream', 'theautomatic'].includes(savedCfSrc.toLowerCase()) ? savedCfSrc.toLowerCase() : 'custom');
+  const cfSavedMode = !savedCfSrc ? '' : (savedCfSrc.toLowerCase() === 'upstream' ? 'upstream' : 'custom');
   const mfDraft = S.sourcesOpen ? S.manifestDraft : savedManifestUrl;
   const dnrModeDraft = S.sourcesOpen ? S.dnrSrcModeDraft : dnrSavedMode;
   const dnrCustDraft = S.sourcesOpen ? S.dnrSrcCustomDraft : (dnrSavedMode === 'custom' ? savedDnrSrc : '');
@@ -1212,7 +1211,6 @@ function updatesCardHtml() {
   const cfSrcOpts = [
     ['', t('upd_src_opt_cf_def')],
     ['upstream', t('upd_src_opt_up')],
-    ['theautomatic', t('upd_src_opt_fork')],
     ['custom', t('upd_src_opt_cust')],
   ];
 
@@ -1430,8 +1428,9 @@ async function loadInfo() {
   S.manifestDraft = s.updateManifestUrl || '';
   S.dnrSrcModeDraft = !cs.dlssnr ? '' : (cs.dlssnr.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
   S.dnrSrcCustomDraft = S.dnrSrcModeDraft === 'custom' ? cs.dlssnr : '';
-  S.cfSrcModeDraft = !cs.cameraFilters ? '' : (['upstream', 'theautomatic'].includes(cs.cameraFilters.toLowerCase()) ? cs.cameraFilters.toLowerCase() : 'custom');
-  S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? cs.cameraFilters : '';
+  const normCf = (cs.cameraFilters || '').toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : (cs.cameraFilters || '');
+  S.cfSrcModeDraft = !normCf ? '' : (normCf.toLowerCase() === 'upstream' ? 'upstream' : 'custom');
+  S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? normCf : '';
   applyTheme();
 }
 async function checkUpdates(force, silent) {
@@ -1744,8 +1743,9 @@ const ACT = {
       S.manifestDraft = set.updateManifestUrl || '';
       S.dnrSrcModeDraft = !cs.dlssnr ? '' : (cs.dlssnr.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
       S.dnrSrcCustomDraft = S.dnrSrcModeDraft === 'custom' ? cs.dlssnr : '';
-      S.cfSrcModeDraft = !cs.cameraFilters ? '' : (['upstream', 'theautomatic'].includes(cs.cameraFilters.toLowerCase()) ? cs.cameraFilters.toLowerCase() : 'custom');
-      S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? cs.cameraFilters : '';
+      const normCf = (cs.cameraFilters || '').toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : (cs.cameraFilters || '');
+      S.cfSrcModeDraft = !normCf ? '' : (normCf.toLowerCase() === 'upstream' ? 'upstream' : 'custom');
+      S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? normCf : '';
     }
     renderDialog();
   },
@@ -1775,8 +1775,9 @@ const ACT = {
       S.manifestDraft = r.settings.updateManifestUrl || '';
       S.dnrSrcModeDraft = !csNow.dlssnr ? '' : (csNow.dlssnr.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
       S.dnrSrcCustomDraft = S.dnrSrcModeDraft === 'custom' ? csNow.dlssnr : '';
-      S.cfSrcModeDraft = !csNow.cameraFilters ? '' : (['upstream', 'theautomatic'].includes(csNow.cameraFilters.toLowerCase()) ? csNow.cameraFilters.toLowerCase() : 'custom');
-      S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? csNow.cameraFilters : '';
+      const normCfNow = (csNow.cameraFilters || '').toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : (csNow.cameraFilters || '');
+      S.cfSrcModeDraft = !normCfNow ? '' : (normCfNow.toLowerCase() === 'upstream' ? 'upstream' : 'custom');
+      S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? normCfNow : '';
       renderDialog(); toast(t('upd_src_saved'));
       await checkUpdates(true, false);
     } catch (e) { toast(errText(e), true); }

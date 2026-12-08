@@ -883,7 +883,8 @@ namespace OptScalerNR.Launcher
             else if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase))
             {
                 if (string.Equals(s, "upstream", StringComparison.OrdinalIgnoreCase)) return "upstream";
-                if (string.Equals(s, "theautomatic", StringComparison.OrdinalIgnoreCase)) return "theautomatic";
+                // Backward-compat: legacy saved preset "theautomatic" migrates cleanly to its custom URL.
+                if (string.Equals(s, "theautomatic", StringComparison.OrdinalIgnoreCase)) return CameraFiltersForkUrl;
             }
             else
             {
@@ -923,7 +924,6 @@ namespace OptScalerNR.Launcher
             if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase))
             {
                 if (string.Equals(canonical, CameraFiltersUpstreamUrl, StringComparison.OrdinalIgnoreCase)) return "upstream";
-                if (string.Equals(canonical, CameraFiltersForkUrl, StringComparison.OrdinalIgnoreCase)) return "theautomatic";
             }
             return canonical;
         }

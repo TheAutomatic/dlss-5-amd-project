@@ -382,8 +382,9 @@ def sanitize_component_source(component: str, raw: Optional[str]) -> str:
     elif comp.lower() == "camerafilters":
         if s.lower() == "upstream":
             return "upstream"
+        # Backward-compat: legacy saved preset "theautomatic" migrates cleanly to its custom URL.
         if s.lower() == "theautomatic":
-            return "theautomatic"
+            return CAMERA_FILTERS_FORK_URL
     else:
         raise ValueError(f"Component does not support custom update sources: {component}")
 
@@ -411,8 +412,6 @@ def sanitize_component_source(component: str, raw: Optional[str]) -> str:
     if comp.lower() == "camerafilters":
         if canonical.lower() == CAMERA_FILTERS_UPSTREAM_URL.lower():
             return "upstream"
-        if canonical.lower() == CAMERA_FILTERS_FORK_URL.lower():
-            return "theautomatic"
     return canonical
 
 

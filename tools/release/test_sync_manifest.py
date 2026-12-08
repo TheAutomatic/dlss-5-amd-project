@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""Offline unit tests for tools/release/sync-manifest.py."""
+from __future__ import annotations
+
+import copy
+import hashlib
+import importlib.util
+import io
+import json
+import struct
+import tarfile
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+MOD_PATH = Path(__file__).resolve().parent / "sync-manifest.py"
+spec = importlib.util.spec_from_file_location("sync_manifest", MOD_PATH)
+assert spec and spec.loader
+sm = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sm)
+
+
+def make_pe64(tag: bytes = b"TEST") -> bytes:
+    buf = bytearray(4096)
+    buf[0:2] = b"MZ"
+    struct.pack_into("<I", buf, 0x3C, 0x80)
+    buf[0x80:0x84] = b"PE\x00\x00"
+    struct.pack_into("<H", buf, 0x84, 0x8664)
+    buf[-len(tag):] = tag
+    return bytes(buf)
+
+
+def make_zip(entries: dict[str, bytes]) -> bytes:
+    bio = io.BytesIO()
+    with zipfile.ZipFile(bio, "w") as zf:
+        for name, data in entries.items():
+            zf.writestr(name, data)
+    return bio.getvalue()
+
+
+def make_targz(entries: dict[str, bytes]) -> bytes:
+    bio = io.BytesIO()
+    with tarfile.open(fileobj=bio, mode="w:gz") as tf:
+        for name, data in entries.items():
+            ti = tarfile.TarInfo(name)
+            ti.size = len(data)
+            tf.addfile(ti, io.BytesIO(data))
+    return bio.getvalue()
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest().lower()
+
+
+class FakeGitHubClient:
+    def __init__(self, json_map: dict[str, object], bin_map: dict[str, bytes]):
+        self.json_map = json_map
+        self.bin_map = bin_map
+        self.downloads: list[str] = []
+
+    def get_json(self, url: str):
+        if url not in self.json_map:
+            raise RuntimeError(f"Unexpected API URL: {url}")
+        return copy.deepcopy(self.json_map[url])
+
+    def download_to_file(self, url: str, dest: Path) -> str:
+        self.downloads.append(url)
+        if url not in self.bin_map:
+            raise RuntimeError(f"Unexpected download URL: {url}")
+        data = self.bin_map[url]
+        dest.write_bytes(data)
+        return sha256_bytes(data)
+
+    def get_text(self, url: str, max_bytes: int = 65536) -> str:
+        return self.bin_map[url][:max_bytes].decode("utf-8")
+
+
+def base_manifest() -> dict:
+    return {
+        "schema": 1,
+        "generated": "2026-12-01",
+        "launcher": {
+            "stable": {"version": "2.1.0", "tag": "v2.1.0", "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.1.0"},
+            "prerelease": {"version": "2.3.0-alpha1", "tag": "v2.3.0-alpha1"},
+        },
+        "optipatcher": {
+            "version": "v0.42-rolling",
+            "updated": "2026-12-01",
+            "url": "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi",
+            "sha256": "0" * 64,
+            "minLauncherVersion": "2.1.1-alpha4",
+        },
+        "launcherOverrides": {
+            "revision": 2026120101,
+            "updated": "2026-12-01",
+            "count": 1,
+            "url": "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/compatibility/launcher-overrides.json",
+            "sha256": "0" * 64,
+            "minLauncherVersion": "2.1.1-alpha4",
+        },
+        "presetsOverlay": {
+            "revision": 2026120101,
+            "updated": "2026-12-01",
+            "extraCount": 0,
+            "url": "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/updates/presets-overlay.json",
+            "sha256": "0" * 64,
+            "minLauncherVersion": "2.1.1-alpha4",
+        },
+        "dlssnr": {
+            "version": "0.1.0m10",
+            "layoutSchema": 2,
+            "updated": "2026-12-01",
+            "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/old.zip",
+            "win64Sha256": "1" * 64,
+            "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/old.tar.gz",
+            "linux64Sha256": "2" * 64,
+            "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m10",
+            "minLauncherVersion": "2.3.1-alpha1",
+        },
+        "openrr": {
+            "version": "1.0.0-beta1",
+            "layoutSchema": 2,
+            "updated": "2026-12-01",
+            "url": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.0-beta1/OtterRR-v1.0.0-beta1-OptiScaler.zip",
+            "sha256": "3" * 64,
+            "releaseUrl": "https://github.com/TheAutomatic/OpenRR-ASI/releases/tag/v1.0.0-beta1",
+            "minLauncherVersion": "2.3.1-alpha1",
+        },
+        "opensr": {
+            "version": "0.1.0plus1",
+            "layoutSchema": 1,
+            "updated": "2026-12-01",
+            "url": "https://github.com/TheAutomatic/OpenSR/releases/download/v0.1.0plus1/OpenSR-v0.1.0plus1-OptiScaler.zip",
+            "sha256": "4" * 64,
+            "releaseUrl": "https://github.com/TheAutomatic/OpenSR/releases/tag/v0.1.0plus1",
+            "minLauncherVersion": "2.1.1-alpha6",
+        },
+        "cameraFilters": {
+            "version": "3.0.2",
+            "layoutSchema": 1,
+            "updated": "2026-12-01",
+            "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v3.0.2/CameraFilters-v3.0.2-win64.zip",
+            "sha256": "5" * 64,
+            "releaseUrl": "https://github.com/D-PhoebeFOX/CameraFilters/releases/tag/v3.0.2",
+            "minLauncherVersion": "2.2.0-alpha",
+        },
+        "rtxRemixMc": {
+            "version": "0.1.1-amd.4",
+            "layoutSchema": 1,
+            "updated": "2026-12-01",
+            "url": "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases/download/v0.1.1-amd.4/rtx-remix-minecraft-0.1.1-amd-patch.zip",
+            "sha256": "6" * 64,
+            "releaseUrl": "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases/tag/v0.1.1-amd.4",
+            "minLauncherVersion": "2.1.1-alpha5",
+        },
+        "redrt": {
+            "version": "0.2.0",
+            "layoutSchema": 1,
+            "updated": "2026-12-01",
+            "url": "https://github.com/TheAutomatic/RedRT/releases/download/v0.2.0/RedRT-v0.2.0-win64.zip",
+            "sha256": "7" * 64,
+            "releaseUrl": "https://github.com/TheAutomatic/RedRT/releases/tag/v0.2.0",
+            "minLauncherVersion": "2.2.0-alpha5",
+        },
+        "components": {
+            "dlssnr": "0.1.0m10",
+            "openrr": "1.0.0-beta1",
+            "opensr": "0.1.0plus1",
+            "cameraFilters": "3.0.2",
+            "optiscaler": "v10.0.0-pre1_20261207_7feee0fe",
+            "rtxRemixMc": "0.1.1-amd.4",
+            "redrt": "0.2.0",
+        },
+    }
+
+
+class TestSyncManifest(unittest.TestCase):
+    def _build_fixture(self, repo_root: Path):
+        (repo_root / "assets" / "compatibility").mkdir(parents=True)
+        (repo_root / "assets" / "updates").mkdir(parents=True)
+        (repo_root / "assets" / "compatibility" / "launcher-overrides.json").write_text(
+            json.dumps({"revision": 2026120801, "openRrVulkanAutoExes": ["DOOMTheDarkAges.exe", "GameB.exe"]}),
+            encoding="utf-8",
+        )
+        (repo_root / "assets" / "updates" / "presets-overlay.json").write_text(
+            json.dumps({"revision": 2026120802, "presets": [{"id": "p1"}]}),
+            encoding="utf-8",
+        )
+
+        pe = make_pe64(b"PE64")
+        op_bytes = make_pe64(b"OP43")
+        dnr_win64 = make_zip({
+            "optiscaler/asi/dlssnr-amd.asi": pe,
+            "dlssnr-amd/aco/rdna4/d3d12_outer.nra": b"R4",
+            "dlssnr-amd/aco/rdna3/d3d12_outer.nra": b"R3",
+            "dlssnr-amd/shaders/k.spv": b"SPV",
+            "compat.json": json.dumps({"component": "dlssnr", "layoutSchema": 2}).encode(),
+        })
+        dnr_win32 = make_zip({"reshade/dlssnr_amd.addon32": b"A32"})
+        dnr_lin64 = make_targz({"DLSSNR/install.sh": b"#!/bin/sh\n", "DLSSNR/optiscaler/asi/dlssnr-amd.asi": pe})
+        dnr_lin32 = make_targz({"DLSSNR/install.sh": b"#!/bin/sh\n"})
+        otter_zip = make_zip({
+            "OptiScaler/plugins/OtterRR.asi": pe,
+            "OtterRR/shaders/ae.spv": b"SPV",
+            "OtterRR.ini": b"[OtterRR]\n",
+        })
+        sr_zip = make_zip({"OptiScaler/plugins/opensr-amd.asi": pe, "opensr-amd/shaders/s.spv": b"SPV"})
+        cf_zip = make_zip({"CameraFilters.asi": pe, "LICENSE": b"MIT"})
+        rtx_zip = make_zip({"remixbridge.dll": pe, "LICENSE": b"PF"})
+        redrt_zip = make_zip({"RedRT_layer.dll": pe, "RedRT_layer.json": b"{}"})
+
+        bin_map = {
+            "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi": op_bytes,
+            "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-win64-0.1.1m1.zip": dnr_win64,
+            "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Windows-0.1.1m1-preview-i686.zip": dnr_win32,
+            "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-linux64-0.1.1m1.tar.gz": dnr_lin64,
+            "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Linux-0.1.1m1-i686.tar.gz": dnr_lin32,
+            "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip": otter_zip,
+            "https://github.com/TheAutomatic/OpenSR/releases/download/v0.1.0plus2/OpenSR-v0.1.0plus2-OptiScaler.zip": sr_zip,
+            "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v3.1.2/CameraFilters-v3.1.2-win64.zip": cf_zip,
+            "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases/download/v0.1.1-amd.5/rtx-remix-minecraft-0.1.1-amd-patch.zip": rtx_zip,
+            "https://github.com/TheAutomatic/RedRT/releases/download/v0.2.1/RedRT-v0.2.1-win64.zip": redrt_zip,
+        }
+
+        def mk_asset(url: str, extra: dict | None = None) -> dict:
+            d = {
+                "name": url.rsplit("/", 1)[-1],
+                "browser_download_url": url,
+                "digest": "sha256:" + sha256_bytes(bin_map[url]),
+            }
+            if extra:
+                d.update(extra)
+            return d
+
+        json_map = {
+            "https://api.github.com/repos/optiscaler/OptiPatcher/releases/tags/rolling": {
+                "tag_name": "rolling",
+                "draft": False,
+                "published_at": "2026-05-14T18:26:56Z",
+                "assets": [mk_asset("https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi", {"updated_at": "2026-12-08T10:00:00Z"})],
+            },
+            "https://api.github.com/repos/TheAutomatic/DLSSNR-AMD/releases?per_page=10": [{
+                "tag_name": "v0.1.1m1",
+                "draft": False,
+                "published_at": "2026-12-07T12:00:00Z",
+                "assets": [
+                    mk_asset("https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-win64-0.1.1m1.zip"),
+                    mk_asset("https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Windows-0.1.1m1-preview-i686.zip"),
+                    mk_asset("https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-linux64-0.1.1m1.tar.gz"),
+                    mk_asset("https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Linux-0.1.1m1-i686.tar.gz"),
+                ],
+            }],
+            "https://api.github.com/repos/TheAutomatic/OpenRR-ASI/releases?per_page=10": [{
+                "tag_name": "v1.0.0-beta2",
+                "draft": False,
+                "prerelease": True,
+                "published_at": "2026-12-08T06:00:00Z",
+                "assets": [mk_asset("https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip")],
+            }],
+            "https://api.github.com/repos/TheAutomatic/OpenSR/releases?per_page=10": [{
+                "tag_name": "v0.1.0plus2",
+                "draft": False,
+                "published_at": "2026-12-08T06:00:00Z",
+                "assets": [mk_asset("https://github.com/TheAutomatic/OpenSR/releases/download/v0.1.0plus2/OpenSR-v0.1.0plus2-OptiScaler.zip")],
+            }],
+            "https://api.github.com/repos/D-PhoebeFOX/CameraFilters/releases?per_page=10": [{
+                "tag_name": "v3.1.2",
+                "draft": False,
+                "published_at": "2026-12-06T09:59:10Z",
+                "assets": [mk_asset("https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v3.1.2/CameraFilters-v3.1.2-win64.zip")],
+            }],
+            "https://api.github.com/repos/TheAutomatic/rtx-remix-minecraft-amd-patch/releases?per_page=10": [{
+                "tag_name": "v0.1.1-amd.5",
+                "draft": False,
+                "published_at": "2026-12-08T06:00:00Z",
+                "assets": [mk_asset("https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases/download/v0.1.1-amd.5/rtx-remix-minecraft-0.1.1-amd-patch.zip")],
+            }],
+            "https://api.github.com/repos/TheAutomatic/RedRT/releases?per_page=10": [{
+                "tag_name": "v0.2.1",
+                "draft": False,
+                "published_at": "2026-12-08T06:00:00Z",
+                "assets": [mk_asset("https://github.com/TheAutomatic/RedRT/releases/download/v0.2.1/RedRT-v0.2.1-win64.zip")],
+            }],
+        }
+        return FakeGitHubClient(json_map, bin_map)
+
+    def test_full_sync_and_idempotency(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            client = self._build_fixture(root)
+            mf0 = base_manifest()
+
+            mf1, changed1, errs1 = sm.sync_manifest(mf0, client, root, component="all", today="2026-12-08")
+            self.assertEqual(errs1, [])
+            self.assertEqual(
+                set(changed1),
+                {"optipatcher", "dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "redrt", "launcherOverrides", "presetsOverlay"},
+            )
+            # Preserved invariants
+            self.assertEqual(mf1["launcher"], mf0["launcher"])
+            self.assertEqual(mf1["components"]["optiscaler"], "v10.0.0-pre1_20261207_7feee0fe")
+            self.assertEqual(mf1["openrr"]["layoutSchema"], 2)
+            self.assertEqual(mf1["openrr"]["minLauncherVersion"], "2.3.1-alpha1")
+            self.assertEqual(mf1["dlssnr"]["layoutSchema"], 2)
+            self.assertEqual(mf1["dlssnr"]["minLauncherVersion"], "2.3.1-alpha1")
+            self.assertEqual(mf1["components"]["openrr"], "1.0.0-beta2")
+            self.assertEqual(mf1["components"]["cameraFilters"], "3.1.2")
+            self.assertEqual(mf1["generated"], "2026-12-08")
+
+            # Second run with same releases MUST be 100% idempotent (0 downloads, 0 changes, generated unchanged!)
+            client.downloads.clear()
+            mf2, changed2, errs2 = sm.sync_manifest(mf1, client, root, component="all", today="2026-12-09")
+            self.assertEqual(errs2, [])
+            self.assertEqual(changed2, [])
+            self.assertEqual(client.downloads, [])
+            self.assertEqual(mf2["generated"], "2026-12-08")
+            self.assertEqual(mf2, mf1)
+
+    def test_fail_closed_layout_schema_and_digest_mismatch(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            client = self._build_fixture(root)
+            mf0 = base_manifest()
+
+            # 1) openrr zip containing legacy openrr-amd.asi instead of OtterRR.asi MUST fail closed under layoutSchema 2
+            bad_otter = make_zip({"OptiScaler/plugins/openrr-amd.asi": make_pe64(), "openrr-amd/shaders/ae.spv": b"S"})
+            bad_url = "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip"
+            client.bin_map[bad_url] = bad_otter
+            client.json_map["https://api.github.com/repos/TheAutomatic/OpenRR-ASI/releases?per_page=10"][0]["assets"][0]["digest"] = (
+                "sha256:" + sha256_bytes(bad_otter)
+            )
+            mf1, changed, errs = sm.sync_manifest(mf0, client, root, component="openrr", today="2026-12-08")
+            self.assertEqual(changed, [])
+            self.assertTrue(any("openrr:" in e for e in errs))
+            self.assertEqual(mf1["openrr"], mf0["openrr"])
+            self.assertEqual(mf1["generated"], "2026-12-01")
+
+            # 2) dlssnr zip missing aco/rdna4/d3d12_outer.nra MUST fail closed under layoutSchema 2
+            bad_dnr = make_zip({"optiscaler/asi/dlssnr-amd.asi": make_pe64(), "dlssnr-amd/aco/d3d12_outer.nra": b"V1"})
+            dnr_url = "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-win64-0.1.1m1.zip"
+            client.bin_map[dnr_url] = bad_dnr
+            client.json_map["https://api.github.com/repos/TheAutomatic/DLSSNR-AMD/releases?per_page=10"][0]["assets"][0]["digest"] = (
+                "sha256:" + sha256_bytes(bad_dnr)
+            )
+            mf2, changed2, errs2 = sm.sync_manifest(mf0, client, root, component="dlssnr", today="2026-12-08")
+            self.assertEqual(changed2, [])
+            self.assertTrue(any("dlssnr:" in e for e in errs2))
+            self.assertEqual(mf2["dlssnr"], mf0["dlssnr"])
+
+            # 3) Digest mismatch between GitHub API digest and downloaded payload MUST fail closed
+            client.json_map["https://api.github.com/repos/D-PhoebeFOX/CameraFilters/releases?per_page=10"][0]["assets"][0]["digest"] = (
+                "sha256:" + ("f" * 64)
+            )
+            mf3, changed3, errs3 = sm.sync_manifest(mf0, client, root, component="cameraFilters", today="2026-12-08")
+            self.assertEqual(changed3, [])
+            self.assertTrue(any("SHA-256 mismatch" in e for e in errs3))
+            self.assertEqual(mf3["cameraFilters"], mf0["cameraFilters"])
+
+
+if __name__ == "__main__":
+    unittest.main()

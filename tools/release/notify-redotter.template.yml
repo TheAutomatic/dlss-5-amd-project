@@ -1,0 +1,43 @@
+# Template workflow for upstream component repositories to notify RedOtter
+# (TheAutomatic/dlss-5-amd-project) immediately upon publishing a GitHub Release.
+#
+# Setup in the upstream repo:
+#   1. Copy to `.github/workflows/notify-redotter.yml`.
+#   2. Set COMPONENT to one of:
+#      openrr | dlssnr | opensr | cameraFilters | rtxRemixMc | redrt
+#   3. Add repository secret `REDOTTER_DISPATCH_TOKEN`: a fine-grained PAT
+#      scoped ONLY to `TheAutomatic/dlss-5-amd-project` with `Contents: Read and write`.
+
+name: notify-redotter
+
+on:
+  release:
+    types: [published, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    if: github.event.release.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger RedOtter manifest sync
+        env:
+          TOKEN: ${{ secrets.REDOTTER_DISPATCH_TOKEN }}
+          COMPONENT: openrr
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ]; then
+            echo "REDOTTER_DISPATCH_TOKEN not configured; skipping RedOtter dispatch."
+            exit 0
+          fi
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/TheAutomatic/dlss-5-amd-project/dispatches \
+            -d "{\"event_type\":\"upstream-release\",\"client_payload\":{\"component\":\"$COMPONENT\",\"repo\":\"$REPO\",\"tag\":\"$TAG\"}}"

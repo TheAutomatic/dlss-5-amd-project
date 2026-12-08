@@ -46,7 +46,7 @@ namespace OptScalerNR.Launcher
 
         static readonly string[] ProxyModeKeys = new[] { "system", "direct", "http", "https", "socks4", "socks5" };
         static readonly string[] DlssnrSourceKeys = new[] { "", "gitlab", "custom" };
-        static readonly string[] CfSourceKeys = new[] { "", "upstream", "theautomatic", "custom" };
+        static readonly string[] CfSourceKeys = new[] { "", "upstream", "custom" };
 
         Button _updateAvailablePill;
         Button _mochiUpdatePill, _openRrUpdatePill, _openSrUpdatePill, _cameraFiltersUpdatePill, _rtxMcUpdatePill, _optiPatcherUpdatePill, _presetUpdatePill;
@@ -429,7 +429,6 @@ namespace OptScalerNR.Launcher
                 {
                     L("默认（随清单）", "Default (Manifest)"),
                     L("上游 D-PhoebeFOX", "Upstream D-PhoebeFOX"),
-                    L("TheAutomatic 分支", "TheAutomatic fork"),
                     L("自定义仓库 URL", "Custom repo URL")
                 };
                 _updatesCfSourceCombo.Items.Clear();
@@ -466,12 +465,14 @@ namespace OptScalerNR.Launcher
             if (_updatesDlssnrSourceBox != null) _updatesDlssnrSourceBox.Text = dnrKey == "custom" ? (_dlssnrUpdateSource ?? "") : "";
             if (_updatesDlssnrSourceCustomRow != null) _updatesDlssnrSourceCustomRow.Visibility = dnrKey == "custom" ? Visibility.Visible : Visibility.Collapsed;
 
+            var cfDisplay = string.Equals(_cameraFiltersUpdateSource, "theautomatic", StringComparison.OrdinalIgnoreCase)
+                ? LauncherUpdateManager.ResolveComponentRepoUrl("cameraFilters", _cameraFiltersUpdateSource)
+                : (_cameraFiltersUpdateSource ?? "");
             var cfKey = "";
-            if (string.Equals(_cameraFiltersUpdateSource, "upstream", StringComparison.OrdinalIgnoreCase)) cfKey = "upstream";
-            else if (string.Equals(_cameraFiltersUpdateSource, "theautomatic", StringComparison.OrdinalIgnoreCase)) cfKey = "theautomatic";
-            else if (!string.IsNullOrEmpty(_cameraFiltersUpdateSource)) cfKey = "custom";
+            if (string.Equals(cfDisplay, "upstream", StringComparison.OrdinalIgnoreCase)) cfKey = "upstream";
+            else if (!string.IsNullOrEmpty(cfDisplay)) cfKey = "custom";
             PopulateCfSourceCombo(cfKey);
-            if (_updatesCfSourceBox != null) _updatesCfSourceBox.Text = cfKey == "custom" ? (_cameraFiltersUpdateSource ?? "") : "";
+            if (_updatesCfSourceBox != null) _updatesCfSourceBox.Text = cfKey == "custom" ? cfDisplay : "";
             if (_updatesCfSourceCustomRow != null) _updatesCfSourceCustomRow.Visibility = cfKey == "custom" ? Visibility.Visible : Visibility.Collapsed;
         }
 

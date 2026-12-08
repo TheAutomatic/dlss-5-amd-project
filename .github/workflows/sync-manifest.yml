@@ -1,0 +1,87 @@
+# Auto-sync assets/updates/manifest.json from upstream GitHub Releases.
+# - Instant (~20-30s) on repository_dispatch (`upstream-release`) from companion repos.
+# - Staggered every 3 hours (`17 */3 * * *`, off `:00`) as a rolling OptiPatcher poller and safety net.
+# - Manual workflow_dispatch with optional component filter and dry_run mode.
+
+name: sync-manifest
+
+on:
+  repository_dispatch:
+    types: [upstream-release]
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Component to sync
+        type: choice
+        default: all
+        options:
+          - all
+          - optipatcher
+          - dlssnr
+          - openrr
+          - opensr
+          - cameraFilters
+          - rtxRemixMc
+          - redrt
+      dry_run:
+        description: Compute updates without committing/pushing
+        type: boolean
+        default: false
+
+concurrency:
+  group: sync-manifest
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout v2.0
+        uses: actions/checkout@v6
+        with:
+          ref: v2.0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Sync manifest.json
+        id: sync
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DISPATCH_COMPONENT: ${{ github.event.client_payload.component || inputs.component || 'all' }}
+          DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          comp="$DISPATCH_COMPONENT"
+          case "$comp" in
+            all|optipatcher|dlssnr|openrr|opensr|cameraFilters|rtxRemixMc|redrt) ;;
+            *) echo "Unknown component '$comp'; falling back to 'all'" >&2; comp="all" ;;
+          esac
+          extra=()
+          if [ "$DRY_RUN" = "true" ]; then
+            extra+=(--dry-run)
+          fi
+          python3 -B tools/release/sync-manifest.py --component "$comp" "${extra[@]}"
+
+      - name: Commit and push manifest updates
+        if: inputs.dry_run != true
+        run: |
+          set -euo pipefail
+          if git diff --quiet assets/updates/manifest.json; then
+            echo "No changes to assets/updates/manifest.json; skipping commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/updates/manifest.json
+          git commit -m "chore(updates): sync manifest.json from upstream releases"
+          git pull --rebase origin v2.0
+          git push origin HEAD:v2.0

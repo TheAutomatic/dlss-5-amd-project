@@ -1454,7 +1454,9 @@ class TestUpdates(unittest.TestCase):
         self.assertEqual(updates.sanitize_component_source("dlssnr", "https://github.com/SomeFork/DLSSNR-AMD/"), "https://github.com/SomeFork/DLSSNR-AMD")
         self.assertEqual(updates.sanitize_component_source("cameraFilters", "upstream"), "upstream")
         self.assertEqual(updates.sanitize_component_source("cameraFilters", "https://github.com/D-PhoebeFOX/CameraFilters"), "upstream")
-        self.assertEqual(updates.sanitize_component_source("cameraFilters", "theautomatic"), "theautomatic")
+        self.assertEqual(updates.sanitize_component_source("cameraFilters", "theautomatic"), "https://github.com/TheAutomatic/CameraFilters")
+        self.assertEqual(updates.sanitize_component_source("cameraFilters", "https://github.com/TheAutomatic/CameraFilters"), "https://github.com/TheAutomatic/CameraFilters")
+        self.assertEqual(updates.resolve_component_repo_url("cameraFilters", "theautomatic"), "https://github.com/TheAutomatic/CameraFilters")
         with self.assertRaises(ValueError):
             updates.sanitize_component_source("openrr", "https://github.com/foo/bar")
         with self.assertRaises(ValueError):

@@ -814,8 +814,9 @@ static class LauncherSmoke
                       (string)sanitizeSourceMethod.Invoke(null, new object[] { "dlssnr", "https://github.com/ForkUser/DLSSNR-AMD/" }) == "https://github.com/ForkUser/DLSSNR-AMD" &&
                       (string)sanitizeSourceMethod.Invoke(null, new object[] { "cameraFilters", "upstream" }) == "upstream" &&
                       (string)sanitizeSourceMethod.Invoke(null, new object[] { "cameraFilters", "https://github.com/D-PhoebeFOX/CameraFilters" }) == "upstream" &&
-                      (string)sanitizeSourceMethod.Invoke(null, new object[] { "cameraFilters", "theautomatic" }) == "theautomatic",
-                    "SanitizeComponentSource normalizes presets and custom GitHub/GitLab URLs");
+                      (string)sanitizeSourceMethod.Invoke(null, new object[] { "cameraFilters", "theautomatic" }) == "https://github.com/TheAutomatic/CameraFilters" &&
+                      (string)sanitizeSourceMethod.Invoke(null, new object[] { "cameraFilters", "https://github.com/TheAutomatic/CameraFilters" }) == "https://github.com/TheAutomatic/CameraFilters",
+                    "SanitizeComponentSource normalizes presets, migrates legacy theautomatic, and accepts custom GitHub/GitLab URLs");
 
                 var candType = asm.GetType("OptScalerNR.Launcher.DirectAssetCandidate", true);
                 Func<string, string, string, object> mkCand = delegate(string nm, string u, string h)

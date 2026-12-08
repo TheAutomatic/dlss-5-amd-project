@@ -23,9 +23,9 @@
   },
   "optipatcher": {
     "version": "v0.42-rolling",
-    "updated": "2026-12-04",
+    "updated": "2026-12-05",
     "url": "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi",
-    "sha256": "6d91c45cd8cc82241652bbb65f5239807ffa8fd7d8b57588e96eae7cf1964f96",
+    "sha256": "274a9e8da6cd9a106de6048a0a33c4e5c2015a83af96ab9851ca6b99640fe885",
     "minLauncherVersion": "2.1.1-alpha4"
   },
   "launcherOverrides": {
@@ -45,19 +45,19 @@
     "minLauncherVersion": "2.1.1-alpha4"
   },
   "dlssnr": {
-    "version": "0.1.0m10",
-    "layoutSchema": 1,
-    "updated": "2026-12-05",
-    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/DLSSNR-AMD-Vulkan-Windows-0.1.0m10-preview-launcher-x86_64.zip",
-    "win64Sha256": "d9049e957be56d4a18ab8e34f529b4d02a3200c42fe555eb00c5b98b697ec9ed",
-    "win32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/DLSSNR-AMD-Vulkan-Windows-0.1.0m10-preview-i686.zip",
-    "win32Sha256": "c4506f092ec8d6764b49137359c64725590b2e8ea7d7193a9ce32d5f4d1ed994",
-    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/DLSSNR-AMD-Vulkan-Linux-0.1.0m10-launcher-x86_64.tar.gz",
-    "linux64Sha256": "e08250b517eab162538d7490c6aafca7ba674e86825bf74d4e114bf100f7e821",
-    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/DLSSNR-AMD-Vulkan-Linux-0.1.0m10-i686.tar.gz",
-    "linux32Sha256": "fc76b64aac81717ed349a65b823bc8e1ab4e3f2c3197791c3932c43b67239803",
-    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m10",
-    "minLauncherVersion": "2.2.0-alpha2"
+    "version": "0.1.1m1",
+    "layoutSchema": 2,
+    "updated": "2026-12-08",
+    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-win64-0.1.1m1.zip",
+    "win64Sha256": "d283ef13ded2ff65c16f878997a941df80971ec2acf26eba1623aed2e7c58f1d",
+    "win32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Windows-0.1.1m1-preview-i686.zip",
+    "win32Sha256": "ca00ac47e3f25b64b7e579bbe08259793bfbfcb6154d41e22d588fc994568be5",
+    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-linux64-0.1.1m1.tar.gz",
+    "linux64Sha256": "f697e219b5d7bca4e4d992a5de45d71362fd135dd3433bccc1ef9a27d2de80f7",
+    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Linux-0.1.1m1-i686.tar.gz",
+    "linux32Sha256": "220b7378a5514cd4cceadba3938147315f0628ac6e50d5e4265e9bb06cc0278f",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.1m1",
+    "minLauncherVersion": "2.3.1-alpha1"
   },
   "openrr": {
     "version": "1.0.0-beta1",
@@ -78,12 +78,12 @@
     "minLauncherVersion": "2.1.1-alpha6"
   },
   "cameraFilters": {
-    "version": "3.0.2",
+    "version": "3.1.2",
     "layoutSchema": 1,
-    "updated": "2026-12-05",
-    "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v3.0.2/CameraFilters-v3.0.2-win64.zip",
-    "sha256": "029d64a872d7e873cbb25ba78da961940bdb4c9c1279d02ee32d6d91c28bd590",
-    "releaseUrl": "https://github.com/D-PhoebeFOX/CameraFilters/releases/tag/v3.0.2",
+    "updated": "2026-12-06",
+    "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v3.1.2/CameraFilters-v3.1.2-win64.zip",
+    "sha256": "e1e96a5f19c7afc0f93ac2b7d444196bcd8b78558348fc6b934b0402215139a4",
+    "releaseUrl": "https://github.com/D-PhoebeFOX/CameraFilters/releases/tag/v3.1.2",
     "minLauncherVersion": "2.2.0-alpha"
   },
   "rtxRemixMc": {
@@ -105,11 +105,11 @@
     "minLauncherVersion": "2.2.0-alpha5"
   },
   "components": {
-    "dlssnr": "0.1.0m10",
+    "dlssnr": "0.1.1m1",
     "openrr": "1.0.0-beta1",
     "opensr": "0.1.0plus1",
-    "cameraFilters": "3.0.2",
-    "optiscaler": "v10.0.0-pre1_20261205_f20aa6b9",
+    "cameraFilters": "3.1.2",
+    "optiscaler": "v10.0.0-pre1_20261207_7feee0fe",
     "rtxRemixMc": "0.1.1-amd.4",
     "redrt": "0.2.0"
   }

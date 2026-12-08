@@ -1,0 +1,681 @@
+#!/usr/bin/env python3
+"""Sync assets/updates/manifest.json from upstream GitHub Releases (Python 3 stdlib only).
+
+Designed for GitHub Actions (.github/workflows/sync-manifest.yml) triggered by either
+repository_dispatch (instant on upstream release) or 30-min cron polling.
+
+Safety invariants:
+- Never modifies `launcher` or `components.optiscaler`.
+- Never silently downgrades `layoutSchema` or removes `minLauncherVersion`.
+- Validates archive payloads fail-closed (PE64 headers, required paths for layoutSchema 2,
+  and SHA-256 digest match against GitHub API digest / .sha256 sidecar when present).
+- Idempotent: only updates `generated` and writes manifest.json when a real change occurred.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import datetime as dt
+import hashlib
+import io
+import json
+import os
+import re
+import struct
+import sys
+import tarfile
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+USER_AGENT = "RedOtter-ManifestSync/1.0"
+ALLOWED_DOWNLOAD_HOSTS = frozenset({
+    "api.github.com",
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "github-releases.githubusercontent.com",
+})
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+MAX_API_BYTES = 4 * 1024 * 1024
+MAX_ASSET_BYTES = 512 * 1024 * 1024
+
+COMPONENT_ORDER = (
+    "optipatcher",
+    "dlssnr",
+    "openrr",
+    "opensr",
+    "cameraFilters",
+    "rtxRemixMc",
+    "redrt",
+)
+
+UPSTREAM_REPOS = {
+    "optipatcher": ("optiscaler", "OptiPatcher"),
+    "dlssnr": ("TheAutomatic", "DLSSNR-AMD"),
+    "openrr": ("TheAutomatic", "OpenRR-ASI"),
+    "opensr": ("TheAutomatic", "OpenSR"),
+    "cameraFilters": ("D-PhoebeFOX", "CameraFilters"),
+    "rtxRemixMc": ("TheAutomatic", "rtx-remix-minecraft-amd-patch"),
+    "redrt": ("TheAutomatic", "RedRT"),
+}
+
+
+def utc_today() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+
+
+def iso_date_prefix(val: Optional[str]) -> str:
+    if isinstance(val, str) and len(val) >= 10 and re.match(r"^\d{4}-\d{2}-\d{2}", val):
+        return val[:10]
+    return utc_today()
+
+
+def strip_v_prefix(tag: str) -> str:
+    t = (tag or "").strip()
+    if len(t) >= 2 and t[0] in ("v", "V") and t[1].isdigit():
+        return t[1:]
+    return t
+
+
+def parse_api_digest(asset: dict) -> str:
+    raw = str(asset.get("digest") or "").strip().lower()
+    if raw.startswith("sha256:"):
+        h = raw[7:].strip()
+        if SHA256_RE.match(h):
+            return h
+    return ""
+
+
+def is_valid_pe64(data: bytes) -> bool:
+    if len(data) < 0x100 or data[:2] != b"MZ":
+        return False
+    (pe_off,) = struct.unpack_from("<I", data, 0x3C)
+    if pe_off <= 0 or pe_off + 6 > len(data) or data[pe_off : pe_off + 4] != b"PE\x00\x00":
+        return False
+    (machine,) = struct.unpack_from("<H", data, pe_off + 4)
+    return machine == 0x8664
+
+
+def validate_https_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or host not in ALLOWED_DOWNLOAD_HOSTS:
+        raise ValueError(f"Disallowed URL or host: {url}")
+    return url
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        resolved = urllib.parse.urljoin(req.full_url, newurl)
+        validate_https_url(resolved)
+        next_req = super().redirect_request(req, fp, code, msg, headers, resolved)
+        if next_req is not None:
+            # Strip GitHub Authorization header when redirecting off api.github.com / github.com
+            next_host = (urllib.parse.urlparse(resolved).hostname or "").lower()
+            if next_host not in ("api.github.com", "github.com"):
+                next_req.remove_header("Authorization")
+                next_req.remove_header("authorization")
+        return next_req
+
+
+class GitHubClient:
+    def __init__(self, token: Optional[str] = None, timeout: float = 30.0):
+        self.token = (token or os.environ.get("GITHUB_TOKEN") or "").strip()
+        self.timeout = timeout
+        self._opener = urllib.request.build_opener(_SafeRedirectHandler())
+
+    def _headers(self, url: str, accept: str) -> dict[str, str]:
+        h = {"User-Agent": USER_AGENT, "Accept": accept}
+        host = (urllib.parse.urlparse(url).hostname or "").lower()
+        if self.token and host in ("api.github.com", "github.com"):
+            h["Authorization"] = f"Bearer {self.token}"
+        return h
+
+    def get_json(self, url: str) -> Any:
+        validate_https_url(url)
+        req = urllib.request.Request(url, headers=self._headers(url, "application/vnd.github+json"))
+        with self._opener.open(req, timeout=self.timeout) as resp:
+            data = resp.read(MAX_API_BYTES + 1)
+            if len(data) > MAX_API_BYTES:
+                raise ValueError(f"API response exceeded limit: {url}")
+            return json.loads(data.decode("utf-8"))
+
+    def download_to_file(self, url: str, dest: Path) -> str:
+        validate_https_url(url)
+        req = urllib.request.Request(url, headers=self._headers(url, "application/octet-stream"))
+        h = hashlib.sha256()
+        total = 0
+        with self._opener.open(req, timeout=max(self.timeout, 120.0)) as resp, dest.open("wb") as out:
+            while True:
+                chunk = resp.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_ASSET_BYTES:
+                    raise ValueError(f"Asset exceeded max size ({MAX_ASSET_BYTES} B): {url}")
+                h.update(chunk)
+                out.write(chunk)
+        return h.hexdigest().lower()
+
+    def get_text(self, url: str, max_bytes: int = 65536) -> str:
+        validate_https_url(url)
+        req = urllib.request.Request(url, headers=self._headers(url, "application/octet-stream"))
+        with self._opener.open(req, timeout=self.timeout) as resp:
+            return resp.read(max_bytes).decode("utf-8", errors="replace")
+
+
+def pick_latest_release(releases: list[dict]) -> Optional[dict]:
+    """Select the newest published non-draft release (including prereleases, matching RedOtter components)."""
+    for rel in releases or ():
+        if not isinstance(rel, dict):
+            continue
+        if rel.get("draft"):
+            continue
+        if not rel.get("tag_name"):
+            continue
+        return rel
+    return None
+
+
+def find_sidecar_sha256(client: GitHubClient, assets: list[dict], asset_name: str) -> str:
+    target = asset_name.lower()
+    for a in assets:
+        nm = str(a.get("name") or "")
+        if nm.lower() == target + ".sha256" and a.get("browser_download_url"):
+            try:
+                txt = client.get_text(str(a["browser_download_url"]))
+                m = re.search(r"\b([0-9a-fA-F]{64})\b", txt)
+                if m:
+                    return m.group(1).lower()
+            except Exception:
+                return ""
+    return ""
+
+
+def download_and_verify_asset(
+    client: GitHubClient,
+    asset: dict,
+    assets_list: list[dict],
+    tmp_dir: Path,
+    validator: Optional[Callable[[Path], None]] = None,
+) -> tuple[str, str]:
+    url = str(asset.get("browser_download_url") or "").strip()
+    name = str(asset.get("name") or "").strip()
+    if not url or not name:
+        raise ValueError("Release asset missing name or browser_download_url")
+    validate_https_url(url)
+    expected_digest = parse_api_digest(asset)
+    sidecar_digest = find_sidecar_sha256(client, assets_list, name)
+    if expected_digest and sidecar_digest and expected_digest != sidecar_digest:
+        raise ValueError(f"Digest mismatch between GitHub API and .sha256 sidecar for {name}")
+    want_digest = expected_digest or sidecar_digest
+
+    dest = tmp_dir / re.sub(r"[^A-Za-z0-9._-]+", "_", name)
+    actual = client.download_to_file(url, dest)
+    if want_digest and actual != want_digest:
+        raise ValueError(f"SHA-256 mismatch for {name}: expected {want_digest}, got {actual}")
+    if validator is not None:
+        validator(dest)
+    return url, actual
+
+
+def _zip_entries(path: Path) -> tuple[dict[str, str], zipfile.ZipFile]:
+    zf = zipfile.ZipFile(path, "r")
+    by_lower: dict[str, str] = {}
+    for info in zf.infolist():
+        if info.is_dir():
+            continue
+        rel = info.filename.replace("\\", "/").lstrip("/")
+        by_lower[rel.lower()] = info.filename
+    return by_lower, zf
+
+
+def _read_compat_schema(by_lower: dict[str, str], zf: zipfile.ZipFile) -> Optional[int]:
+    for low, orig in by_lower.items():
+        if low == "compat.json" or low.endswith("/compat.json"):
+            try:
+                doc = json.loads(zf.read(orig).decode("utf-8"))
+                ls = doc.get("layoutSchema")
+                if isinstance(ls, int):
+                    return ls
+            except Exception:
+                raise ValueError("Invalid compat.json inside archive")
+    return None
+
+
+def validate_optipatcher_file(path: Path) -> None:
+    if not is_valid_pe64(path.read_bytes()):
+        raise ValueError("OptiPatcher.asi is not a valid AMD64 PE file")
+
+
+def validate_openrr_zip(path: Path, expected_schema: int) -> None:
+    by_lower, zf = _zip_entries(path)
+    try:
+        compat_schema = _read_compat_schema(by_lower, zf)
+        if compat_schema is not None and compat_schema != expected_schema:
+            raise ValueError(f"openrr compat.json layoutSchema={compat_schema} != expected {expected_schema}")
+        if expected_schema >= 2:
+            asi_key = next((k for k in by_lower if k in ("optiscaler/plugins/otterrr.asi", "otterrr.asi")), None)
+            has_legacy = any(k in ("optiscaler/plugins/openrr-amd.asi", "openrr-amd.asi") for k in by_lower)
+            has_shaders = any(k.startswith("otterrr/shaders/") for k in by_lower)
+            if not asi_key or not has_shaders or has_legacy:
+                raise ValueError("openrr layoutSchema 2 archive must contain OtterRR.asi + OtterRR/shaders/ without legacy openrr-amd.asi")
+            if not is_valid_pe64(zf.read(by_lower[asi_key])):
+                raise ValueError("OtterRR.asi inside archive is not a valid AMD64 PE file")
+        else:
+            asi_key = next((k for k in by_lower if k in ("optiscaler/plugins/openrr-amd.asi", "openrr-amd.asi")), None)
+            has_shaders = any(k.startswith("openrr-amd/shaders/") for k in by_lower)
+            if not asi_key or not has_shaders:
+                raise ValueError("openrr layoutSchema 1 archive missing openrr-amd.asi or openrr-amd/shaders/")
+            if not is_valid_pe64(zf.read(by_lower[asi_key])):
+                raise ValueError("openrr-amd.asi inside archive is not a valid AMD64 PE file")
+    finally:
+        zf.close()
+
+
+def validate_dlssnr_win64_zip(path: Path, expected_schema: int) -> None:
+    by_lower, zf = _zip_entries(path)
+    try:
+        compat_schema = _read_compat_schema(by_lower, zf)
+        if compat_schema is not None and compat_schema != expected_schema:
+            raise ValueError(f"dlssnr win64 compat.json layoutSchema={compat_schema} != expected {expected_schema}")
+        asi_key = next((k for k in by_lower if k.endswith("/dlssnr-amd.asi") or k == "dlssnr-amd.asi"), None)
+        if not asi_key or not is_valid_pe64(zf.read(by_lower[asi_key])):
+            raise ValueError("dlssnr win64 zip missing valid AMD64 dlssnr-amd.asi")
+        if expected_schema >= 2:
+            has_rdna4 = any(k.endswith("dlssnr-amd/aco/rdna4/d3d12_outer.nra") for k in by_lower)
+            has_rdna3 = any(k.endswith("dlssnr-amd/aco/rdna3/d3d12_outer.nra") for k in by_lower)
+            if not (has_rdna4 and has_rdna3):
+                raise ValueError("dlssnr layoutSchema 2 win64 zip missing dlssnr-amd/aco/{rdna4,rdna3}/d3d12_outer.nra")
+    finally:
+        zf.close()
+
+
+def validate_dlssnr_linux64_tar(path: Path) -> None:
+    with tarfile.open(path, "r:gz") as tf:
+        names = [m.name.replace("\\", "/").lstrip("/").lower() for m in tf.getmembers() if m.isfile()]
+        has_asi = any(n.endswith("/dlssnr-amd.asi") or n == "dlssnr-amd.asi" for n in names)
+        has_install = any(n.endswith("/install.sh") or n == "install.sh" for n in names)
+        if not (has_asi and has_install):
+            raise ValueError("dlssnr linux64 tar.gz missing dlssnr-amd.asi or install.sh")
+
+
+def validate_opensr_zip(path: Path) -> None:
+    by_lower, zf = _zip_entries(path)
+    try:
+        asi_key = next((k for k in by_lower if k in ("optiscaler/plugins/opensr-amd.asi", "opensr-amd.asi")), None)
+        has_shaders = any(k.startswith("opensr-amd/shaders/") for k in by_lower)
+        if not asi_key or not has_shaders or not is_valid_pe64(zf.read(by_lower[asi_key])):
+            raise ValueError("opensr zip missing valid opensr-amd.asi or opensr-amd/shaders/")
+    finally:
+        zf.close()
+
+
+def validate_camera_filters_zip(path: Path) -> None:
+    by_lower, zf = _zip_entries(path)
+    try:
+        asi_key = next((k for k in by_lower if k.endswith("/camerafilters.asi") or k == "camerafilters.asi"), None)
+        if not asi_key or not is_valid_pe64(zf.read(by_lower[asi_key])):
+            raise ValueError("cameraFilters zip missing valid AMD64 CameraFilters.asi")
+    finally:
+        zf.close()
+
+
+def validate_rtx_mc_zip(path: Path) -> None:
+    by_lower, zf = _zip_entries(path)
+    try:
+        dll_key = next((k for k in by_lower if k.endswith("/remixbridge.dll") or k == "remixbridge.dll"), None)
+        if not dll_key or not is_valid_pe64(zf.read(by_lower[dll_key])):
+            raise ValueError("rtxRemixMc zip missing valid AMD64 remixbridge.dll")
+    finally:
+        zf.close()
+
+
+def validate_redrt_zip(path: Path) -> None:
+    by_lower, zf = _zip_entries(path)
+    try:
+        dll_key = next((k for k in by_lower if k.endswith(".dll")), None)
+        json_key = next((k for k in by_lower if k.endswith(".json")), None)
+        if not dll_key or not json_key or not is_valid_pe64(zf.read(by_lower[dll_key])):
+            raise ValueError("redrt zip missing valid AMD64 layer DLL or JSON manifest")
+    finally:
+        zf.close()
+
+
+def select_dlssnr_assets(assets: list[dict]) -> dict[str, Optional[dict]]:
+    win64_ro = win64_slim = win64_full = win32 = None
+    lin64_ro = lin64_slim = lin64_full = lin32 = None
+    for a in assets or ():
+        name = str(a.get("name") or "")
+        low = name.lower()
+        if "lang-cjk" in low or "optiscaler" in low or low.endswith(".sha256"):
+            continue
+        if low.endswith(".zip"):
+            if "linux" in low:
+                continue
+            if "i686" in low or "win32" in low or "x86." in low:
+                win32 = win32 or a
+            elif low.startswith("redotter-dlssnr-win64-"):
+                win64_ro = a
+            elif "launcher" in low and ("x86_64" in low or "x64" in low or "win64" in low):
+                win64_slim = a
+            elif "x86_64" in low or "x64" in low or "win64" in low:
+                win64_full = win64_full or a
+        elif low.endswith(".tar.gz"):
+            if "windows" in low or "win64" in low or "win32" in low:
+                continue
+            if "i686" in low:
+                lin32 = lin32 or a
+            elif low.startswith("redotter-dlssnr-linux64-"):
+                lin64_ro = a
+            elif "launcher" in low and ("x86_64" in low or "linux64" in low):
+                lin64_slim = a
+            elif "x86_64" in low or "linux64" in low:
+                lin64_full = lin64_full or a
+    return {
+        "win64": win64_ro or win64_slim or win64_full,
+        "win32": win32,
+        "linux64": lin64_ro or lin64_slim or lin64_full,
+        "linux32": lin32,
+    }
+
+
+def _match_single_asset(assets: list[dict], pattern: str) -> Optional[dict]:
+    rx = re.compile(pattern, re.I)
+    for a in assets or ():
+        name = str(a.get("name") or "")
+        if name.lower().endswith(".sha256"):
+            continue
+        if rx.match(name):
+            return a
+    return None
+
+
+def sync_optipatcher(client: GitHubClient, cur: dict, tmp_dir: Path) -> dict:
+    owner, repo = UPSTREAM_REPOS["optipatcher"]
+    rel = client.get_json(f"https://api.github.com/repos/{owner}/{repo}/releases/tags/rolling")
+    if not isinstance(rel, dict) or rel.get("draft"):
+        raise ValueError("OptiPatcher rolling release unavailable or draft")
+    assets = rel.get("assets") or []
+    asset = _match_single_asset(assets, r"^OptiPatcher\.asi$")
+    if not asset:
+        raise ValueError("OptiPatcher.asi asset not found in rolling release")
+    api_digest = parse_api_digest(asset)
+    url = str(asset.get("browser_download_url") or "")
+    updated = iso_date_prefix(asset.get("updated_at") or rel.get("published_at"))
+    cur_sha = str(cur.get("sha256") or "").lower()
+    if url == cur.get("url") and SHA256_RE.match(cur_sha):
+        if api_digest and api_digest == cur_sha:
+            out = copy.deepcopy(cur)
+            out["updated"] = updated
+            return out
+        if not api_digest and updated == cur.get("updated"):
+            return copy.deepcopy(cur)
+    url, sha = download_and_verify_asset(client, asset, assets, tmp_dir, validate_optipatcher_file)
+    out = copy.deepcopy(cur)
+    out["version"] = cur.get("version") or "v0.42-rolling"
+    out["updated"] = updated
+    out["url"] = url
+    out["sha256"] = sha
+    out["minLauncherVersion"] = cur.get("minLauncherVersion") or "2.1.1-alpha4"
+    return out
+
+
+def sync_dlssnr(client: GitHubClient, cur: dict, tmp_dir: Path) -> tuple[dict, str]:
+    owner, repo = UPSTREAM_REPOS["dlssnr"]
+    releases = client.get_json(f"https://api.github.com/repos/{owner}/{repo}/releases?per_page=10")
+    rel = pick_latest_release(releases)
+    if not rel:
+        raise ValueError("No published release found for dlssnr")
+    tag = str(rel["tag_name"])
+    ver = strip_v_prefix(tag)
+    assets = rel.get("assets") or []
+    picked = select_dlssnr_assets(assets)
+    if not picked["win64"] or not picked["linux64"]:
+        raise ValueError(f"dlssnr release {tag} missing required win64 or linux64 asset")
+
+    expected_schema = int(cur.get("layoutSchema") or 2)
+    min_ver = cur.get("minLauncherVersion") or ("2.3.1-alpha1" if expected_schema >= 2 else "2.2.0-alpha2")
+    out = copy.deepcopy(cur)
+    out["version"] = ver
+    out["layoutSchema"] = expected_schema
+    out["updated"] = iso_date_prefix(rel.get("published_at"))
+    out["releaseUrl"] = f"https://github.com/{owner}/{repo}/releases/tag/{tag}"
+    out["minLauncherVersion"] = min_ver
+
+    slot_specs = [
+        ("win64", "win64Url", "win64Sha256", lambda p: validate_dlssnr_win64_zip(p, expected_schema)),
+        ("win32", "win32Url", "win32Sha256", None),
+        ("linux64", "linux64Url", "linux64Sha256", validate_dlssnr_linux64_tar),
+        ("linux32", "linux32Url", "linux32Sha256", None),
+    ]
+    for slot, url_key, sha_key, validator in slot_specs:
+        asset = picked[slot]
+        if not asset:
+            continue
+        url = str(asset.get("browser_download_url") or "")
+        api_digest = parse_api_digest(asset)
+        cur_sha = str(cur.get(sha_key) or "").lower()
+        if url == cur.get(url_key) and SHA256_RE.match(cur_sha):
+            if api_digest and api_digest == cur_sha:
+                out[url_key] = url
+                out[sha_key] = api_digest
+                continue
+            if not api_digest and ver == cur.get("version") and out["updated"] == cur.get("updated"):
+                out[url_key] = url
+                out[sha_key] = cur_sha
+                continue
+        dl_url, sha = download_and_verify_asset(client, asset, assets, tmp_dir, validator)
+        out[url_key] = dl_url
+        out[sha_key] = sha
+    return out, ver
+
+
+def sync_single_zip_component(
+    client: GitHubClient,
+    comp: str,
+    cur: dict,
+    tmp_dir: Path,
+) -> tuple[dict, str]:
+    owner, repo = UPSTREAM_REPOS[comp]
+    releases = client.get_json(f"https://api.github.com/repos/{owner}/{repo}/releases?per_page=10")
+    rel = pick_latest_release(releases)
+    if not rel:
+        raise ValueError(f"No published release found for {comp}")
+    tag = str(rel["tag_name"])
+    ver = strip_v_prefix(tag)
+    assets = rel.get("assets") or []
+
+    expected_schema = int(cur.get("layoutSchema") or (2 if comp == "openrr" else 1))
+    if comp == "openrr":
+        pat = r"^OtterRR-.*-OptiScaler\.zip$" if expected_schema >= 2 else r"^(?:OtterRR|OpenRR)-.*-OptiScaler\.zip$"
+        validator: Callable[[Path], None] = lambda p: validate_openrr_zip(p, expected_schema)
+        default_min = "2.3.1-alpha1" if expected_schema >= 2 else "2.1.1-alpha5"
+    elif comp == "opensr":
+        pat = r"^OpenSR-.*-OptiScaler\.zip$"
+        validator = validate_opensr_zip
+        default_min = "2.1.1-alpha6"
+    elif comp == "cameraFilters":
+        pat = r"^CameraFilters-.*-win64\.zip$"
+        validator = validate_camera_filters_zip
+        default_min = "2.2.0-alpha"
+    elif comp == "rtxRemixMc":
+        pat = r"^rtx-remix-minecraft-.*-amd-patch\.zip$"
+        validator = validate_rtx_mc_zip
+        default_min = "2.1.1-alpha5"
+    elif comp == "redrt":
+        pat = r"^RedRT-.*-win64\.zip$"
+        validator = validate_redrt_zip
+        default_min = "2.2.0-alpha5"
+    else:
+        raise ValueError(f"Unsupported component: {comp}")
+
+    asset = _match_single_asset(assets, pat)
+    if not asset:
+        raise ValueError(f"{comp} release {tag} has no asset matching {pat}")
+
+    url = str(asset.get("browser_download_url") or "")
+    api_digest = parse_api_digest(asset)
+    out = copy.deepcopy(cur)
+    out["version"] = ver
+    out["layoutSchema"] = expected_schema
+    out["updated"] = iso_date_prefix(rel.get("published_at"))
+    out["releaseUrl"] = f"https://github.com/{owner}/{repo}/releases/tag/{tag}"
+    out["minLauncherVersion"] = cur.get("minLauncherVersion") or default_min
+
+    cur_sha = str(cur.get("sha256") or "").lower()
+    if url == cur.get("url") and SHA256_RE.match(cur_sha):
+        if api_digest and api_digest == cur_sha:
+            out["url"] = url
+            out["sha256"] = api_digest
+            return out, ver
+        if not api_digest and ver == cur.get("version") and out["updated"] == cur.get("updated"):
+            out["url"] = url
+            out["sha256"] = cur_sha
+            return out, ver
+
+    dl_url, sha = download_and_verify_asset(client, asset, assets, tmp_dir, validator)
+    out["url"] = dl_url
+    out["sha256"] = sha
+    return out, ver
+
+
+def _next_revision(cur_rev: int, file_rev: Optional[int], today: str) -> int:
+    if isinstance(file_rev, int) and file_rev > cur_rev:
+        return file_rev
+    today_base = int(today.replace("-", "") + "01")
+    return max(today_base, cur_rev + 1)
+
+
+def sync_local_data_overlays(manifest: dict, repo_root: Path, today: str) -> list[str]:
+    changed: list[str] = []
+    # 1. launcherOverrides
+    ov_path = repo_root / "assets" / "compatibility" / "launcher-overrides.json"
+    if ov_path.is_file() and isinstance(manifest.get("launcherOverrides"), dict):
+        raw = ov_path.read_bytes()
+        sha = hashlib.sha256(raw).hexdigest().lower()
+        cur = manifest["launcherOverrides"]
+        if sha != str(cur.get("sha256") or "").lower():
+            doc = json.loads(raw.decode("utf-8"))
+            count = len(doc.get("profiles") or doc.get("games") or doc.get("openRrVulkanAutoExes") or [])
+            cur["sha256"] = sha
+            cur["updated"] = today
+            cur["revision"] = _next_revision(int(cur.get("revision") or 0), doc.get("revision"), today)
+            if count:
+                cur["count"] = count
+            changed.append("launcherOverrides")
+
+    # 2. presetsOverlay
+    pr_path = repo_root / "assets" / "updates" / "presets-overlay.json"
+    if pr_path.is_file() and isinstance(manifest.get("presetsOverlay"), dict):
+        raw = pr_path.read_bytes()
+        sha = hashlib.sha256(raw).hexdigest().lower()
+        cur = manifest["presetsOverlay"]
+        if sha != str(cur.get("sha256") or "").lower():
+            doc = json.loads(raw.decode("utf-8"))
+            cur["sha256"] = sha
+            cur["updated"] = today
+            cur["revision"] = _next_revision(int(cur.get("revision") or 0), doc.get("revision"), today)
+            if isinstance(doc.get("presets"), list):
+                cur["extraCount"] = len(doc["presets"])
+            changed.append("presetsOverlay")
+    return changed
+
+
+def sync_manifest(
+    manifest: dict,
+    client: GitHubClient,
+    repo_root: Path,
+    component: str = "all",
+    today: Optional[str] = None,
+) -> tuple[dict, list[str], list[str]]:
+    """Return (updated_manifest, changed_keys, error_messages)."""
+    today_str = today or utc_today()
+    updated = copy.deepcopy(manifest)
+    components_map = updated.setdefault("components", {})
+    changed: list[str] = []
+    errors: list[str] = []
+
+    targets = list(COMPONENT_ORDER) if component == "all" else ([component] if component in COMPONENT_ORDER else [])
+    with tempfile.TemporaryDirectory(prefix="redotter-sync-") as td:
+        tmp_dir = Path(td)
+        for comp in targets:
+            cur = manifest.get(comp) if isinstance(manifest.get(comp), dict) else {}
+            try:
+                if comp == "optipatcher":
+                    nxt = sync_optipatcher(client, cur, tmp_dir)
+                    if nxt != cur:
+                        updated[comp] = nxt
+                        changed.append(comp)
+                elif comp == "dlssnr":
+                    nxt, ver = sync_dlssnr(client, cur, tmp_dir)
+                    if nxt != cur or components_map.get(comp) != ver:
+                        updated[comp] = nxt
+                        components_map[comp] = ver
+                        changed.append(comp)
+                else:
+                    nxt, ver = sync_single_zip_component(client, comp, cur, tmp_dir)
+                    if nxt != cur or components_map.get(comp) != ver:
+                        updated[comp] = nxt
+                        components_map[comp] = ver
+                        changed.append(comp)
+            except Exception as e:
+                errors.append(f"{comp}: {e}")
+
+    if component in ("all", "data"):
+        changed.extend(sync_local_data_overlays(updated, repo_root, today_str))
+
+    if changed:
+        updated["generated"] = today_str
+
+    return updated, changed, errors
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    default_root = Path(__file__).resolve().parents[2]
+    ap = argparse.ArgumentParser(description="Sync RedOtter assets/updates/manifest.json from upstream releases.")
+    ap.add_argument("--manifest", default="", help="Path to manifest.json (default: <repo>/assets/updates/manifest.json)")
+    ap.add_argument("--repo-root", default=str(default_root), help="Repository root directory")
+    ap.add_argument(
+        "--component",
+        default="all",
+        choices=("all", "data") + COMPONENT_ORDER,
+        help="Component to sync (default: all)",
+    )
+    ap.add_argument("--dry-run", action="store_true", help="Check and report changes without writing manifest.json")
+    ap.add_argument("--strict", action="store_true", help="Exit non-zero if any component failed to sync")
+    args = ap.parse_args(argv)
+
+    repo_root = Path(args.repo_root).resolve()
+    manifest_path = Path(args.manifest).resolve() if args.manifest else (repo_root / "assets" / "updates" / "manifest.json")
+    cur_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    client = GitHubClient()
+    nxt_manifest, changed, errors = sync_manifest(cur_manifest, client, repo_root, component=args.component)
+
+    for err in errors:
+        print(f"[warn] {err}", file=sys.stderr)
+
+    if changed:
+        print(f"Changed: {', '.join(changed)}")
+        if not args.dry_run:
+            manifest_path.write_text(json.dumps(nxt_manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            print(f"Updated {manifest_path}")
+        else:
+            print("(dry-run: manifest.json not modified)")
+    else:
+        print("No manifest changes.")
+
+    if errors and (args.strict or args.component != "all" or not changed):
+        # Surface errors when strict, targeting a single component, or when nothing succeeded.
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
