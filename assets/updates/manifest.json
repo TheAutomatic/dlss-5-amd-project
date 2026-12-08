@@ -10,15 +10,15 @@
       "summaryEn": "OptiScaler + DLSSNR-AMD + OpenRR stable release"
     },
     "prerelease": {
-      "version": "2.3.1-alpha2",
-      "tag": "v2.3.1-alpha2",
-      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.1-alpha2",
-      "summaryZh": "内置升级至 OtterRR v1.0.1 正式版（新版 RDNA4 Ultra Performance / Balanced、INI 热重载与 sigmoid 溢出防爆）；新增更新实时下载进度、30s 单次/硬总超时与 16 KB/s 低速熔断及设置弹窗内联报错；优化 RedRT RTX Remix 专用说明",
-      "summaryEn": "Bundles OtterRR v1.0.1 (upgraded RDNA4 Ultra Performance & Balanced, INI hot-reload, sigmoid firefly fix); adds live download progress, total/low-speed stall watchdog, and inline Settings error banner; clarifies RedRT RTX Remix scope",
-      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha2/OptiScalerNR-Launcher-Update-Windows.zip",
-      "winUpdateSha256": "3d4bcc1339b3cc42cfdd117c313cd8909cabbf981daf24c2d4e9d91adfae8d56",
-      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha2/OptiScalerNR-Launcher-Update-Linux.tar.gz",
-      "linuxUpdateSha256": "1bc4fc479c48e51c40b3e97d34bf742547b3a89f5ff3e49450c9755135ec3188"
+      "version": "2.3.1-alpha4",
+      "tag": "v2.3.1-alpha4",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.1-alpha4",
+      "summaryZh": "修复 RedRT 安装对 JSON/配置误做 PE 校验导致必败的问题；修复下载进度 MB 显示错误（26.1 误显为 261 MB）；内置升级至 OtterRR v1.0.2（修复平衡/性能预设误灰与状态栏文案）",
+      "summaryEn": "Fixes RedRT install failing PE validation on JSON/config files; fixes download MB formatting typo (261 vs 26.1 MB); bundles OtterRR v1.0.2 (fixes false preset graying & status wording)",
+      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha4/OptiScalerNR-Launcher-Update-Windows.zip",
+      "winUpdateSha256": "2147c88db44bc16ff4f537de17e004b353c44aa9d456bdf23b3ea4a8adca0fbc",
+      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha4/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+      "linuxUpdateSha256": "fea2169fa85d7dccf32cb2249a702ac1d20c559717b302f1ca1931d2fb029227"
     }
   },
   "optipatcher": {
