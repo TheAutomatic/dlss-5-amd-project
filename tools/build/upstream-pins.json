@@ -33,16 +33,16 @@
     }
   },
   "dlssnr": {
-    "version": "0.1.0m10",
-    "archiveName": "DLSSNR-AMD-Vulkan-Windows-0.1.0m10-preview-x86_64.zip",
-    "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/DLSSNR-AMD-Vulkan-Windows-0.1.0m10-preview-x86_64.zip",
-    "archiveSha256": "83ae1051cdbeb128d945fddf5016537b0ba870cbe3bd836e2989007b83fb0271",
-    "archive32Name": "DLSSNR-AMD-Vulkan-Windows-0.1.0m10-preview-i686.zip",
-    "archive32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/DLSSNR-AMD-Vulkan-Windows-0.1.0m10-preview-i686.zip",
-    "archive32Sha256": "c4506f092ec8d6764b49137359c64725590b2e8ea7d7193a9ce32d5f4d1ed994",
-    "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
-    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
-    "langArchiveSha256": "7412f8b3752fc1ea0c51f1c75e5c622c94a156e812c5e9bf01b65871809b31b3"
+    "version": "0.1.1m1",
+    "archiveName": "DLSSNR-AMD-Vulkan-Windows-0.1.1m1-preview-x86_64.zip",
+    "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Windows-0.1.1m1-preview-x86_64.zip",
+    "archiveSha256": "68e6d2b3f8c6c42ce03fbb3154d454a99c3774301b589a6185c766bad3b70f0b",
+    "archive32Name": "DLSSNR-AMD-Vulkan-Windows-0.1.1m1-preview-i686.zip",
+    "archive32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Windows-0.1.1m1-preview-i686.zip",
+    "archive32Sha256": "ca00ac47e3f25b64b7e579bbe08259793bfbfcb6154d41e22d588fc994568be5",
+    "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.1-alpha-hotfix.zip",
+    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-lang-CJK-0.1.1-alpha-hotfix.zip",
+    "langArchiveSha256": "e8f16e156a260f6dc22a6822c323dbbdde0a04a9ff3c1cf40bacac745ea3aaf4"
   },
   "openrr": {
     "version": "0.1.8plus2",
@@ -82,22 +82,22 @@
     }
   },
   "mochizukiLinux": {
-    "version": "0.1.0m10",
-    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m10",
+    "version": "0.1.1m1",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.1m1",
     "archives": {
       "x86_64": {
-        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.0m10-x86_64.tar.gz",
-        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/DLSSNR-AMD-Vulkan-Linux-0.1.0m10-x86_64.tar.gz",
-        "archiveSha256": "ca4ac6a6bff9282025dac495140639035394bd4282dfcf4ada58d6a6e51fb135"
+        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.1m1-x86_64.tar.gz",
+        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Linux-0.1.1m1-x86_64.tar.gz",
+        "archiveSha256": "7605367d0704077daadb1d3084b889d14e88f05680091cccac4f85ef96434e41"
       },
       "i686": {
-        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.0m10-i686.tar.gz",
-        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/DLSSNR-AMD-Vulkan-Linux-0.1.0m10-i686.tar.gz",
-        "archiveSha256": "fc76b64aac81717ed349a65b823bc8e1ab4e3f2c3197791c3932c43b67239803"
+        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.1m1-i686.tar.gz",
+        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Linux-0.1.1m1-i686.tar.gz",
+        "archiveSha256": "220b7378a5514cd4cceadba3938147315f0628ac6e50d5e4265e9bb06cc0278f"
       }
     },
-    "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
-    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/DLSSNR-AMD-lang-CJK-0.1.0-hotfix.zip",
-    "langArchiveSha256": "7412f8b3752fc1ea0c51f1c75e5c622c94a156e812c5e9bf01b65871809b31b3"
+    "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.1-alpha-hotfix.zip",
+    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-lang-CJK-0.1.1-alpha-hotfix.zip",
+    "langArchiveSha256": "e8f16e156a260f6dc22a6822c323dbbdde0a04a9ff3c1cf40bacac745ea3aaf4"
   }
 }
