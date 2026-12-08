@@ -1,12 +1,59 @@
-# Template workflow for upstream component repositories to notify RedOtter
+# Templates for upstream component repositories to notify RedOtter
 # (TheAutomatic/dlss-5-amd-project) immediately upon publishing a GitHub Release.
 #
-# Setup in the upstream repo:
-#   1. Copy to `.github/workflows/notify-redotter.yml`.
-#   2. Set COMPONENT to one of:
+# Shared setup in the upstream repo:
+#   1. Choose COMPONENT from:
 #      openrr | dlssnr | opensr | cameraFilters | rtxRemixMc | redrt
-#   3. Add repository secret `REDOTTER_DISPATCH_TOKEN`: a fine-grained PAT
+#   2. Add repository secret `REDOTTER_DISPATCH_TOKEN`: a fine-grained PAT
 #      scoped ONLY to `TheAutomatic/dlss-5-amd-project` with `Contents: Read and write`.
+#      (Forks without the secret gracefully skip with `exit 0` and never fail CI.)
+#
+# ---------------------------------------------------------------------------
+# Pattern A (RECOMMENDED for tag-triggered CI release workflows):
+#   Inline step right after `softprops/action-gh-release` or `gh release create`.
+#   WHY: GitHub Actions intentionally prevents events created with `GITHUB_TOKEN`
+#   from triggering another workflow (`on: release`), so a standalone workflow
+#   will NOT fire for CI-published releases. Running inline also uses 0 extra
+#   runners (<1s) and guarantees all release assets are already uploaded.
+#
+#   Add this step directly after your release publish step (add `shell: bash`
+#   on Windows runners and match any `if: startsWith(github.ref, 'refs/tags/...')`
+#   guard used by your release step):
+#
+#     - name: Notify RedOtter manifest sync
+#       continue-on-error: true
+#       env:
+#         TOKEN: ${{ secrets.REDOTTER_DISPATCH_TOKEN }}
+#         COMPONENT: openrr
+#         REPO: ${{ github.repository }}
+#         TAG: ${{ github.ref_name }}
+#       run: |
+#         set -euo pipefail
+#         if [ -z "$TOKEN" ]; then
+#           echo "REDOTTER_DISPATCH_TOKEN not configured; skipping RedOtter dispatch."
+#           exit 0
+#         fi
+#         if command -v jq >/dev/null 2>&1; then
+#           payload=$(jq -nc \
+#             --arg component "$COMPONENT" \
+#             --arg repo "$REPO" \
+#             --arg tag "$TAG" \
+#             '{event_type:"upstream-release",client_payload:{component:$component,repo:$repo,tag:$tag}}')
+#         else
+#           payload=$(printf '{"event_type":"upstream-release","client_payload":{"component":"%s","repo":"%s","tag":"%s"}}' "$COMPONENT" "$REPO" "$TAG")
+#         fi
+#         curl -fsSL --max-time 15 -X POST \
+#           -H "Accept: application/vnd.github+json" \
+#           -H "Authorization: Bearer $TOKEN" \
+#           -H "X-GitHub-Api-Version: 2022-11-28" \
+#           https://api.github.com/repos/TheAutomatic/dlss-5-amd-project/dispatches \
+#           -d "$payload"
+#
+# ---------------------------------------------------------------------------
+# Pattern B (Standalone workflow for manually created GitHub Releases):
+#   Use when releases are created manually in the GitHub UI (e.g., CameraFilters)
+#   rather than by a CI workflow using `GITHUB_TOKEN`.
+#   Copy this file to `.github/workflows/notify-redotter.yml` and set COMPONENT.
 
 name: notify-redotter
 
@@ -23,10 +70,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Trigger RedOtter manifest sync
+      - name: Notify RedOtter manifest sync
+        continue-on-error: true
         env:
           TOKEN: ${{ secrets.REDOTTER_DISPATCH_TOKEN }}
-          COMPONENT: openrr
+          COMPONENT: cameraFilters
           REPO: ${{ github.repository }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
@@ -35,9 +83,18 @@ jobs:
             echo "REDOTTER_DISPATCH_TOKEN not configured; skipping RedOtter dispatch."
             exit 0
           fi
-          curl -fsSL -X POST \
+          if command -v jq >/dev/null 2>&1; then
+            payload=$(jq -nc \
+              --arg component "$COMPONENT" \
+              --arg repo "$REPO" \
+              --arg tag "$TAG" \
+              '{event_type:"upstream-release",client_payload:{component:$component,repo:$repo,tag:$tag}}')
+          else
+            payload=$(printf '{"event_type":"upstream-release","client_payload":{"component":"%s","repo":"%s","tag":"%s"}}' "$COMPONENT" "$REPO" "$TAG")
+          fi
+          curl -fsSL --max-time 15 -X POST \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer $TOKEN" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             https://api.github.com/repos/TheAutomatic/dlss-5-amd-project/dispatches \
-            -d "{\"event_type\":\"upstream-release\",\"client_payload\":{\"component\":\"$COMPONENT\",\"repo\":\"$REPO\",\"tag\":\"$TAG\"}}"
+            -d "$payload"
