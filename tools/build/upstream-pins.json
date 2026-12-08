@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "optiscaler": {
-    "version": "v10.0.0-pre1_20261205_f20aa6b9",
-    "archiveName": "OptiScaler_v10.0.0-pre1_20261205_f20aa6b9.7z",
-    "archiveUrl": "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261205/OptiScaler_v10.0.0-pre1_20261205_f20aa6b9.7z",
-    "archiveSha256": "339d46bc66b0e59bd3c3b026f6b3bb712f754c63979eab4bbf74cf1cdb2b5681",
-    "licenseUrl": "https://raw.githubusercontent.com/optiscaler/OptiScaler/f20aa6b9a068a9f6f90598baa02cd251297446b4/LICENSE",
+    "version": "v10.0.0-pre1_20261207_7feee0fe",
+    "archiveName": "OptiScaler_v10.0.0-pre1_20261207_7feee0fe.7z",
+    "archiveUrl": "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261207/OptiScaler_v10.0.0-pre1_20261207_7feee0fe.7z",
+    "archiveSha256": "890cfbb91db35092dd88c14501debc1d0ef20af344e9c379a382630f3a8aee99",
+    "licenseUrl": "https://raw.githubusercontent.com/optiscaler/OptiScaler/7feee0fee17c231430204b5d4851f115bbbd0368/LICENSE",
     "licenseSha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "files": {
       "!! EXTRACT ALL FILES TO GAME FOLDER !!": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -13,7 +13,7 @@
       "Licenses/FidelityFX_v1_LICENSE.md": "a335c2bb2bd28184b9a30b6e35b0c7e4aa7826abd1c388fc2aa02405e9d04f03",
       "Licenses/FidelityFX_v2_LICENSE.md": "faeb8ef30681785235183e6393c920ad070955c2d2cae6c4b3a91b6a712767b7",
       "Licenses/XeSS_LICENSE.txt": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df",
-      "OptiScaler.dll": "2ad206a637985a7ff8e0eddf7d668b4ebd01ece7b2bc1bbfec4beb261778bb66",
+      "OptiScaler.dll": "ffc26414a013c5ddc738fd6a5ad7c99a6d8fc525a4f0314435fb00a53ee1edd3",
       "OptiScaler.ini": "2cfe70023a1d9664889bcf3d91d9a69c8feac001ac2d8cb9f269f0763cc51b41",
       "OptiScaler/amd_fidelityfx_framegeneration_dx12.dll": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6",
       "OptiScaler/amd_fidelityfx_framegeneration_vk.dll": "d002dabff8c5e71eaa715fc99438cd4dc81230262a7897b16bc402efec3498b4",
@@ -57,15 +57,16 @@
     "archiveSha256": "2d1f1088122e935cf082231197769f0ac67c7230dcc13083232f4b041f525844"
   },
   "cameraFilters": {
-    "version": "3.0.2",
-    "archiveName": "CameraFilters-v3.0.2-win64.zip",
-    "archiveUrl": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v3.0.2/CameraFilters-v3.0.2-win64.zip",
-    "archiveSha256": "029d64a872d7e873cbb25ba78da961940bdb4c9c1279d02ee32d6d91c28bd590"
+    "version": "3.1.2",
+    "archiveName": "CameraFilters-v3.1.2-win64.zip",
+    "archiveUrl": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v3.1.2/CameraFilters-v3.1.2-win64.zip",
+    "archiveSha256": "e1e96a5f19c7afc0f93ac2b7d444196bcd8b78558348fc6b934b0402215139a4"
   },
   "optipatcher": {
     "fileName": "OptiPatcher.asi",
+    "updated": "2026-12-05",
     "url": "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi",
-    "pinnedSha256": "6d91c45cd8cc82241652bbb65f5239807ffa8fd7d8b57588e96eae7cf1964f96",
+    "pinnedSha256": "274a9e8da6cd9a106de6048a0a33c4e5c2015a83af96ab9851ca6b99640fe885",
     "allowRollingRefresh": true
   },
   "rtxRemixMc": {
