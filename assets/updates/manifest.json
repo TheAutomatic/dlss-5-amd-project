@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-09",
+  "generated": "2026-12-10",
   "launcher": {
     "stable": {
       "version": "2.1.0",
@@ -63,7 +63,7 @@
     "version": "1.0.3",
     "layoutSchema": 2,
     "updated": "2026-12-09",
-    "url": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.3/OtterRR-v1.0.3-OptiScaler.zip",
+    "url": "https://github.com/TheAutomatic/OtterRR/releases/download/v1.0.3/OtterRR-v1.0.3-OptiScaler.zip",
     "sha256": "fa47415e5809e9697c568ce00daaeb93f41df344ba0b4f2e984a1b28bbd0ca94",
     "releaseUrl": "https://github.com/TheAutomatic/OpenRR-ASI/releases/tag/v1.0.3",
     "minLauncherVersion": "2.3.1-alpha1"
