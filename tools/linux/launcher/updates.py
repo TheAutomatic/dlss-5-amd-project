@@ -2408,7 +2408,9 @@ class UpdateManager:
                 return self.status(include_prerelease=include_prerelease)
 
         manifest = None
-        etag_used = self._state.get("manifestEtag") or ""
+        cur_launcher_ver = (self.pkg.version if self.pkg else "") or ""
+        etag_valid = bool(cur_launcher_ver and (self._state.get("manifestLauncherVersion") or "") == cur_launcher_ver)
+        etag_used = (self._state.get("manifestEtag") or "") if etag_valid else ""
         new_etag = etag_used
         err_msg = ""
         is_custom_manifest = bool(custom_manifest)
@@ -2499,6 +2501,7 @@ class UpdateManager:
             if manifest is not None:
                 self._state["manifest"] = manifest
                 self._state["manifestEtag"] = new_etag
+                self._state["manifestLauncherVersion"] = cur_launcher_ver
             if fb_tag is not None:
                 self._state["fallbackStableTag"] = fb_tag
             if manifest_fetched:

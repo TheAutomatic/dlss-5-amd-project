@@ -840,12 +840,25 @@ namespace OptScalerNR.Launcher
         static string Tail(string value, int count) { return value.Length <= count ? value : value.Substring(value.Length - count); }
         static string Head(string value, int count) { return value.Length <= count ? value : value.Substring(0, count); }
 
-        public async Task<string> RefreshAsync()
+        public Task<string> RefreshAsync()
+        {
+            return RefreshAsync(null, null);
+        }
+
+        public async Task<string> RefreshAsync(LauncherUpdateManager transport, UpdateProxyConfig proxy)
         {
             if (_disposed || Interlocked.Exchange(ref _updating, 1) != 0) return "busy";
             var timer = Stopwatch.StartNew();
             var deadline = new CancellationTokenSource();
+            var useUpdateTransport = transport != null
+                && proxy != null
+                && !string.IsNullOrEmpty(proxy.Mode)
+                && !string.Equals(proxy.Mode, "system", StringComparison.OrdinalIgnoreCase)
+                && _url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
             var work = Task.Run(() => {
+                if (useUpdateTransport) {
+                    return DownloadViaTransport(transport, proxy, deadline.Token, timer);
+                }
                 HttpWebRequest request;
                 try {
                     // OPTSCALERNR_WIKI_URL may name a file:// or ftp:// URI that WebRequest maps to another type.
@@ -880,6 +893,23 @@ namespace OptScalerNR.Launcher
                 ReleaseWhenDone(work, deadline);
             }
         }
+        string DownloadViaTransport(LauncherUpdateManager transport, UpdateProxyConfig proxy, CancellationToken token, Stopwatch timer)
+        {
+            try {
+                var res = transport.FetchWikiText(_url, Limit, DeadlineMs, _etag, proxy);
+                if (res.StatusCode == 304) return "not-modified:" + CountUnlocked();
+                if (res.StatusCode != 200 || res.Body == null || res.Body.Length > Limit) return "invalid";
+                if (token.IsCancellationRequested || timer.ElapsedMilliseconds >= DeadlineMs) return "timeout";
+                var text = new UTF8Encoding(false, true).GetString(res.Body);
+                return ApplyDownloadedText(text, res.ETag, token, timer);
+            } catch (TimeoutException) {
+                return "timeout";
+            } catch (InvalidDataException) {
+                return "invalid";
+            } catch {
+                return token.IsCancellationRequested ? "timeout" : "offline";
+            }
+        }
         static void ReleaseWhenDone(Task work, CancellationTokenSource source)
         { work.ContinueWith(t => { var ignored = t.Exception; source.Dispose(); }, TaskScheduler.Default); }
         static ProxyProfileDocument ParseDownloadedDocument(string text)
@@ -906,48 +936,7 @@ namespace OptScalerNR.Launcher
                             output.Write(buffer, 0, read);
                         }
                         var text = new UTF8Encoding(false, true).GetString(output.ToArray());
-                        var doc = ParseDownloadedDocument(text);
-                        Validate(doc);
-                        lock (_gate) {
-                            if (_disposed || token.IsCancellationRequested || timer.ElapsedMilliseconds >= DeadlineMs) return "timeout";
-                            if (doc.Revision < _current.Revision) return "not-modified:" + CountUnlocked();
-                        }
-                        // File I/O must not hold the lock used by UI readers. Serialize writers
-                        // across launcher windows and never replace a newer cache with an older response.
-                        string mutexName;
-                        using (var sha = SHA256.Create()) mutexName = "Local\\OptScalerNR.Profiles." +
-                            BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(_directory).ToLowerInvariant()))).Replace("-", "");
-                        using (var mutex = new Mutex(false, mutexName)) {
-                            bool acquired;
-                            try { acquired = mutex.WaitOne(0); } catch (AbandonedMutexException) { acquired = true; }
-                            if (!acquired) return "busy";
-                            try {
-                            if (token.IsCancellationRequested || timer.ElapsedMilliseconds >= DeadlineMs) return "timeout";
-                            Directory.CreateDirectory(_directory);
-                            var path = Path.Combine(_directory, "proxy-profiles.json");
-                            if (File.Exists(path) && new FileInfo(path).Length <= Limit) {
-                                try {
-                                    var existing = JsonUtil.Read<ProxyProfileDocument>(File.ReadAllText(path, Encoding.UTF8));
-                                    Validate(existing);
-                                    if (existing.Revision > doc.Revision) return "not-modified:" + CountOf(existing);
-                                } catch { /* A damaged old file can be replaced by validated data. */ }
-                            }
-                            var payload = JsonUtil.Write(doc);
-                            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                            try {
-                                File.WriteAllText(temporary, payload, new UTF8Encoding(false));
-                                if (token.IsCancellationRequested || timer.ElapsedMilliseconds >= DeadlineMs) return "timeout";
-                                if (File.Exists(path)) File.Replace(temporary, path, null); else File.Move(temporary, path);
-                            } finally { if (File.Exists(temporary)) File.Delete(temporary); }
-                            var etag = response.Headers[HttpResponseHeader.ETag];
-                            if (!string.IsNullOrEmpty(etag) && etag.Length < 512) File.WriteAllText(Path.Combine(_directory, "etag.txt"), etag);
-                            lock (_gate) {
-                                if (_disposed || token.IsCancellationRequested || timer.ElapsedMilliseconds >= DeadlineMs) return "timeout";
-                                _etag = etag; _current = doc; _cached = true;
-                            }
-                            } finally { mutex.ReleaseMutex(); }
-                        }
-                        return "updated:" + CountOf(doc);
+                        return ApplyDownloadedText(text, response.Headers[HttpResponseHeader.ETag], token, timer);
                     }
                 }
             } catch (WebException ex) {
@@ -955,6 +944,50 @@ namespace OptScalerNR.Launcher
                 if (response != null) { using (response) if (response.StatusCode == HttpStatusCode.NotModified) return "not-modified:" + CountUnlocked(); }
                 return token.IsCancellationRequested ? "timeout" : "offline";
             } catch { return "invalid"; }
+        }
+        string ApplyDownloadedText(string text, string etag, CancellationToken token, Stopwatch timer)
+        {
+            var doc = ParseDownloadedDocument(text);
+            Validate(doc);
+            lock (_gate) {
+                if (_disposed || token.IsCancellationRequested || timer.ElapsedMilliseconds >= DeadlineMs) return "timeout";
+                if (doc.Revision < _current.Revision) return "not-modified:" + CountUnlocked();
+            }
+            // File I/O must not hold the lock used by UI readers. Serialize writers
+            // across launcher windows and never replace a newer cache with an older response.
+            string mutexName;
+            using (var sha = SHA256.Create()) mutexName = "Local\\OptScalerNR.Profiles." +
+                BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(_directory).ToLowerInvariant()))).Replace("-", "");
+            using (var mutex = new Mutex(false, mutexName)) {
+                bool acquired;
+                try { acquired = mutex.WaitOne(0); } catch (AbandonedMutexException) { acquired = true; }
+                if (!acquired) return "busy";
+                try {
+                if (token.IsCancellationRequested || timer.ElapsedMilliseconds >= DeadlineMs) return "timeout";
+                Directory.CreateDirectory(_directory);
+                var path = Path.Combine(_directory, "proxy-profiles.json");
+                if (File.Exists(path) && new FileInfo(path).Length <= Limit) {
+                    try {
+                        var existing = JsonUtil.Read<ProxyProfileDocument>(File.ReadAllText(path, Encoding.UTF8));
+                        Validate(existing);
+                        if (existing.Revision > doc.Revision) return "not-modified:" + CountOf(existing);
+                    } catch { /* A damaged old file can be replaced by validated data. */ }
+                }
+                var payload = JsonUtil.Write(doc);
+                var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try {
+                    File.WriteAllText(temporary, payload, new UTF8Encoding(false));
+                    if (token.IsCancellationRequested || timer.ElapsedMilliseconds >= DeadlineMs) return "timeout";
+                    if (File.Exists(path)) File.Replace(temporary, path, null); else File.Move(temporary, path);
+                } finally { if (File.Exists(temporary)) File.Delete(temporary); }
+                if (!string.IsNullOrEmpty(etag) && etag.Length < 512) File.WriteAllText(Path.Combine(_directory, "etag.txt"), etag);
+                lock (_gate) {
+                    if (_disposed || token.IsCancellationRequested || timer.ElapsedMilliseconds >= DeadlineMs) return "timeout";
+                    _etag = etag; _current = doc; _cached = true;
+                }
+                } finally { mutex.ReleaseMutex(); }
+            }
+            return "updated:" + CountOf(doc);
         }
         static int CountOf(ProxyProfileDocument doc) { return doc == null || doc.Profiles == null ? 0 : doc.Profiles.Length; }
         public void Dispose()

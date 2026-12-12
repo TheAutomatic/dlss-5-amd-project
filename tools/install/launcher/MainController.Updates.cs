@@ -1036,7 +1036,7 @@ namespace OptScalerNR.Launcher
                     }
                     if (_recommendations != null && !hitReadOnly)
                     {
-                        try { await _recommendations.RefreshAsync(); } catch { }
+                        try { await _recommendations.RefreshAsync(_updates, CurrentUpdateProxy()); } catch { }
                     }
                     if (applied > 0 || !hitReadOnly) OnHotUpdateStateChanged();
                     if (hitReadOnly && !_window.Dispatcher.HasShutdownStarted)
@@ -1066,7 +1066,7 @@ namespace OptScalerNR.Launcher
                     {
                         try
                         {
-                            var outcome = await _recommendations.RefreshAsync();
+                            var outcome = await _recommendations.RefreshAsync(_updates, CurrentUpdateProxy());
                             if (!string.IsNullOrEmpty(outcome) && outcome.StartsWith("updated:", StringComparison.OrdinalIgnoreCase)) changed = true;
                         }
                         catch { }

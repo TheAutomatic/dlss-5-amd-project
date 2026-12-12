@@ -318,7 +318,7 @@ namespace OptScalerNR.Launcher
             if(_statusText!=null)SetStatus("正在从 OptiScaler 官方 Wiki 同步推荐资料…","Syncing recommendations from the official OptiScaler Wiki…");
             if(_statusLed!=null)_statusLed.Fill=WarningBrush;
             try{
-                var outcome=await _recommendations.RefreshAsync();
+                var outcome=await _recommendations.RefreshAsync(_updates, CurrentUpdateProxy());
                 if(_window.Dispatcher.HasShutdownStarted)return;
                 await TryRefreshOverridesAlongsideWikiAsync();
                 if(_window.Dispatcher.HasShutdownStarted)return;

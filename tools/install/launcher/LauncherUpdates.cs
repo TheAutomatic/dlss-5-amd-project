@@ -178,6 +178,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "lastStatus", EmitDefaultValue = false)] public string LastStatus;
         [DataMember(Name = "lastError", EmitDefaultValue = false)] public string LastError;
         [DataMember(Name = "manifestEtag", EmitDefaultValue = false)] public string ManifestEtag;
+        [DataMember(Name = "manifestLauncherVersion", EmitDefaultValue = false)] public string ManifestLauncherVersion;
         [DataMember(Name = "optiPatcherEtag", EmitDefaultValue = false)] public string OptiPatcherEtag;
         [DataMember(Name = "optiPatcherLive", EmitDefaultValue = false)] public UpdateManifestBinaryItem OptiPatcherLive;
         [DataMember(Name = "directMetadata", EmitDefaultValue = false)] public bool DirectMetadata;
@@ -1808,7 +1809,7 @@ namespace OptScalerNR.Launcher
 
         // --- Pure C# 5 HTTPS Transport (System / Direct / HTTP / HTTPS / SOCKS4a / SOCKS5) ---
 
-        struct HttpFetchResult
+        internal struct HttpFetchResult
         {
             public int StatusCode;
             public byte[] Body;
@@ -2244,6 +2245,11 @@ namespace OptScalerNR.Launcher
                 try { tcp.Close(); } catch { }
                 lock (_gate) _activeTunnels.Remove(tcp);
             }
+        }
+
+        internal HttpFetchResult FetchWikiText(string url, int maxBytes, int timeoutMs, string ifNoneMatch, UpdateProxyConfig proxy)
+        {
+            return FetchHttps(url, "GET", maxBytes, timeoutMs, "", ifNoneMatch ?? "", proxy, true, true, null);
         }
 
         HttpFetchResult FetchHttps(string url, string method, int maxBytes, int timeoutMs, string cleanMirror, string ifNoneMatch, UpdateProxyConfig proxy)
@@ -3117,7 +3123,8 @@ namespace OptScalerNR.Launcher
                     }
 
                     UpdateManifestDocument manifest = null;
-                    string newEtag = _state.ManifestEtag ?? "";
+                    var etagValidForVersion = string.Equals(_state.ManifestLauncherVersion ?? "", _currentVersion, StringComparison.OrdinalIgnoreCase);
+                    string newEtag = etagValidForVersion ? (_state.ManifestEtag ?? "") : "";
                     string err = "";
                     var isCustomManifest = !string.IsNullOrEmpty(customManifest);
                     var fetchManifestUrl = isCustomManifest ? customManifest : ManifestUrl;
@@ -3203,6 +3210,7 @@ namespace OptScalerNR.Launcher
                         {
                             _state.Manifest = manifest;
                             _state.ManifestEtag = newEtag;
+                            _state.ManifestLauncherVersion = _currentVersion;
                         }
                         if (!string.IsNullOrEmpty(fbTag)) _state.FallbackStableTag = fbTag;
                         if (manifestFetched)
