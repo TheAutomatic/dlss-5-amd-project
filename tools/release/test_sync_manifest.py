@@ -304,7 +304,7 @@ class TestSyncManifest(unittest.TestCase):
             self.assertEqual(mf1["openrr"]["minLauncherVersion"], "2.3.1-alpha1")
             self.assertEqual(
                 mf1["openrr"]["url"],
-                "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip",
+                "https://github.com/TheAutomatic/OtterRR/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip",
             )
             self.assertEqual(
                 mf1["openrr"]["releaseUrl"],

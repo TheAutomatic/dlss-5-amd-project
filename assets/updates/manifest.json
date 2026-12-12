@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-10",
+  "generated": "2026-12-12",
   "launcher": {
     "stable": {
       "version": "2.1.0",
@@ -10,15 +10,15 @@
       "summaryEn": "OptiScaler + DLSSNR-AMD + OpenRR stable release"
     },
     "prerelease": {
-      "version": "2.3.1-alpha4",
-      "tag": "v2.3.1-alpha4",
-      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.1-alpha4",
-      "summaryZh": "修复 RedRT 安装对 JSON/配置误做 PE 校验导致必败的问题；修复下载进度 MB 显示错误（26.1 误显为 261 MB）；内置升级至 OtterRR v1.0.2（修复平衡/性能预设误灰与状态栏文案）",
-      "summaryEn": "Fixes RedRT install failing PE validation on JSON/config files; fixes download MB formatting typo (261 vs 26.1 MB); bundles OtterRR v1.0.2 (fixes false preset graying & status wording)",
-      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha4/OptiScalerNR-Launcher-Update-Windows.zip",
-      "winUpdateSha256": "2147c88db44bc16ff4f537de17e004b353c44aa9d456bdf23b3ea4a8adca0fbc",
-      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha4/OptiScalerNR-Launcher-Update-Linux.tar.gz",
-      "linuxUpdateSha256": "fea2169fa85d7dccf32cb2249a702ac1d20c559717b302f1ca1931d2fb029227"
+      "version": "2.3.1-alpha5",
+      "tag": "v2.3.1-alpha5",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.1-alpha5",
+      "summaryZh": "适配 OtterRR 新仓库地址热更白名单并统一友情链接/文案；内置升级至 OptiScaler nightly-20261211、OtterRR v1.0.3 与 OptiPatcher 2026-12-10",
+      "summaryEn": "Allows OtterRR repository URLs in launcher update allowlist and unifies links/wording; bundles OptiScaler nightly-20261211, OtterRR v1.0.3, and OptiPatcher 2026-12-10",
+      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha5/OptiScalerNR-Launcher-Update-Windows.zip",
+      "winUpdateSha256": "6b3189020f6cff9d4405741c1cb4e2b4f3596df424f1cdb89d2217d9b2abc8c4",
+      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha5/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+      "linuxUpdateSha256": "316e2fe0846905351da3acc7c665e51c3e381f196b0bac8bd114d3708df4b54e"
     }
   },
   "optipatcher": {
@@ -63,7 +63,7 @@
     "version": "1.0.3",
     "layoutSchema": 2,
     "updated": "2026-12-09",
-    "url": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.3/OtterRR-v1.0.3-OptiScaler.zip",
+    "url": "https://github.com/TheAutomatic/OtterRR/releases/download/v1.0.3/OtterRR-v1.0.3-OptiScaler.zip",
     "sha256": "fa47415e5809e9697c568ce00daaeb93f41df344ba0b4f2e984a1b28bbd0ca94",
     "releaseUrl": "https://github.com/TheAutomatic/OtterRR/releases/tag/v1.0.3",
     "minLauncherVersion": "2.3.1-alpha1"

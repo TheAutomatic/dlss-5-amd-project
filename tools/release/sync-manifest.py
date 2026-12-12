@@ -65,19 +65,6 @@ UPSTREAM_REPOS = {
 }
 
 
-def _compat_manifest_url(comp: str, url: str) -> str:
-    # Transitional compatibility for v2.3.1-alpha4 and earlier launchers whose
-    # official URL allowlist only accepts /OpenRR-ASI/releases/download/.
-    # GitHub 301-redirects OpenRR-ASI -> OtterRR seamlessly, while v2.3.1-alpha5+
-    # accepts both prefixes. Remove once older launchers are retired.
-    if comp == "openrr":
-        new_prefix = "https://github.com/TheAutomatic/OtterRR/releases/download/"
-        old_prefix = "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/"
-        if url.startswith(new_prefix):
-            return old_prefix + url[len(new_prefix):]
-    return url
-
-
 def utc_today() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
 
@@ -533,7 +520,6 @@ def sync_single_zip_component(
         raise ValueError(f"{comp} release {tag} has no asset matching {pat}")
 
     url = str(asset.get("browser_download_url") or "")
-    manifest_url = _compat_manifest_url(comp, url)
     api_digest = parse_api_digest(asset)
     out = copy.deepcopy(cur)
     out["version"] = ver
@@ -543,18 +529,18 @@ def sync_single_zip_component(
     out["minLauncherVersion"] = cur.get("minLauncherVersion") or default_min
 
     cur_sha = str(cur.get("sha256") or "").lower()
-    if manifest_url == cur.get("url") and SHA256_RE.match(cur_sha):
+    if url == cur.get("url") and SHA256_RE.match(cur_sha):
         if api_digest and api_digest == cur_sha:
-            out["url"] = manifest_url
+            out["url"] = url
             out["sha256"] = api_digest
             return out, ver
         if not api_digest and ver == cur.get("version") and out["updated"] == cur.get("updated"):
-            out["url"] = manifest_url
+            out["url"] = url
             out["sha256"] = cur_sha
             return out, ver
 
     dl_url, sha = download_and_verify_asset(client, asset, assets, tmp_dir, validator)
-    out["url"] = _compat_manifest_url(comp, dl_url)
+    out["url"] = dl_url
     out["sha256"] = sha
     return out, ver
 
