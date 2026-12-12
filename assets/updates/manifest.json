@@ -10,15 +10,15 @@
       "summaryEn": "OptiScaler + DLSSNR-AMD + OpenRR stable release"
     },
     "prerelease": {
-      "version": "2.3.1-alpha5",
-      "tag": "v2.3.1-alpha5",
-      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.1-alpha5",
-      "summaryZh": "适配 OtterRR 新仓库地址热更白名单并统一友情链接/文案；内置升级至 OptiScaler nightly-20261211、OtterRR v1.0.3 与 OptiPatcher 2026-12-10",
-      "summaryEn": "Allows OtterRR repository URLs in launcher update allowlist and unifies links/wording; bundles OptiScaler nightly-20261211, OtterRR v1.0.3, and OptiPatcher 2026-12-10",
-      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha5/OptiScalerNR-Launcher-Update-Windows.zip",
-      "winUpdateSha256": "6b3189020f6cff9d4405741c1cb4e2b4f3596df424f1cdb89d2217d9b2abc8c4",
-      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha5/OptiScalerNR-Launcher-Update-Linux.tar.gz",
-      "linuxUpdateSha256": "316e2fe0846905351da3acc7c665e51c3e381f196b0bac8bd114d3708df4b54e"
+      "version": "2.3.1-alpha6",
+      "tag": "v2.3.1-alpha6",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.1-alpha6",
+      "summaryZh": "修复 OptiScaler Wiki 同步漏走启动器代理（支持 SOCKS5/HTTP/直连）；跨版本升级自动失效旧清单 ETag；修复同版本决胜误退回“前往下载”",
+      "summaryEn": "Routes OptiScaler Wiki sync through launcher proxy (SOCKS5/HTTP/Direct); invalidates cached manifest ETag across launcher upgrades; prefers self-updatable manifest entry on same-version ties",
+      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha6/OptiScalerNR-Launcher-Update-Windows.zip",
+      "winUpdateSha256": "40ac2bf7cca47c9556948fbb91cbba52a36edf4b09fdc8a603ebb30ae9982890",
+      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha6/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+      "linuxUpdateSha256": "b061ce774ff9aa8f5dd2c907bd4c8249087e1454876f4cd66b0119b99d0b5963"
     }
   },
   "optipatcher": {
