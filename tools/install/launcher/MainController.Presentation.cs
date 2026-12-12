@@ -55,7 +55,7 @@ namespace OptScalerNR.Launcher
                 : L("当前显卡不在 Mochizuki 支持范围内", "This GPU is not supported by Mochizuki"), !unknown && !mochiSupported);
             SetGpuHint("OpenRrDescription", _gpuFamily == GpuFamily.Rdna4 ? "" : unknown ? L("适合 RX 9000；RDNA 3 / 3.5 为实验性支持", "For RX 9000; experimental on RDNA 3 / 3.5")
                 : _gpuFamily == GpuFamily.Rdna3 ? L("RDNA 3 / 3.5 为实验性支持", "Experimental on RDNA 3 / 3.5")
-                : L("当前显卡不在 OpenRR 支持范围内", "This GPU is not supported by OpenRR"), !unknown && _gpuFamily != GpuFamily.Rdna3 && _gpuFamily != GpuFamily.Rdna4);
+                : L("当前显卡不在 OtterRR 支持范围内", "This GPU is not supported by OtterRR"), !unknown && _gpuFamily != GpuFamily.Rdna3 && _gpuFamily != GpuFamily.Rdna4);
             SetGpuHint("OpenSrDescription", _gpuFamily == GpuFamily.Rdna4 ? L("DLSS 超分辨率（Preset K / L / M · 仅限 D3D12）", "DLSS Super Resolution (Preset K / L / M · D3D12 only)")
                 : unknown ? L("DLSS 超分辨率（仅 D3D12）· 适合 RX 9000；RDNA 3 / 3.5 为实验性支持", "DLSS Super Resolution (D3D12 only) · For RX 9000; experimental on RDNA 3 / 3.5")
                 : _gpuFamily == GpuFamily.Rdna3 ? L("DLSS 超分辨率（仅 D3D12）· RDNA 3 / 3.5 为实验性支持", "DLSS Super Resolution (D3D12 only) · Experimental on RDNA 3 / 3.5")
@@ -210,8 +210,8 @@ namespace OptScalerNR.Launcher
             SetLabel("QuickLogButton", "安装日志", "Install log");
             SetLabel("PackLogButton", "反馈问题日志", "Bug report logs");
             ((Button)_window.FindName("PackLogButton")).ToolTip =
-                L("游戏闪退、黑屏或异常时点此：收集所选游戏的 OptiScaler / mochizuki / OpenRR / ReShade 日志与配置、系统信息（GPU / 驱动 / 内存）和近两天的驱动与崩溃事件，打包成压缩包放到桌面。",
-                  "Collect the selected game's OptiScaler / mochizuki / OpenRR / ReShade logs and configs, a system summary (GPU/driver/RAM), and the last two days of driver and crash events into a zip on your desktop.");
+                L("游戏闪退、黑屏或异常时点此：收集所选游戏的 OptiScaler / mochizuki / OtterRR / ReShade 日志与配置、系统信息（GPU / 驱动 / 内存）和近两天的驱动与崩溃事件，打包成压缩包放到桌面。",
+                  "Collect the selected game's OptiScaler / mochizuki / OtterRR / ReShade logs and configs, a system summary (GPU/driver/RAM), and the last two days of driver and crash events into a zip on your desktop.");
             SetLabel("DiagnosticsHeading", "安装选项", "Install options");
             _searchBox.ToolTip = L("搜索游戏或程序路径", "Search games or executable paths");
             _refreshButton.ToolTip = L("刷新游戏库", "Refresh game library");

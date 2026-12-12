@@ -63,9 +63,9 @@
     "version": "1.0.3",
     "layoutSchema": 2,
     "updated": "2026-12-09",
-    "url": "https://github.com/TheAutomatic/OtterRR/releases/download/v1.0.3/OtterRR-v1.0.3-OptiScaler.zip",
+    "url": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.3/OtterRR-v1.0.3-OptiScaler.zip",
     "sha256": "fa47415e5809e9697c568ce00daaeb93f41df344ba0b4f2e984a1b28bbd0ca94",
-    "releaseUrl": "https://github.com/TheAutomatic/OpenRR-ASI/releases/tag/v1.0.3",
+    "releaseUrl": "https://github.com/TheAutomatic/OtterRR/releases/tag/v1.0.3",
     "minLauncherVersion": "2.3.1-alpha1"
   },
   "opensr": {
@@ -109,7 +109,7 @@
     "openrr": "1.0.3",
     "opensr": "0.1.0plus1",
     "cameraFilters": "3.1.2",
-    "optiscaler": "v10.0.0-pre1_20261207_7feee0fe",
+    "optiscaler": "v10.0.0-pre1_20261211_a5add74b",
     "rtxRemixMc": "0.1.1-amd.4",
     "redrt": "0.2.0"
   }

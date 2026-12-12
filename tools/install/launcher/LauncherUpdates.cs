@@ -1097,7 +1097,8 @@ namespace OptScalerNR.Launcher
             }
             if (kind == "openrr")
             {
-                return url.StartsWith("https://github.com/" + RepoOwner + "/OpenRR-ASI/releases/download/", StringComparison.OrdinalIgnoreCase)
+                return url.StartsWith("https://github.com/" + RepoOwner + "/OtterRR/releases/download/", StringComparison.OrdinalIgnoreCase)
+                    || url.StartsWith("https://github.com/" + RepoOwner + "/OpenRR-ASI/releases/download/", StringComparison.OrdinalIgnoreCase)
                     || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
             }
             if (kind == "opensr")
@@ -4255,7 +4256,7 @@ namespace OptScalerNR.Launcher
                             Version = "9.0.0",
                             LayoutSchema = 2,
                             Updated = "2026-12-08",
-                            Url = "https://github.com/" + RepoOwner + "/OpenRR-ASI/releases/download/v9.0.0/OtterRR-v9.0.0-OptiScaler.zip",
+                            Url = "https://github.com/" + RepoOwner + "/OtterRR/releases/download/v9.0.0/OtterRR-v9.0.0-OptiScaler.zip",
                             Sha256 = new string('c', 64),
                             MinLauncherVersion = "2.3.1-alpha1"
                         },

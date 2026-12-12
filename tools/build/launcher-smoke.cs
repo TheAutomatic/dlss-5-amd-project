@@ -1484,7 +1484,7 @@ static class LauncherSmoke
     static void CheckCommunityLinks()
     {
         var names = new[] { "GithubButton", "MochizukiAuthorButton", "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "BilibiliButton" };
-        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OpenRR-ASI", "https://github.com/TheAutomatic/OpenSR", "https://github.com/D-PhoebeFOX/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088" };
+        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OtterRR", "https://github.com/TheAutomatic/OpenSR", "https://github.com/D-PhoebeFOX/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088" };
         var panel = (Panel)VisualTreeHelper.GetParent((Button)Find(names[0]));
         Check(panel.Children.Count == names.Length && _window.FindName("OpenRrAuthorButton") == null, "community links replace the old OpenRR button");
         for (int i = 0; i < names.Length; i++) {

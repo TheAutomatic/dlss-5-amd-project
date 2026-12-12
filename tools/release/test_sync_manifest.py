@@ -216,7 +216,7 @@ class TestSyncManifest(unittest.TestCase):
             "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Windows-0.1.1m1-preview-i686.zip": dnr_win32,
             "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-linux64-0.1.1m1.tar.gz": dnr_lin64,
             "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Linux-0.1.1m1-i686.tar.gz": dnr_lin32,
-            "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip": otter_zip,
+            "https://github.com/TheAutomatic/OtterRR/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip": otter_zip,
             "https://github.com/TheAutomatic/OpenSR/releases/download/v0.1.0plus2/OpenSR-v0.1.0plus2-OptiScaler.zip": sr_zip,
             "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v3.1.2/CameraFilters-v3.1.2-win64.zip": cf_zip,
             "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases/download/v0.1.1-amd.5/rtx-remix-minecraft-0.1.1-amd-patch.zip": rtx_zip,
@@ -251,12 +251,12 @@ class TestSyncManifest(unittest.TestCase):
                     mk_asset("https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Linux-0.1.1m1-i686.tar.gz"),
                 ],
             }],
-            "https://api.github.com/repos/TheAutomatic/OpenRR-ASI/releases?per_page=10": [{
+            "https://api.github.com/repos/TheAutomatic/OtterRR/releases?per_page=10": [{
                 "tag_name": "v1.0.0-beta2",
                 "draft": False,
                 "prerelease": True,
                 "published_at": "2026-12-08T06:00:00Z",
-                "assets": [mk_asset("https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip")],
+                "assets": [mk_asset("https://github.com/TheAutomatic/OtterRR/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip")],
             }],
             "https://api.github.com/repos/TheAutomatic/OpenSR/releases?per_page=10": [{
                 "tag_name": "v0.1.0plus2",
@@ -302,6 +302,14 @@ class TestSyncManifest(unittest.TestCase):
             self.assertEqual(mf1["components"]["optiscaler"], "v10.0.0-pre1_20261207_7feee0fe")
             self.assertEqual(mf1["openrr"]["layoutSchema"], 2)
             self.assertEqual(mf1["openrr"]["minLauncherVersion"], "2.3.1-alpha1")
+            self.assertEqual(
+                mf1["openrr"]["url"],
+                "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip",
+            )
+            self.assertEqual(
+                mf1["openrr"]["releaseUrl"],
+                "https://github.com/TheAutomatic/OtterRR/releases/tag/v1.0.0-beta2",
+            )
             self.assertEqual(mf1["dlssnr"]["layoutSchema"], 2)
             self.assertEqual(mf1["dlssnr"]["minLauncherVersion"], "2.3.1-alpha1")
             self.assertEqual(mf1["components"]["openrr"], "1.0.0-beta2")
@@ -325,9 +333,9 @@ class TestSyncManifest(unittest.TestCase):
 
             # 1) openrr zip containing legacy openrr-amd.asi instead of OtterRR.asi MUST fail closed under layoutSchema 2
             bad_otter = make_zip({"OptiScaler/plugins/openrr-amd.asi": make_pe64(), "openrr-amd/shaders/ae.spv": b"S"})
-            bad_url = "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip"
+            bad_url = "https://github.com/TheAutomatic/OtterRR/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip"
             client.bin_map[bad_url] = bad_otter
-            client.json_map["https://api.github.com/repos/TheAutomatic/OpenRR-ASI/releases?per_page=10"][0]["assets"][0]["digest"] = (
+            client.json_map["https://api.github.com/repos/TheAutomatic/OtterRR/releases?per_page=10"][0]["assets"][0]["digest"] = (
                 "sha256:" + sha256_bytes(bad_otter)
             )
             mf1, changed, errs = sm.sync_manifest(mf0, client, root, component="openrr", today="2026-12-08")

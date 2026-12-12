@@ -1377,7 +1377,7 @@ class TestUpdates(unittest.TestCase):
                     "version": "0.1.8plus2",
                     "layoutSchema": 1,
                     "updated": "2026-12-05",
-                    "url": "https://github.com/TheAutomatic/OpenRR-ASI/releases/download/v0.1.8plus2/OpenRR-v0.1.8plus2-OptiScaler.zip",
+                    "url": "https://github.com/TheAutomatic/OtterRR/releases/download/v0.1.8plus2/OpenRR-v0.1.8plus2-OptiScaler.zip",
                     "sha256": "a" * 64,
                 },
                 "optipatcher": {

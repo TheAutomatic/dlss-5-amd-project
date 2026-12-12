@@ -1716,7 +1716,7 @@
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                   <Button x:Name="MochizukiAuthorButton" Content="mochizuki0323" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://gitlab.com/mochizuki0323/DLSSNR-AMD"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
-                  <Button x:Name="OpenRrAsiButton" Content="OtterRR" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OpenRR-ASI"
+                  <Button x:Name="OpenRrAsiButton" Content="OtterRR" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OtterRR"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                   <Button x:Name="OpenSrButton" Content="OpenSR" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OpenSR"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>

@@ -538,7 +538,8 @@ def _is_allowed_manifest_target_url(target: str, url: str, manifest_source_url: 
         )
     if target == "openrr":
         return (
-            url.startswith(f"https://github.com/{REPO_OWNER}/OpenRR-ASI/releases/download/")
+            url.startswith(f"https://github.com/{REPO_OWNER}/OtterRR/releases/download/")
+            or url.startswith(f"https://github.com/{REPO_OWNER}/OpenRR-ASI/releases/download/")
             or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
         )
     if target == "cameraFilters":

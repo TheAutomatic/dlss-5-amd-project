@@ -38,7 +38,7 @@ respective licenses, with no additional restrictions imposed by this project.
 
 4. OtterRR (formerly OpenRR-ASI; OtterRR.asi — DLSS Ray Reconstruction)
    Modifications, standalone ASI plugin & builds by TheAutomatic:
-   https://github.com/TheAutomatic/OpenRR-ASI
+   https://github.com/TheAutomatic/OtterRR
    License (TheAutomatic works/builds): PolyForm Noncommercial License 1.0.0
    (see Licenses/OtterRR_LICENSE.txt, Licenses/OtterRR_NOTICE.txt when bundled, and
    Licenses/OtterRR_THIRD_PARTY.md)
