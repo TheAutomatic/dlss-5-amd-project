@@ -1957,7 +1957,10 @@ class UpdateManager:
         pre = dict(launcher["prerelease"]) if "prerelease" in launcher else None
         best = stable
         if include_prerelease and pre is not None:
-            if best is None or (compare_versions(pre["version"], best["version"]) or 0) > 0:
+            cmp_pre = 1 if best is None else (compare_versions(pre["version"], best["version"]) or 0)
+            pre_has_archive = bool(pre.get("linuxUpdateUrl") and pre.get("linuxUpdateSha256"))
+            best_has_archive = bool(best and best.get("linuxUpdateUrl") and best.get("linuxUpdateSha256"))
+            if cmp_pre > 0 or (cmp_pre == 0 and pre_has_archive and not best_has_archive):
                 best = pre
         if best is None:
             return {"available": False, "latest": None, "canSelfUpdate": False}

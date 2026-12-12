@@ -2633,7 +2633,10 @@ namespace OptScalerNR.Launcher
             if (includePrerelease && pre != null)
             {
                 var cmpPre = best == null ? 1 : (CompareVersions(pre.Version, best.Version) ?? 0);
-                if (cmpPre > 0) best = pre;
+                var preHasArchive = !string.IsNullOrEmpty(pre.WinUpdateUrl) && !string.IsNullOrEmpty(pre.WinUpdateSha256);
+                var bestHasArchive = best != null && !string.IsNullOrEmpty(best.WinUpdateUrl) && !string.IsNullOrEmpty(best.WinUpdateSha256);
+                if (cmpPre > 0 || (cmpPre == 0 && preHasArchive && !bestHasArchive))
+                    best = pre;
             }
             return best;
         }
