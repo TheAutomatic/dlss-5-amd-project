@@ -1418,6 +1418,27 @@ static class LauncherSmoke
                     if ((string)Member(f, "Code") == "OPTISCALER_UE_BOOTSTRAPPER") cleanFlaggedBoot = true;
             }
             Check(!cleanFlaggedBoot, "RtLogTriage does not false-flag normal Shipping EXE OptiScaler.log");
+
+            // 6) RtLogTriage flags a game over its VRAM budget from the wording the logs really use
+            var vramLogDir = Path.Combine(tmpRoot, "triage-vram");
+            Directory.CreateDirectory(vramLogDir);
+            File.WriteAllText(Path.Combine(vramLogDir, "OptiScaler.log"),
+                "[12:49:09.218602] [W] StreamlineHooks::streamlineLogCallback [12-49-09][streamline][warn][tid:1996][106s:475ms:234us]commonInterface.cpp:581[slEvaluateFeatureInternal] Exceeded VRAM budget, various performance issues including stuttering can be expected\r\n");
+            File.WriteAllText(Path.Combine(vramLogDir, "OtterRR.log"),
+                "OtterRR 1.0.3\r\nVRAM: this feature 349 MB (2 features alive, 0 contexts pending retire); the game's process 10498 MB of a 9093 MB budget (over it: the driver pages, frames slow down)\r\n");
+            var vramReport = analyzeMethod.Invoke(null, new object[] { vramLogDir, shipWin64 });
+            var vramCodes = new List<string>();
+            foreach (var f in (System.Collections.IList)Member(vramReport, "Findings"))
+                if (Convert.ToString(Member(f, "Severity")) == "Red") vramCodes.Add((string)Member(f, "Code"));
+            Check(vramCodes.Contains("OPTISCALER_VRAM_BUDGET_EXCEEDED"), "RtLogTriage flags Streamline's Exceeded VRAM budget warning as Red");
+            Check(vramCodes.Contains("OPENRR_VRAM_PRESSURE"), "RtLogTriage flags OtterRR's over-budget VRAM line as Red");
+
+            File.WriteAllText(Path.Combine(cleanLogDir, "OtterRR.log"),
+                "OtterRR 1.0.3\r\nVRAM: this feature 349 MB (1 features alive, 0 contexts pending retire); the game's process 6022 MB of a 11347 MB budget\r\n");
+            bool cleanFlaggedVram = false;
+            foreach (var f in (System.Collections.IList)Member(analyzeMethod.Invoke(null, new object[] { cleanLogDir, shipWin64 }), "Findings"))
+                if ((string)Member(f, "Code") == "OPENRR_VRAM_PRESSURE" || (string)Member(f, "Code") == "OPTISCALER_VRAM_BUDGET_EXCEEDED") cleanFlaggedVram = true;
+            Check(!cleanFlaggedVram, "RtLogTriage does not flag VRAM when the game is within its budget");
         }
         finally
         {

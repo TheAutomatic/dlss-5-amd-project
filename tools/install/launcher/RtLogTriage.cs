@@ -183,6 +183,7 @@ namespace OptScalerNR.Launcher
         static readonly Regex PackMsRegex = new Regex(@"\bpack(?:_ms)?[=:]\s*([0-9]+(?:\.[0-9]+)?)\s*(?:ms)?\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         static readonly Regex OptiLogRegex = new Regex(@"^optiscaler(?:\.\d+)?\.log$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         static readonly Regex BootstrapQuirksRegex = new Regex(@"CheckQuirks\s+Game\s+Name\s*:\s*BootstrapPackagedGame\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        static readonly Regex OpenRrVramRegex = new Regex(@"the game's process\s+(\d+)\s*MB of a\s+(\d+)\s*MB budget", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         static readonly Regex OpenRrErrRegex = new Regex(@"(?:\[error\]|\b(?:fatal|abort|failed|initialization error)\b)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         public static RtTriageReport AnalyzeDirectory(string rootDir, string gameExe = null)
@@ -727,6 +728,7 @@ namespace OptScalerNR.Launcher
                 {
                     var text = ReadTextLimited(f.FullName, 2 * 1024 * 1024);
                     int totalErrs = 0;
+                    int vramWarnings = 0;
                     var errs = new List<string>();
                     foreach (var line in Regex.Split(text, @"\r\n|\r|\n"))
                     {
@@ -744,6 +746,7 @@ namespace OptScalerNR.Launcher
                             });
                         }
                         var l = line.ToLowerInvariant();
+                        if (l.Contains("exceeded vram budget")) vramWarnings++;
                         if (l.Contains("[error]") || l.Contains("critical"))
                         {
                             totalErrs++;
@@ -763,6 +766,17 @@ namespace OptScalerNR.Launcher
                             DetailZh = "请检查是否出现后端初始化失败或 DLSSD 引导资源缺失。",
                             DetailEn = "Check for upscaler backend init or DLSSD guide initialization failures.",
                             Evidence = string.Join("; ", errs)
+                        });
+                    }
+                    if (vramWarnings > 0)
+                    {
+                        outList.Add(new RtTriageFinding {
+                            Severity = RtTriageSeverity.Red, Category = "vram", Code = "OPTISCALER_VRAM_BUDGET_EXCEEDED",
+                            TitleZh = "游戏显存占用超出预算（Streamline 警告 " + vramWarnings + " 次）",
+                            TitleEn = "Game exceeded its VRAM budget (" + vramWarnings + " Streamline warnings)",
+                            DetailZh = "显存超出预算后驱动会把资源换出到系统内存，帧率明显下降，重启游戏后暂时恢复。请降低纹理质量、输出分辨率或光追档位，或关闭帧生成 / NR 以腾出显存。",
+                            DetailEn = "Past the budget the driver pages resources out to system memory, so the frame rate drops until the game restarts. Lower texture quality, output resolution or the ray tracing preset, or turn off frame generation / NR to free VRAM.",
+                            Evidence = f.Name + ": Exceeded VRAM budget x" + vramWarnings
                         });
                     }
                 }
@@ -844,7 +858,15 @@ namespace OptScalerNR.Launcher
                         Evidence = f.Name
                     });
                 }
-                if ((low.Contains("exceeded") && low.Contains("vram")) || low.Contains("out of memory") || low.Contains("vk_error_out_of_device_memory"))
+                long vramUsedMb = 0, vramBudgetMb = 0;
+                foreach (Match m in OpenRrVramRegex.Matches(text))
+                {
+                    long used = long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                    long budget = long.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                    if (used - budget > vramUsedMb - vramBudgetMb) { vramUsedMb = used; vramBudgetMb = budget; }
+                }
+                bool overBudget = vramUsedMb > vramBudgetMb;
+                if (overBudget || (low.Contains("exceeded") && low.Contains("vram")) || low.Contains("out of memory") || low.Contains("vk_error_out_of_device_memory"))
                 {
                     hadIssue = true;
                     outList.Add(new RtTriageFinding {
@@ -853,7 +875,9 @@ namespace OptScalerNR.Launcher
                         TitleEn = "OtterRR VRAM budget exceeded or OOM reported",
                         DetailZh = "请适当降低游戏内纹理解析池（Texture Pool）或超分质量档位。",
                         DetailEn = "Reduce texture pool size or RT resolution scale to free VRAM.",
-                        Evidence = f.Name
+                        Evidence = overBudget
+                            ? f.Name + ": game process " + vramUsedMb + " MB of a " + vramBudgetMb + " MB budget"
+                            : f.Name
                     });
                 }
 
