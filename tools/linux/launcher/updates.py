@@ -1944,23 +1944,26 @@ class UpdateManager:
         cur = (self.pkg.version if self.pkg else "") or ""
         launcher = (manifest or {}).get("launcher") or {}
         stable = dict(launcher["stable"]) if "stable" in launcher else None
+        pre = dict(launcher["prerelease"]) if "prerelease" in launcher else None
         if fallback_stable_tag:
             fb_ver = fallback_stable_tag.lstrip("vV")
             if stable is None or (compare_versions(fb_ver, stable["version"]) or 0) > 0:
-                stable = {
-                    "version": fb_ver,
-                    "tag": fallback_stable_tag if fallback_stable_tag.startswith("v") else "v" + fb_ver,
-                    "url": canonical_release_url(fallback_stable_tag),
-                    "summaryZh": "",
-                    "summaryEn": "",
-                }
-        pre = dict(launcher["prerelease"]) if "prerelease" in launcher else None
+                # A pre-release promoted to a full release on GitHub is still listed under
+                # launcher.prerelease in the manifest; that entry carries the update archive.
+                if pre is not None and compare_versions(pre["version"], fb_ver) == 0:
+                    stable = pre
+                else:
+                    stable = {
+                        "version": fb_ver,
+                        "tag": fallback_stable_tag if fallback_stable_tag.startswith("v") else "v" + fb_ver,
+                        "url": canonical_release_url(fallback_stable_tag),
+                        "summaryZh": "",
+                        "summaryEn": "",
+                    }
         best = stable
         if include_prerelease and pre is not None:
             cmp_pre = 1 if best is None else (compare_versions(pre["version"], best["version"]) or 0)
-            pre_has_archive = bool(pre.get("linuxUpdateUrl") and pre.get("linuxUpdateSha256"))
-            best_has_archive = bool(best and best.get("linuxUpdateUrl") and best.get("linuxUpdateSha256"))
-            if cmp_pre > 0 or (cmp_pre == 0 and pre_has_archive and not best_has_archive):
+            if cmp_pre > 0:
                 best = pre
         if best is None:
             return {"available": False, "latest": None, "canSelfUpdate": False}

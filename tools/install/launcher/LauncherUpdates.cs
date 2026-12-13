@@ -2618,31 +2618,33 @@ namespace OptScalerNR.Launcher
         UpdateManifestRelease ResolveBestLauncherRelease(UpdateManifestDocument manifest, string fallbackTag, bool includePrerelease)
         {
             UpdateManifestRelease stable = manifest != null && manifest.Launcher != null ? manifest.Launcher.Stable : null;
+            UpdateManifestRelease pre = manifest != null && manifest.Launcher != null ? manifest.Launcher.Prerelease : null;
             if (!string.IsNullOrEmpty(fallbackTag))
             {
                 var fbVer = fallbackTag.Trim().TrimStart('v', 'V');
                 var cmpFb = stable == null ? 1 : (CompareVersions(fbVer, stable.Version) ?? 0);
                 if (cmpFb > 0)
                 {
-                    stable = new UpdateManifestRelease
-                    {
-                        Version = fbVer,
-                        Tag = fallbackTag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? fallbackTag : "v" + fbVer,
-                        Url = CanonicalReleaseUrl(fallbackTag),
-                        SummaryZh = "",
-                        SummaryEn = ""
-                    };
+                    // A pre-release promoted to a full release on GitHub is still listed under
+                    // launcher.prerelease in the manifest; that entry carries the update archive.
+                    if (pre != null && CompareVersions(pre.Version, fbVer) == 0)
+                        stable = pre;
+                    else
+                        stable = new UpdateManifestRelease
+                        {
+                            Version = fbVer,
+                            Tag = fallbackTag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? fallbackTag : "v" + fbVer,
+                            Url = CanonicalReleaseUrl(fallbackTag),
+                            SummaryZh = "",
+                            SummaryEn = ""
+                        };
                 }
             }
-            UpdateManifestRelease pre = manifest != null && manifest.Launcher != null ? manifest.Launcher.Prerelease : null;
             var best = stable;
             if (includePrerelease && pre != null)
             {
                 var cmpPre = best == null ? 1 : (CompareVersions(pre.Version, best.Version) ?? 0);
-                var preHasArchive = !string.IsNullOrEmpty(pre.WinUpdateUrl) && !string.IsNullOrEmpty(pre.WinUpdateSha256);
-                var bestHasArchive = best != null && !string.IsNullOrEmpty(best.WinUpdateUrl) && !string.IsNullOrEmpty(best.WinUpdateSha256);
-                if (cmpPre > 0 || (cmpPre == 0 && preHasArchive && !bestHasArchive))
-                    best = pre;
+                if (cmpPre > 0) best = pre;
             }
             return best;
         }

@@ -946,6 +946,29 @@ static class LauncherSmoke
                     "Custom manifest disables LauncherCanSelfUpdate even when WinUpdateUrl is present");
                 if (isoMgr is IDisposable) ((IDisposable)isoMgr).Dispose();
 
+                // A pre-release later marked as a full release: /releases/latest returns its tag while the
+                // manifest still lists it (with the update archive) under launcher.prerelease.
+                var promoCfg = Path.Combine(tmpBvRoot, "promo");
+                Directory.CreateDirectory(Path.Combine(promoCfg, "updates"));
+                File.WriteAllText(Path.Combine(promoCfg, "updates", "updates-state.json"),
+                    "{\"directMetadata\":true,\"checkedAt\":1796350000,\"lastStatus\":\"ok\",\"fallbackStableTag\":\"v2.3.1-alpha6\",\"manifest\":{\"schema\":1," +
+                    "\"launcher\":{\"stable\":{\"version\":\"2.1.0\",\"tag\":\"v2.1.0\"},\"prerelease\":{\"version\":\"2.3.1-alpha6\",\"tag\":\"v2.3.1-alpha6\"," +
+                    "\"winUpdateUrl\":\"https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha6/OptiScalerNR-Launcher-Update-Windows.zip\"," +
+                    "\"winUpdateSha256\":\"" + new string('a', 64) + "\"}}}}");
+                var promoMgr = Activator.CreateInstance(updType, new object[] { promoCfg, "2.3.1-alpha4" });
+                foreach (var includePre in new[] { true, false })
+                {
+                    var promoSnap = getSnapMethod.Invoke(promoMgr, new object[] { includePre, pkgEmpty, null });
+                    Check((string)Member(promoSnap, "LauncherLatestVersion") == "2.3.1-alpha6" &&
+                          (bool)Member(promoSnap, "LauncherUpdateAvailable") && (bool)Member(promoSnap, "LauncherCanSelfUpdate"),
+                        "Pre-release promoted to a full release stays self-updatable (includePrerelease=" + includePre + ")");
+                }
+                SetMember(stateField.GetValue(promoMgr), "FallbackStableTag", "v2.4.0");
+                var unlistedSnap = getSnapMethod.Invoke(promoMgr, new object[] { true, pkgEmpty, null });
+                Check((string)Member(unlistedSnap, "LauncherLatestVersion") == "2.4.0" && !(bool)Member(unlistedSnap, "LauncherCanSelfUpdate"),
+                    "Full release missing from the manifest falls back to the download page");
+                if (promoMgr is IDisposable) ((IDisposable)promoMgr).Dispose();
+
                 // Verify source cache retention across restart & ETag clear on source switch back to Default
                 File.WriteAllText(Path.Combine(bvUpdates, "updates-state.json"),
                     "{\"directMetadata\":true,\"checkedAt\":1796350000,\"lastStatus\":\"ok\",\"manifestEtag\":\"W/\\\"official-1\\\"\",\"sourceDlssnr\":\"gitlab\",\"manifest\":{\"schema\":1}}");

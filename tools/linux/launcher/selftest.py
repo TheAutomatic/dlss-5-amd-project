@@ -30,6 +30,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 import urllib.error
 import urllib.request
@@ -638,6 +639,32 @@ class TestUpdates(unittest.TestCase):
         self.assertIsNone(updates.compare_versions("dev", "2.1.1"))
         self.assertTrue(updates.is_prerelease("2.1.1-alpha4"))
         self.assertFalse(updates.is_prerelease("2.1.1"))
+
+    def test_promoted_prerelease_stays_self_updatable(self):
+        # A pre-release later marked as a full release: /releases/latest returns its tag,
+        # while the manifest still lists it (with the update archive) under launcher.prerelease.
+        entry = {
+            "version": "2.3.1-alpha6",
+            "tag": "v2.3.1-alpha6",
+            "summaryZh": "",
+            "summaryEn": "",
+            "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha6/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+            "linuxUpdateSha256": "a" * 64,
+        }
+        manifest = {"launcher": {"stable": {"version": "2.1.0", "tag": "v2.1.0"}, "prerelease": entry}}
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "launcher").mkdir()
+            pkg = types.SimpleNamespace(version="2.3.1-alpha4", ok=True, root=Path(tmp))
+            mgr = updates.UpdateManager(Path(tmp), pkg)
+            for include_prerelease in (True, False):
+                got = mgr._resolve_launcher_candidate(manifest, "v2.3.1-alpha6", include_prerelease)
+                self.assertEqual(got["latest"], "2.3.1-alpha6")
+                self.assertTrue(got["available"])
+                self.assertTrue(got["canSelfUpdate"], "includePrerelease=%s" % include_prerelease)
+            # A full release the manifest does not list yet still falls back to the download page.
+            got = mgr._resolve_launcher_candidate(manifest, "v2.4.0", True)
+            self.assertEqual(got["latest"], "2.4.0")
+            self.assertFalse(got["canSelfUpdate"])
 
     def test_metadata_never_falls_back_to_mirror(self):
         with tempfile.TemporaryDirectory() as tmp:
