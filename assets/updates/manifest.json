@@ -3,11 +3,15 @@
   "generated": "2026-12-13",
   "launcher": {
     "stable": {
-      "version": "2.1.0",
-      "tag": "v2.1.0",
-      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.1.0",
-      "summaryZh": "OptiScaler + DLSSNR-AMD + OpenRR 稳定版",
-      "summaryEn": "OptiScaler + DLSSNR-AMD + OpenRR stable release"
+      "version": "2.3.1-alpha6",
+      "tag": "v2.3.1-alpha6",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.1-alpha6",
+      "summaryZh": "修复 OptiScaler Wiki 同步漏走启动器代理（支持 SOCKS5/HTTP/直连）；跨版本升级自动失效旧清单 ETag；修复同版本决胜误退回“前往下载”",
+      "summaryEn": "Routes OptiScaler Wiki sync through launcher proxy (SOCKS5/HTTP/Direct); invalidates cached manifest ETag across launcher upgrades; prefers self-updatable manifest entry on same-version ties",
+      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha6/OptiScalerNR-Launcher-Update-Windows.zip",
+      "winUpdateSha256": "40ac2bf7cca47c9556948fbb91cbba52a36edf4b09fdc8a603ebb30ae9982890",
+      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.1-alpha6/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+      "linuxUpdateSha256": "b061ce774ff9aa8f5dd2c907bd4c8249087e1454876f4cd66b0119b99d0b5963"
     },
     "prerelease": {
       "version": "2.3.1-alpha6",
