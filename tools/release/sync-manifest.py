@@ -5,7 +5,7 @@ Designed for GitHub Actions (.github/workflows/sync-manifest.yml) triggered by e
 repository_dispatch (instant on upstream release) or 30-min cron polling.
 
 Safety invariants:
-- Never modifies `launcher` or `components.optiscaler`.
+- Never modifies `components.optiscaler`; `launcher` only follows this repo's own published releases.
 - Never silently downgrades `layoutSchema` or removes `minLauncherVersion`.
 - Validates archive payloads fail-closed (PE64 headers, required paths for layoutSchema 2,
   and SHA-256 digest match against GitHub API digest / .sha256 sidecar when present).
@@ -45,6 +45,7 @@ MAX_API_BYTES = 4 * 1024 * 1024
 MAX_ASSET_BYTES = 512 * 1024 * 1024
 
 COMPONENT_ORDER = (
+    "launcher",
     "optipatcher",
     "dlssnr",
     "openrr",
@@ -63,6 +64,14 @@ UPSTREAM_REPOS = {
     "rtxRemixMc": ("TheAutomatic", "rtx-remix-minecraft-amd-patch"),
     "redrt": ("TheAutomatic", "RedRT"),
 }
+
+
+LAUNCHER_REPO = ("TheAutomatic", "dlss-5-amd-project")
+# (manifest field prefix, release asset name) of the launcher self-update archives.
+LAUNCHER_UPDATE_ASSETS = (
+    ("win", "OptiScalerNR-Launcher-Update-Windows.zip"),
+    ("linux", "OptiScalerNR-Launcher-Update-Linux.tar.gz"),
+)
 
 
 def utc_today() -> str:
@@ -545,6 +554,61 @@ def sync_single_zip_component(
     return out, ver
 
 
+def _launcher_entry(client: GitHubClient, rel: dict, cur: dict, tmp_dir: Path) -> dict:
+    tag = str(rel["tag_name"])
+    ver = strip_v_prefix(tag)
+    assets = rel.get("assets") or []
+    out = {
+        "version": ver,
+        "tag": tag,
+        "url": f"https://github.com/{LAUNCHER_REPO[0]}/{LAUNCHER_REPO[1]}/releases/tag/{tag}",
+    }
+    # The one-line summaries are hand-written; keep them only while they describe this version.
+    if cur.get("version") == ver:
+        for key in ("summaryZh", "summaryEn"):
+            if cur.get(key):
+                out[key] = cur[key]
+    for prefix, name in LAUNCHER_UPDATE_ASSETS:
+        asset = next(a for a in assets if a.get("name") == name)
+        url = str(asset.get("browser_download_url") or "")
+        sha = parse_api_digest(asset)
+        cur_sha = str(cur.get(prefix + "UpdateSha256") or "").lower()
+        if not sha and url == cur.get(prefix + "UpdateUrl") and SHA256_RE.match(cur_sha):
+            sha = cur_sha
+        if not sha:
+            url, sha = download_and_verify_asset(client, asset, assets, tmp_dir)
+        out[prefix + "UpdateUrl"] = validate_https_url(url)
+        out[prefix + "UpdateSha256"] = sha
+    return out
+
+
+def sync_launcher(client: GitHubClient, cur: dict, tmp_dir: Path) -> dict:
+    """`prerelease` follows the newest launcher release of any kind, `stable` the newest full one.
+
+    Only releases carrying both self-update archives count, so Linux-only hotfix tags are skipped.
+    """
+    owner, repo = LAUNCHER_REPO
+    releases = client.get_json(f"https://api.github.com/repos/{owner}/{repo}/releases?per_page=10")
+    wanted = {name for _, name in LAUNCHER_UPDATE_ASSETS}
+    candidates = [
+        rel
+        for rel in releases or ()
+        if isinstance(rel, dict)
+        and not rel.get("draft")
+        and rel.get("tag_name")
+        and wanted <= {a.get("name") for a in rel.get("assets") or ()}
+    ]
+    if not candidates:
+        raise ValueError("No published launcher release carries both self-update archives")
+    out = copy.deepcopy(cur)
+    slots = {"prerelease": candidates[0], "stable": next((r for r in candidates if not r.get("prerelease")), None)}
+    for slot, rel in slots.items():
+        if rel is not None:
+            cur_entry = cur.get(slot) if isinstance(cur.get(slot), dict) else {}
+            out[slot] = _launcher_entry(client, rel, cur_entry, tmp_dir)
+    return out
+
+
 def _next_revision(cur_rev: int, file_rev: Optional[int], today: str) -> int:
     if isinstance(file_rev, int) and file_rev > cur_rev:
         return file_rev
@@ -607,7 +671,12 @@ def sync_manifest(
         for comp in targets:
             cur = manifest.get(comp) if isinstance(manifest.get(comp), dict) else {}
             try:
-                if comp == "optipatcher":
+                if comp == "launcher":
+                    nxt = sync_launcher(client, cur, tmp_dir)
+                    if nxt != cur:
+                        updated[comp] = nxt
+                        changed.append(comp)
+                elif comp == "optipatcher":
                     nxt = sync_optipatcher(client, cur, tmp_dir)
                     if nxt != cur:
                         updated[comp] = nxt

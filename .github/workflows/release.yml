@@ -606,6 +606,7 @@ jobs:
     needs: [prepare, build, linux]
     permissions:
       contents: write
+      actions: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -650,3 +651,13 @@ jobs:
             --publish-draft "$RELEASE_ID" \
             "${extra_args[@]}" \
             "${expect_args[@]}"
+
+      # GITHUB_TOKEN-published releases fire no `release` event, so hand over explicitly:
+      # sync-manifest.yml writes launcher.stable / launcher.prerelease and commits to v2.0.
+      - name: Sync launcher entries into manifest.json
+        if: needs.prepare.outputs.keep_draft != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run sync-manifest.yml --ref v2.0 -f component=launcher

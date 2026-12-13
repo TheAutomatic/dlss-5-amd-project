@@ -76,6 +76,24 @@ class FakeGitHubClient:
         return self.bin_map[url][:max_bytes].decode("utf-8")
 
 
+LAUNCHER_API = "https://api.github.com/repos/TheAutomatic/dlss-5-amd-project/releases?per_page=10"
+LAUNCHER_DL = "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download"
+
+
+def launcher_entry(tag: str) -> dict:
+    win = f"{LAUNCHER_DL}/{tag}/OptiScalerNR-Launcher-Update-Windows.zip"
+    linux = f"{LAUNCHER_DL}/{tag}/OptiScalerNR-Launcher-Update-Linux.tar.gz"
+    return {
+        "version": tag[1:],
+        "tag": tag,
+        "url": f"https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/{tag}",
+        "winUpdateUrl": win,
+        "winUpdateSha256": sha256_bytes(f"{tag}/OptiScalerNR-Launcher-Update-Windows.zip".encode()),
+        "linuxUpdateUrl": linux,
+        "linuxUpdateSha256": sha256_bytes(f"{tag}/OptiScalerNR-Launcher-Update-Linux.tar.gz".encode()),
+    }
+
+
 def base_manifest() -> dict:
     return {
         "schema": 1,
@@ -222,6 +240,9 @@ class TestSyncManifest(unittest.TestCase):
             "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases/download/v0.1.1-amd.5/rtx-remix-minecraft-0.1.1-amd-patch.zip": rtx_zip,
             "https://github.com/TheAutomatic/RedRT/releases/download/v0.2.1/RedRT-v0.2.1-win64.zip": redrt_zip,
         }
+        for tag in ("v2.3.0-linux1", "v2.3.0-alpha2", "v2.2.0"):
+            for name in ("OptiScalerNR-Launcher-Update-Windows.zip", "OptiScalerNR-Launcher-Update-Linux.tar.gz"):
+                bin_map[f"{LAUNCHER_DL}/{tag}/{name}"] = f"{tag}/{name}".encode()
 
         def mk_asset(url: str, extra: dict | None = None) -> dict:
             d = {
@@ -233,7 +254,21 @@ class TestSyncManifest(unittest.TestCase):
                 d.update(extra)
             return d
 
+        def launcher_rel(tag: str, prerelease: bool, names: tuple[str, ...]) -> dict:
+            return {
+                "tag_name": tag,
+                "draft": False,
+                "prerelease": prerelease,
+                "assets": [mk_asset(f"{LAUNCHER_DL}/{tag}/{n}") for n in names],
+            }
+
+        both = ("OptiScalerNR-Launcher-Update-Windows.zip", "OptiScalerNR-Launcher-Update-Linux.tar.gz")
         json_map = {
+            LAUNCHER_API: [
+                launcher_rel("v2.3.0-linux1", True, both[1:]),
+                launcher_rel("v2.3.0-alpha2", True, both),
+                launcher_rel("v2.2.0", False, both),
+            ],
             "https://api.github.com/repos/optiscaler/OptiPatcher/releases/tags/rolling": {
                 "tag_name": "rolling",
                 "draft": False,
@@ -295,10 +330,13 @@ class TestSyncManifest(unittest.TestCase):
             self.assertEqual(errs1, [])
             self.assertEqual(
                 set(changed1),
-                {"optipatcher", "dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "redrt", "launcherOverrides", "presetsOverlay"},
+                {"launcher", "optipatcher", "dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "redrt", "launcherOverrides", "presetsOverlay"},
             )
             # Preserved invariants
-            self.assertEqual(mf1["launcher"], mf0["launcher"])
+            self.assertEqual(
+                mf1["launcher"],
+                {"stable": launcher_entry("v2.2.0"), "prerelease": launcher_entry("v2.3.0-alpha2")},
+            )
             self.assertEqual(mf1["components"]["optiscaler"], "v10.0.0-pre1_20261207_7feee0fe")
             self.assertEqual(mf1["openrr"]["layoutSchema"], 2)
             self.assertEqual(mf1["openrr"]["minLauncherVersion"], "2.3.1-alpha1")
@@ -324,6 +362,55 @@ class TestSyncManifest(unittest.TestCase):
             self.assertEqual(client.downloads, [])
             self.assertEqual(mf2["generated"], "2026-12-08")
             self.assertEqual(mf2, mf1)
+
+    def test_launcher_follows_own_releases(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            client = self._build_fixture(root)
+            mf0 = base_manifest()
+            releases = client.json_map[LAUNCHER_API]
+
+            # Prerelease published: only the prerelease slot moves to it; other components untouched.
+            mf1, changed, errs = sm.sync_manifest(mf0, client, root, component="launcher", today="2026-12-08")
+            self.assertEqual((changed, errs), (["launcher"], []))
+            self.assertEqual(mf1["launcher"]["prerelease"], launcher_entry("v2.3.0-alpha2"))
+            self.assertEqual(mf1["launcher"]["stable"], launcher_entry("v2.2.0"))
+            self.assertEqual(client.downloads, [])
+            self.assertEqual({k: v for k, v in mf1.items() if k not in ("launcher", "generated")},
+                             {k: v for k, v in mf0.items() if k not in ("launcher", "generated")})
+
+            # Hand-written summaries survive a re-sync of the same version.
+            mf1["launcher"]["prerelease"]["summaryZh"] = "摘要"
+            mf1["launcher"]["stable"]["summaryEn"] = "old stable summary"
+            mf2, changed2, _ = sm.sync_manifest(mf1, client, root, component="launcher", today="2026-12-09")
+            self.assertEqual(changed2, [])
+            self.assertEqual(mf2, mf1)
+
+            # The prerelease is promoted to a full release: both slots point at it, archives included,
+            # and the summary written for the previous stable version is dropped.
+            releases[1]["prerelease"] = False
+            mf3, changed3, errs3 = sm.sync_manifest(mf2, client, root, component="launcher", today="2026-12-10")
+            self.assertEqual((changed3, errs3), (["launcher"], []))
+            promoted = dict(launcher_entry("v2.3.0-alpha2"), summaryZh="摘要")
+            self.assertEqual(mf3["launcher"]["prerelease"], promoted)
+            self.assertEqual({k: v for k, v in mf3["launcher"]["stable"].items() if k != "summaryZh"},
+                             launcher_entry("v2.3.0-alpha2"))
+            self.assertNotIn("summaryEn", mf3["launcher"]["stable"])
+
+            # No API digest: the archive is downloaded and hashed.
+            for asset in releases[1]["assets"]:
+                del asset["digest"]
+            mf4, _, errs4 = sm.sync_manifest(mf0, client, root, component="launcher", today="2026-12-10")
+            self.assertEqual(errs4, [])
+            self.assertEqual(mf4["launcher"]["stable"], launcher_entry("v2.3.0-alpha2"))
+            self.assertEqual(len(client.downloads), 4)
+
+            # No release with both archives: fail closed, manifest untouched.
+            client.json_map[LAUNCHER_API] = releases[:1]
+            mf5, changed5, errs5 = sm.sync_manifest(mf0, client, root, component="launcher", today="2026-12-10")
+            self.assertEqual(changed5, [])
+            self.assertTrue(any("launcher:" in e for e in errs5))
+            self.assertEqual(mf5, mf0)
 
     def test_fail_closed_layout_schema_and_digest_mismatch(self):
         with tempfile.TemporaryDirectory() as td:
