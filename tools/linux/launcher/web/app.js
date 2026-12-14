@@ -1123,7 +1123,7 @@ function updatesCardHtml() {
     const sTag = srcTag(srcVal);
     const sfx = sTag ? ` · ${sTag}` : '';
     let metaHtml = '', metaTipStr = '';
-    if (!comp.supported) {
+    if (!comp.supported && !(S.updTransfer && S.updBusy === key)) {
       metaTipStr = only64 ? t('upd_op_only64') : '—';
       metaHtml = esc(metaTipStr);
     } else if (comp.sourceError && comp.configuredSource) {
@@ -1190,7 +1190,7 @@ function updatesCardHtml() {
   }
 
   let opCtl = '';
-  if (!op.supported) {
+  if (!op.supported && !(S.updTransfer && S.updBusy === 'optipatcher')) {
     opCtl = `<span class="upd-quiet">${esc(t('upd_op_only64'))}</span>`;
   } else {
     const busyOp = S.updBusy === 'optipatcher' || S.updBusy === 'all';
@@ -1202,9 +1202,9 @@ function updatesCardHtml() {
 
   // Zone 1 solo primary CTA (Monochrome Ink; Check/Refresh lives cleanly in the section heading)
   const busySelf = S.updBusy === 'launcher';
-  const launcherCtl = lu.available && lu.latest
+  const launcherCtl = (busySelf || lu.available && lu.latest)
     ? `<div class="upd-actions">
-        ${lu.canSelfUpdate
+        ${busySelf || lu.canSelfUpdate
           ? `<button class="btn sm upd-cta" ${transferButton('launcher', 'upd-self-update')}>${esc(transferLabel('launcher', busySelf ? t('upd_updating') : t('upd_now')))}</button>`
           : `<button class="btn sm upd-cta" data-act="upd-download" data-tag="${esc(lu.tag || '')}">${esc(t('upd_download'))}</button>`}
       </div>`
