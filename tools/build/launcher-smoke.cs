@@ -698,6 +698,24 @@ static class LauncherSmoke
             pe64[0x94] = 0x02; pe64[0x95] = 0x00;
             pe64[0x96] = 0x22; pe64[0x97] = 0x20;
             pe64[0x98] = 0x0B; pe64[0x99] = 0x02;
+            var swapLauncher = updType.GetMethod("ApplyLauncherUpdateZip", BindingFlags.Static | BindingFlags.NonPublic);
+            var currentExe = Path.Combine(tmpUpdRoot, "OptiScalerNRLauncher.exe");
+            File.WriteAllText(currentExe, "old launcher");
+            var stagedExe = (byte[])pe64.Clone();
+            stagedExe[0x97] = 0;
+            var launcherZip = BuildSmokeZip(new[] { "OptiScalerNRLauncher.exe" }, new[] { stagedExe });
+            bool sawStagedLauncher = false, ranBeforeSwap = false, cancelledLauncher = false;
+            Action cancelBeforeSwap = delegate
+            {
+                var stages = Directory.GetDirectories(tmpUpdRoot, ".update-stage-*");
+                sawStagedLauncher = stages.Length == 1 && File.Exists(Path.Combine(stages[0], "OptiScalerNRLauncher.exe"));
+                throw new OperationCanceledException();
+            };
+            try { swapLauncher.Invoke(null, new object[] { launcherZip, tmpUpdRoot, currentExe, new Action(delegate { ranBeforeSwap = true; }), false, cancelBeforeSwap }); }
+            catch (TargetInvocationException ex) { cancelledLauncher = ex.InnerException is OperationCanceledException; }
+            Check(sawStagedLauncher && cancelledLauncher && !ranBeforeSwap && File.ReadAllText(currentExe) == "old launcher" &&
+                  Directory.GetDirectories(tmpUpdRoot, ".update-stage-*").Length == 0,
+                "Launcher self-update can cancel after extraction and before swapping files");
             var compatOk = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":1,\"minLauncherVersion\":\"2.2.0-alpha2\"}");
             var compatBad = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":3}");
             var compatV2 = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":2,\"minLauncherVersion\":\"2.3.1-alpha1\"}");

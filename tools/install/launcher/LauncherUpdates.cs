@@ -4129,13 +4129,21 @@ namespace OptScalerNR.Launcher
                     throw new InvalidDataException("Launcher update archive SHA-256 mismatch.");
 
                 cancellation.ThrowIfCancellationRequested();
-                if (beforeCommit != null) beforeCommit();
-                ApplyLauncherUpdateZip(zipBytes, installDir, currentExe, beforeSwap, true);
+                ApplyLauncherUpdateZip(zipBytes, installDir, currentExe, beforeSwap, true, delegate
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    if (beforeCommit != null) beforeCommit();
+                });
                 return best.Version;
             });
         }
 
         public static void ApplyLauncherUpdateZip(byte[] zipBytes, string installDir, string currentExe, Action beforeSwap, bool startNewProcess)
+        {
+            ApplyLauncherUpdateZip(zipBytes, installDir, currentExe, beforeSwap, startNewProcess, null);
+        }
+
+        static void ApplyLauncherUpdateZip(byte[] zipBytes, string installDir, string currentExe, Action beforeSwap, bool startNewProcess, Action beforeCommit)
         {
             var dirHash = Sha256Hex(Encoding.UTF8.GetBytes(Path.GetFullPath(installDir).ToLowerInvariant())).Substring(0, 8);
             bool createdNew;
@@ -4175,6 +4183,7 @@ namespace OptScalerNR.Launcher
                         }
                     }
 
+                    if (beforeCommit != null) beforeCommit();
                     if (beforeSwap != null) beforeSwap();
 
                     Directory.CreateDirectory(backupDir);
