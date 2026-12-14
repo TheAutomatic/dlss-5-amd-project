@@ -1,6 +1,6 @@
 # RedOtter — Linux
 
-**原 OptiScalerNR（`dlss-5-amd-project`） / Previously OptiScalerNR (`dlss-5-amd-project`)**
+**原 OptiScalerNR（dlss-5-amd-project） / Previously OptiScalerNR (dlss-5-amd-project)**
 AMD Radeon 水獭图形工具箱 / Graphics Toolkit for AMD Radeon GPUs
 
 **本工具完全免费，如果你是付费购买的，请立即退款并举报。**

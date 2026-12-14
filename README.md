@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/branding/redotter-logo.png" alt="RedOtter" width="128" />
   <h1>RedOtter</h1>
-  <p><strong>原 OptiScalerNR（<code>dlss-5-amd-project</code>）</strong></p>
+  <p><strong>原 OptiScalerNR（dlss-5-amd-project）</strong></p>
   <p>AMD Radeon 水獭图形工具箱</p>
   <p>
     <a href="https://github.com/TheAutomatic/dlss-5-amd-project/releases"><img src="https://img.shields.io/github/v/release/TheAutomatic/dlss-5-amd-project?include_prereleases&label=Release&color=007ec6" alt="Release" /></a>
