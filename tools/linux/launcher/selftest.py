@@ -1044,6 +1044,40 @@ class TestUpdates(unittest.TestCase):
                 release.set()
                 fixture.close()
 
+    def test_quit_interrupts_active_update_before_waiting_for_operation_lock(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            fixture = ServerFixture(None, home, home / "state.json")
+            ready = threading.Event()
+            interrupted = threading.Event()
+            reader, writer = socket.socketpair()
+            with reader, writer:
+                reader.settimeout(3)
+
+                def run_update():
+                    with fixture.app.update_operation("test-transfer") as transfer:
+                        transfer.bind(reader)
+                        ready.set()
+                        try:
+                            reader.recv(1024)
+                            transfer.check()
+                        except updates.DownloadCancelled:
+                            interrupted.set()
+                        except TimeoutError:
+                            pass
+
+                worker = threading.Thread(target=run_update)
+                worker.start()
+                try:
+                    self.assertTrue(ready.wait(1))
+                    self.assertEqual(fixture.client.call("/api/quit", {}), (200, {"ok": True}))
+                    self.assertTrue(interrupted.wait(1))
+                    fixture.thread.join(1)
+                    self.assertFalse(fixture.thread.is_alive())
+                finally:
+                    worker.join()
+                    fixture.close()
+
     def test_updates_api_security_and_offline_isolation(self):
         old_env = os.environ.get("OPTISCALER_NO_NETWORK")
         os.environ["OPTISCALER_NO_NETWORK"] = "1"

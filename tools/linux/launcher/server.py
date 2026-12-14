@@ -84,6 +84,7 @@ class App:
         self._games = None
         self._games_lock = threading.Lock()
         self._updates_lock = threading.Lock()
+        self._update_transfer_lock = threading.Lock()
         self.update_transfer = None
         self.cache_dir = state_mod.cache_dir() if state.path == state_mod.state_file() else (state.path.parent / "cache")
         self.updates = updates.UpdateManager(self.cache_dir, pkg)
@@ -193,10 +194,14 @@ class App:
                 self.shutdown()
 
     def shutdown(self) -> None:
-        with self._updates_lock:
+        with self._update_transfer_lock:
             if self.quit.is_set():
                 return
             self.quit.set()
+            active = self.update_transfer
+        if active is not None:
+            active[1].cancel()
+        with self._updates_lock:
             if self.httpd:
                 threading.Thread(target=self.httpd.shutdown, daemon=True).start()
 
@@ -220,11 +225,15 @@ class App:
     def update_operation(self, transfer_id):
         with self.operation():
             transfer = updates.UpdateTransfer()
-            self.update_transfer = (transfer_id, transfer)
+            with self._update_transfer_lock:
+                if self.quit.is_set():
+                    raise ApiError(409, "busy", "The launcher is shutting down.")
+                self.update_transfer = (transfer_id, transfer)
             try:
                 yield transfer
             finally:
-                self.update_transfer = None
+                with self._update_transfer_lock:
+                    self.update_transfer = None
 
     def _start_install(self, body: dict):
         g = self.game(str(body.get("id") or ""))
