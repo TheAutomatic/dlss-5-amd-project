@@ -514,7 +514,7 @@ class TestApiSecurity(unittest.TestCase):
     def test_presets_api(self):
         status, info = self.c.call("/api/info")
         self.assertEqual(status, 200)
-        self.assertEqual(len(info["presets"]), 35)
+        self.assertEqual(len(info["presets"]), 36)
         self.assertTrue(len(info["presetCategories"]) >= 10)
         self.assertTrue(all(p["author"] == "Al菲比" for p in info["presets"]))
 
@@ -625,11 +625,29 @@ class TestApiSecurity(unittest.TestCase):
         previous = presets.apply_preset_bytes(base, presets.get_preset("al-feibi-wuwa-cutscene"))
         self.assertEqual(previous.count(b"NRSpatialCompression=0\n"), 2)
 
+    def test_silver_palace_preset_2(self):
+        preset_id = "al-feibi-silver-palace-hyperreal-2"
+        status, info = self.c.call("/api/info")
+        self.assertEqual(status, 200)
+        pr = next(pr for pr in info["presets"] if pr["id"] == preset_id)
+        self.assertEqual((pr["category"], pr["author"], pr["tierZh"]), ("silver-palace", "Al菲比", None))
+        self.assertEqual(pr["requiredModels"], ["CC_SMALL_FP8.bin"])
+
+        status, raw = self.c.call("/api/preset/export?preset=" + preset_id, raw=True)
+        self.assertEqual(status, 200)
+        self.assertRegex(raw, rb"\[Layer1\][^\[]*\nLocalTone\s*=\s*0\.65\b")
+        self.assertRegex(raw, rb"\[Layer2\][^\[]*\nNRLocalTone\s*=\s*0\.20\b")
+        base = b"[RenoDX]\nNRSpatialCompression=1\n[Layer2]\nNRSpatialCompression=0\n"
+        merged = presets.apply_preset_bytes(base, presets.get_preset(preset_id))
+        self.assertRegex(merged, rb"\[RenoDX\][^\[]*\nNRSpatialCompression=1\n")
+        self.assertRegex(merged, rb"\[Layer2\][^\[]*\nNRSpatialCompression=1\n")
+
 
 class TestPresets(unittest.TestCase):
     def test_all_fifteen_presets_merge_and_metadata(self):
         original = [pr for pr in presets.PRESETS if not pr.get("tierZh") and pr["id"] not in {
             "al-feibi-wuwa-cutscene", "al-feibi-silver-palace-hyperreal",
+            "al-feibi-silver-palace-hyperreal-2",
         }]
         self.assertEqual(len(original), 15)
         valid_cats = {c["id"] for c in presets.CATEGORIES} - {"all"}
