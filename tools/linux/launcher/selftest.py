@@ -582,7 +582,9 @@ class TestApiSecurity(unittest.TestCase):
         for pr in variants + [cutscene]:
             status, raw = self.c.call("/api/preset/export?id=steam:1001&preset=" + pr["id"], raw=True)
             self.assertEqual(status, 200)
-            self.assertIn(b"Model = CC_SMALL_FP8\n", raw)
+            self.assertEqual((pr["modelTagZh"], pr["modelTagEn"]), ("Small", "Small"))
+            self.assertIn(b"Model = CC_SMALL_FP8_OPTIMIZED\n", raw)
+            self.assertIn(b"[CC_SMALL_FP8_OPTIMIZED]\nLayers = 3\n", raw)
             self.assertIn(b"[Layer1]\n", raw)
             self.assertEqual(b"[Layer2]\n" in raw, not "-single-" in pr["id"])
         status, game = self.c.call("/api/game?id=steam:1001")
@@ -595,7 +597,8 @@ class TestApiSecurity(unittest.TestCase):
         self.assertEqual(status, 200, applied)
         self.assertEqual((folder / applied["backup"]).read_bytes(), original)
         updated = ini.read_bytes()
-        self.assertIn(b"Model=CC_SMALL_FP8", updated)
+        self.assertIn(b"Model=CC_SMALL_FP8_OPTIMIZED", updated)
+        self.assertIn(b"[CC_SMALL_FP8_OPTIMIZED]\nLayers=3", updated)
         self.assertIn(b"Placement=before", updated)
         self.assertIn(b"MenuKey = F9", updated)
         self.assertIn(b"Architecture = custom", updated)
@@ -610,11 +613,13 @@ class TestApiSecurity(unittest.TestCase):
         preset_id = "al-feibi-silver-palace-hyperreal"
         pr = next(pr for pr in info["presets"] if pr["id"] == preset_id)
         self.assertEqual((pr["category"], pr["tierZh"]), ("silver-palace", None))
-        self.assertEqual(pr["requiredModels"], ["CC_SMALL_FP8.bin"])
+        self.assertEqual(pr["requiredModels"], ["CC_SMALL_FP8_OPTIMIZED.bin"])
+        self.assertEqual((pr["modelTagZh"], pr["modelTagEn"]), ("Small", "Small"))
 
         status, raw = self.c.call("/api/preset/export?preset=" + preset_id, raw=True)
         self.assertEqual(status, 200)
-        self.assertRegex(raw, rb"Model\s*=\s*CC_SMALL_FP8\b")
+        self.assertRegex(raw, rb"Model\s*=\s*CC_SMALL_FP8_OPTIMIZED\b")
+        self.assertRegex(raw, rb"\[CC_SMALL_FP8_OPTIMIZED\]\s+Layers\s*=\s*3\b")
         self.assertRegex(raw, rb"\[Layer1\]\s+Enabled\s*=\s*1\s+Processing\s*=\s*wilsjo2\s+Placement\s*=\s*before")
         self.assertRegex(raw, rb"\[Layer2\]\s+Enabled\s*=\s*1\s+Processing\s*=\s*RenoDX\s+Placement\s*=\s*before")
         self.assertRegex(raw, rb"WorkingScale\s*=\s*0\.75\b")
@@ -631,7 +636,8 @@ class TestApiSecurity(unittest.TestCase):
         self.assertEqual(status, 200)
         pr = next(pr for pr in info["presets"] if pr["id"] == preset_id)
         self.assertEqual((pr["category"], pr["author"], pr["tierZh"]), ("silver-palace", "Al菲比", None))
-        self.assertEqual(pr["requiredModels"], ["CC_SMALL_FP8.bin"])
+        self.assertEqual(pr["requiredModels"], ["CC_SMALL_FP8_OPTIMIZED.bin"])
+        self.assertEqual((pr["modelTagZh"], pr["modelTagEn"]), ("Small", "Small"))
 
         status, raw = self.c.call("/api/preset/export?preset=" + preset_id, raw=True)
         self.assertEqual(status, 200)
@@ -2107,6 +2113,42 @@ class TestAddons(unittest.TestCase):
             self.assertEqual(library.ini_value(raw3, "Spoofing", "Dxgi"), "auto")
             self.assertEqual(library.ini_value(raw3, "Spoofing", "Vulkan"), "auto")
             self.assertEqual(library.ini_value(raw3, "Spoofing", "VulkanExtensionSpoofing"), "auto")
+
+            # Dangling RedOtter-managed TTFFontPath must be repaired when another CJK font is active,
+            # and reset to auto when no CJK font plugin is active (prevents OptiScaler ImGui assert).
+            ini.write_bytes(
+                b"[Menu]\nUseHQFont=true\nFontSize=16\n"
+                b"TTFFontPath=Z:\\nonexistent\\game\\OtterRR\\lang\\fonts\\NotoSansCJKsc-Regular.ttf\n"
+            )
+            addons.patch_optiscaler_ini(ini, want_nr=True, want_openrr=False, cjk_font_path=None)
+            raw_reset = ini.read_bytes().decode("utf-8")
+            self.assertEqual(library.ini_value(raw_reset, "Menu", "TTFFontPath"), "auto")
+
+            ini.write_bytes(
+                b"[Menu]\nUseHQFont=true\nFontSize=16\n"
+                b"TTFFontPath=Z:\\DeletedGame\\openrr-amd\\lang\\fonts\\NotoSansCJKsc-Regular.ttf\n"
+            )
+            new_font = r"Z:\games\test\dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf"
+            addons.patch_optiscaler_ini(ini, want_nr=True, want_openrr=False, cjk_font_path=new_font)
+            raw_repaired = ini.read_bytes().decode("utf-8")
+            self.assertEqual(library.ini_value(raw_repaired, "Menu", "TTFFontPath"), new_font)
+
+            # Non-Z: Wine drive path matching a RedOtter-managed folder name must be preserved
+            # (cannot verify Wine dosdevices mappings from Linux without risking user overrides).
+            wine_d_font = r"D:\Game\OptiScaler\fonts\custom.ttf"
+            ini.write_bytes(("[Menu]\nUseHQFont=true\nTTFFontPath=" + wine_d_font + "\n").encode("utf-8"))
+            addons.patch_optiscaler_ini(ini, want_nr=True, want_openrr=False, cjk_font_path=None)
+            self.assertEqual(library.ini_value(ini.read_text(encoding="utf-8"), "Menu", "TTFFontPath"), wine_d_font)
+            addons.patch_optiscaler_ini(ini, want_nr=True, want_openrr=False, cjk_font_path=new_font)
+            self.assertEqual(library.ini_value(ini.read_text(encoding="utf-8"), "Menu", "TTFFontPath"), wine_d_font)
+
+            # Existing real file via Z: path must be preserved even when cjk_font_path is None.
+            real_font = Path(td) / "custom-user.ttf"
+            real_font.write_bytes(b"TTF")
+            wine_real = "Z:" + str(real_font.resolve()).replace("/", "\\")
+            ini.write_text("[Menu]\nUseHQFont=true\nTTFFontPath=" + wine_real + "\n", encoding="utf-8")
+            addons.patch_optiscaler_ini(ini, want_nr=True, want_openrr=False, cjk_font_path=None)
+            self.assertEqual(library.ini_value(ini.read_text(encoding="utf-8"), "Menu", "TTFFontPath"), wine_real)
 
             # Chinese users get zh-CN in both plugin INIs; English users keep defaults.
             game = Path(td) / "game"

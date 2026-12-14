@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $OutDir) { $OutDir = Join-Path $root 'exports/launcher-smoke' }
 $launcherDir = Join-Path $root 'exports/launcher'
-$exe = Join-Path $launcherDir 'OptiScalerNRLauncher.exe'
+$exe = Join-Path $launcherDir 'RedOtter.exe'
 if (-not (Test-Path -LiteralPath $exe)) {
     & (Join-Path $PSScriptRoot 'build-launcher.ps1')
 }

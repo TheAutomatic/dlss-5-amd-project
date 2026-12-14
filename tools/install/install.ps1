@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
   Install official OptiScaler together with dlssnr-amd.asi and OtterRR.asi into a game folder.
-  Run OptiScalerNRLauncher.exe, or pass -GameDir to Setup.ps1.
+  Run RedOtter.exe, or pass -GameDir to Setup.ps1.
 #>
 [CmdletBinding()]
 param(
@@ -804,7 +804,7 @@ Close the game completely, then run Setup.bat again.
 $crashHelperNames = '^(crashpad_handler|unitycrashhandler(32|64)?|crashreportclient(editor)?|werfault|werfaultsecure)$'
 $gameExes = @(Get-ChildItem -LiteralPath $game -Filter '*.exe' -File -ErrorAction SilentlyContinue |
     Where-Object {
-        $_.Name -notin @('OptiScalerNRLauncher.exe', 'OptScalerNR.Launcher.exe', 'dlssnr_on_amd_setup.exe', 'person-worker.exe') -and
+        $_.Name -notin @('RedOtter.exe', 'OptiScalerNRLauncher.exe', 'OptScalerNR.Launcher.exe', 'dlssnr_on_amd_setup.exe', 'person-worker.exe') -and
         $_.BaseName -notmatch $crashHelperNames
     } |
     Select-Object -ExpandProperty Name)
@@ -3974,30 +3974,6 @@ if ($wantOpenRr) {
             }
         }
     }
-    # Configure OptiScaler's native PLUGINS -> OtterRR menu font unconditionally when OtterRR is installed:
-    # set UseHQFont=true, absolute TTFFontPath, and FontSize=16 when TTFFontPath is unset/auto or points
-    # to a deleted legacy openrr-amd\lang\fonts\ path.
-    $cjkFontFile = Join-Path $rrDir 'lang\fonts\NotoSansCJKsc-Regular.ttf'
-    if ((Test-Path -LiteralPath $cjkFontFile -PathType Leaf) -and
-        (Test-Path -LiteralPath $gameIni -PathType Leaf)) {
-        $curTtfFont = Get-IniSetting $gameIni 'Menu' 'TTFFontPath'
-        $curTtfTrim = if ($curTtfFont) { $curTtfFont.Trim().Trim('"', "'") } else { '' }
-        $isMissingLegacyRrFont = $curTtfTrim -and ($curTtfTrim -match '(?i)(?:^|[\\/])openrr-amd[\\/]lang[\\/]fonts[\\/]') -and (-not (Test-Path -LiteralPath $curTtfTrim -PathType Leaf))
-        if (-not $curTtfTrim -or $curTtfTrim -match '^(?i)auto(?:\s*[;#].*)?$' -or $isMissingLegacyRrFont) {
-            $cjkFontFull = [IO.Path]::GetFullPath($cjkFontFile)
-            $menuFontPatch = [ordered]@{
-                'UseHQFont'   = 'true'
-                'TTFFontPath' = $cjkFontFull
-            }
-            $curFontSize = Get-IniSetting $gameIni 'Menu' 'FontSize'
-            $curFontSizeTrim = if ($curFontSize) { $curFontSize.Trim().Trim('"', "'") } else { '' }
-            if (-not $curFontSizeTrim -or $curFontSizeTrim -match '^(?i)auto(?:\s*[;#].*)?$') {
-                $menuFontPatch['FontSize'] = '16'
-            }
-            Set-IniSettings $gameIni 'Menu' $menuFontPatch
-            Write-Host "Configured OtterRR menu font in OptiScaler.ini ([Menu] UseHQFont=true, TTFFontPath=$cjkFontFull$(if ($menuFontPatch.Contains('FontSize')) { ', FontSize=16' } else { '' }))." -ForegroundColor Green
-        }
-    }
 } else {
     if ($isOptiMode -and $priorOpenRrInstalled) { Set-OpenRrSpoof $gameIni 'reset' } # OtterRR was installed before: hand spoofing back.
     foreach ($stalePluginAsi in @(
@@ -4116,21 +4092,6 @@ if ($wantOpenSr) {
         if ($asiMenuLanguage -eq 'zh-CN') {
             Set-IniSettings $gameIni 'Plugin.opensr-amd' ([ordered]@{ 'Language' = 'zh-CN' }) -OnlyMissing
         }
-        $srCjkFontFile = Join-Path $game 'opensr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'
-        if (Test-Path -LiteralPath $srCjkFontFile -PathType Leaf) {
-            $curTtfFont = Get-IniSetting $gameIni 'Menu' 'TTFFontPath'
-            $curTtfTrim = if ($curTtfFont) { $curTtfFont.Trim().Trim('"', "'") } else { '' }
-            if (-not $curTtfTrim -or $curTtfTrim -match '^(?i)auto(?:\s*[;#].*)?$') {
-                $srCjkFontFull = [IO.Path]::GetFullPath($srCjkFontFile)
-                $srFontPatch = [ordered]@{ 'UseHQFont' = 'true'; 'TTFFontPath' = $srCjkFontFull }
-                $curFontSize = Get-IniSetting $gameIni 'Menu' 'FontSize'
-                $curFontSizeTrim = if ($curFontSize) { $curFontSize.Trim().Trim('"', "'") } else { '' }
-                if (-not $curFontSizeTrim -or $curFontSizeTrim -match '^(?i)auto(?:\s*[;#].*)?$') {
-                    $srFontPatch['FontSize'] = '16'
-                }
-                Set-IniSettings $gameIni 'Menu' $srFontPatch
-            }
-        }
         Write-Host 'Configured OptiScaler.ini for OpenSR ([Plugins] LoadAsiPlugins=true, [Upscalers] Dx12Upscaler=OpenSR).' -ForegroundColor Green
     }
 } else {
@@ -4200,37 +4161,6 @@ if ($wantCameraFilters) {
     }
     if (Test-Path -LiteralPath $gameIni -PathType Leaf) {
         Set-IniSettings $gameIni 'Plugins' ([ordered]@{ 'LoadAsiPlugins' = 'true' })
-        # Configure OptiScaler's native menu CJK font unconditionally when CameraFilters is installed
-        # (only when TTFFontPath / FontSize are unset/auto) so Simplified/Traditional Chinese & Japanese UI
-        # work on every Windows locale and when switching language in-game without overwriting user fonts.
-        $curTtfFont = Get-IniSetting $gameIni 'Menu' 'TTFFontPath'
-        $curTtfTrim = if ($curTtfFont) { $curTtfFont.Trim().Trim('"', "'") } else { '' }
-        if (-not $curTtfTrim -or $curTtfTrim -match '^(?i)auto(?:\s*[;#].*)?$') {
-            $cfFontFile = Find-FirstFile @(
-                (Join-Path $game 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
-                (Join-Path $game 'OtterRR\lang\fonts\NotoSansCJKsc-Regular.ttf'),
-                (Join-Path $game 'openrr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
-                (Join-Path $game 'opensr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
-            )
-            if (-not $cfFontFile) {
-                $sharedCfFontSrc = Find-FirstFile @(
-                    (Join-Path $Root 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
-                    (Join-Path $release 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
-                )
-                if ($sharedCfFontSrc) {
-                    Install-One $sharedCfFontSrc 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf'
-                    $cfFontFile = Join-Path $game 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf'
-                }
-            }
-            if ($cfFontFile -and (Test-Path -LiteralPath $cfFontFile -PathType Leaf)) {
-                $cfFontFull = [IO.Path]::GetFullPath($cfFontFile)
-                $cfFontPatch = [ordered]@{ 'UseHQFont' = 'true'; 'TTFFontPath' = $cfFontFull }
-                $curFontSize = Get-IniSetting $gameIni 'Menu' 'FontSize'
-                $curFontSizeTrim = if ($curFontSize) { $curFontSize.Trim().Trim('"', "'") } else { '' }
-                if (-not $curFontSizeTrim -or $curFontSizeTrim -match '^(?i)auto(?:\s*[;#].*)?$') { $cfFontPatch['FontSize'] = '16' }
-                Set-IniSettings $gameIni 'Menu' $cfFontPatch
-            }
-        }
         Write-Host 'Configured OptiScaler.ini for CameraFilters ([Plugins] LoadAsiPlugins=true).' -ForegroundColor Green
     }
 } else {
@@ -4246,6 +4176,67 @@ if ($wantCameraFilters) {
     }
 }
 if ($isOptiMode -and (Test-Path -LiteralPath $gameIni -PathType Leaf)) {
+    # Reconcile OptiScaler.ini [Menu] TTFFontPath in one place after all plugins are installed/removed:
+    # - Preserve any existing font file on disk (including custom user fonts).
+    # - When a CJK-capable plugin (OtterRR / OpenSR / CameraFilters) is active and TTFFontPath is unset/auto
+    #   or points to a deleted file (e.g. removed openrr-amd/OtterRR/opensr-amd/OptiScaler\fonts), point it to
+    #   a verified on-disk NotoSansCJKsc-Regular.ttf so ImGui AddFontFromFileTTF never asserts.
+    # - When no CJK plugin is active and TTFFontPath points to a missing file, reset it back to auto.
+    $curTtfFont = Get-IniSetting $gameIni 'Menu' 'TTFFontPath'
+    $curTtfTrim = if ($curTtfFont) { $curTtfFont.Trim().Trim('"', "'") } else { '' }
+    $isTtfUnset = (-not $curTtfTrim) -or ($curTtfTrim -match '^(?i)auto(?:\s*[;#].*)?$')
+    $ttfExists = $false
+    if (-not $isTtfUnset) {
+        foreach ($ttfCand in @($curTtfTrim, (($curTtfTrim -replace '\s+[;#].*$', '').Trim().Trim('"', "'")))) {
+            if (-not $ttfCand) { continue }
+            try {
+                $checkPath = if ([IO.Path]::IsPathRooted($ttfCand)) { $ttfCand } else { Join-Path $game $ttfCand }
+                if (Test-Path -LiteralPath $checkPath -PathType Leaf) { $ttfExists = $true; break }
+            } catch { }
+        }
+    }
+    $wantCjkMenuFont = $wantOpenRr -or $wantOpenSr -or $wantCameraFilters
+    if ($wantCjkMenuFont -and ($isTtfUnset -or -not $ttfExists)) {
+        $resolvedCjkFont = Find-FirstFile @(
+            (Join-Path $game 'OtterRR\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+            (Join-Path $game 'openrr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+            (Join-Path $game 'opensr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+            (Join-Path $game 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+            (Join-Path $game 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf')
+        )
+        if (-not $resolvedCjkFont) {
+            $sharedCjkSrc = Find-FirstFile @(
+                (Join-Path $Root 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
+                (Join-Path $release 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
+            )
+            if ($sharedCjkSrc) {
+                Install-One $sharedCjkSrc 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf'
+                $resolvedCjkFont = Join-Path $game 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf'
+            }
+        }
+        if ($resolvedCjkFont -and (Test-Path -LiteralPath $resolvedCjkFont -PathType Leaf)) {
+            $resolvedCjkFull = [IO.Path]::GetFullPath($resolvedCjkFont)
+            $menuFontPatch = [ordered]@{ 'UseHQFont' = 'true'; 'TTFFontPath' = $resolvedCjkFull }
+            $curFontSize = Get-IniSetting $gameIni 'Menu' 'FontSize'
+            $curFontSizeTrim = if ($curFontSize) { $curFontSize.Trim().Trim('"', "'") } else { '' }
+            if (-not $curFontSizeTrim -or $curFontSizeTrim -match '^(?i)auto(?:\s*[;#].*)?$') {
+                $menuFontPatch['FontSize'] = '16'
+            }
+            Set-IniSettings $gameIni 'Menu' $menuFontPatch
+            if (-not $isTtfUnset) {
+                Write-Host "Repaired dangling [Menu] TTFFontPath in OptiScaler.ini -> $resolvedCjkFull." -ForegroundColor Green
+            } else {
+                Write-Host "Configured menu CJK font in OptiScaler.ini ([Menu] UseHQFont=true, TTFFontPath=$resolvedCjkFull$(if ($menuFontPatch.Contains('FontSize')) { ', FontSize=16' } else { '' }))." -ForegroundColor Green
+            }
+        } elseif (-not $isTtfUnset) {
+            Set-IniSettings $gameIni 'Menu' ([ordered]@{ 'TTFFontPath' = 'auto' })
+            Write-Host "Reset missing [Menu] TTFFontPath ($curTtfTrim) to auto in OptiScaler.ini." -ForegroundColor Yellow
+        }
+    } elseif ((-not $wantCjkMenuFont) -and (-not $isTtfUnset) -and (-not $ttfExists)) {
+        Set-IniSettings $gameIni 'Menu' ([ordered]@{ 'TTFFontPath' = 'auto' })
+        Write-Host "Reset dangling [Menu] TTFFontPath ($curTtfTrim) to auto in OptiScaler.ini." -ForegroundColor Yellow
+    }
+
     $curNvngxPath = Get-IniSetting $gameIni 'Libraries' 'NvngxPath'
     if ($curNvngxPath -and $curNvngxPath -match '(?i)openrr-ngx-host') {
         Set-IniSettings $gameIni 'Libraries' ([ordered]@{ 'NvngxPath' = 'auto' })

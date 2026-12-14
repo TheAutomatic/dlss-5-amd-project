@@ -56,7 +56,7 @@ La serie `2.x` deja atrás las compilaciones modificadas de `OptiScaler.dll` y a
 ### Instalación con el lanzador gráfico en Windows (Recomendado)
 
 1. **Descargar y descomprimir**: Descargue `OptiScaler-NR-Windows-<version>.zip` desde [Releases](https://github.com/TheAutomatic/dlss-5-amd-project/releases) y descomprímalo por completo.
-2. **Abrir el lanzador**: Haga doble clic en **`OptiScalerNRLauncher.exe`** para abrir el lanzador **`RedOtter`**.
+2. **Abrir el lanzador**: Haga doble clic en **`RedOtter.exe`** para abrir el lanzador **`RedOtter`**.
 3. **Seleccionar juego y modo de despliegue**:
    - Elija el juego en la lista izquierda (o pulse **`+`** arriba a la derecha para añadir el `.exe` del juego o una instancia de RTX Remix Minecraft; en Unreal Engine suele ser `<Game>\Binaries\Win64\*-Shipping.exe`);
    - El lanzador recomendará automáticamente el modo (**OptiScaler** / **Standalone** / **ReShade [32 y 64 bits]** / **RTX Remix for Minecraft**) y el proxy óptimo (`dxgi.dll` o `winmm.dll`).

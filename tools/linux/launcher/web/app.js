@@ -48,20 +48,21 @@ const STR = {
     dlssd_ph: '/path/to/nvngx_dlssd.dll or .zip', other_dlssd: 'Use another DLL',
     o_model: 'Starting network',
     o_model_d: 'All four networks are installed and switchable in game (Ctrl+F11). This sets the one the game starts with.',
-    m_CC_SMALL_FP8: 'CC_SMALL_FP8 — default (310.9.16)', m_CC_SMALL_FP8_OPTIMIZED: 'CC_SMALL_FP8_OPTIMIZED — faster (RX 7000 / 9000)',
-    m_CC_SILVER_AARDWOLD: 'CC_SILVER_AARDWOLD — 310.8.0 network', m_CC_SILVER_AARDWOLD_OPTIMIZED: 'CC_SILVER_AARDWOLD_OPTIMIZED — faster (RX 7000 / 9000)',
+    m_CC_SMALL_FP8: 'Small Standard — CC_SMALL_FP8', m_CC_SMALL_FP8_OPTIMIZED: 'Small Optimized — CC_SMALL_FP8_OPTIMIZED (Recommended)',
+    m_CC_SILVER_AARDWOLD: 'Silver Standard — CC_SILVER_AARDWOLD', m_CC_SILVER_AARDWOLD_OPTIMIZED: 'Silver Optimized — CC_SILVER_AARDWOLD_OPTIMIZED (Recommended)',
     sec_presets: 'Built-in presets (dlssnr-amd.ini)',
     preset_row_t: 'Built-in Preset Library (Al菲比)',
-    preset_row_d: 'Browse {n} curated presets by game category (Optimized Ultra Performance; auto-fallback on RX 7000).',
+    preset_row_d: 'Browse {n} curated presets by game category (unified Optimized Ultra Performance tier; auto-fallback on RX 7000).',
     preset_need_ini: 'Install Mochizuki NR first to generate dlssnr-amd.ini before applying; you can still browse or export INI.',
     preset_lib_btn: 'Preset Library ({n})…',
     preset_lib_btn_m: 'Preset Library ({n} · {cat})…',
     preset_apply: 'Apply to game', preset_export: 'Export INI…',
     preset_dlg_t: 'Built-in Preset Library',
     preset_universal: 'Universal Parameters',
-    preset_universal_notice: 'Universal parameters may cause visual issues in some games',
-    preset_tier: 'Upscaling tier',
-    preset_choose_tier: 'Choose an upscaling tier',
+    preset_universal_notice: 'Community-contributed presets are for quick-start reference only. Visual results vary across games and do not represent final image quality.',
+    preset_tier: 'Performance tier',
+    preset_choose_tier: 'Choose a performance tier',
+    preset_choose_tier_first: 'Choose a performance tier first',
     preset_effect: 'Visual Effect',
     preset_choose_effect: 'Choose a visual effect',
     preset_lib_sub: '{n} curated preset entries by Al菲比. Switch categories freely at any time.',
@@ -174,7 +175,7 @@ const STR = {
     upd_src_dnr_lbl: 'mochizuki source (prefers slim, falls back to full)',
     upd_src_cf_lbl: 'CameraFilters source',
     upd_src_opt_def: 'Default (Manifest / RedOtter)',
-    upd_src_opt_cf_def: 'Default (Manifest)',
+    upd_src_opt_cf_def: 'Default (D-PhoebeFOX)',
     upd_src_opt_gitlab: 'Upstream GitLab (mochizuki0323)',
     upd_src_opt_up: 'Upstream D-PhoebeFOX',
     upd_src_opt_cust: 'Custom repo URL',
@@ -224,20 +225,21 @@ const STR = {
     dlssd_need_d: '现在可选，但游戏内启用 OtterRR 需要它。选择 nvngx_dlssd.dll（310.9.1.0 或 310.9.16.0）或包含它的 zip 即可缓存到此包。',
     dlssd_ph: '/路径/nvngx_dlssd.dll 或 .zip', other_dlssd: '使用其他 DLL',
     o_model: '启动网络', o_model_d: '四个网络都会安装，游戏中可随时切换（Ctrl+F11）。此处仅设置游戏启动时使用的网络。',
-    m_CC_SMALL_FP8: 'CC_SMALL_FP8 —— 默认（310.9.16）', m_CC_SMALL_FP8_OPTIMIZED: 'CC_SMALL_FP8_OPTIMIZED —— 更快（RX 7000 / 9000）',
-    m_CC_SILVER_AARDWOLD: 'CC_SILVER_AARDWOLD —— 310.8.0 网络', m_CC_SILVER_AARDWOLD_OPTIMIZED: 'CC_SILVER_AARDWOLD_OPTIMIZED —— 更快（RX 7000 / 9000）',
+    m_CC_SMALL_FP8: 'Small 原版 — CC_SMALL_FP8', m_CC_SMALL_FP8_OPTIMIZED: 'Small 优化版 — CC_SMALL_FP8_OPTIMIZED（推荐）',
+    m_CC_SILVER_AARDWOLD: 'Silver 原版 — CC_SILVER_AARDWOLD', m_CC_SILVER_AARDWOLD_OPTIMIZED: 'Silver 优化版 — CC_SILVER_AARDWOLD_OPTIMIZED（推荐）',
     sec_presets: '内置画面预设（dlssnr-amd.ini）',
     preset_row_t: '内置预设库（Al菲比）',
-    preset_row_d: '按游戏分类浏览并一键应用 {n} 套精选预设（统一 Optimized 极致性能档，RX 7000 自动安全回退）。',
+    preset_row_d: '按游戏分类浏览并一键应用 {n} 套精选预设（统一优化版超级性能档，RX 7000 自动安全回退）。',
     preset_need_ini: '尚未生成 dlssnr-amd.ini，请先安装 Mochizuki NR 后再应用；现在也可打开浏览或导出 INI。',
     preset_lib_btn: '预设库 ({n})…',
     preset_lib_btn_m: '预设库 ({n} · 含{cat}特调)…',
     preset_apply: '应用到当前游戏', preset_export: '导出为 INI…',
     preset_dlg_t: '内置预设库',
     preset_universal: '通用参数',
-    preset_universal_notice: '通用参数可能会在部分游戏内画面显示异常',
-    preset_tier: '超分档位',
-    preset_choose_tier: '请选择超分档位',
+    preset_universal_notice: '预设参数为热心社区作者提供，仅作快速上手参考，因各游戏画面差异较大，不代表画质水准',
+    preset_tier: '性能档位',
+    preset_choose_tier: '请选择性能档位',
+    preset_choose_tier_first: '请先选择性能档位',
     preset_effect: '画面效果',
     preset_choose_effect: '请选择画面效果',
     preset_lib_sub: '收录 {n} 个 Al菲比 调校预设条目；可随时按顶部分类自由切换。',
@@ -348,7 +350,7 @@ const STR = {
     upd_src_dnr_lbl: 'mochizuki 更新源（优先精简包，兜底完整包）',
     upd_src_cf_lbl: 'CameraFilters 更新源',
     upd_src_opt_def: '默认（随清单 / RedOtter）',
-    upd_src_opt_cf_def: '默认（随清单）',
+    upd_src_opt_cf_def: '默认（D-PhoebeFOX）',
     upd_src_opt_gitlab: '上游 GitLab (mochizuki0323)',
     upd_src_opt_up: '上游 D-PhoebeFOX',
     upd_src_opt_cust: '自定义仓库 URL',
@@ -518,7 +520,7 @@ function formFor(g) {
     const presets = presetsList();
     S.forms[g.id] = {
       route,
-      model: c.model || st.model || 'CC_SMALL_FP8',
+      model: c.model || st.model || 'CC_SMALL_FP8_OPTIMIZED',
       style: c.style || st.style || 'renodx',
       lumenite: !!c.lumenite,
       nr: defNr,
@@ -530,7 +532,7 @@ function formFor(g) {
       dll: '', showDll: false,
       dlssd: '', showDlssd: false,
     };
-    if (!MODELS.includes(S.forms[g.id].model)) S.forms[g.id].model = 'CC_SMALL_FP8';
+    if (!MODELS.includes(S.forms[g.id].model)) S.forms[g.id].model = 'CC_SMALL_FP8_OPTIMIZED';
   }
   return S.forms[g.id];
 }
@@ -971,13 +973,11 @@ function renderDialog() {
 const UNIVERSAL_PRESET_CARD = 'universal-parameters';
 
 function presetCards() {
-  let hasUniversalCard = false;
-  return presetsList().flatMap((p) => {
-    if (!p.tierZh) return [p];
-    if (hasUniversalCard) return [];
-    hasUniversalCard = true;
-    return [{ ...p, id: UNIVERSAL_PRESET_CARD, titleZh: STR.zh.preset_universal, titleEn: STR.en.preset_universal }];
-  });
+  const list = presetsList();
+  const firstTier = list.find((p) => p.tierZh);
+  const rest = list.filter((p) => !p.tierZh);
+  if (!firstTier) return rest;
+  return [{ ...firstTier, id: UNIVERSAL_PRESET_CARD, titleZh: STR.zh.preset_universal, titleEn: STR.en.preset_universal }, ...rest];
 }
 
 function dialogPreset(d) {
@@ -1000,28 +1000,48 @@ function presetLibraryHtml(d) {
   const pr = dialogPreset(d);
   const title = universal ? t('preset_universal') : pr ? (isZh ? pr.titleZh : pr.titleEn) : '';
   const summary = pr ? (isZh ? pr.summaryZh : pr.summaryEn) : '';
-  const notice = [universal && t('preset_universal_notice'), pr && (isZh ? pr.gameNoticeZh : pr.gameNoticeEn)].filter(Boolean).join(' ');
+  const noticeParts = [];
+  if (universal) noticeParts.push(t('preset_universal_notice'));
+  const prNotice = pr ? (isZh ? pr.gameNoticeZh : pr.gameNoticeEn) : '';
+  if (prNotice && !noticeParts.includes(prNotice)) noticeParts.push(prNotice);
+  const notice = noticeParts.join(' ');
   const tips = pr ? (isZh ? pr.tipsZh : pr.tipsEn) : '';
   const haveModels = new Set((g && g.dlssnrModels) || []);
   const missing = pr ? (pr.requiredModels || []).filter((m) => !haveModels.has(m)) : [];
   const canApply = !!(g && g.hasDlssnrIni && !g.missing && !busy() && pr);
+  const sparkleSvg = '<svg class="plib-sparkle" viewBox="0 0 12 12" aria-hidden="true"><path class="sp-main" d="M 6 0.5 L 7.2 4.4 L 11.2 5.6 L 7.2 6.8 L 6 10.8 L 4.8 6.8 L 0.8 5.6 L 4.8 4.4 Z"/><path class="sp-mini" d="M 9.6 0.6 L 10.1 2.0 L 11.5 2.5 L 10.1 3.0 L 9.6 4.4 L 9.1 3.0 L 7.7 2.5 L 9.1 2.0 Z"/></svg>';
   const catPills = cats.map((c) => {
     const cnt = c.id === 'all' ? presets.length : presets.filter((p) => p.category === c.id).length;
     const star = matched && c.id === matched ? ' ★' : '';
-    return `<button class="plib-cat${c.id === activeCat ? ' on' : ''}" data-act="plib-cat" data-cat="${esc(c.id)}">${esc((isZh ? c.labelZh : c.labelEn) + ' (' + cnt + ')' + star)}</button>`;
+    const iconHtml = c.id === 'universal' ? sparkleSvg : '';
+    return `<button class="plib-cat${c.id === activeCat ? ' on' : ''}" data-act="plib-cat" data-cat="${esc(c.id)}">${iconHtml}${esc((isZh ? c.labelZh : c.labelEn) + ' (' + cnt + ')' + star)}</button>`;
   }).join('');
   const listHtml = filtered.map((item) => {
     const sel = card && item.id === card.id;
     const itTitle = isZh ? item.titleZh : item.titleEn;
     const itModel = isZh ? item.modelTagZh : item.modelTagEn;
     const itScene = isZh ? item.badgeZh : item.badgeEn;
-    return `<button class="plib-item${sel ? ' sel' : ''}" data-act="plib-pick" data-id="${esc(item.id)}">
+    return `<button class="plib-item${sel ? ' sel' : ''}${item.id === UNIVERSAL_PRESET_CARD ? ' universal' : ''}" data-act="plib-pick" data-id="${esc(item.id)}">
       <div class="plib-item-t">${esc(itTitle)}</div>
       <div class="plib-tags">${itModel ? `<span class="plib-tag">${esc(itModel)}</span>` : ''}${itScene ? `<span class="plib-tag scene">${esc(itScene)}</span>` : ''}</div>
     </button>`;
   }).join('');
   const variants = universal ? presetsList().filter((p) => p.tierZh) : [];
-  const tiers = new Map(variants.map((p) => [p.tierZh, isZh ? p.tierZh : p.tierEn]));
+  const tierHintZh = {
+    '原生': '原生（最高画质）',
+    '质量': '质量（高画质）',
+    '平衡': '平衡（画质与帧数均衡）',
+    '性能': '性能（更高帧数）',
+    '超级性能': '超级性能（最高帧数）',
+  };
+  const tierHintEn = {
+    '原生': 'Native (Highest quality)',
+    '质量': 'Quality (High quality)',
+    '平衡': 'Balanced (Quality & FPS balanced)',
+    '性能': 'Performance (Higher FPS)',
+    '超级性能': 'Ultra Performance (Highest FPS)',
+  };
+  const tiers = new Map(variants.map((p) => [p.tierZh, isZh ? (tierHintZh[p.tierZh] || p.tierZh) : (tierHintEn[p.tierZh] || p.tierEn)]));
   const effects = variants.filter((p) => p.tierZh === d.tier);
   const options = (items, selected) => items.map(([value, label]) =>
     `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(label)}</option>`).join('');
@@ -1030,7 +1050,7 @@ function presetLibraryHtml(d) {
       <select id="plib-tier" class="select"><option value="">${esc(t('preset_choose_tier'))}</option>${options([...tiers], d.tier)}</select>
       <label for="plib-effect">${esc(t('preset_effect'))}</label>
       <select id="plib-effect" class="select" ${effects.length ? '' : 'disabled'}>
-        <option value="">${esc(t(d.tier ? 'preset_choose_effect' : 'preset_choose_tier'))}</option>
+        <option value="">${esc(t(d.tier ? 'preset_choose_effect' : 'preset_choose_tier_first'))}</option>
         ${options(effects.map((p) => [p.id, isZh ? p.titleZh : p.titleEn]), d.effectId)}
       </select>
     </div>` : '';
@@ -1244,11 +1264,11 @@ function updatesCardHtml() {
   const savedManifestUrl = set.updateManifestUrl || '';
   const savedDnrSrc = savedCompSrc.dlssnr || '';
   const rawSavedCfSrc = savedCompSrc.cameraFilters || '';
-  const savedCfSrc = rawSavedCfSrc.toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : rawSavedCfSrc;
+  const savedCfSrc = rawSavedCfSrc.toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : (rawSavedCfSrc.toLowerCase() === 'upstream' ? '' : rawSavedCfSrc);
   const customSrcCount = (savedManifestUrl ? 1 : 0) + (savedDnrSrc ? 1 : 0) + (savedCfSrc ? 1 : 0);
   const srcBadge = customSrcCount > 0 ? t('upd_src_cust', { n: customSrcCount }) : t('upd_src_def');
   const dnrSavedMode = !savedDnrSrc ? '' : (savedDnrSrc.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
-  const cfSavedMode = !savedCfSrc ? '' : (savedCfSrc.toLowerCase() === 'upstream' ? 'upstream' : 'custom');
+  const cfSavedMode = !savedCfSrc ? '' : 'custom';
   const mfDraft = S.sourcesOpen ? S.manifestDraft : savedManifestUrl;
   const dnrModeDraft = S.sourcesOpen ? S.dnrSrcModeDraft : dnrSavedMode;
   const dnrCustDraft = S.sourcesOpen ? S.dnrSrcCustomDraft : (dnrSavedMode === 'custom' ? savedDnrSrc : '');
@@ -1261,7 +1281,6 @@ function updatesCardHtml() {
   ];
   const cfSrcOpts = [
     ['', t('upd_src_opt_cf_def')],
-    ['upstream', t('upd_src_opt_up')],
     ['custom', t('upd_src_opt_cust')],
   ];
 
@@ -1482,7 +1501,7 @@ async function loadInfo() {
   S.dnrSrcModeDraft = !cs.dlssnr ? '' : (cs.dlssnr.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
   S.dnrSrcCustomDraft = S.dnrSrcModeDraft === 'custom' ? cs.dlssnr : '';
   const normCf = (cs.cameraFilters || '').toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : (cs.cameraFilters || '');
-  S.cfSrcModeDraft = !normCf ? '' : (normCf.toLowerCase() === 'upstream' ? 'upstream' : 'custom');
+  S.cfSrcModeDraft = (!normCf || normCf.toLowerCase() === 'upstream') ? '' : 'custom';
   S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? normCf : '';
   applyTheme();
 }
@@ -1854,7 +1873,7 @@ const ACT = {
       S.dnrSrcModeDraft = !cs.dlssnr ? '' : (cs.dlssnr.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
       S.dnrSrcCustomDraft = S.dnrSrcModeDraft === 'custom' ? cs.dlssnr : '';
       const normCf = (cs.cameraFilters || '').toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : (cs.cameraFilters || '');
-      S.cfSrcModeDraft = !normCf ? '' : (normCf.toLowerCase() === 'upstream' ? 'upstream' : 'custom');
+      S.cfSrcModeDraft = (!normCf || normCf.toLowerCase() === 'upstream') ? '' : 'custom';
       S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? normCf : '';
     }
     renderDialog();
@@ -1864,8 +1883,9 @@ const ACT = {
     const dMode = $('#upd-src-dnr-mode')?.value ?? S.dnrSrcModeDraft;
     const dVal = dMode === 'custom' ? ($('#upd-src-dnr-custom')?.value ?? S.dnrSrcCustomDraft).trim() : dMode;
     const cMode = $('#upd-src-cf-mode')?.value ?? S.cfSrcModeDraft;
-    const cVal = cMode === 'custom' ? ($('#upd-src-cf-custom')?.value ?? S.cfSrcCustomDraft).trim() : cMode;
-    if ((dMode === 'custom' && !dVal) || (cMode === 'custom' && !cVal)) { toast(t('upd_src_empty_custom'), true); return; }
+    const rawCVal = cMode === 'custom' ? ($('#upd-src-cf-custom')?.value ?? S.cfSrcCustomDraft).trim() : cMode;
+    const cVal = /^https:\/\/github\.com\/d-phoebefox\/camerafilters(?:\.git)?\/?$/i.test(rawCVal) ? '' : rawCVal;
+    if ((dMode === 'custom' && !dVal) || (cMode === 'custom' && !rawCVal)) { toast(t('upd_src_empty_custom'), true); return; }
     const curS = (S.info && S.info.settings) || {};
     const curCs = curS.componentSources || {};
     const needConfirm = (
@@ -1886,7 +1906,7 @@ const ACT = {
       S.dnrSrcModeDraft = !csNow.dlssnr ? '' : (csNow.dlssnr.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
       S.dnrSrcCustomDraft = S.dnrSrcModeDraft === 'custom' ? csNow.dlssnr : '';
       const normCfNow = (csNow.cameraFilters || '').toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : (csNow.cameraFilters || '');
-      S.cfSrcModeDraft = !normCfNow ? '' : (normCfNow.toLowerCase() === 'upstream' ? 'upstream' : 'custom');
+      S.cfSrcModeDraft = (!normCfNow || normCfNow.toLowerCase() === 'upstream') ? '' : 'custom';
       S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? normCfNow : '';
       renderDialog(); toast(t('upd_src_saved'));
       await checkUpdates(true, false);

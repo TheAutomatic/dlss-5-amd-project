@@ -183,14 +183,20 @@ namespace OptScalerNR.Launcher
             var settingsIcon = window.FindName("SettingsBrandIcon") as Image;
             if (settingsIcon != null)
                 settingsIcon.Source = brandIcon;
-            var settingsVer = window.FindName("SettingsVersionText") as TextBlock;
-            if (settingsVer != null)
+            var infoAttrs = System.Reflection.Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false);
+            if (infoAttrs != null && infoAttrs.Length > 0)
             {
-                var infoAttrs = System.Reflection.Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false);
-                if (infoAttrs != null && infoAttrs.Length > 0)
+                var iv = ((System.Reflection.AssemblyInformationalVersionAttribute)infoAttrs[0]).InformationalVersion;
+                if (!string.IsNullOrEmpty(iv))
                 {
-                    var iv = ((System.Reflection.AssemblyInformationalVersionAttribute)infoAttrs[0]).InformationalVersion;
-                    if (!string.IsNullOrEmpty(iv)) settingsVer.Text = "v" + iv.TrimStart('v', 'V');
+                    var trimmedVer = iv.TrimStart('v', 'V');
+                    _productVersion = " " + trimmedVer;
+                    var versionTag = window.FindName("VersionTag") as TextBlock;
+                    if (versionTag != null) versionTag.Text = trimmedVer;
+                    var hiddenVer = window.FindName("VersionText") as TextBlock;
+                    if (hiddenVer != null) hiddenVer.Text = "RedOtter v" + trimmedVer;
+                    var settingsVer = window.FindName("SettingsVersionText") as TextBlock;
+                    if (settingsVer != null) settingsVer.Text = "v" + trimmedVer;
                 }
             }
 
@@ -1081,7 +1087,12 @@ namespace OptScalerNR.Launcher
                 catch { _updateManifestUrl = ""; }
                 try { _dlssnrUpdateSource = LauncherUpdateManager.SanitizeComponentSource("dlssnr", rec.DlssnrUpdateSource); }
                 catch { _dlssnrUpdateSource = ""; }
-                try { _cameraFiltersUpdateSource = LauncherUpdateManager.SanitizeComponentSource("cameraFilters", rec.CameraFiltersUpdateSource); }
+                try
+                {
+                    _cameraFiltersUpdateSource = LauncherUpdateManager.SanitizeComponentSource("cameraFilters", rec.CameraFiltersUpdateSource);
+                    if (string.Equals(_cameraFiltersUpdateSource, "upstream", StringComparison.OrdinalIgnoreCase))
+                        _cameraFiltersUpdateSource = "";
+                }
                 catch { _cameraFiltersUpdateSource = ""; }
                 try
                 {
@@ -1352,7 +1363,7 @@ namespace OptScalerNR.Launcher
             {
                 var worker = Path.Combine(_packageRoot, "launcher-worker.ps1");
                 if (File.Exists(worker)) return worker;
-                throw new FileNotFoundException(L("请从完整解压的安装包启动 OptiScalerNRLauncher.exe。若需指定其他安装包，请先确认开启诊断模式。", "Run OptiScalerNRLauncher.exe from the complete extracted package. Enable diagnostic mode explicitly to select another package."));
+                throw new FileNotFoundException(L("请从完整解压的安装包启动 RedOtter.exe。若需指定其他安装包，请先确认开启诊断模式。", "Run RedOtter.exe from the complete extracted package. Enable diagnostic mode explicitly to select another package."));
             }
         }
 
@@ -2492,13 +2503,21 @@ namespace OptScalerNR.Launcher
                 string.Equals(state, "ready", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(state, "preparable", StringComparison.OrdinalIgnoreCase);
             var states = new[] {
-                new { Value = "small", Label = L("Small — CC_SMALL_FP8（通用）", "Small — CC_SMALL_FP8 (General)"),
+                new { Value = "small",
+                    ShortLabel = L("Small 原版", "Small Standard"),
+                    Label = L("Small 原版 — CC_SMALL_FP8", "Small Standard — CC_SMALL_FP8"),
                     State = capability == null ? null : capability.SmallState },
-                new { Value = "experimental", Label = L("Small Optimized — CC_SMALL_FP8_OPTIMIZED（ACO 模式 · RX 7000 / 9000）", "Small Optimized — CC_SMALL_FP8_OPTIMIZED (ACO Mode · RX 7000 / 9000)"),
+                new { Value = "experimental",
+                    ShortLabel = L("Small 优化版（推荐）", "Small Optimized (Recommended)"),
+                    Label = L("Small 优化版 — CC_SMALL_FP8_OPTIMIZED（推荐）", "Small Optimized — CC_SMALL_FP8_OPTIMIZED (Recommended)"),
                     State = capability == null ? null : capability.ExperimentalState },
-                new { Value = "original", Label = L("Original — CC_SILVER_AARDWOLD（通用）", "Original — CC_SILVER_AARDWOLD (General)"),
+                new { Value = "original",
+                    ShortLabel = L("Silver 原版", "Silver Standard"),
+                    Label = L("Silver 原版 — CC_SILVER_AARDWOLD", "Silver Standard — CC_SILVER_AARDWOLD"),
                     State = capability == null ? null : capability.OriginalState },
-                new { Value = "int4", Label = L("Optimized — CC_SILVER_AARDWOLD_OPTIMIZED（ACO 模式 · RX 7000 / 9000）", "Optimized — CC_SILVER_AARDWOLD_OPTIMIZED (ACO Mode · RX 7000 / 9000)"),
+                new { Value = "int4",
+                    ShortLabel = L("Silver 优化版（推荐）", "Silver Optimized (Recommended)"),
+                    Label = L("Silver 优化版 — CC_SILVER_AARDWOLD_OPTIMIZED（推荐）", "Silver Optimized — CC_SILVER_AARDWOLD_OPTIMIZED (Recommended)"),
                     State = capability == null ? null : capability.Int4State }
             };
             var ready = new bool[4];
@@ -2521,8 +2540,8 @@ namespace OptScalerNR.Launcher
             var panel = new StackPanel { Margin = new Thickness(24) };
             panel.Children.Add(new TextBlock
             {
-                Text = L("选择要安装的网络，再选择游戏启动时使用的网络。Experimental 依赖 Small，Optimized 依赖 Original；父模型会自动安装或提取。",
-                    "Choose the networks to install, then the one the game starts with. Experimental needs Small and Optimized needs Original; parent models are installed or extracted automatically."),
+                Text = L("选择要安装的网络，再选择游戏启动时使用的网络。Small 优化版依赖 Small 原版，Silver 优化版依赖 Silver 原版；父模型会自动安装或提取。",
+                    "Choose the networks to install, then the one the game starts with. Small Optimized needs Small Standard and Silver Optimized needs Silver Standard; parent models are installed or extracted automatically."),
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12)
             });
             var checks = new CheckBox[4];
@@ -2545,15 +2564,22 @@ namespace OptScalerNR.Launcher
                 for (var i = 0; i < checks.Length; i++)
                 {
                     if (checks[i].IsChecked != true) continue;
-                    startCombo.Items.Add(new ComboBoxItem { Tag = states[i].Value, Content = states[i].Label });
+                    startCombo.Items.Add(new ComboBoxItem { Tag = states[i].Value, Content = states[i].ShortLabel });
                 }
                 ComboBoxItem restore = null;
+                ComboBoxItem preferredSmallOpt = null;
+                ComboBoxItem preferredSilverOpt = null;
                 foreach (var entry in startCombo.Items)
                 {
                     var item = entry as ComboBoxItem;
-                    if (item != null && previousTag != null && (item.Tag as string) == previousTag) restore = item;
+                    var tag = item != null ? item.Tag as string : null;
+                    if (item != null && previousTag != null && tag == previousTag) restore = item;
+                    if (item != null && tag == "experimental") preferredSmallOpt = item;
+                    if (item != null && tag == "int4") preferredSilverOpt = item;
                 }
                 if (restore != null) startCombo.SelectedItem = restore;
+                else if (preferredSmallOpt != null) startCombo.SelectedItem = preferredSmallOpt;
+                else if (preferredSilverOpt != null) startCombo.SelectedItem = preferredSilverOpt;
                 else if (startCombo.Items.Count > 0) startCombo.SelectedIndex = 0;
                 else startCombo.SelectedIndex = -1;
                 startCombo.IsEnabled = startCombo.Items.Count > 0;
@@ -2565,12 +2591,12 @@ namespace OptScalerNR.Launcher
                 checks[0].IsEnabled = canInstall[0];
                 checks[0].Tag = !canInstall[0] ? "unavailable" : experimentalLocksSmall ? ModelDependencyLock.TagValue : null;
                 checks[0].ToolTip = experimentalLocksSmall && canInstall[0]
-                    ? L("Experimental 已选择，Small 是必需依赖，不能取消。", "Experimental is selected, so Small is a required dependency and cannot be cleared.")
+                    ? L("已选择 Small 优化版，Small 原版是必需依赖，不能取消。", "Small Optimized is selected, so Small Standard is a required dependency and cannot be cleared.")
                     : null;
                 checks[2].IsEnabled = canInstall[2];
                 checks[2].Tag = !canInstall[2] ? "unavailable" : int4LocksOriginal ? ModelDependencyLock.TagValue : null;
                 checks[2].ToolTip = int4LocksOriginal && canInstall[2]
-                    ? L("Optimized 已选择，Original 是必需依赖，不能取消。", "Optimized is selected, so Original is a required dependency and cannot be cleared.")
+                    ? L("已选择 Silver 优化版，Silver 原版是必需依赖，不能取消。", "Silver Optimized is selected, so Silver Standard is a required dependency and cannot be cleared.")
                     : null;
             };
             Action syncParents = delegate {
@@ -2650,7 +2676,7 @@ namespace OptScalerNR.Launcher
             if (needsSource)
             {
                 if (!string.IsNullOrEmpty(_decisions.ModelSourceDll))
-                    DialogTheme.Show(_window, L("所选 DLL 无法提供需要的模型。请选择受支持的 nvngx_dlssnr.dll；Small 需要 310.9.16。", "The selected DLL cannot supply the required model. Choose a supported nvngx_dlssnr.dll; Small requires 310.9.16."), _window.Title);
+                    DialogTheme.Show(_window, L("所选 DLL 无法提供需要的模型。请选择受支持的 nvngx_dlssnr.dll；Small 模型需要 310.9.16。", "The selected DLL cannot supply the required model. Choose a supported nvngx_dlssnr.dll; Small models require 310.9.16."), _window.Title);
                 ChooseModelSource(action);
                 return false;
             }
@@ -2972,7 +2998,7 @@ namespace OptScalerNR.Launcher
                 return;
             }
             if (installing && !HasLocalPackage()) {
-                DialogTheme.Show(_window, L("请从完整解压的安装包启动 OptiScalerNRLauncher.exe。若需使用其他目录，请在设置中确认开启诊断模式并选择完整包。", "Run OptiScalerNRLauncher.exe from a complete extracted package. To use another folder, explicitly enable diagnostic mode in Settings and select a complete package."), _window.Title);
+                DialogTheme.Show(_window, L("请从完整解压的安装包启动 RedOtter.exe。若需使用其他目录，请在设置中确认开启诊断模式并选择完整包。", "Run RedOtter.exe from a complete extracted package. To use another folder, explicitly enable diagnostic mode in Settings and select a complete package."), _window.Title);
                 return;
             }
 

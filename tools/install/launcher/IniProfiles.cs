@@ -180,8 +180,9 @@ namespace OptScalerNR.Launcher
             var document = Document.Read(sourceBytes);
             Validate(document.Text);
             // ASI plugins are on by default by design (this product ships an ASI component),
-            // so applying a profile rewrites the flag to true even over an explicit false.
-            var bytes = _asi ? sourceBytes : document.WithPlugins(true);
+            // so applying a profile rewrites the flag to true even over an explicit false,
+            // and repairs any dangling [Menu] TTFFontPath pointing to a missing file (e.g. from another game folder).
+            var bytes = _asi ? sourceBytes : document.WithPlugins(true, gameDirectory);
             var temporary = target + ".stage-" + Guid.NewGuid().ToString("N");
             var backup = target + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
             for (var i = 2; File.Exists(backup); i++) backup = target + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + "-" + i.ToString(CultureInfo.InvariantCulture);
@@ -300,9 +301,14 @@ namespace OptScalerNR.Launcher
             }
             public byte[] WithPlugins(bool enabled)
             {
+                return WithPlugins(enabled, null);
+            }
+            public byte[] WithPlugins(bool enabled, string gameDirectory)
+            {
                 var newline = Text.IndexOf("\r\n", StringComparison.Ordinal) >= 0 ? "\r\n" : Text.IndexOf('\n') >= 0 ? "\n" : Text.IndexOf('\r') >= 0 ? "\r" : Environment.NewLine;
                 var lines = new List<string>(Regex.Split(Text, "\\r\\n|\\r|\\n"));
                 var inPlugins = false;
+                var inMenu = false;
                 var header = -1;
                 var found = false;
                 var value = enabled ? "true" : "false";
@@ -311,15 +317,45 @@ namespace OptScalerNR.Launcher
                     var section = Regex.Match(lines[i], @"^\s*\[([^\]]+)\]\s*(?:[;#].*)?$");
                     if (section.Success)
                     {
-                        inPlugins = string.Equals(section.Groups[1].Value.Trim(), "Plugins", StringComparison.OrdinalIgnoreCase);
+                        var secName = section.Groups[1].Value.Trim();
+                        inPlugins = string.Equals(secName, "Plugins", StringComparison.OrdinalIgnoreCase);
+                        inMenu = string.Equals(secName, "Menu", StringComparison.OrdinalIgnoreCase);
                         if (inPlugins) header = i;
                         continue;
                     }
-                    if (!inPlugins) continue;
-                    var key = Regex.Match(lines[i], @"^(\s*LoadAsiPlugins\s*=\s*)[^;#]*(.*)$", RegexOptions.IgnoreCase);
-                    if (!key.Success) continue;
-                    lines[i] = key.Groups[1].Value + value + (key.Groups[2].Value.Length > 0 ? " " + key.Groups[2].Value : "");
-                    found = true;
+                    if (inPlugins)
+                    {
+                        var key = Regex.Match(lines[i], @"^(\s*LoadAsiPlugins\s*=\s*)[^;#]*(.*)$", RegexOptions.IgnoreCase);
+                        if (!key.Success) continue;
+                        lines[i] = key.Groups[1].Value + value + (key.Groups[2].Value.Length > 0 ? " " + key.Groups[2].Value : "");
+                        found = true;
+                        continue;
+                    }
+                    if (inMenu && !string.IsNullOrEmpty(gameDirectory))
+                    {
+                        var ttf = Regex.Match(lines[i], @"^(\s*TTFFontPath\s*=\s*)(.*)$", RegexOptions.IgnoreCase);
+                        if (!ttf.Success) continue;
+                        var rawVal = ttf.Groups[2].Value.Trim();
+                        var stripped = rawVal.Trim('"', '\'');
+                        if (string.IsNullOrEmpty(stripped) || Regex.IsMatch(stripped, @"^auto(?:\s*[;#].*)?$", RegexOptions.IgnoreCase)) continue;
+                        var exists = false;
+                        var commentClean = Regex.Replace(rawVal, @"\s+[;#].*$", "").Trim().Trim('"', '\'');
+                        foreach (var cand in new[] { stripped, commentClean })
+                        {
+                            if (string.IsNullOrEmpty(cand)) continue;
+                            try
+                            {
+                                var check = Path.IsPathRooted(cand) ? cand : Path.Combine(gameDirectory, cand);
+                                if (File.Exists(check)) { exists = true; break; }
+                            }
+                            catch { }
+                        }
+                        if (!exists)
+                        {
+                            var replacement = FindExistingGameFont(gameDirectory) ?? "auto";
+                            lines[i] = ttf.Groups[1].Value + replacement;
+                        }
+                    }
                 }
                 if (!found)
                 {
@@ -338,6 +374,27 @@ namespace OptScalerNR.Launcher
                 Buffer.BlockCopy(_preamble, 0, result, 0, _preamble.Length);
                 Buffer.BlockCopy(content, 0, result, _preamble.Length, content.Length);
                 return result;
+            }
+            static string FindExistingGameFont(string gameDirectory)
+            {
+                var rels = new[]
+                {
+                    @"OtterRR\lang\fonts\NotoSansCJKsc-Regular.ttf",
+                    @"openrr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf",
+                    @"opensr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf",
+                    @"dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf",
+                    @"OptiScaler\fonts\NotoSansCJKsc-Regular.ttf"
+                };
+                for (var i = 0; i < rels.Length; i++)
+                {
+                    try
+                    {
+                        var full = Path.GetFullPath(Path.Combine(gameDirectory, rels[i]));
+                        if (File.Exists(full)) return full;
+                    }
+                    catch { }
+                }
+                return null;
             }
         }
     }

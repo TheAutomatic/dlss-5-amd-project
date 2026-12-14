@@ -16,7 +16,7 @@ namespace OptScalerNR.Launcher
         void InitShareCode()
         {
             _mochiShareCodeButton = _window.FindName("MochiShareCodeButton") as Button;
-            if (_mochiShareCodeButton != null) _mochiShareCodeButton.Click += delegate { ShowShareCode(false); };
+            if (_mochiShareCodeButton != null) _mochiShareCodeButton.Click += delegate { OpenPresetLibraryDialog(); };
             _styleOutButton = _window.FindName("StyleOutButton") as Button;
             if (_styleOutButton != null) _styleOutButton.Click += delegate { ShowShareCode(false); };
             _styleInButton = _window.FindName("StyleInButton") as Button;
@@ -32,12 +32,6 @@ namespace OptScalerNR.Launcher
             if (sub != null)
                 sub.Text = L("把你调好的画面风格变成一段分享码发给朋友，或粘贴别人的码换上同款画面",
                              "Turn your tuned look into a share code, or paste someone else's to wear it");
-            if (_mochiShareCodeButton != null)
-            {
-                _mochiShareCodeButton.Content = SparkleLabel(L("风格码", "Style code"));
-                _mochiShareCodeButton.ToolTip = L("导出/导入 Mochizuki 画面风格参数", "Export/import Mochizuki visual style parameters");
-                _mochiShareCodeButton.IsEnabled = enabled;
-            }
             if (_styleOutButton != null)
             {
                 _styleOutButton.Content = L("晒出我的画面", "Share My Look");
@@ -54,14 +48,23 @@ namespace OptScalerNR.Launcher
 
         // WPF renders emoji as monochrome glyphs (no color-font support), so the sparkle is a
         // vector path in emoji gold instead of the ✨ character
-        object SparkleLabel(string text)
+        object SparkleLabel(string text, bool onAccent = false)
         {
             var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            var mainFill = onAccent
+                ? System.Windows.Media.Color.FromRgb(0xFF, 0xE0, 0x66)
+                : System.Windows.Media.Color.FromRgb(0xF5, 0xC5, 0x18);
+            var mainStroke = onAccent
+                ? System.Windows.Media.Color.FromRgb(0xF5, 0xC5, 0x18)
+                : System.Windows.Media.Color.FromRgb(0xD4, 0x9A, 0x0A);
+            var miniFill = onAccent
+                ? System.Windows.Media.Color.FromRgb(0xFF, 0xF3, 0xB0)
+                : System.Windows.Media.Color.FromRgb(0xFF, 0xE0, 0x66);
             var star = new System.Windows.Shapes.Path
             {
                 Data = System.Windows.Media.Geometry.Parse("M 6 0 L 7.2 4.2 L 11.5 5.5 L 7.2 6.8 L 6 11 L 4.8 6.8 L 0.5 5.5 L 4.8 4.2 Z"),
-                Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0xC5, 0x18)),
-                Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD4, 0x9A, 0x0A)),
+                Fill = new System.Windows.Media.SolidColorBrush(mainFill),
+                Stroke = new System.Windows.Media.SolidColorBrush(mainStroke),
                 StrokeThickness = 0.4,
                 Width = 11, Height = 11, Stretch = System.Windows.Media.Stretch.Uniform,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -70,7 +73,7 @@ namespace OptScalerNR.Launcher
             var mini = new System.Windows.Shapes.Path
             {
                 Data = System.Windows.Media.Geometry.Parse("M 2.6 0 L 3.1 1.5 L 4.6 2 L 3.1 2.5 L 2.6 4 L 2.1 2.5 L 0.6 2 L 2.1 1.5 Z"),
-                Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xE0, 0x66)),
+                Fill = new System.Windows.Media.SolidColorBrush(miniFill),
                 Width = 4.5, Height = 4.5, Stretch = System.Windows.Media.Stretch.Uniform,
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(-9, 0, 0, 0)

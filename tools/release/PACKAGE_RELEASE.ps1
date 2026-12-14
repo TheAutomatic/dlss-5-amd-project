@@ -6,7 +6,7 @@
     - DLSSNR-AMD + CJK language pack (fetched/verified by tools/build/fetch-upstream.ps1)
     - OpenRR-ASI (fetched/verified by tools/build/fetch-upstream.ps1)
     - OptiPatcher.asi (resolved/refreshed by tools/build/fetch-upstream.ps1)
-    - OptiScalerNRLauncher.exe + Setup.ps1
+    - RedOtter.exe + Setup.ps1
 #>
 [CmdletBinding()]
 param(
@@ -558,9 +558,9 @@ Get-ChildItem -LiteralPath (Join-Path $cameraFiltersPayload 'Licenses') -File | 
 
 # 8. Build & stage Launcher + Installer scripts
 & (Join-Path $root 'tools/build/build-launcher.ps1') -OutDir (Join-Path $root 'exports/launcher')
-$launcherExe = Join-Path $root 'exports/launcher/OptiScalerNRLauncher.exe'
+$launcherExe = Join-Path $root 'exports/launcher/RedOtter.exe'
 if (-not (Test-Path -LiteralPath $launcherExe -PathType Leaf)) { throw 'Launcher EXE was not produced' }
-Copy-Item -LiteralPath $launcherExe -Destination (Join-Path $stage 'OptiScalerNRLauncher.exe') -Force
+Copy-Item -LiteralPath $launcherExe -Destination (Join-Path $stage 'RedOtter.exe') -Force
 foreach ($pair in @(
     @('tools/install/install.ps1', 'Setup.ps1'),
     @('tools/install/uninstall.ps1', 'Uninstall_OptiScaler_NR.ps1'),
@@ -643,7 +643,7 @@ $expectedEntries['SHA256SUMS.txt'] = Get-Sha256 (Join-Path $stage 'SHA256SUMS.tx
 
 New-Item -ItemType Directory -Force -Path (Join-Path $root $OutDir) | Out-Null
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-$requiredZipEntries = [string[]]@('OptiScaler.dll', 'OptiScaler.ini', 'Setup.ps1', 'install.sh', 'OptiScalerNRLauncher.exe', 'launcher-worker.ps1', 'proxy-probe.ps1', 'library-scan.ps1', 'install-capabilities.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'launcher-overrides.json', 'OptiScaler/plugins/dlssnr-amd.asi', "OptiScaler/plugins/$openRrAsiName", 'OptiScaler/plugins/opensr-amd.asi', 'OptiScaler/plugins/CameraFilters.asi', 'rtx-remix-mc/remixbridge.dll', 'Licenses/OptiScaler_LICENSE.txt', 'Licenses/OptiScaler_SOURCE.txt', 'Licenses/OptiPatcher_SOURCE.txt', $openRrLicRel, $openRrThirdRel, 'Licenses/OpenSR_LICENSE.txt', 'Licenses/OpenSR_THIRD_PARTY.md', 'Licenses/CameraFilters_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', "$openRrDirName/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/lang/zh-CN.txt", 'opensr-amd/lang/zh-CN.txt', 'dlssnr-amd/nr_present_probe.exe', $rdna4OuterRel, 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'dlssnr-amd/lang/zh-CN.txt', 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'model-tools/dlssnr_extract_model.exe', 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta', 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'standalone/dxgi.dll', 'standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'reshade/ReShade64.dll', 'reshade/dlssnr_amd.addon64', 'reshade/ReShade32.dll', 'reshade/dlssnr_amd.addon32', 'reshade/ReShade.ini', 'reshade/ReShadePreset.ini', 'reshade/ReShadePreset-d3d9.ini', 'reshade/vk-override/implicit_layer/ReShade64.json', 'reshade/vk-override/implicit_layer/ReShade32.json', 'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'dxvk/d3d9.dll', 'dxvk/dxgi.dll', 'dxvk/x86/d3d9.dll', 'dxvk/x86/dxgi.dll', 'vulkan/vulkan-1.dll', 'vulkan/x86/vulkan-1.dll', 'mochizuki-owned.txt')
+$requiredZipEntries = [string[]]@('OptiScaler.dll', 'OptiScaler.ini', 'Setup.ps1', 'install.sh', 'RedOtter.exe', 'launcher-worker.ps1', 'proxy-probe.ps1', 'library-scan.ps1', 'install-capabilities.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'launcher-overrides.json', 'OptiScaler/plugins/dlssnr-amd.asi', "OptiScaler/plugins/$openRrAsiName", 'OptiScaler/plugins/opensr-amd.asi', 'OptiScaler/plugins/CameraFilters.asi', 'rtx-remix-mc/remixbridge.dll', 'Licenses/OptiScaler_LICENSE.txt', 'Licenses/OptiScaler_SOURCE.txt', 'Licenses/OptiPatcher_SOURCE.txt', $openRrLicRel, $openRrThirdRel, 'Licenses/OpenSR_LICENSE.txt', 'Licenses/OpenSR_THIRD_PARTY.md', 'Licenses/CameraFilters_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', "$openRrDirName/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/lang/zh-CN.txt", 'opensr-amd/lang/zh-CN.txt', 'dlssnr-amd/nr_present_probe.exe', $rdna4OuterRel, 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'dlssnr-amd/lang/zh-CN.txt', 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'model-tools/dlssnr_extract_model.exe', 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta', 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'standalone/dxgi.dll', 'standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'reshade/ReShade64.dll', 'reshade/dlssnr_amd.addon64', 'reshade/ReShade32.dll', 'reshade/dlssnr_amd.addon32', 'reshade/ReShade.ini', 'reshade/ReShadePreset.ini', 'reshade/ReShadePreset-d3d9.ini', 'reshade/vk-override/implicit_layer/ReShade64.json', 'reshade/vk-override/implicit_layer/ReShade32.json', 'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'dxvk/d3d9.dll', 'dxvk/dxgi.dll', 'dxvk/x86/d3d9.dll', 'dxvk/x86/dxgi.dll', 'vulkan/vulkan-1.dll', 'vulkan/x86/vulkan-1.dll', 'mochizuki-owned.txt')
 try {
     $sevenZip = Find-SevenZip
     if ($sevenZip) {
@@ -680,37 +680,43 @@ Write-Host "Product: $Version" -ForegroundColor Green
 Write-Host "Staged:  $stage" -ForegroundColor Green
 Write-Host "Zip:     $zip" -ForegroundColor Green
 
-# 12. Build compact launcher-only self-update zip from the ALREADY signed & BOM-normalized $stage
+# 12. Build compact launcher-only self-update zip from the ALREADY signed & BOM-normalized $stage.
+# Keep the archive filename and EXE entry name (OptiScalerNRLauncher.exe) compatible with older
+# v2.x launchers' strict allowlist; the payload binary is RedOtter.exe, which auto-migrates
+# legacy OptiScalerNRLauncher.exe installs to RedOtter.exe on first start.
 $launcherUpdateZip = Join-Path $root "$OutDir/OptiScalerNR-Launcher-Update-Windows.zip"
 if (Test-Path -LiteralPath $launcherUpdateZip) { Remove-Item -LiteralPath $launcherUpdateZip -Force }
-$launcherUpdateEntries = [string[]]@(
-    'OptiScalerNRLauncher.exe',
-    'Setup.ps1',
-    'Uninstall_OptiScaler_NR.ps1',
-    'launcher-worker.ps1',
-    'install-capabilities.ps1',
-    'library-scan.ps1',
-    'proxy-probe.ps1',
-    'xess-compat.ps1',
-    'proxy-profiles.json',
-    'launcher-overrides.json',
-    'VERSION'
-)
+$launcherUpdateMap = [ordered]@{
+    'OptiScalerNRLauncher.exe'  = 'RedOtter.exe'
+    'Setup.ps1'                 = 'Setup.ps1'
+    'Uninstall_OptiScaler_NR.ps1' = 'Uninstall_OptiScaler_NR.ps1'
+    'launcher-worker.ps1'       = 'launcher-worker.ps1'
+    'install-capabilities.ps1'  = 'install-capabilities.ps1'
+    'library-scan.ps1'          = 'library-scan.ps1'
+    'proxy-probe.ps1'           = 'proxy-probe.ps1'
+    'xess-compat.ps1'           = 'xess-compat.ps1'
+    'proxy-profiles.json'       = 'proxy-profiles.json'
+    'launcher-overrides.json'   = 'launcher-overrides.json'
+    'VERSION'                   = 'VERSION'
+}
+$launcherUpdateEntries = [string[]]@($launcherUpdateMap.Keys)
 $launcherExpected = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
-foreach ($rel in $launcherUpdateEntries) {
-    $srcPath = Join-Path $stage $rel
+foreach ($entryName in $launcherUpdateEntries) {
+    $stageRel = $launcherUpdateMap[$entryName]
+    $srcPath = Join-Path $stage $stageRel
     if (-not (Test-Path -LiteralPath $srcPath -PathType Leaf)) {
-        throw "Launcher update entry missing from stage: $rel"
+        throw "Launcher update entry missing from stage: $stageRel"
     }
-    $launcherExpected[$rel] = $expectedEntries[$rel]
+    $launcherExpected[$entryName] = $expectedEntries[$stageRel]
 }
 try {
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $lArchive = [IO.Compression.ZipFile]::Open($launcherUpdateZip, [IO.Compression.ZipArchiveMode]::Create)
     try {
-        foreach ($rel in $launcherUpdateEntries) {
-            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($lArchive, (Join-Path $stage $rel), $rel, [IO.Compression.CompressionLevel]::Optimal)
+        foreach ($entryName in $launcherUpdateEntries) {
+            $stageRel = $launcherUpdateMap[$entryName]
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($lArchive, (Join-Path $stage $stageRel), $entryName, [IO.Compression.CompressionLevel]::Optimal)
         }
     } finally {
         $lArchive.Dispose()

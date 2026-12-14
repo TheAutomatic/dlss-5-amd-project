@@ -43,6 +43,8 @@ namespace OptScalerNR.Launcher
         string _updatesActiveItem = "";
         long _updatesDlReceived;
         long _updatesDlTotal = -1;
+        string _updatesDlStageZh = "";
+        string _updatesDlStageEn = "";
         string _updatesInlineError = "";
         bool _updatesAlertsOpen;
         bool _updatesMirrorOpen;
@@ -54,7 +56,7 @@ namespace OptScalerNR.Launcher
 
         static readonly string[] ProxyModeKeys = new[] { "system", "direct", "http", "https", "socks4", "socks5" };
         static readonly string[] DlssnrSourceKeys = new[] { "", "gitlab", "custom" };
-        static readonly string[] CfSourceKeys = new[] { "", "upstream", "custom" };
+        static readonly string[] CfSourceKeys = new[] { "", "custom" };
 
         Button _updateAvailablePill;
         Button _mochiUpdatePill, _openRrUpdatePill, _openSrUpdatePill, _cameraFiltersUpdatePill, _rtxMcUpdatePill, _optiPatcherUpdatePill, _presetUpdatePill;
@@ -437,8 +439,7 @@ namespace OptScalerNR.Launcher
             {
                 var labels = new[]
                 {
-                    L("默认（随清单）", "Default (Manifest)"),
-                    L("上游 D-PhoebeFOX", "Upstream D-PhoebeFOX"),
+                    L("默认（D-PhoebeFOX）", "Default (D-PhoebeFOX)"),
                     L("自定义仓库 URL", "Custom repo URL")
                 };
                 _updatesCfSourceCombo.Items.Clear();
@@ -479,8 +480,8 @@ namespace OptScalerNR.Launcher
                 ? LauncherUpdateManager.ResolveComponentRepoUrl("cameraFilters", _cameraFiltersUpdateSource)
                 : (_cameraFiltersUpdateSource ?? "");
             var cfKey = "";
-            if (string.Equals(cfDisplay, "upstream", StringComparison.OrdinalIgnoreCase)) cfKey = "upstream";
-            else if (!string.IsNullOrEmpty(cfDisplay)) cfKey = "custom";
+            if (!string.IsNullOrEmpty(cfDisplay) && !string.Equals(cfDisplay, "upstream", StringComparison.OrdinalIgnoreCase))
+                cfKey = "custom";
             PopulateCfSourceCombo(cfKey);
             if (_updatesCfSourceBox != null) _updatesCfSourceBox.Text = cfKey == "custom" ? cfDisplay : "";
             if (_updatesCfSourceCustomRow != null) _updatesCfSourceCustomRow.Visibility = cfKey == "custom" ? Visibility.Visible : Visibility.Collapsed;
@@ -658,6 +659,8 @@ namespace OptScalerNR.Launcher
                 nextManifest = LauncherUpdateManager.SanitizeManifestUrl(rawManifest);
                 nextDnr = LauncherUpdateManager.SanitizeComponentSource("dlssnr", rawDnr);
                 nextCf = LauncherUpdateManager.SanitizeComponentSource("cameraFilters", rawCf);
+                if (string.Equals(nextCf, "upstream", StringComparison.OrdinalIgnoreCase))
+                    nextCf = "";
             }
             catch (Exception ex)
             {
@@ -758,6 +761,21 @@ namespace OptScalerNR.Launcher
             }));
         }
 
+        void ReportUpdateDownloadStage(string itemKey, string stageZh, string stageEn)
+        {
+            if (_window.Dispatcher.HasShutdownStarted) return;
+            _window.Dispatcher.BeginInvoke(new Action(delegate
+            {
+                if (_window.Dispatcher.HasShutdownStarted || string.IsNullOrEmpty(_updatesBusyTarget)) return;
+                if (!string.IsNullOrEmpty(itemKey) && !string.Equals(_updatesActiveItem, itemKey, StringComparison.Ordinal)) return;
+                _updatesDlStageZh = stageZh ?? "";
+                _updatesDlStageEn = stageEn ?? "";
+                _updatesDlReceived = 0;
+                _updatesDlTotal = -1;
+                RefreshUpdatesUi();
+            }));
+        }
+
         string FormatDownloadProgressShort(bool zh)
         {
             if (_updatesDlTotal > 0 && _updatesDlReceived > 0)
@@ -775,20 +793,24 @@ namespace OptScalerNR.Launcher
 
         string FormatDownloadProgressMeta(bool zh)
         {
+            var stage = zh ? _updatesDlStageZh : _updatesDlStageEn;
+            var stagePrefix = string.IsNullOrEmpty(stage) ? "" : (stage + " · ");
             if (_updatesDlTotal > 0 && _updatesDlReceived > 0)
             {
                 var pct = (int)Math.Min(100, (_updatesDlReceived * 100L) / _updatesDlTotal);
                 var gotMb = (_updatesDlReceived / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture);
                 var totMb = (_updatesDlTotal / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture);
                 return zh
-                    ? ("正在下载 " + pct.ToString(CultureInfo.InvariantCulture) + "% (" + gotMb + " / " + totMb + " MB)…")
-                    : ("Downloading " + pct.ToString(CultureInfo.InvariantCulture) + "% (" + gotMb + " / " + totMb + " MB)…");
+                    ? ("正在下载 " + stagePrefix + pct.ToString(CultureInfo.InvariantCulture) + "% (" + gotMb + " / " + totMb + " MB)…")
+                    : ("Downloading " + stagePrefix + pct.ToString(CultureInfo.InvariantCulture) + "% (" + gotMb + " / " + totMb + " MB)…");
             }
             if (_updatesDlReceived > 0)
             {
                 var gotMb = (_updatesDlReceived / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture);
-                return zh ? ("正在下载 " + gotMb + " MB…") : ("Downloading " + gotMb + " MB…");
+                return zh ? ("正在下载 " + stagePrefix + gotMb + " MB…") : ("Downloading " + stagePrefix + gotMb + " MB…");
             }
+            if (!string.IsNullOrEmpty(stage))
+                return zh ? ("正在连接并下载 " + stage + "…") : ("Connecting & downloading " + stage + "…");
             return zh ? "正在连接并下载…" : "Connecting & downloading…";
         }
 
@@ -848,6 +870,8 @@ namespace OptScalerNR.Launcher
             _updatesActiveItem = "launcher";
             _updatesDlReceived = 0;
             _updatesDlTotal = -1;
+            _updatesDlStageZh = "";
+            _updatesDlStageEn = "";
             _updatesInlineError = "";
             RefreshUpdatesUi();
             SetStatus("正在下载并校验启动器更新…", "Downloading and verifying launcher update…");
@@ -907,6 +931,8 @@ namespace OptScalerNR.Launcher
                 _updatesActiveItem = "";
                 _updatesDlReceived = 0;
                 _updatesDlTotal = -1;
+                _updatesDlStageZh = "";
+                _updatesDlStageEn = "";
                 if (!_window.Dispatcher.HasShutdownStarted) RefreshUpdatesUi();
             }
         }
@@ -1035,6 +1061,8 @@ namespace OptScalerNR.Launcher
             _updatesActiveItem = target == "all" ? "" : target;
             _updatesDlReceived = 0;
             _updatesDlTotal = -1;
+            _updatesDlStageZh = "";
+            _updatesDlStageEn = "";
             _updatesInlineError = "";
             RefreshUpdatesUi();
             try
@@ -1071,11 +1099,14 @@ namespace OptScalerNR.Launcher
                         _updatesActiveItem = curTarget;
                         _updatesDlReceived = 0;
                         _updatesDlTotal = -1;
+                        _updatesDlStageZh = "";
+                        _updatesDlStageEn = "";
                         if (!_window.Dispatcher.HasShutdownStarted) RefreshUpdatesUi();
                         try
                         {
                             if (await _updates.ApplyTargetAsync(curTarget, _githubMirror, _packageRoot, _recommendations, proxy,
-                                delegate(long got, long tot) { ReportUpdateDownloadProgress(curTarget, got, tot); }, cancellation, BeginUpdateCommit))
+                                delegate(long got, long tot) { ReportUpdateDownloadProgress(curTarget, got, tot); }, cancellation, BeginUpdateCommit,
+                                delegate(string sz, string se) { ReportUpdateDownloadStage(curTarget, sz, se); }))
                             {
                                 applied++;
                                 if (curTarget == "redrt") TrySyncInstalledRedRtAfterUpdate();
@@ -1119,7 +1150,8 @@ namespace OptScalerNR.Launcher
                 else
                 {
                     var changed = await _updates.ApplyTargetAsync(target, _githubMirror, _packageRoot, _recommendations, proxy,
-                        delegate(long got, long tot) { ReportUpdateDownloadProgress(target, got, tot); }, cancellation, BeginUpdateCommit);
+                        delegate(long got, long tot) { ReportUpdateDownloadProgress(target, got, tot); }, cancellation, BeginUpdateCommit,
+                        delegate(string sz, string se) { ReportUpdateDownloadStage(target, sz, se); });
                     if (target == "redrt" && changed) TrySyncInstalledRedRtAfterUpdate();
                     if (target == "launcherOverrides" && _recommendations != null)
                     {
@@ -1164,6 +1196,8 @@ namespace OptScalerNR.Launcher
                 _updatesActiveItem = "";
                 _updatesDlReceived = 0;
                 _updatesDlTotal = -1;
+                _updatesDlStageZh = "";
+                _updatesDlStageEn = "";
                 if (!_window.Dispatcher.HasShutdownStarted)
                 {
                     _lastUpdateSnapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);

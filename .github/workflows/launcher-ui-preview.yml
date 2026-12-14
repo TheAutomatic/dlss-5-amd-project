@@ -67,7 +67,7 @@ jobs:
           name: launcher-ui-preview
           path: |
             exports/launcher-smoke/*.png
-            exports/launcher/OptiScalerNRLauncher.exe
+            exports/launcher/RedOtter.exe
           retention-days: 7
           if-no-files-found: warn
 

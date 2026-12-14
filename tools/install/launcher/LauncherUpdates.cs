@@ -347,9 +347,17 @@ namespace OptScalerNR.Launcher
             @"SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+        const string PrimaryLauncherExeName = "RedOtter.exe";
+        const string LegacyLauncherExeName = "OptiScalerNRLauncher.exe";
+        const string MigratedFromLegacyVariable = "REDOTTER_MIGRATED_FROM_LEGACY";
+        const string LegacyExeCleanupVariable = "REDOTTER_CLEANUP_LEGACY_EXE";
+        const string LegacyPidCleanupVariable = "REDOTTER_CLEANUP_LEGACY_PID";
+        const string LegacyShaCleanupVariable = "REDOTTER_CLEANUP_LEGACY_SHA";
+
         static readonly HashSet<string> LauncherUpdateAllowlist = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "OptiScalerNRLauncher.exe",
+            PrimaryLauncherExeName,
+            LegacyLauncherExeName,
             "Setup.ps1",
             "Uninstall_OptiScaler_NR.ps1",
             "launcher-worker.ps1",
@@ -613,32 +621,274 @@ namespace OptScalerNR.Launcher
 
         const string StartupEventVariable = "OPTISCALER_NR_UPDATE_STARTUP_EVENT";
 
-        public static void ConfirmLauncherStarted()
+        static string QuoteWindowsArg(string arg)
         {
-            var eventName = Environment.GetEnvironmentVariable(StartupEventVariable);
-            if (!string.IsNullOrEmpty(eventName))
+            if (arg == null) return "\"\"";
+            if (arg.Length > 0 && arg.IndexOfAny(new[] { ' ', '\t', '\n', '\v', '"' }) < 0) return arg;
+            var sb = new StringBuilder();
+            sb.Append('"');
+            var backslashes = 0;
+            for (var i = 0; i < arg.Length; i++)
             {
-                Environment.SetEnvironmentVariable(StartupEventVariable, null);
-                try { using (var started = EventWaitHandle.OpenExisting(eventName)) started.Set(); }
-                catch (WaitHandleCannotBeOpenedException) { }
-                return;
+                var c = arg[i];
+                if (c == '\\')
+                {
+                    backslashes++;
+                }
+                else if (c == '"')
+                {
+                    sb.Append('\\', backslashes * 2 + 1);
+                    sb.Append('"');
+                    backslashes = 0;
+                }
+                else
+                {
+                    if (backslashes > 0) { sb.Append('\\', backslashes); backslashes = 0; }
+                    sb.Append(c);
+                }
             }
+            if (backslashes > 0) sb.Append('\\', backslashes * 2);
+            sb.Append('"');
+            return sb.ToString();
+        }
 
+        static string JoinWindowsArgs(string[] args)
+        {
+            if (args == null || args.Length == 0) return "";
+            var parts = new string[args.Length];
+            for (var i = 0; i < args.Length; i++) parts[i] = QuoteWindowsArg(args[i]);
+            return string.Join(" ", parts);
+        }
+
+        static bool TryDeleteFileWithRetries(string path, int attempts, int delayMs)
+        {
+            if (string.IsNullOrEmpty(path)) return true;
+            for (var i = 0; i < attempts; i++)
+            {
+                try
+                {
+                    if (!File.Exists(path)) return true;
+                    if (IsReparsePoint(path)) return false;
+                    File.Delete(path);
+                    return true;
+                }
+                catch { }
+                if (i + 1 < attempts) Thread.Sleep(delayMs);
+            }
+            return !File.Exists(path);
+        }
+
+        static string ReadExeVersion(string path)
+        {
             try
             {
-                var exe = Process.GetCurrentProcess().MainModule.FileName;
-                if (string.IsNullOrEmpty(exe)) return;
-                var installDir = Path.GetDirectoryName(exe);
+                var vi = FileVersionInfo.GetVersionInfo(path);
+                if (!string.IsNullOrEmpty(vi.ProductVersion)) return vi.ProductVersion.Trim();
+                if (!string.IsNullOrEmpty(vi.FileVersion)) return vi.FileVersion.Trim();
+            }
+            catch { }
+            return "";
+        }
+
+        internal static bool ShouldOverwriteTargetExe(string currentExe, string targetExe, out string currentSha)
+        {
+            currentSha = Sha256Hex(File.ReadAllBytes(currentExe));
+            if (!File.Exists(targetExe)) return true;
+            if (!IsValidPeFile(targetExe, true, false, MaxLauncherArchiveBytes)) return true;
+            try
+            {
+                var dstSha = Sha256Hex(File.ReadAllBytes(targetExe));
+                if (string.Equals(currentSha, dstSha, StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            catch { return false; }
+
+            var curVer = ReadExeVersion(currentExe);
+            var dstVer = ReadExeVersion(targetExe);
+            var cmp = CompareVersions(curVer, dstVer);
+            // Only overwrite an existing valid RedOtter.exe when the migrating binary is strictly newer;
+            // otherwise preserve the existing target and hand off execution to it.
+            return cmp.HasValue && cmp.Value > 0;
+        }
+
+        public static bool TryMigrateLegacyExeName(string[] args)
+        {
+            try
+            {
+                if (string.Equals(Environment.GetEnvironmentVariable(MigratedFromLegacyVariable), "1", StringComparison.Ordinal))
+                    return false;
+                var currentExe = Process.GetCurrentProcess().MainModule.FileName;
+                if (string.IsNullOrEmpty(currentExe) || !File.Exists(currentExe) || IsReparsePoint(currentExe))
+                    return false;
+                if (!string.Equals(Path.GetFileName(currentExe), LegacyLauncherExeName, StringComparison.OrdinalIgnoreCase))
+                    return false;
+                var installDir = Path.GetDirectoryName(currentExe);
+                if (string.IsNullOrEmpty(installDir) || !Directory.Exists(installDir) || IsReparsePoint(installDir))
+                    return false;
+
+                var targetExe = Path.Combine(installDir, PrimaryLauncherExeName);
+                if (File.Exists(targetExe) && IsReparsePoint(targetExe)) return false;
+
+                var targetExistedBefore = File.Exists(targetExe);
+                string currentSha;
+                var needWrite = ShouldOverwriteTargetExe(currentExe, targetExe, out currentSha);
+                var wroteTarget = false;
+
+                if (needWrite)
+                {
+                    var tok = Guid.NewGuid().ToString("N").Substring(0, 8);
+                    var tempExe = Path.Combine(installDir, ".redotter-migrate-" + tok + ".exe");
+                    var targetBackup = Path.Combine(installDir, ".redotter-migrate-bak-" + tok + ".exe");
+                    try
+                    {
+                        File.Copy(currentExe, tempExe, true);
+                        if (File.Exists(targetExe))
+                        {
+                            File.Replace(tempExe, targetExe, targetBackup);
+                            TryDeleteFileWithRetries(targetBackup, 3, 100);
+                        }
+                        else
+                        {
+                            RetryFileMove(tempExe, targetExe);
+                        }
+                        wroteTarget = true;
+                    }
+                    catch
+                    {
+                        try { if (File.Exists(tempExe)) File.Delete(tempExe); } catch { }
+                        return false;
+                    }
+                }
+
+                var startupEvent = Environment.GetEnvironmentVariable(StartupEventVariable);
+                var info = new ProcessStartInfo(targetExe)
+                {
+                    Arguments = JoinWindowsArgs(args),
+                    WorkingDirectory = installDir,
+                    UseShellExecute = false
+                };
+                info.EnvironmentVariables[MigratedFromLegacyVariable] = "1";
+                info.EnvironmentVariables[LegacyExeCleanupVariable] = currentExe;
+                info.EnvironmentVariables[LegacyPidCleanupVariable] = Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture);
+                info.EnvironmentVariables[LegacyShaCleanupVariable] = currentSha;
+
+                using (var child = Process.Start(info))
+                {
+                    if (child == null)
+                    {
+                        if (!targetExistedBefore && wroteTarget) TryDeleteFileWithRetries(targetExe, 5, 100);
+                        return false;
+                    }
+                    if (!string.IsNullOrEmpty(startupEvent))
+                    {
+                        try
+                        {
+                            using (var started = EventWaitHandle.OpenExisting(startupEvent))
+                            {
+                                var sw = Stopwatch.StartNew();
+                                while (!started.WaitOne(100))
+                                {
+                                    if (child.HasExited || sw.Elapsed.TotalSeconds >= 25)
+                                    {
+                                        try
+                                        {
+                                            if (!child.HasExited) child.Kill();
+                                            child.WaitForExit(3000);
+                                        }
+                                        catch { }
+                                        if (!targetExistedBefore && wroteTarget) TryDeleteFileWithRetries(targetExe, 5, 100);
+                                        return false;
+                                    }
+                                }
+                                return true;
+                            }
+                        }
+                        catch
+                        {
+                            try
+                            {
+                                if (!child.HasExited) child.Kill();
+                                child.WaitForExit(3000);
+                            }
+                            catch { }
+                            if (!targetExistedBefore && wroteTarget) TryDeleteFileWithRetries(targetExe, 5, 100);
+                            return false;
+                        }
+                    }
+                    // Plain launch (no self-update handshake): give child a brief moment to fail fast.
+                    if (child.WaitForExit(150) && child.ExitCode != 0)
+                    {
+                        if (!targetExistedBefore && wroteTarget) TryDeleteFileWithRetries(targetExe, 5, 100);
+                        return false;
+                    }
+                    return true;
+                }
+            }
+            catch { return false; }
+        }
+
+        internal static void CleanupLauncherUpdateArtifacts(string currentExe, string legacyExe, int legacyPid, string expectedLegacySha, bool waitForMutex)
+        {
+            try
+            {
+                if (legacyPid > 0)
+                {
+                    try
+                    {
+                        using (var p = Process.GetProcessById(legacyPid))
+                        {
+                            if (!p.HasExited) p.WaitForExit(10000);
+                        }
+                    }
+                    catch { }
+                }
+
+                if (string.IsNullOrEmpty(currentExe)) return;
+                var installDir = Path.GetDirectoryName(currentExe);
                 if (string.IsNullOrEmpty(installDir) || !Directory.Exists(installDir) || IsReparsePoint(installDir)) return;
+
                 var dirHash = Sha256Hex(Encoding.UTF8.GetBytes(Path.GetFullPath(installDir).ToLowerInvariant())).Substring(0, 8);
                 bool createdNew;
-                using (var mutex = new Mutex(true, @"Local\OptiScalerNRLauncher_Update_" + dirHash, out createdNew))
+                using (var mutex = new Mutex(false, @"Local\OptiScalerNRLauncher_Update_" + dirHash, out createdNew))
                 {
-                    if (!createdNew) return;
+                    var acquired = false;
+                    try
+                    {
+                        acquired = mutex.WaitOne(waitForMutex ? 10000 : 0);
+                    }
+                    catch (AbandonedMutexException) { acquired = true; }
+                    if (!acquired) return;
                     try
                     {
                         if (Directory.GetDirectories(installDir, ".update-backup-*").Length == 0)
-                            File.Delete(exe + ".old");
+                        {
+                            if (!string.IsNullOrEmpty(legacyExe) && !string.IsNullOrEmpty(expectedLegacySha))
+                            {
+                                try
+                                {
+                                    var fullInstall = Path.GetFullPath(installDir).TrimEnd('\\', '/');
+                                    var fullLegacyDir = Path.GetFullPath(Path.GetDirectoryName(legacyExe) ?? "").TrimEnd('\\', '/');
+                                    if (string.Equals(fullInstall, fullLegacyDir, StringComparison.OrdinalIgnoreCase) &&
+                                        string.Equals(Path.GetFileName(legacyExe), LegacyLauncherExeName, StringComparison.OrdinalIgnoreCase) &&
+                                        !string.Equals(Path.GetFullPath(legacyExe), Path.GetFullPath(currentExe), StringComparison.OrdinalIgnoreCase) &&
+                                        File.Exists(legacyExe) && !IsReparsePoint(legacyExe))
+                                    {
+                                        var actualSha = Sha256Hex(File.ReadAllBytes(legacyExe));
+                                        if (string.Equals(actualSha, expectedLegacySha, StringComparison.OrdinalIgnoreCase))
+                                            TryDeleteFileWithRetries(legacyExe, 25, 150);
+                                    }
+                                }
+                                catch { }
+                            }
+
+                            var retries = waitForMutex ? 25 : 2;
+                            TryDeleteFileWithRetries(currentExe + ".old", retries, 200);
+                            TryDeleteFileWithRetries(Path.Combine(installDir, LegacyLauncherExeName + ".old"), retries, 200);
+                            TryDeleteFileWithRetries(Path.Combine(installDir, PrimaryLauncherExeName + ".old"), retries, 200);
+                        }
+                        foreach (var leftover in Directory.GetFiles(installDir, ".redotter-migrate-*.exe"))
+                        {
+                            TryDeleteFileWithRetries(leftover, 2, 100);
+                        }
                         foreach (var sub in Directory.GetDirectories(installDir, ".update-stage-*"))
                         {
                             string unusedErr;
@@ -652,6 +902,44 @@ namespace OptScalerNR.Launcher
                 }
             }
             catch { }
+        }
+
+        public static void ConfirmLauncherStarted()
+        {
+            var eventName = Environment.GetEnvironmentVariable(StartupEventVariable);
+            var legacyExe = Environment.GetEnvironmentVariable(LegacyExeCleanupVariable);
+            var legacyPidRaw = Environment.GetEnvironmentVariable(LegacyPidCleanupVariable);
+            var legacySha = Environment.GetEnvironmentVariable(LegacyShaCleanupVariable);
+            Environment.SetEnvironmentVariable(StartupEventVariable, null);
+            Environment.SetEnvironmentVariable(LegacyExeCleanupVariable, null);
+            Environment.SetEnvironmentVariable(LegacyPidCleanupVariable, null);
+            Environment.SetEnvironmentVariable(LegacyShaCleanupVariable, null);
+            Environment.SetEnvironmentVariable(MigratedFromLegacyVariable, null);
+
+            if (!string.IsNullOrEmpty(eventName))
+            {
+                try { using (var started = EventWaitHandle.OpenExisting(eventName)) started.Set(); }
+                catch (WaitHandleCannotBeOpenedException) { }
+            }
+
+            string exe = null;
+            try { exe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+            int legacyPid = 0;
+            if (!string.IsNullOrEmpty(legacyPidRaw))
+                int.TryParse(legacyPidRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out legacyPid);
+
+            var fromHandoff = !string.IsNullOrEmpty(eventName) || !string.IsNullOrEmpty(legacyExe);
+            if (fromHandoff)
+            {
+                var bg = new Thread((ThreadStart)delegate { CleanupLauncherUpdateArtifacts(exe, legacyExe, legacyPid, legacySha, true); });
+                bg.IsBackground = true;
+                bg.Name = "RedOtter.LegacyExeCleanup";
+                bg.Start();
+            }
+            else
+            {
+                CleanupLauncherUpdateArtifacts(exe, null, 0, null, false);
+            }
         }
 
         // --- SemVer + Component Version Ordering ---
@@ -3337,7 +3625,7 @@ namespace OptScalerNR.Launcher
             return ApplyTargetAsync(target, mirror, packageRoot, recommendations, proxy, null);
         }
 
-        public Task<bool> ApplyTargetAsync(string target, string mirror, string packageRoot, ProxyRecommendations recommendations, UpdateProxyConfig proxy, Action<long, long> onProgress, CancellationToken cancellation = default(CancellationToken), Action beforeCommit = null)
+        public Task<bool> ApplyTargetAsync(string target, string mirror, string packageRoot, ProxyRecommendations recommendations, UpdateProxyConfig proxy, Action<long, long> onProgress, CancellationToken cancellation = default(CancellationToken), Action beforeCommit = null, Action<string, string> onStage = null)
         {
             return Task.Run(delegate
             {
@@ -3539,14 +3827,22 @@ namespace OptScalerNR.Launcher
                     EnsureUpdatesDirWritable();
                     var customOrigin = isDirect || isCustomManifest;
                     byte[] zip32 = null;
-                    if (!string.IsNullOrEmpty(spec.Win32Url) && (isDirect || !string.IsNullOrEmpty(spec.Win32Sha256)))
+                    var hasWin32 = !string.IsNullOrEmpty(spec.Win32Url) && (isDirect || !string.IsNullOrEmpty(spec.Win32Sha256));
+                    if (hasWin32)
+                    {
+                        if (onStage != null) onStage("1/2 32 位兼容包", "1/2 32-bit compat");
                         zip32 = DownloadDlssnrAsset(spec.Win32Url, spec.Win32Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
+                    }
                     return ApplyDlssnrWithFallback(isDirect && !string.IsNullOrEmpty(spec.Win64FallbackUrl), beforeCommit, commit =>
                     {
+                        if (hasWin32 && onStage != null) onStage("2/2 64 位主包", "2/2 64-bit main");
                         var zip64 = DownloadDlssnrAsset(spec.Win64Url, spec.Win64Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
                         return StageDlssnrZips(zip64, zip32, spec.Version, spec.Win64Sha256 != null && spec.Win64Sha256.Length > 0 ? spec.Win64Sha256 : Sha256Hex(zip64), spec.Updated ?? "", packageRoot, spec.Source ?? "", commit);
                     }, () =>
                     {
+                        if (onStage != null)
+                            onStage(hasWin32 ? "2/2 64 位完整包（兜底）" : "64 位完整包（兜底）",
+                                    hasWin32 ? "2/2 64-bit full (fallback)" : "64-bit full (fallback)");
                         var full = DownloadDlssnrAsset(spec.Win64FallbackUrl, spec.Win64FallbackSha256, urlRef, "", cleanProxy, true, true, onProgress, cancellation);
                         return StageDlssnrZips(full, zip32, spec.Version, string.IsNullOrEmpty(spec.Win64FallbackSha256) ? Sha256Hex(full) : spec.Win64FallbackSha256, spec.Updated ?? "", packageRoot, spec.Source ?? "", beforeCommit);
                     });
@@ -4165,9 +4461,11 @@ namespace OptScalerNR.Launcher
                     if (Directory.GetDirectories(installDir, ".update-backup-*").Length > 0)
                         throw new InvalidOperationException("A previous launcher update backup needs to be recovered before updating.");
                     var written = SafeExtractZip(zipBytes, stageDir, LauncherUpdateAllowlist, false, MaxLauncherArchiveBytes, 64);
-                    var stagedExe = Path.Combine(stageDir, "OptiScalerNRLauncher.exe");
+                    var stagedPrimary = Path.Combine(stageDir, PrimaryLauncherExeName);
+                    var stagedLegacy = Path.Combine(stageDir, LegacyLauncherExeName);
+                    var stagedExe = File.Exists(stagedPrimary) ? stagedPrimary : stagedLegacy;
                     if (!IsValidPeFile(stagedExe, true, false, MaxLauncherArchiveBytes))
-                        throw new InvalidDataException("Staged OptiScalerNRLauncher.exe failed PE64 EXE validation.");
+                        throw new InvalidDataException("Staged launcher EXE failed PE64 validation.");
 
                     // Ensure every staged .ps1 has PowerShell 5.1 UTF-8 BOM
                     for (var i = 0; i < written.Count; i++)
@@ -4190,7 +4488,8 @@ namespace OptScalerNR.Launcher
                     for (var i = 0; i < written.Count; i++)
                     {
                         var rel = written[i];
-                        if (string.Equals(rel, "OptiScalerNRLauncher.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (string.Equals(rel, PrimaryLauncherExeName, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(rel, LegacyLauncherExeName, StringComparison.OrdinalIgnoreCase)) continue;
                         var dst = Path.Combine(installDir, rel);
                         var existed = File.Exists(dst);
                         if (existed)

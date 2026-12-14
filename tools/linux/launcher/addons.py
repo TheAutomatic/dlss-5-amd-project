@@ -278,6 +278,52 @@ def apply_plugin_language(
             _set_ini_key(openrr_ini, "OpenRR", "Language", "zh-CN")
 
 
+def _is_dangling_font_path(raw_val: Optional[str], base_dir: Path) -> bool:
+    """Return True when TTFFontPath points to a provably missing file on the Linux host or relative to base_dir.
+
+    Non-Z: Windows drive paths (e.g. ``C:\\Windows\\Fonts\\...`` or custom Wine ``D:\\Game\\OptiScaler\\fonts\\...``)
+    cannot be reliably resolved without scanning arbitrary Wine prefix dosdevices mappings, so they are always preserved.
+    """
+    if _is_unset_ini_value(raw_val):
+        return False
+    val = _strip_ini_value(raw_val or "")
+    cleaned = re.sub(r"\s+[;#].*$", "", val).strip()
+    cleaned = _strip_ini_value(cleaned)
+    candidates = [c for c in (val, cleaned) if c]
+    managed_re = re.compile(
+        r"(?:^|[\\/])(?:openrr-amd|otterrr|opensr-amd|dlssnr-amd)[\\/]lang[\\/]fonts[\\/]"
+        r"|(?:^|[\\/])optiscaler[\\/]fonts[\\/]",
+        re.IGNORECASE,
+    )
+    verifiable_missing = False
+    for cand in candidates:
+        if re.match(r"^[zZ]:[\\/]", cand):
+            posix = "/" + cand[2:].replace("\\", "/").lstrip("/")
+            if Path(posix).is_file():
+                return False
+            verifiable_missing = True
+            continue
+        if re.match(r"^[A-Ya-y]:[\\/]", cand):
+            # Non-Z: Wine drive mapping — cannot confirm nonexistent on host, preserve user config.
+            return False
+        if cand.startswith("/"):
+            if Path(cand).is_file():
+                return False
+            verifiable_missing = True
+            continue
+        if managed_re.search(cand):
+            rel_posix = cand.replace("\\", "/").lstrip("/")
+            if (base_dir / rel_posix).is_file():
+                return False
+            verifiable_missing = True
+            continue
+        if (base_dir / cand.replace("\\", "/")).is_file():
+            return False
+        # Unrecognized relative path on host -> preserve unless proven missing under Z:/POSIX/managed.
+        return False
+    return verifiable_missing
+
+
 def patch_optiscaler_ini(
     ini_path: Path,
     want_nr: bool,
@@ -309,34 +355,33 @@ def patch_optiscaler_ini(
     for key, val in spoof_vals.items():
         wanted[("Spoofing", key)] = val
 
-    # Inspect existing [Menu] font settings before rewriting so custom fonts/sizes are never clobbered.
+    # Inspect existing [Menu] font settings before rewriting so custom fonts/sizes are never clobbered,
+    # while dangling RedOtter-managed or missing Z:/POSIX TTFFontPath values are repaired or reset to auto.
     cur_menu_ttf: Optional[str] = None
     cur_menu_font_size: Optional[str] = None
+    sec_scan = None
+    for line in lines:
+        m = re.match(r"^\s*\[([^\]]+)\]", line.lstrip("\ufeff"))
+        if m:
+            sec_scan = m.group(1).casefold()
+            continue
+        if sec_scan == "menu":
+            e = re.match(r"^\s*([A-Za-z0-9_]+)\s*=(.*)$", line)
+            if e:
+                k_low = e.group(1).casefold()
+                if k_low == "ttffontpath" and cur_menu_ttf is None:
+                    cur_menu_ttf = e.group(2)
+                elif k_low == "fontsize" and cur_menu_font_size is None:
+                    cur_menu_font_size = e.group(2)
+    is_dangling_ttf = _is_dangling_font_path(cur_menu_ttf, ini_path.parent)
     if cjk_font_path:
-        sec_scan = None
-        for line in lines:
-            m = re.match(r"^\s*\[([^\]]+)\]", line.lstrip("\ufeff"))
-            if m:
-                sec_scan = m.group(1).casefold()
-                continue
-            if sec_scan == "menu":
-                e = re.match(r"^\s*([A-Za-z0-9_]+)\s*=(.*)$", line)
-                if e:
-                    k_low = e.group(1).casefold()
-                    if k_low == "ttffontpath" and cur_menu_ttf is None:
-                        cur_menu_ttf = e.group(2)
-                    elif k_low == "fontsize" and cur_menu_font_size is None:
-                        cur_menu_font_size = e.group(2)
-        is_stale_legacy_rr_font = bool(
-            cur_menu_ttf
-            and "otterrr" in cjk_font_path.casefold()
-            and re.search(r"(?:^|[\\/])openrr-amd[\\/]lang[\\/]fonts[\\/]", _strip_ini_value(cur_menu_ttf), re.IGNORECASE)
-        )
-        if _is_unset_ini_value(cur_menu_ttf) or is_stale_legacy_rr_font:
+        if _is_unset_ini_value(cur_menu_ttf) or is_dangling_ttf:
             wanted[("Menu", "UseHQFont")] = "true"
             wanted[("Menu", "TTFFontPath")] = cjk_font_path
             if _is_unset_ini_value(cur_menu_font_size):
                 wanted[("Menu", "FontSize")] = "16"
+    elif is_dangling_ttf:
+        wanted[("Menu", "TTFFontPath")] = "auto"
 
     lookup = {(s.casefold(), k.casefold()): v for (s, k), v in wanted.items()}
     sec = None

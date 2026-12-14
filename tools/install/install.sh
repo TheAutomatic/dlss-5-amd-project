@@ -803,14 +803,38 @@ def strip_q(v):
     if len(v) >= 2 and ((v[0] == '"' and v[-1] == '"') or (v[0] == "'" and v[-1] == "'")):
         return v[1:-1].strip()
     return v
-def is_unset_or_stale_legacy(v):
+def is_unset_or_dangling(v):
     if v is None: return True
     v = strip_q(v)
     if (not v) or bool(re.match(r"^auto(?:\s*[;#].*)?$", v, re.IGNORECASE)):
         return True
-    if re.search(r"(?:^|[\\/])openrr-amd[\\/]lang[\\/]fonts[\\/]", v, re.IGNORECASE):
-        return True
-    return False
+    cleaned = strip_q(re.sub(r"\s+[;#].*$", "", v))
+    managed_re = re.compile(
+        r"(?:^|[\\/])(?:openrr-amd|otterrr|opensr-amd|dlssnr-amd)[\\/]lang[\\/]fonts[\\/]"
+        r"|(?:^|[\\/])optiscaler[\\/]fonts[\\/]",
+        re.IGNORECASE,
+    )
+    base_dir = os.path.dirname(os.path.abspath(opti_ini))
+    verifiable_missing = False
+    for cand in (v, cleaned):
+        if not cand: continue
+        if re.match(r"^[zZ]:[\\/]", cand):
+            posix = "/" + cand[2:].replace("\\", "/").lstrip("/")
+            if os.path.isfile(posix): return False
+            verifiable_missing = True
+            continue
+        if re.match(r"^[A-Ya-y]:[\\/]", cand):
+            return False
+        if cand.startswith("/"):
+            if os.path.isfile(cand): return False
+            verifiable_missing = True
+            continue
+        if managed_re.search(cand):
+            if os.path.isfile(os.path.join(base_dir, cand.replace("\\", "/").lstrip("/"))): return False
+            verifiable_missing = True
+            continue
+        return False
+    return verifiable_missing
 raw = open(opti_ini, "rb").read().decode("utf-8", errors="surrogateescape")
 nl = "\r\n" if "\r\n" in raw else "\n"
 lines = raw.split(nl)
@@ -824,7 +848,7 @@ for line in lines:
             kl = e.group(1).casefold()
             if kl == "ttffontpath" and cur_ttf is None: cur_ttf = e.group(2)
             elif kl == "fontsize" and cur_size is None: cur_size = e.group(2)
-if not is_unset_or_stale_legacy(cur_ttf):
+if not is_unset_or_dangling(cur_ttf):
     sys.exit(0)
 abs_font = os.path.realpath(font_file)
 wine_font = ("Z:" + abs_font.replace("/", "\\")) if abs_font.startswith("/") else abs_font

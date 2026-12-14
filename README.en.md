@@ -58,7 +58,7 @@ Version `2.x` retires custom-patched `OptiScaler.dll` builds in favor of a decou
 ### Windows GUI Launcher Installation (Recommended)
 
 1. **Download & Extract**: Download `OptiScaler-NR-Windows-<version>.zip` from the [Releases page](https://github.com/TheAutomatic/dlss-5-amd-project/releases) and extract all files.
-2. **Open Launcher**: Double-click **`OptiScalerNRLauncher.exe`** in the extracted folder to open the **`RedOtter`** launcher.
+2. **Open Launcher**: Double-click **`RedOtter.exe`** in the extracted folder to open the **`RedOtter`** launcher.
 3. **Select Game & Deployment Mode**:
    - Pick a game from the left-hand library list (or click **`+`** at the top right to manually add a game `.exe` or an RTX Remix Minecraft instance; for Unreal Engine games, pick `<Game>\Binaries\Win64\*-Shipping.exe`);
    - The launcher automatically recommends the optimal deployment mode (**OptiScaler** / **Standalone Direct** / **ReShade Compatibility [32- & 64-bit]** / **RTX Remix for Minecraft**) and proxy DLL (typically `dxgi.dll` or `winmm.dll`) based on PE bitness/imports and OptiScaler Wiki profiles.
