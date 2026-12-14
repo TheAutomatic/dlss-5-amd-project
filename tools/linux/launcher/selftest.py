@@ -698,6 +698,39 @@ class TestPresets(unittest.TestCase):
 
 
 class TestUpdates(unittest.TestCase):
+    def test_cancel_interrupts_http_proxy_connect(self):
+        transfer = updates.UpdateTransfer()
+        with socket.socket() as proxy:
+            proxy.bind(("127.0.0.1", 0))
+            proxy.listen()
+            proxy.settimeout(3)
+            observed = []
+
+            def wait_for_connect():
+                with proxy.accept()[0] as conn:
+                    conn.settimeout(3)
+                    request = bytearray()
+                    while b"\r\n\r\n" not in request:
+                        chunk = conn.recv(4096)
+                        if not chunk:
+                            return
+                        request.extend(chunk)
+                    transfer.cancel()
+                    observed.append(conn.recv(1))
+
+            worker = threading.Thread(target=wait_for_connect)
+            worker.start()
+            try:
+                with self.assertRaises(updates.DownloadCancelled):
+                    updates._http_get_bytes(
+                        "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v1/test.zip",
+                        updates.MAX_DLSSNR_ARCHIVE_BYTES, timeout=None, transfer=transfer,
+                        proxy={"mode": "http", "host": "127.0.0.1", "port": proxy.getsockname()[1]},
+                    )
+            finally:
+                worker.join(3)
+            self.assertEqual(observed, [b""])
+
     def test_cancel_interrupts_blocked_download_without_mirror_fallback(self):
         transfer = updates.UpdateTransfer()
         reading = threading.Event()

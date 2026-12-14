@@ -1021,30 +1021,44 @@ def _request_via_proxy_tunnel(
     stream = None
     try:
         raw_sock.settimeout(sock_timeout)
+        if watchdog is not None:
+            watchdog.transfer.bind(raw_sock)
+
+        def wrap_tls(ctx, sock, host):
+            tls = ctx.wrap_socket(sock, server_hostname=host, do_handshake_on_connect=False)
+            try:
+                if watchdog is not None:
+                    watchdog.transfer.bind(tls)
+                    watchdog.record(0)
+                tls.do_handshake()
+                return tls
+            except BaseException:
+                tls.close()
+                raise
+
         inner_ctx = ssl.create_default_context()
         inner_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         mode = proxy["mode"]
         if mode == "http":
             _http_connect_handshake(raw_sock, target_host, target_port)
-            stream = inner_ctx.wrap_socket(raw_sock, server_hostname=target_host)
+            stream = wrap_tls(inner_ctx, raw_sock, target_host)
         elif mode == "https":
             outer_ctx = ssl.create_default_context()
             outer_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-            outer_tls = outer_ctx.wrap_socket(raw_sock, server_hostname=proxy["host"])
+            outer_tls = wrap_tls(outer_ctx, raw_sock, proxy["host"])
             raw_sock = outer_tls
             _http_connect_handshake(outer_tls, target_host, target_port)
             stream = _MemoryBioTlsStream(outer_tls, inner_ctx, server_hostname=target_host)
         elif mode == "socks4":
             _socks4a_handshake(raw_sock, target_host, target_port)
-            stream = inner_ctx.wrap_socket(raw_sock, server_hostname=target_host)
+            stream = wrap_tls(inner_ctx, raw_sock, target_host)
         elif mode == "socks5":
             _socks5_handshake(raw_sock, target_host, target_port)
-            stream = inner_ctx.wrap_socket(raw_sock, server_hostname=target_host)
+            stream = wrap_tls(inner_ctx, raw_sock, target_host)
         else:
             raise ValueError(f"Unsupported tunnel proxy mode: {mode}")
 
         if watchdog is not None:
-            watchdog.transfer.bind(raw_sock if mode == "https" else stream)
             watchdog.record(0)
             if watchdog.total_timeout is None:
                 (raw_sock if mode == "https" else stream).settimeout(None)
