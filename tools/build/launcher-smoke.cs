@@ -368,6 +368,19 @@ static class LauncherSmoke
             _window.Width = 1020; Pump(300); Preview("restored-narrow-light-zh");
             _window.Width = 1240; Pump(300);
             string selectedProxy = (string)Member(_controller, "CurrentSelectedProxy");
+            var recommendations = Member(_controller, "_recommendations");
+            var matchProxy = recommendations.GetType().GetMethod("Match");
+            var gameType = matchProxy.GetParameters()[0].ParameterType;
+            var silverPalaceGame = Activator.CreateInstance(gameType);
+            gameType.GetField("Name").SetValue(silverPalaceGame, "白银之城");
+            var silverPalaceProxy = matchProxy.Invoke(recommendations, new[] { silverPalaceGame });
+            Check(silverPalaceProxy != null && (string)Member(silverPalaceProxy, "Preferred") == "winmm.dll" &&
+                (bool)Member(silverPalaceProxy, "IsOverride"), "Silver Palace has a built-in winmm.dll recommendation by title");
+            gameType.GetField("Name").SetValue(silverPalaceGame, "Game");
+            gameType.GetField("Exe").SetValue(silverPalaceGame, @"D:\SilverPalace\Game.exe");
+            silverPalaceProxy = matchProxy.Invoke(recommendations, new[] { silverPalaceGame });
+            Check(silverPalaceProxy != null && (string)Member(silverPalaceProxy, "Id") == "silver-palace",
+                "Silver Palace proxy recommendation also matches the game folder");
             Invoke("SelectProxy", "winmm.dll");
             Invoke("UpdateProxyRecommendation", null);
             Check((string)Member(_controller, "CurrentSelectedProxy") == selectedProxy, "proxy automatically returns to Wiki recommendation");

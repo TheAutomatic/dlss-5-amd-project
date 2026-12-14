@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 2026120301,
-  "reviewed": "2026-12-03",
+  "revision": 2026121401,
+  "reviewed": "2026-12-14",
   "proxies": ["dxgi.dll", "winmm.dll", "d3d12.dll", "winhttp.dll", "wininet.dll", "dbghelp.dll", "version.dll"],
   "openRrVulkanAutoExes": ["TheGreatCircle.exe", "DOOMTheDarkAges.exe"],
   "profiles": [
@@ -97,6 +97,18 @@
       "alternatives": [],
       "notesEn": "Launcher override (community tested): Use winhttp.dll (winmm.dll loads too late). Current build is DX11-only (no DLSS/FG): set [Hooks] UseNtdllHooks=false and spoof Intel Arc B580 (SpoofedVendorId=0x8086, SpoofedDeviceId=0xE20B, Dxgi=true, DxgiFactoryWrapping=true, Registry=true, User32=true) to unlock XeSS inputs (optional Dx11Upscaler=ffx_12 for FSR4; place user-supplied nvngx.dll next to exe if needed). Launch via WeGame. Online game (ACE), use at your own risk.",
       "notesZh": "启动器优先推荐（社区实测）：必须用 winhttp.dll（winmm.dll 会被系统抢占失效）。当前为纯 DX11 构建（不支持 DLSS/帧生成），走 XeSS 超分路线：在 OptiScaler.ini 设 [Hooks] UseNtdllHooks=false，并将 [Spoofing] 伪装为 Intel Arc B580（0x8086 / 0xE20B，开启 Dxgi、DxgiFactoryWrapping、Registry、User32）；进阶可设 Dx11Upscaler=ffx_12 尝试 FSR4（必要时在 exe 同级放置自备 nvngx.dll）。须从 WeGame 启动。网游（ACE），风险自负。",
+      "source": "https://github.com/TheAutomatic/dlss-5-amd-project",
+      "sourceFormat": "override",
+      "upstreamVersion": null
+    },
+    {
+      "id": "silver-palace",
+      "names": ["Silver Palace", "白银之城", "白銀之城"],
+      "pathSegments": ["Silver Palace", "SilverPalace", "白银之城", "白銀之城"],
+      "preferred": "winmm.dll",
+      "alternatives": [],
+      "notesEn": "Launcher override: winmm.dll is recommended.",
+      "notesZh": "启动器优先推荐：使用 winmm.dll。",
       "source": "https://github.com/TheAutomatic/dlss-5-amd-project",
       "sourceFormat": "override",
       "upstreamVersion": null
