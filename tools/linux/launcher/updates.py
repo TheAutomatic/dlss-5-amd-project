@@ -728,6 +728,9 @@ class _MemoryBioTlsStream:
             except (ssl.SSLZeroReturnError, ssl.SSLEOFError):
                 return b""
 
+    def settimeout(self, timeout):
+        self._outer.settimeout(timeout)
+
     def close(self) -> None:
         try:
             self._outer.close()
@@ -791,10 +794,13 @@ class _DownloadWatchdog:
         self.set_length(0)
 
     def remaining(self) -> float:
-        self.record(0)
-        if self.total_timeout is None:
-            return float("inf")
-        return self.total_timeout - (time.monotonic() - self._start)
+        with self._lock:
+            self.transfer.check()
+            if self._error is not None:
+                raise self._error
+            elapsed = time.monotonic() - self._start
+            self.check_elapsed(elapsed, 0)
+            return self.total_timeout - elapsed if self.total_timeout is not None else float("inf")
 
     def set_length(self, length):
         self._length = length
@@ -832,24 +838,26 @@ class _DownloadWatchdog:
     @contextmanager
     def monitor(self):
         done = threading.Event()
+        first_interval = self.remaining() if self.total_timeout is not None else 1
 
         def check_idle():
-            while not done.wait(1):
+            interval = first_interval
+            while not done.wait(interval):
                 try:
-                    self.record(0)
+                    remaining = self.remaining()
+                    if self.total_timeout is not None:
+                        interval = remaining
                 except (TimeoutError, DownloadCancelled):
                     self.transfer.interrupt()
                     return
 
-        worker = threading.Thread(target=check_idle, daemon=True) if self.total_timeout is None else None
-        if worker:
-            worker.start()
+        worker = threading.Thread(target=check_idle, daemon=True)
+        worker.start()
         try:
             yield
         finally:
             done.set()
-            if worker:
-                worker.join()
+            worker.join()
             self.transfer.bind(None)
             self.record(0)
 
@@ -875,16 +883,22 @@ class _WatchedHTTPSHandler(urllib.request.HTTPSHandler):
 
 def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[_DownloadWatchdog] = None):
     """Parse an HTTP/1.1 response with fixed-length, chunked, or close-delimited framing."""
+    def recv(size, framing=False):
+        if watchdog is not None and watchdog.total_timeout is not None:
+            stream.settimeout(watchdog.remaining())
+        data = stream.recv(size)
+        if watchdog is not None and framing:
+            watchdog.record(0)
+        return data
+
     raw = bytearray()
     while b"\r\n\r\n" not in raw:
-        chunk = stream.recv(8192)
+        chunk = recv(8192, framing=True)
         if not chunk:
             raise OSError("Connection closed before HTTP headers completed.")
         raw.extend(chunk)
         if len(raw) > MAX_HEADER_BYTES:
             raise ValueError("HTTP response headers too large.")
-        if watchdog is not None:
-            watchdog.remaining()
     sep = raw.index(b"\r\n\r\n")
     head_bytes = bytes(raw[:sep])
     leftover = bytes(raw[sep + 4:])
@@ -913,7 +927,7 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
         out = io.BytesIO()
         def ensure(need: int) -> None:
             while len(buf) < need:
-                c = stream.recv(16384)
+                c = recv(16384, framing=True)
                 if not c:
                     raise OSError("Truncated chunked HTTP response.")
                 buf.extend(c)
@@ -922,7 +936,7 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
             while b"\r\n" not in buf:
                 if len(buf) > 4096:
                     raise ValueError("Chunk size line too long.")
-                c = stream.recv(8192)
+                c = recv(8192, framing=True)
                 if not c:
                     raise OSError("Truncated chunk size line.")
                 buf.extend(c)
@@ -946,7 +960,7 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
             del buf[:available]
             remaining = chunk_len - available
             while remaining:
-                data = stream.recv(min(65536, remaining))
+                data = recv(min(65536, remaining))
                 if not data:
                     raise OSError("Truncated chunked HTTP response.")
                 out.write(data)
@@ -972,7 +986,7 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
         if watchdog is not None and init_chunk:
             watchdog.record(len(init_chunk))
         while out.tell() < expected:
-            c = stream.recv(min(65536, expected - out.tell()))
+            c = recv(min(65536, expected - out.tell()))
             if not c:
                 raise OSError("Truncated HTTP response body.")
             out.write(c)
@@ -987,7 +1001,7 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
     if out.tell() > max_bytes:
         raise ValueError("Response stream exceeded maximum allowed size.")
     while True:
-        c = stream.recv(65536)
+        c = recv(65536)
         if not c:
             break
         out.write(c)
@@ -1261,9 +1275,12 @@ def _head_releases_latest_tag(timeout: float = 10.0, mirror: str = "", proxy: Op
     clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
     mirror_host = (urllib.parse.urlsplit(clean_mirror).hostname or "").lower() if clean_mirror else ""
     url = rewrite_github_url(RELEASES_LATEST_URL, clean_mirror)
-    status, headers, _ = _open_https_once(
-        url, "HEAD", {"User-Agent": "OptiScalerNR-Launcher-Linux"}, 0, timeout, mirror_host, clean_proxy
-    )
+    watchdog = _DownloadWatchdog(timeout)
+    with watchdog.monitor():
+        status, headers, _ = _open_https_once(
+            url, "HEAD", {"User-Agent": "OptiScalerNR-Launcher-Linux"}, 0, timeout, mirror_host, clean_proxy,
+            watchdog=watchdog,
+        )
     if status not in (301, 302, 303, 307, 308):
         return None
     loc = headers.get("Location") or headers.get("location") or ""

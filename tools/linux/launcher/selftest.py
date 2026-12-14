@@ -865,6 +865,19 @@ class TestUpdates(unittest.TestCase):
         tls._ssl_obj.read.side_effect = ssl.SSLZeroReturnError
         self.assertEqual(tls.recv(10), b"")
 
+    def test_chunked_proxy_json_checks_remaining_time_during_framing(self):
+        stream = Mock()
+        stream.recv.side_effect = [
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1",
+            b"\r",
+        ]
+        with patch.object(updates.time, "monotonic", side_effect=[0, 0, 1, 2, 3]):
+            watchdog = updates._DownloadWatchdog(3)
+            with self.assertRaisesRegex(TimeoutError, "timed out"):
+                updates._read_http_response(stream, "GET", updates.MAX_JSON_BYTES, watchdog)
+        self.assertEqual([c.args[0] for c in stream.settimeout.call_args_list], [3, 1])
+        self.assertEqual(watchdog.transfer.progress, (0, 0))
+
     def test_invalid_manifest_url_keeps_valid_component_sources(self):
         with tempfile.TemporaryDirectory() as td:
             home = Path(td)
