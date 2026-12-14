@@ -64,12 +64,12 @@
     "minLauncherVersion": "2.3.1-alpha1"
   },
   "openrr": {
-    "version": "2.0.0-alpha",
+    "version": "2.0.1",
     "layoutSchema": 2,
-    "updated": "2026-12-13",
-    "url": "https://github.com/TheAutomatic/OtterRR/releases/download/v2.0.0-alpha/OtterRR-v2.0.0-alpha-OptiScaler.zip",
-    "sha256": "328ee787e9058b6cb24167bd0b832f2a052a984e71b83be78af9b117c0118302",
-    "releaseUrl": "https://github.com/TheAutomatic/OtterRR/releases/tag/v2.0.0-alpha",
+    "updated": "2026-12-14",
+    "url": "https://github.com/TheAutomatic/OtterRR/releases/download/v2.0.1/OtterRR-v2.0.1.zip",
+    "sha256": "d6981b1cbc07afd0d144e3160dc0e5ebbb1745365d89b4138c04888c672da6d7",
+    "releaseUrl": "https://github.com/TheAutomatic/OtterRR/releases/tag/v2.0.1",
     "minLauncherVersion": "2.3.1-alpha1"
   },
   "opensr": {
@@ -110,10 +110,10 @@
   },
   "components": {
     "dlssnr": "0.1.1m4",
-    "openrr": "2.0.0-alpha",
+    "openrr": "2.0.1",
     "opensr": "0.1.0plus1",
     "cameraFilters": "4.0.0",
-    "optiscaler": "v10.0.0-pre1_20261211_a5add74b",
+    "optiscaler": "v10.0.0-pre1_20261213_d5d0bb91",
     "rtxRemixMc": "0.1.1-amd.4",
     "redrt": "0.2.0"
   }
