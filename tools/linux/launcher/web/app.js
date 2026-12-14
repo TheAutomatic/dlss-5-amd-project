@@ -1623,7 +1623,7 @@ function beginUpdateTransfer(target) {
   S.updBusy = target;
   S.updTransfer = transfer;
   renderDialog();
-  transfer.timer = setInterval(async () => {
+  const poll = async () => {
     try {
       const r = await api('/api/updates/progress?id=' + encodeURIComponent(transfer.id));
       if (S.updTransfer !== transfer || !r.active) return;
@@ -1640,14 +1640,18 @@ function beginUpdateTransfer(target) {
         }
       }
     } catch (e) { /* A failed poll does not interrupt the update. */ }
-  }, 350);
+    finally {
+      if (S.updTransfer === transfer) transfer.timer = setTimeout(poll, 350);
+    }
+  };
+  transfer.timer = setTimeout(poll, 350);
   return transfer.id;
 }
 
-function endUpdateTransfer() {
-  clearInterval(S.updTransfer.timer);
+function endUpdateTransfer(restarting = false) {
+  if (S.updTransfer) clearTimeout(S.updTransfer.timer);
   S.updTransfer = null;
-  S.updBusy = '';
+  if (!restarting) S.updBusy = '';
   renderDialog();
 }
 
@@ -1672,9 +1676,7 @@ const ACT = {
     try {
       const r = await api('/api/updates/self-update', { transferId });
       if (r.cancelled) { endUpdateTransfer(); toast(t('upd_cancelled')); return; }
-      clearInterval(S.updTransfer.timer);
-      S.updTransfer = null;
-      renderDialog();
+      endUpdateTransfer(true);
       toast(t('upd_restarting'));
       if (r && r.restarting) {
         // Poll until the restarted launcher is back on the same port + token, then reload cleanly
