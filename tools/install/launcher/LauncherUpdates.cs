@@ -3541,19 +3541,15 @@ namespace OptScalerNR.Launcher
                     byte[] zip32 = null;
                     if (!string.IsNullOrEmpty(spec.Win32Url) && (isDirect || !string.IsNullOrEmpty(spec.Win32Sha256)))
                         zip32 = DownloadDlssnrAsset(spec.Win32Url, spec.Win32Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
-                    try
+                    return ApplyDlssnrWithFallback(isDirect && !string.IsNullOrEmpty(spec.Win64FallbackUrl), beforeCommit, commit =>
                     {
                         var zip64 = DownloadDlssnrAsset(spec.Win64Url, spec.Win64Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
-                        return StageDlssnrZips(zip64, zip32, spec.Version, spec.Win64Sha256 != null && spec.Win64Sha256.Length > 0 ? spec.Win64Sha256 : Sha256Hex(zip64), spec.Updated ?? "", packageRoot, spec.Source ?? "", beforeCommit);
-                    }
-                    catch (Exception ex)
+                        return StageDlssnrZips(zip64, zip32, spec.Version, spec.Win64Sha256 != null && spec.Win64Sha256.Length > 0 ? spec.Win64Sha256 : Sha256Hex(zip64), spec.Updated ?? "", packageRoot, spec.Source ?? "", commit);
+                    }, () =>
                     {
-                        if (!isDirect || string.IsNullOrEmpty(spec.Win64FallbackUrl) ||
-                            !(ex is InvalidDataException || ex is InvalidOperationException || ex is WebException || ex is IOException || ex is TimeoutException))
-                            throw;
                         var full = DownloadDlssnrAsset(spec.Win64FallbackUrl, spec.Win64FallbackSha256, urlRef, "", cleanProxy, true, true, onProgress, cancellation);
                         return StageDlssnrZips(full, zip32, spec.Version, string.IsNullOrEmpty(spec.Win64FallbackSha256) ? Sha256Hex(full) : spec.Win64FallbackSha256, spec.Updated ?? "", packageRoot, spec.Source ?? "", beforeCommit);
-                    }
+                    });
                 }
 
                 if (target == "rtxRemixMc")
@@ -3602,6 +3598,26 @@ namespace OptScalerNR.Launcher
 
                 throw new ArgumentException("Unknown update target: " + target);
             });
+        }
+
+        static bool ApplyDlssnrWithFallback(bool canFallback, Action beforeCommit, Func<Action, bool> applyPrimary, Func<bool> applyFallback)
+        {
+            var activationStarted = false;
+            try
+            {
+                return applyPrimary(delegate
+                {
+                    activationStarted = true;
+                    if (beforeCommit != null) beforeCommit();
+                });
+            }
+            catch (Exception ex)
+            {
+                if (activationStarted || !canFallback ||
+                    !(ex is InvalidDataException || ex is InvalidOperationException || ex is WebException || ex is IOException || ex is TimeoutException))
+                    throw;
+                return applyFallback();
+            }
         }
 
         public static bool IsLayoutSchemaSupported(string component, int layoutSchema)

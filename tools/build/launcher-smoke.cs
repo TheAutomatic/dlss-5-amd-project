@@ -665,6 +665,18 @@ static class LauncherSmoke
 
         // Verify DLSSNR-AMD Windows zip staging normalizes upstream paths, preserves compat.json gate, and overlays 32-bit files.
         var shaMethod = updType.GetMethod("Sha256Hex", BindingFlags.Static | BindingFlags.Public);
+        var withFallback = updType.GetMethod("ApplyDlssnrWithFallback", BindingFlags.Static | BindingFlags.NonPublic);
+        var fallbackCalls = 0;
+        Func<bool> fallback = delegate { fallbackCalls++; return true; };
+        Func<Action, bool> badArchive = delegate { throw new InvalidDataException(); };
+        Check((bool)withFallback.Invoke(null, new object[] { true, null, badArchive, fallback }) && fallbackCalls == 1,
+            "DLSSNR retries with the full archive after a pre-activation staging failure");
+        var activationError = new IOException("Activation failed.");
+        Func<Action, bool> badActivation = delegate(Action begin) { begin(); throw activationError; };
+        bool threwActivationError = false;
+        try { withFallback.Invoke(null, new object[] { true, null, badActivation, fallback }); }
+        catch (TargetInvocationException ex) { threwActivationError = ex.InnerException == activationError; }
+        Check(threwActivationError && fallbackCalls == 1, "DLSSNR reports activation failure without downloading the full archive");
         var stageDlssnrMethod = updType.GetMethod("StageDlssnrZips", BindingFlags.Instance | BindingFlags.Public, null,
             new[] { typeof(byte[]), typeof(byte[]), typeof(string), typeof(string), typeof(string), typeof(string) }, null);
         var stageDlssnrWithSrcMethod = updType.GetMethod("StageDlssnrZips", BindingFlags.Instance | BindingFlags.Public, null,
