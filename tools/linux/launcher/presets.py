@@ -18,6 +18,7 @@ from typing import Optional
 
 _HEADER_RE = re.compile(r"^\s*\[([^\]]+)\]\s*(?:[;#].*)?$")
 _ASSIGN_RE = re.compile(r"^(\s*)([^=;#]+?)(\s*=\s*)([^;#]*)(.*)$")
+_SPATIAL_COMPRESSION = "nrspatialcompression"
 
 _RENODX_KEYS = {
     "NeuralUplift", "NRHookPoint", "NRIntensity", "NRStyle", "NRLocalTone", "NRLocalStructure",
@@ -45,7 +46,7 @@ _RENODX_KEYS = {
     "NRFeedMode", "NRPresentEncoding", "NRPresentWhiteNits", "NRPresentWhiteSource",
     "NRNormGovernor", "NRNormCutAware", "NRNormAttackStops", "NRNormReleaseStops",
     "NRNormSlewStops", "NRPresentGuides", "NRDepthMode", "NRMVecScaleX", "NRMVecScaleY",
-    "NROutputRect", "NRPresentFrames", "NRPresentFgSource",
+    "NROutputRect", "NRPresentFrames", "NRPresentFgSource", "NRSpatialCompression",
 }
 
 _WILSJO_KEYS = {
@@ -107,6 +108,7 @@ CATEGORIES = (
     {"id": 'fallendoll', "labelZh": '堕落玩偶', "labelEn": 'Fallen Doll'},
     {"id": 'witcher3', "labelZh": '巫师 3', "labelEn": 'The Witcher 3'},
     {"id": 'pbz', "labelZh": '影之刃零', "labelEn": 'Phantom Blade Zero'},
+    {"id": 'silver-palace', "labelZh": '白银之城', "labelEn": 'Silver Palace'},
 )
 
 _APPID_TO_CATEGORY = {
@@ -143,6 +145,10 @@ _PATH_AND_TITLE_TOKENS = (
     ("wutheringwaves", "wuwa"),
     ("鸣潮", "wuwa"),
     ("鳴潮", "wuwa"),
+    ("silver palace", "silver-palace"),
+    ("silverpalace", "silver-palace"),
+    ("白银之城", "silver-palace"),
+    ("白銀之城", "silver-palace"),
     ("neverness to everness", "nte"),
     ("nevernesstoeverness", "nte"),
     ("neverness-to-everness", "nte"),
@@ -1979,23 +1985,22 @@ def _load_filter_presets() -> tuple[dict, ...]:
     sources = json.loads(Path(__file__).with_name("web").joinpath("filter-presets.json").read_text(encoding="utf-8"))
     entries = []
     for source in sources:
-        universal = "tierZh" in source
         entries.append({
-            **source,
             "author": "Al菲比",
-            "badgeZh": "通用" if universal else "剧情CG",
-            "badgeEn": "General" if universal else "Cutscenes",
+            "badgeZh": "通用",
+            "badgeEn": "General",
             "modelTagZh": "SMALL",
             "modelTagEn": "SMALL",
             "subtitleZh": "",
             "subtitleEn": "",
             "summaryZh": "CC_SMALL_FP8",
             "summaryEn": "CC_SMALL_FP8",
-            "gameNoticeZh": "" if universal else "此预设为《鸣潮》剧情和拍照调校，完整效果还需要单独配置 CameraFilters。",
-            "gameNoticeEn": "" if universal else "Tuned for Wuthering Waves cutscenes and photos. Configure CameraFilters separately for the full effect.",
+            "gameNoticeZh": "",
+            "gameNoticeEn": "",
             "tipsZh": "",
             "tipsEn": "",
             "requiredModels": ("CC_SMALL_FP8.bin",),
+            **source,
         })
     return tuple(entries)
 
@@ -2339,6 +2344,12 @@ def apply_preset_bytes(existing: bytes, preset: dict) -> bytes:
     nl = "\r\n" if "\r\n" in text else "\n"
     by_section, layers = _parse_preset_source(preset["iniSource"])
     remaining = {k: (v[0], list(v[1])) for k, v in by_section.items()}
+    spatial_compression_scopes = {
+        layer for layer, entries in layers.items()
+        if any(key.casefold() == _SPATIAL_COMPRESSION for key, _ in entries)
+    }
+    if any(key.casefold() == _SPATIAL_COMPRESSION for key, _ in by_section.get("renodx", ("", []))[1]):
+        spatial_compression_scopes.add(0)
 
     out: list[str] = []
     layer_locals: dict[int, list[str]] = {}
@@ -2370,8 +2381,8 @@ def apply_preset_bytes(existing: bytes, preset: dict) -> bytes:
         if in_layer:
             am = _ASSIGN_RE.match(stripped)
             if am:
-                key = am.group(2).strip()
-                if key.casefold() not in _LAYER_FIELDS:
+                key = am.group(2).strip().casefold()
+                if key not in _LAYER_FIELDS or (key == _SPATIAL_COMPRESSION and layer_no not in spatial_compression_scopes):
                     layer_locals[layer_no].append(raw)
             else:
                 layer_locals[layer_no].append(raw)
@@ -2380,8 +2391,8 @@ def apply_preset_bytes(existing: bytes, preset: dict) -> bytes:
         if section is not None:
             am = _ASSIGN_RE.match(stripped)
             if am:
-                key = am.group(2).strip()
-                if (section.casefold(), key.casefold()) in _GLOBAL_FIELDS:
+                key = am.group(2).strip().casefold()
+                if (section.casefold(), key) in _GLOBAL_FIELDS and (key != _SPATIAL_COMPRESSION or 0 in spatial_compression_scopes):
                     out.append(";" + stripped + (ending or nl))
                     continue
 

@@ -513,7 +513,7 @@ class TestApiSecurity(unittest.TestCase):
     def test_presets_api(self):
         status, info = self.c.call("/api/info")
         self.assertEqual(status, 200)
-        self.assertEqual(len(info["presets"]), 34)
+        self.assertEqual(len(info["presets"]), 35)
         self.assertTrue(len(info["presetCategories"]) >= 10)
         self.assertTrue(all(p["author"] == "Al菲比" for p in info["presets"]))
 
@@ -601,10 +601,35 @@ class TestApiSecurity(unittest.TestCase):
         ini.unlink()
         (folder / applied["backup"]).unlink()
 
+    def test_silver_palace_preset(self):
+        status, info = self.c.call("/api/info")
+        self.assertEqual(status, 200)
+        category = next(c for c in info["presetCategories"] if c["id"] == "silver-palace")
+        self.assertEqual((category["labelZh"], category["labelEn"]), ("白银之城", "Silver Palace"))
+        preset_id = "al-feibi-silver-palace-hyperreal"
+        pr = next(pr for pr in info["presets"] if pr["id"] == preset_id)
+        self.assertEqual((pr["category"], pr["tierZh"]), ("silver-palace", None))
+        self.assertEqual(pr["requiredModels"], ["CC_SMALL_FP8.bin"])
+
+        status, raw = self.c.call("/api/preset/export?preset=" + preset_id, raw=True)
+        self.assertEqual(status, 200)
+        self.assertRegex(raw, rb"Model\s*=\s*CC_SMALL_FP8\b")
+        self.assertRegex(raw, rb"\[Layer1\]\s+Enabled\s*=\s*1\s+Processing\s*=\s*wilsjo2\s+Placement\s*=\s*before")
+        self.assertRegex(raw, rb"\[Layer2\]\s+Enabled\s*=\s*1\s+Processing\s*=\s*RenoDX\s+Placement\s*=\s*before")
+        self.assertRegex(raw, rb"WorkingScale\s*=\s*0\.75\b")
+        base = b"[RenoDX]\nNRSpatialCompression=0\n[Layer2]\nNRSpatialCompression=0\n"
+        merged = presets.apply_preset_bytes(base, presets.get_preset(preset_id))
+        self.assertEqual(merged.count(b"NRSpatialCompression=0\n"), 1)
+        self.assertRegex(merged, rb"\[Layer2\][^\[]*\nNRSpatialCompression=1\n")
+        previous = presets.apply_preset_bytes(base, presets.get_preset("al-feibi-wuwa-cutscene"))
+        self.assertEqual(previous.count(b"NRSpatialCompression=0\n"), 2)
+
 
 class TestPresets(unittest.TestCase):
     def test_all_fifteen_presets_merge_and_metadata(self):
-        original = [pr for pr in presets.PRESETS if not pr.get("tierZh") and pr["id"] != "al-feibi-wuwa-cutscene"]
+        original = [pr for pr in presets.PRESETS if not pr.get("tierZh") and pr["id"] not in {
+            "al-feibi-wuwa-cutscene", "al-feibi-silver-palace-hyperreal",
+        }]
         self.assertEqual(len(original), 15)
         valid_cats = {c["id"] for c in presets.CATEGORIES} - {"all"}
         base = (
@@ -661,6 +686,8 @@ class TestPresets(unittest.TestCase):
         self.assertEqual(presets.detect_category({"id": "steam:1685960"}), "fallendoll")
         self.assertEqual(presets.detect_category({"appid": "292030"}), "witcher3")
         self.assertEqual(presets.detect_category({"appid": "4115450"}), "pbz")
+        self.assertEqual(presets.detect_category({"name": "白银之城"}), "silver-palace")
+        self.assertEqual(presets.detect_category({"exe": "/games/SilverPalace/Game.exe"}), "silver-palace")
         self.assertEqual(presets.detect_category({"exe": "/games/FallenDoll/Binaries/Win64/FallenDoll-Win64-Shipping.exe"}), "fallendoll")
         self.assertEqual(presets.detect_category({"exe": "/games/The Witcher 3/bin/x64_dx12/witcher3.exe"}), "witcher3")
         self.assertEqual(presets.detect_category({"exe": "/games/PBZ/PBZ.exe"}), "pbz")

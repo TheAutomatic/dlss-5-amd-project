@@ -24,6 +24,7 @@ namespace OptScalerNR.Launcher
         // kind: str, num, bool. "auto" is always accepted for num/bool.
         static readonly Field[] GlobalFields = BuildGlobal();
         static readonly Field[] LayerFields = BuildLayers();
+        const string SpatialCompression = "NRSpatialCompression";
         static Field F(string section, string key, string kind) { return new Field(section, key, kind); }
         static Field[] BuildGlobal()
         {
@@ -66,7 +67,7 @@ namespace OptScalerNR.Launcher
                 case "NRPass2FollowPass1": case "NRPass2AutoMask": case "NRPass3FollowPass1":
                 case "NRPass3AutoMask": case "NRPass4FollowPass1": case "NRPass4AutoMask":
                 case "NRLookMode": case "NRLookStabilizeDetail": case "NRNeuralFloorGuard":
-                case "NRNormCutAware":
+                case "NRNormCutAware": case SpatialCompression:
                 case "NRFastExtrapolationHaloLimit": case "NRFastFeedbackHaloLimit":
                 case "NRFastHybridHaloLimit":
                     return "bool";
@@ -128,7 +129,7 @@ namespace OptScalerNR.Launcher
                 "NRFeedMode", "NRPresentEncoding", "NRPresentWhiteNits", "NRPresentWhiteSource",
                 "NRNormGovernor", "NRNormCutAware", "NRNormAttackStops", "NRNormReleaseStops",
                 "NRNormSlewStops", "NRPresentGuides", "NRDepthMode", "NRMVecScaleX", "NRMVecScaleY",
-                "NROutputRect", "NRPresentFrames", "NRPresentFgSource"
+                "NROutputRect", "NRPresentFrames", "NRPresentFgSource", SpatialCompression
             };
         }
         static string[] WilsjoKeys()
@@ -654,8 +655,11 @@ namespace OptScalerNR.Launcher
             var decoded = Decode(code);
             var bySection = new Dictionary<string, List<Entry>>(StringComparer.OrdinalIgnoreCase);
             var layers = new SortedDictionary<int, List<Entry>>();
+            var spatialCompressionScopes = new HashSet<int>();
             foreach (var entry in decoded.Entries)
             {
+                if (string.Equals(entry.Key, SpatialCompression, StringComparison.OrdinalIgnoreCase))
+                    spatialCompressionScopes.Add(entry.Layer);
                 if (entry.Layer == 0) {
                     List<Entry> list;
                     if (!bySection.TryGetValue(entry.Section, out list)) bySection[entry.Section] = list = new List<Entry>();
@@ -706,14 +710,15 @@ namespace OptScalerNR.Launcher
                     if (assignment.Success) {
                         string key = assignment.Groups[2].Value.Trim();
                         // Drop old style values; keep local non-style keys (e.g. ToggleKey) and comments.
-                        if (FindField(LayerFields, "Layer", key) == null) layerLocals[layerNo].Add(raw);
+                        if (FindField(LayerFields, "Layer", key) == null || PreserveSpatialCompression(key, layerNo, spatialCompressionScopes))
+                            layerLocals[layerNo].Add(raw);
                     } else layerLocals[layerNo].Add(raw);
                     continue;
                 }
                 var globalAssignment = section == null ? Match.Empty : Assignment.Match(text);
                 if (globalAssignment.Success) {
                     string key = globalAssignment.Groups[2].Value.Trim();
-                    if (FindField(GlobalFields, section, key) != null) {
+                    if (FindField(GlobalFields, section, key) != null && !PreserveSpatialCompression(key, 0, spatialCompressionScopes)) {
                         output.Append(';').Append(text).Append(ending.Length > 0 ? ending : nl);
                         continue;
                     }
@@ -758,6 +763,10 @@ namespace OptScalerNR.Launcher
                 foreach (var entry in layers[number]) output.Append(entry.Key).Append('=').Append(entry.Value).Append(nl);
             }
             return doc.Bytes(output.ToString());
+        }
+        static bool PreserveSpatialCompression(string key, int layer, HashSet<int> importedScopes)
+        {
+            return string.Equals(key, SpatialCompression, StringComparison.OrdinalIgnoreCase) && !importedScopes.Contains(layer);
         }
         static string Newline(string text)
         { return text.Contains("\r\n") ? "\r\n" : text.Contains("\n") ? "\n" : text.Contains("\r") ? "\r" : Environment.NewLine; }

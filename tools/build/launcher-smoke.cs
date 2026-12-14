@@ -1791,14 +1791,27 @@ static class LauncherSmoke
         Check((string)Member(asiStore, "RootDirectory") != (string)Member(optiStore, "RootDirectory"), "profile stores have independent folders");
         var builtInType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.BuiltInAsiPresets", true);
         var builtInPresets = (Array)builtInType.GetField("All").GetValue(null);
-        Check(builtInPresets.Length == 34, "fifteen original presets, eighteen universal variants and one cutscene preset registered");
+        Check(builtInPresets.Length == 35, "fifteen original presets, eighteen universal variants, a cutscene preset and a Silver Palace preset registered");
         var shareType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.MochizukiShareCode", true);
         var decodeMethod = shareType.GetMethod("Decode", new[] { typeof(string) });
+        var applyMethod = shareType.GetMethod("Apply", new[] { typeof(byte[]), typeof(string) });
+        var compressionBaseline = System.Text.Encoding.UTF8.GetBytes("[RenoDX]\nNRSpatialCompression=0\n[Layer2]\nNRSpatialCompression=0\n");
         foreach (var presetObj in builtInPresets)
         {
             var code = (string)presetObj.GetType().GetMethod("GetShareCode").Invoke(presetObj, null);
             var decoded = decodeMethod.Invoke(null, new object[] { code });
-            Check(decoded != null && !string.IsNullOrEmpty(code), "built-in preset encodes/decodes cleanly: " + presetObj.GetType().GetField("Id").GetValue(presetObj));
+            var presetId = (string)presetObj.GetType().GetField("Id").GetValue(presetObj);
+            Check(decoded != null && !string.IsNullOrEmpty(code), "built-in preset encodes/decodes cleanly: " + presetId);
+            if (presetId == "al-feibi-silver-palace-hyperreal" || presetId == "al-feibi-wuwa-cutscene")
+            {
+                var merged = System.Text.Encoding.UTF8.GetString((byte[])applyMethod.Invoke(null, new object[] { compressionBaseline, code }));
+                var layer2 = merged.Substring(merged.IndexOf("[Layer2]", StringComparison.Ordinal));
+                var enabled = presetId == "al-feibi-silver-palace-hyperreal";
+                Check(layer2.Contains("NRSpatialCompression=" + (enabled ? "1" : "0") + "\n") &&
+                    (!enabled || !layer2.Contains("NRSpatialCompression=0\n")) &&
+                    merged.Substring(0, merged.IndexOf("[Layer2]", StringComparison.Ordinal)).Contains("NRSpatialCompression=0\n"),
+                    "Layer2 spatial compression merge: " + presetId);
+            }
         }
         var detectCat = builtInType.GetMethod("DetectCategory", new[] { typeof(string), typeof(string), typeof(string), typeof(string) });
         Check((string)detectCat.Invoke(null, new object[] { "3513350", "", "", "" }) == "wuwa", "DetectCategory matches WuWa by Steam AppID");
@@ -1816,8 +1829,10 @@ static class LauncherSmoke
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Games\SomeOtherUEGame\Client-Win64-Shipping.exe", @"D:\Games\SomeOtherUEGame", "Some Other Game" }) == "", "DetectCategory does not false-match generic Client-Win64-Shipping.exe");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\鸣潮\Wuthering Waves Game\Client-Win64-Shipping.exe", @"D:\鸣潮", "鸣潮" }) == "wuwa", "DetectCategory matches WuWa CN by path/title");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\影之刃零\Game.exe", @"D:\影之刃零", "影之刃零" }) == "pbz", "DetectCategory matches Phantom Blade Zero CN by path/title");
+        Check((string)detectCat.Invoke(null, new object[] { "", "", "", "白银之城" }) == "silver-palace", "DetectCategory matches Silver Palace by localized title");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\SilverPalace\Game.exe", "", "" }) == "silver-palace", "DetectCategory matches Silver Palace by path");
         var presetLibBtn = (Button)Find("PresetLibraryButton");
-        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("17"), "PresetLibraryButton visible with 17 preset cards");
+        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("18"), "PresetLibraryButton visible with 18 preset cards");
         Check(((ComboBox)Find("IniProfileCombo")).Items.Count == 2 && ((ComboBox)Find("AsiProfileCombo")).Items.Count == 2, "both profile dropdowns stay pure (current + user profiles)");
         var changed = "[NR]\r\nEnabled=false\r\n";
         File.WriteAllText(asi, changed);

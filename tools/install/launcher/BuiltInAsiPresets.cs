@@ -103,7 +103,8 @@ namespace OptScalerNR.Launcher
             new PresetCategory("wwm", "燕云十六声", "Where Winds Meet"),
             new PresetCategory("fallendoll", "堕落玩偶", "Fallen Doll"),
             new PresetCategory("witcher3", "巫师 3", "The Witcher 3"),
-            new PresetCategory("pbz", "影之刃零", "Phantom Blade Zero")
+            new PresetCategory("pbz", "影之刃零", "Phantom Blade Zero"),
+            new PresetCategory("silver-palace", "白银之城", "Silver Palace")
         };
 
         // O(1) lookup tables for exact Steam AppIDs and game-exclusive EXE names (CN + Global).
@@ -146,6 +147,10 @@ namespace OptScalerNR.Launcher
             new KeyValuePair<string, string>("wutheringwaves", "wuwa"),
             new KeyValuePair<string, string>("鸣潮", "wuwa"),
             new KeyValuePair<string, string>("鳴潮", "wuwa"),
+            new KeyValuePair<string, string>("silver palace", "silver-palace"),
+            new KeyValuePair<string, string>("silverpalace", "silver-palace"),
+            new KeyValuePair<string, string>("白银之城", "silver-palace"),
+            new KeyValuePair<string, string>("白銀之城", "silver-palace"),
             new KeyValuePair<string, string>("neverness to everness", "nte"),
             new KeyValuePair<string, string>("nevernesstoeverness", "nte"),
             new KeyValuePair<string, string>("neverness-to-everness", "nte"),
@@ -1885,6 +1890,10 @@ namespace OptScalerNR.Launcher
             [DataMember(Name = "titleEn")] public string TitleEn;
             [DataMember(Name = "tierZh")] public string TierZh;
             [DataMember(Name = "tierEn")] public string TierEn;
+            [DataMember(Name = "badgeZh")] public string BadgeZh;
+            [DataMember(Name = "badgeEn")] public string BadgeEn;
+            [DataMember(Name = "gameNoticeZh")] public string GameNoticeZh;
+            [DataMember(Name = "gameNoticeEn")] public string GameNoticeEn;
             [DataMember(Name = "iniSource")] public string IniSource;
         }
 
@@ -1896,12 +1905,10 @@ namespace OptScalerNR.Launcher
                 var sources = (FilterPresetSource[])new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(FilterPresetSource[])).ReadObject(stream);
                 foreach (var source in sources)
                 {
-                    bool universal = source.TierZh != null;
                     presets.Add(new BuiltInAsiPreset(source.Id, source.Category, "Al菲比",
-                        universal ? "通用" : "剧情CG", universal ? "General" : "Cutscenes",
+                        source.BadgeZh ?? "通用", source.BadgeEn ?? "General",
                         "SMALL", "SMALL", source.TitleZh, source.TitleEn, "", "",
-                        universal ? "" : "此预设为《鸣潮》剧情和拍照调校，完整效果还需要单独配置 CameraFilters。",
-                        universal ? "" : "Tuned for Wuthering Waves cutscenes and photos. Configure CameraFilters separately for the full effect.",
+                        source.GameNoticeZh, source.GameNoticeEn,
                         "", "", source.IniSource, source.TierZh, source.TierEn));
                 }
             }
