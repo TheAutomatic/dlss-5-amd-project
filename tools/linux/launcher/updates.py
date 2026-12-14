@@ -896,6 +896,10 @@ class _WatchedHTTPSHandler(urllib.request.HTTPSHandler):
         watchdog = self.watchdog
 
         class Connection(http.client.HTTPSConnection):
+            def _tunnel(self):
+                watchdog.transfer.bind(self.sock)
+                super()._tunnel()
+
             def connect(self):
                 super().connect()
                 watchdog.transfer.bind(self.sock)

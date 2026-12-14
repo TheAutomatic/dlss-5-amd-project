@@ -699,6 +699,12 @@ class TestPresets(unittest.TestCase):
 
 class TestUpdates(unittest.TestCase):
     def test_cancel_interrupts_http_proxy_connect(self):
+        self._assert_cancel_interrupts_http_proxy_connect(system=False)
+
+    def test_cancel_interrupts_authenticated_system_proxy_connect(self):
+        self._assert_cancel_interrupts_http_proxy_connect(system=True)
+
+    def _assert_cancel_interrupts_http_proxy_connect(self, system):
         transfer = updates.UpdateTransfer()
         with socket.socket() as proxy:
             proxy.bind(("127.0.0.1", 0))
@@ -716,20 +722,26 @@ class TestUpdates(unittest.TestCase):
                             return
                         request.extend(chunk)
                     transfer.cancel()
-                    observed.append(conn.recv(1))
+                    observed.append((bytes(request), conn.recv(1)))
 
             worker = threading.Thread(target=wait_for_connect)
             worker.start()
             try:
-                with self.assertRaises(updates.DownloadCancelled):
+                port = proxy.getsockname()[1]
+                config = {"mode": "system"} if system else {"mode": "http", "host": "127.0.0.1", "port": port}
+                with patch.object(urllib.request, "getproxies", return_value={
+                    "https": f"http://user:pass@127.0.0.1:{port}",
+                }), patch.object(urllib.request, "proxy_bypass", return_value=False), self.assertRaises(updates.DownloadCancelled):
                     updates._http_get_bytes(
                         "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v1/test.zip",
                         updates.MAX_DLSSNR_ARCHIVE_BYTES, timeout=None, transfer=transfer,
-                        proxy={"mode": "http", "host": "127.0.0.1", "port": proxy.getsockname()[1]},
+                        proxy=config,
                     )
             finally:
                 worker.join(3)
-            self.assertEqual(observed, [b""])
+            self.assertEqual([eof for _, eof in observed], [b""])
+            if system:
+                self.assertIn(b"proxy-authorization: basic dxnlcjpwyxnz\r\n", observed[0][0].lower())
 
     def test_cancel_interrupts_blocked_download_without_mirror_fallback(self):
         transfer = updates.UpdateTransfer()
