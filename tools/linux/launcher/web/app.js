@@ -153,7 +153,7 @@ const STR = {
     upd_pr_title: 'Preset Library (Al菲比)',
     upd_pr_meta: '{n} presets · rev {rev}', upd_pr_override: 'Hot-updated · {n} presets · rev {rev}',
     upd_pr_avail: 'Update · rev {rev}',
-    upd_btn: 'Update', upd_btn_idle: 'Check', upd_updating: 'Updating…', upd_reset: 'Reset',
+    upd_btn: 'Update', upd_btn_idle: 'Check', upd_updating: 'Updating…', upd_reset: 'Reset', upd_cancelled: 'Update download cancelled.',
     upd_inline_upd: 'Update', upd_inline_preset: 'New', upd_inline_tip: 'Update available · Open Settings',
     upd_alerts_lbl: 'Update alerts', upd_alerts_all: 'All on', upd_alerts_part: '{n}/5 on', upd_alerts_off: 'Off',
     upd_al_launcher: 'Launcher', upd_al_data: 'Presets & online data', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OtterRR', upd_al_cf: 'CameraFilters',
@@ -327,7 +327,7 @@ const STR = {
     upd_pr_title: '内置预设库 (Al菲比)',
     upd_pr_meta: '{n} 套预设 · rev {rev}', upd_pr_override: '已热更新 · {n} 套预设 · rev {rev}',
     upd_pr_avail: '新预设 · rev {rev}',
-    upd_btn: '更新', upd_btn_idle: '检查', upd_updating: '更新中…', upd_reset: '还原',
+    upd_btn: '更新', upd_btn_idle: '检查', upd_updating: '更新中…', upd_reset: '还原', upd_cancelled: '已取消更新下载。',
     upd_inline_upd: '可更新', upd_inline_preset: '新预设', upd_inline_tip: '有可用更新 · 点击打开设置',
     upd_alerts_lbl: '更新提醒项目', upd_alerts_all: '全部开启', upd_alerts_part: '已选 {n}/5', upd_alerts_off: '已关闭',
     upd_al_launcher: '启动器本体', upd_al_data: '预设库与热更资料', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OtterRR', upd_al_cf: 'CameraFilters',
@@ -420,7 +420,7 @@ const S = {
   info: null, games: [], loaded: false, scanning: false, selId: null, search: '',
   lang: 'en', themePref: 'system', forms: {}, job: null, jobLines: [], handled: new Set(), firstJobEvent: true,
   flash: {}, dialog: null, stopped: false, connected: true, status: null,
-  updates: null, updChecking: false, updBusy: '', alertsOpen: false, netOpen: false, mirrorDraft: '',
+  updates: null, updChecking: false, updBusy: '', updTransfer: null, alertsOpen: false, netOpen: false, mirrorDraft: '',
   proxyModeDraft: 'system', proxyHostDraft: '', proxyPortDraft: '',
   sourcesOpen: false, manifestDraft: '', dnrSrcModeDraft: '', dnrSrcCustomDraft: '', cfSrcModeDraft: '', cfSrcCustomDraft: '',
 };
@@ -1101,6 +1101,10 @@ function updatesCardHtml() {
   const autoOn = set.autoCheckUpdates !== false;
   const preOn = typeof set.includePrerelease === 'boolean' ? set.includePrerelease : !!info.effectiveIncludePrerelease;
   const updDisabled = S.updChecking || !!S.updBusy || busy();
+  const transferButton = (target, action) => S.updTransfer && S.updBusy === target
+    ? `data-act="upd-cancel" ${S.updTransfer.active && !S.updTransfer.cancelling ? '' : 'disabled'}`
+    : `data-act="${action}" ${updDisabled ? 'disabled' : ''}`;
+  const transferLabel = (target, label) => S.updTransfer && S.updBusy === target ? t('cancel') : label;
 
   const availCount = [dnr, orr, cf, rtx, pr, op].filter((x) => x && x.updateAvailable).length;
 
@@ -1144,7 +1148,7 @@ function updatesCardHtml() {
       const resetLink = comp.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="${key}" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
       const btnCls = comp.updateAvailable ? 'btn sm' : 'btn sm upd-idle';
       const btnLbl = busyThis ? t('upd_updating') : (comp.updateAvailable ? t('upd_btn') : t('upd_btn_idle'));
-      ctl = `${resetLink}<button class="${btnCls}" data-act="upd-apply" data-target="${key}" ${updDisabled ? 'disabled' : ''}>${esc(btnLbl)}</button>`;
+      ctl = `${resetLink}<button class="${btnCls}" ${transferButton(key, 'upd-apply')} data-target="${key}">${esc(transferLabel(key, btnLbl))}</button>`;
     }
     return `<div class="upd-item"><div><div class="t">${esc(t(titleKey))}</div><div class="d" title="${esc(metaTipStr)}">${metaHtml}</div></div><div class="upd-item-ctl">${ctl}</div></div>`;
   };
@@ -1193,7 +1197,7 @@ function updatesCardHtml() {
     const resetLink = op.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="optipatcher" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
     const btnCls = op.updateAvailable ? 'btn sm' : 'btn sm upd-idle';
     const btnLbl = busyOp ? t('upd_updating') : (op.updateAvailable ? t('upd_btn') : t('upd_btn_idle'));
-    opCtl = `${resetLink}<button class="${btnCls}" data-act="upd-apply" data-target="optipatcher" ${updDisabled ? 'disabled' : ''}>${esc(btnLbl)}</button>`;
+    opCtl = `${resetLink}<button class="${btnCls}" ${transferButton('optipatcher', 'upd-apply')} data-target="optipatcher">${esc(transferLabel('optipatcher', btnLbl))}</button>`;
   }
 
   // Zone 1 solo primary CTA (Monochrome Ink; Check/Refresh lives cleanly in the section heading)
@@ -1201,7 +1205,7 @@ function updatesCardHtml() {
   const launcherCtl = lu.available && lu.latest
     ? `<div class="upd-actions">
         ${lu.canSelfUpdate
-          ? `<button class="btn sm upd-cta" data-act="upd-self-update" ${updDisabled ? 'disabled' : ''}>${esc(busySelf ? t('upd_updating') : t('upd_now'))}</button>`
+          ? `<button class="btn sm upd-cta" ${transferButton('launcher', 'upd-self-update')}>${esc(transferLabel('launcher', busySelf ? t('upd_updating') : t('upd_now')))}</button>`
           : `<button class="btn sm upd-cta" data-act="upd-download" data-tag="${esc(lu.tag || '')}">${esc(t('upd_download'))}</button>`}
       </div>`
     : '';
@@ -1286,12 +1290,14 @@ function updatesCardHtml() {
     <div class="row compact">${icon('layers')}<div class="t">${esc(t('upd_pre'))}</div>
       <div class="ctl"><button class="switch" role="switch" aria-checked="${preOn}" data-act="upd-toggle-pre"><span class="lbl">${esc(preOn ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
     <div class="upd-subhead"><span>${esc(t('upd_hot_head'))}</span>
-      <button class="${allBtnCls}" data-act="upd-apply-all" ${updDisabled ? 'disabled' : ''}>${icon('refresh', 'sm')}${esc(allLabel)}</button></div>
+      <button class="${allBtnCls}" ${transferButton('all', 'upd-apply-all')}>${icon('refresh', 'sm')}${esc(transferLabel('all', allLabel))}</button></div>
+    ${S.updTransfer ? `<div class="upd-item"><label class="d" for="update-download-progress">${esc(t('upd_updating'))}</label>
+      <progress id="update-download-progress" ${S.updTransfer.total > 0 ? `max="${S.updTransfer.total}" value="${S.updTransfer.received}"` : ''}></progress></div>` : ''}
     ${compRow('dlssnr', 'upd_dnr_title', dnr, false)}
     ${compRow('openrr', 'upd_orr_title', orr, true)}
     ${compRow('cameraFilters', 'upd_cf_title', cf, true)}
     ${compRow('rtxRemixMc', 'upd_rtx_mc_title', rtx, true)}
-    <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d" title="${esc(prMetaTip)}">${prMetaHtml}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" data-act="upd-apply" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(prBtnLbl)}</button></div></div>
+    <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d" title="${esc(prMetaTip)}">${prMetaHtml}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" ${transferButton('presetsOverlay', 'upd-apply')} data-target="presetsOverlay">${esc(transferLabel('presetsOverlay', prBtnLbl))}</button></div></div>
     <div class="upd-item"><div><div class="t">${esc(t('upd_op_title'))}</div><div class="d" title="${esc(opMetaTip)}">${opMetaHtml}</div></div><div class="upd-item-ctl">${opCtl}</div></div>
     <button class="upd-disc-toggle" id="btn-upd-alerts" data-act="upd-alerts-toggle" aria-expanded="${S.alertsOpen}">
       <span class="upd-disc-lbl">${chevronSvg}<span>${esc(t('upd_alerts_lbl'))}</span></span>
@@ -1612,6 +1618,39 @@ async function copyText(text) {
   toast(t('copied'));
 }
 
+function beginUpdateTransfer(target) {
+  const transfer = { id: crypto.randomUUID(), active: false, cancelling: false, received: 0, total: 0 };
+  S.updBusy = target;
+  S.updTransfer = transfer;
+  renderDialog();
+  transfer.timer = setInterval(async () => {
+    try {
+      const r = await api('/api/updates/progress?id=' + encodeURIComponent(transfer.id));
+      if (S.updTransfer !== transfer || !r.active) return;
+      Object.assign(transfer, r);
+      const cancel = $('[data-act="upd-cancel"]');
+      if (cancel) cancel.disabled = transfer.cancelling;
+      const progress = $('#update-download-progress');
+      if (progress) {
+        if (r.total > 0) {
+          progress.max = r.total;
+          progress.value = r.received;
+        } else {
+          progress.removeAttribute('value');
+        }
+      }
+    } catch (e) { /* A failed poll does not interrupt the update. */ }
+  }, 350);
+  return transfer.id;
+}
+
+function endUpdateTransfer() {
+  clearInterval(S.updTransfer.timer);
+  S.updTransfer = null;
+  S.updBusy = '';
+  renderDialog();
+}
+
 const ACT = {
   async select(el) { S.selId = el.dataset.id; renderLibrary(); renderDetail(); $('#detail').scrollTop = 0; },
   async rescan() { await loadGames(true); },
@@ -1629,9 +1668,13 @@ const ACT = {
   },
   async 'upd-self-update'() {
     if (S.updBusy) return;
-    S.updBusy = 'launcher'; renderDialog();
+    const transferId = beginUpdateTransfer('launcher');
     try {
-      const r = await api('/api/updates/self-update', {});
+      const r = await api('/api/updates/self-update', { transferId });
+      if (r.cancelled) { endUpdateTransfer(); toast(t('upd_cancelled')); return; }
+      clearInterval(S.updTransfer.timer);
+      S.updTransfer = null;
+      renderDialog();
       toast(t('upd_restarting'));
       if (r && r.restarting) {
         // Poll until the restarted launcher is back on the same port + token, then reload cleanly
@@ -1651,8 +1694,20 @@ const ACT = {
       }
     } catch (e) {
       toast(errText(e), true);
-      S.updBusy = '';
+      endUpdateTransfer();
+    }
+  },
+  async 'upd-cancel'() {
+    const transfer = S.updTransfer;
+    if (!transfer || !transfer.active || transfer.cancelling) return;
+    transfer.cancelling = true;
+    renderDialog();
+    try {
+      await api('/api/updates/cancel', { transferId: transfer.id });
+    } catch (e) {
+      transfer.cancelling = false;
       renderDialog();
+      toast(errText(e), true);
     }
   },
   async 'upd-toggle-auto'() {
@@ -1683,9 +1738,9 @@ const ACT = {
     if (!target || S.updBusy || S.updChecking) return;
     const item = ((S.updates && S.updates.items) || {})[target] || {};
     const forceCheck = !item.updateAvailable || target === 'optipatcher';
-    S.updBusy = target; renderDialog();
+    const transferId = beginUpdateTransfer(target);
     try {
-      const r = await api('/api/updates/apply', { target, forceCheck });
+      const r = await api('/api/updates/apply', { target, forceCheck, transferId });
       S.updates = r.updates || S.updates;
       if (S.info) {
         S.info.updates = S.updates;
@@ -1693,15 +1748,15 @@ const ACT = {
         if (Array.isArray(r.presetCategories)) S.info.presetCategories = r.presetCategories;
       }
       renderUpdatePill(); renderDetail();
-      toast(r.updated && r.updated.length ? t('upd_toast_n', { n: r.updated.length }) : t('upd_toast_none'));
+      toast(r.cancelled ? t('upd_cancelled') : r.updated && r.updated.length ? t('upd_toast_n', { n: r.updated.length }) : t('upd_toast_none'));
     } catch (e) { toast(errText(e), true); }
-    finally { S.updBusy = ''; renderDialog(); }
+    finally { endUpdateTransfer(); }
   },
   async 'upd-apply-all'() {
     if (S.updBusy || S.updChecking) return;
-    S.updBusy = 'all'; renderDialog();
+    const transferId = beginUpdateTransfer('all');
     try {
-      const r = await api('/api/updates/apply', { target: 'all', forceCheck: true });
+      const r = await api('/api/updates/apply', { target: 'all', forceCheck: true, transferId });
       S.updates = r.updates || S.updates;
       if (S.info) {
         S.info.updates = S.updates;
@@ -1711,11 +1766,12 @@ const ACT = {
       renderUpdatePill(); renderDetail();
       const n = (r.updated || []).length;
       const errKeys = Object.keys(r.errors || {});
-      if (n > 0) toast(t('upd_toast_n', { n }));
+      if (r.cancelled) toast(t('upd_cancelled'));
+      else if (n > 0) toast(t('upd_toast_n', { n }));
       else if (errKeys.length) toast(r.errors[errKeys[0]], true);
       else toast(t('upd_toast_none'));
     } catch (e) { toast(errText(e), true); }
-    finally { S.updBusy = ''; renderDialog(); }
+    finally { endUpdateTransfer(); }
   },
   async 'upd-reset'(el) {
     const target = el.dataset.target || '';

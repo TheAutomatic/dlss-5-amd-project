@@ -22,6 +22,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import ssl
 import struct
@@ -697,6 +698,42 @@ class TestPresets(unittest.TestCase):
 
 
 class TestUpdates(unittest.TestCase):
+    def test_cancel_interrupts_blocked_download_without_mirror_fallback(self):
+        transfer = updates.UpdateTransfer()
+        reading = threading.Event()
+
+        with tempfile.TemporaryDirectory() as td:
+            reader, writer = socket.socketpair()
+            with reader, writer:
+                reader.settimeout(3)
+
+                def open_response(*args, watchdog, **kwargs):
+                    watchdog.transfer.bind(reader)
+                    watchdog.set_length(1024)
+                    watchdog.record(128)
+                    reading.set()
+                    return 200, {}, reader.recv(1024)
+
+                def cancel():
+                    if reading.wait(2):
+                        transfer.cancel()
+
+                worker = threading.Thread(target=cancel)
+                worker.start()
+                try:
+                    mgr = updates.UpdateManager(Path(td), None)
+                    with patch.object(updates, "_open_https_once", side_effect=open_response) as request:
+                        with self.assertRaises(updates.DownloadCancelled):
+                            mgr._download_with_fallback(
+                                "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v1/test.zip",
+                                updates.MAX_DLSSNR_ARCHIVE_BYTES, None, "https://mirror.example", {"mode": "direct"},
+                                transfer=transfer,
+                            )
+                        request.assert_called_once()
+                    self.assertEqual(transfer.progress, (128, 1024))
+                finally:
+                    worker.join()
+
     def test_semver_natural_prerelease_order(self):
         ordered = ["2.1.0", "2.1.1-dev", "2.1.1-alpha4", "2.1.1-alpha10", "2.1.1-beta1", "2.1.1-rc1", "2.1.1", "2.1.2-alpha1"]
         for i in range(len(ordered) - 1):
@@ -988,6 +1025,18 @@ class TestUpdates(unittest.TestCase):
                 with fixture.app.operation():
                     status, result = fixture.client.call("/api/install", {})
                     self.assertEqual((status, result["error"]), (409, "busy"))
+                with fixture.app.update_operation("test-transfer") as transfer:
+                    transfer.progress = (128, 1024)
+                    _, progress = fixture.client.call("/api/updates/progress?id=test-transfer")
+                    self.assertEqual(progress, {"active": True, "received": 128, "total": 1024})
+                    _, result = fixture.client.call("/api/updates/cancel", {"transferId": "other-transfer"})
+                    self.assertFalse(result["ok"])
+                    _, result = fixture.client.call("/api/updates/cancel", {"transferId": "test-transfer"})
+                    self.assertTrue(result["ok"])
+                    with self.assertRaises(updates.DownloadCancelled):
+                        transfer.check()
+                _, progress = fixture.client.call("/api/updates/progress?id=test-transfer")
+                self.assertFalse(progress["active"])
                 fixture.app.jobs.start("install", None, {}, runner=lambda _: (release.wait(5), 0)[1])
                 status, result = fixture.client.call("/api/updates/reset", {"target": "dlssnr"})
                 self.assertEqual((status, result["error"]), (409, "busy"))
@@ -1077,17 +1126,20 @@ class TestUpdates(unittest.TestCase):
         self.assertTrue(s4.startswith(b"\x04\x01\x01\xbb\x00\x00\x00\x01\x00github.com\x00"))
         s5 = updates._build_socks5_connect_request("github.com", 443)
         self.assertEqual(s5, b"\x05\x01\x00\x03\x0agithub.com\x01\xbb")
-        # DownloadWatchdog enforces both total deadline and low-speed (<16 KB/s for 15s) stall breaker
-        wd_ok = updates._DownloadWatchdog(60.0, enable_stall=True, stall_window_s=15.0, min_bytes_per_sec=16384.0)
-        wd_ok.check_elapsed(15.0, 512 * 1024)
-        wd_ok.check_elapsed(30.0, 512 * 1024)
-        wd_stall = updates._DownloadWatchdog(180.0, enable_stall=True, stall_window_s=15.0, min_bytes_per_sec=16384.0)
-        wd_stall.check_elapsed(10.0, 4096)
+        required = 420 * 16 * 1024
+        wd_ok = updates._DownloadWatchdog(None)
+        wd_ok.check_elapsed(1.0, required)
+        wd_ok.check_elapsed(420.0, 0)
+        wd_ok.check_elapsed(420.5, 0)
         with self.assertRaises(TimeoutError):
-            wd_stall.check_elapsed(15.0, 4096)
-        wd_total = updates._DownloadWatchdog(60.0, enable_stall=True, stall_window_s=15.0, min_bytes_per_sec=16384.0)
+            wd_ok.check_elapsed(421.0, 0)
+        wd_stall = updates._DownloadWatchdog(None)
+        wd_stall.check_elapsed(419.9, required - 1)
         with self.assertRaises(TimeoutError):
-            wd_total.check_elapsed(60.1, 10 * 1024 * 1024)
+            wd_stall.check_elapsed(420.0, 0)
+        wd_total = updates._DownloadWatchdog(15.0)
+        with self.assertRaises(TimeoutError):
+            wd_total.check_elapsed(15.1, 10 * 1024 * 1024)
 
     def test_stage2_component_hot_updates_and_launcher_self_update(self):
         import io as _io

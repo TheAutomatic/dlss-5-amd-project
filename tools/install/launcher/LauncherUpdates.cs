@@ -1931,61 +1931,75 @@ namespace OptScalerNR.Launcher
         internal sealed class DownloadWatchdog
         {
             readonly int _totalTimeoutMs;
-            readonly bool _enableStallCheck;
-            readonly int _stallWindowMs;
-            readonly long _minBytesPerSec;
-            readonly Stopwatch _sw;
-            long _totalBytes;
-            long _windowStartMs;
-            long _windowStartBytes;
+            const int StallWindowMs = 420000;
+            const long MinBytesPerSecond = 16L * 1024;
+            readonly Stopwatch _sw = Stopwatch.StartNew();
+            readonly Queue<KeyValuePair<long, long>> _samples = new Queue<KeyValuePair<long, long>>();
+            readonly object _lock = new object();
+            readonly CancellationToken _cancellation;
+            long _windowBytes;
+            TimeoutException _error;
 
-            public DownloadWatchdog(int totalTimeoutMs, bool enableStallCheck)
-                : this(totalTimeoutMs, enableStallCheck, 15000, 16384)
+            public DownloadWatchdog(int totalTimeoutMs, CancellationToken cancellation)
             {
+                _totalTimeoutMs = totalTimeoutMs;
+                _cancellation = cancellation;
             }
 
-            public DownloadWatchdog(int totalTimeoutMs, bool enableStallCheck, int stallWindowMs, long minBytesPerSec)
-            {
-                _totalTimeoutMs = Math.Max(1000, totalTimeoutMs);
-                _enableStallCheck = enableStallCheck;
-                _stallWindowMs = Math.Max(1000, stallWindowMs);
-                _minBytesPerSec = Math.Max(1, minBytesPerSec);
-                _sw = Stopwatch.StartNew();
-            }
-
-            public int TotalTimeoutMs { get { return _totalTimeoutMs; } }
+            public bool HasDeadline { get { return _totalTimeoutMs > 0; } }
             public long ElapsedMs { get { return _sw.ElapsedMilliseconds; } }
 
             public int RemainingMs()
             {
-                var rem = _totalTimeoutMs - (int)_sw.ElapsedMilliseconds;
-                if (rem <= 0)
-                    throw new TimeoutException("Download timed out after " + (_totalTimeoutMs / 1000).ToString(CultureInfo.InvariantCulture) + "s; check proxy or GitHub mirror.");
-                return rem;
+                var elapsed = ElapsedMs;
+                CheckElapsed(elapsed, 0);
+                return HasDeadline ? _totalTimeoutMs - (int)elapsed : int.MaxValue;
             }
 
             public void Record(long deltaBytes)
             {
-                CheckElapsed(_sw.ElapsedMilliseconds, deltaBytes);
+                lock (_lock) CheckElapsedCore(ElapsedMs, deltaBytes);
             }
 
             public void CheckElapsed(long elapsedMs, long deltaBytes)
             {
-                if (deltaBytes > 0) _totalBytes += deltaBytes;
-                if (elapsedMs > _totalTimeoutMs)
-                    throw new TimeoutException("Download timed out after " + (_totalTimeoutMs / 1000).ToString(CultureInfo.InvariantCulture) + "s; check proxy or GitHub mirror.");
-                if (_enableStallCheck)
+                lock (_lock) CheckElapsedCore(elapsedMs, deltaBytes);
+            }
+
+            void CheckElapsedCore(long elapsedMs, long deltaBytes)
+            {
+                _cancellation.ThrowIfCancellationRequested();
+                if (_error != null) throw _error;
+                if (HasDeadline)
                 {
-                    var winMs = elapsedMs - _windowStartMs;
-                    if (winMs >= _stallWindowMs)
-                    {
-                        var winBytes = _totalBytes - _windowStartBytes;
-                        if (winBytes * 1000L < _minBytesPerSec * winMs)
-                            throw new TimeoutException("Download stalled (< " + (_minBytesPerSec / 1024).ToString(CultureInfo.InvariantCulture) + " KB/s for " + (_stallWindowMs / 1000).ToString(CultureInfo.InvariantCulture) + "s); check proxy or GitHub mirror.");
-                        _windowStartMs = elapsedMs;
-                        _windowStartBytes = _totalBytes;
-                    }
+                    if (elapsedMs >= _totalTimeoutMs)
+                        _error = new TimeoutException("Download timed out after " + (_totalTimeoutMs / 1000).ToString(CultureInfo.InvariantCulture) + "s; check proxy or GitHub mirror.");
                 }
+                else
+                {
+                    if (deltaBytes > 0)
+                    {
+                        _samples.Enqueue(new KeyValuePair<long, long>(elapsedMs, deltaBytes));
+                        _windowBytes += deltaBytes;
+                    }
+                    var cutoff = elapsedMs - StallWindowMs;
+                    while (_samples.Count > 0 && _samples.Peek().Key <= cutoff)
+                        _windowBytes -= _samples.Dequeue().Value;
+                    if (cutoff >= 0 && _windowBytes * 1000 < MinBytesPerSecond * StallWindowMs)
+                        _error = new TimeoutException("Download stalled (< 16 KB/s for 420s); check proxy or GitHub mirror.");
+                }
+                if (_error != null) throw _error;
+            }
+
+            public Timer Monitor(Action abort)
+            {
+                var due = HasDeadline ? RemainingMs() : 1000;
+                return new Timer(delegate
+                {
+                    try { Record(0); }
+                    catch (TimeoutException) { abort(); }
+                    catch (OperationCanceledException) { }
+                }, null, due, HasDeadline ? Timeout.Infinite : 1000);
             }
         }
 
@@ -2014,7 +2028,6 @@ namespace OptScalerNR.Launcher
                     count = s.Read(buffer, 0, buffer.Length);
                     offset = 0;
                     if (count == 0) throw new IOException("Truncated chunked HTTP response.");
-                    if (watchdog != null) watchdog.Record(count);
                 };
                 Func<int> readByte = delegate { fill(); return buffer[offset++]; };
                 using (var output = new MemoryStream())
@@ -2047,6 +2060,7 @@ namespace OptScalerNR.Launcher
                             fill();
                             int n = Math.Min(remaining, count - offset);
                             output.Write(buffer, offset, n);
+                            if (watchdog != null) watchdog.Record(n);
                             offset += n;
                             remaining -= n;
                             ReportDownloadProgress(onProgress, output.Length, -1, ref lastReportMs, watchdog, false);
@@ -2110,7 +2124,7 @@ namespace OptScalerNR.Launcher
             }
         }
 
-        HttpFetchResult ExecuteTunnelHttpOnce(Uri targetUri, string method, int maxBytes, int socketTimeoutMs, string ifNoneMatch, UpdateProxyConfig proxy, DownloadWatchdog watchdog, Action<long, long> onProgress)
+        HttpFetchResult ExecuteTunnelHttpOnce(Uri targetUri, string method, int maxBytes, int socketTimeoutMs, string ifNoneMatch, UpdateProxyConfig proxy, DownloadWatchdog watchdog, Action<long, long> onProgress, CancellationToken cancellation)
         {
             var targetHost = targetUri.Host;
             var targetPort = targetUri.Port > 0 ? targetUri.Port : 443;
@@ -2118,11 +2132,11 @@ namespace OptScalerNR.Launcher
             if (targetHost.IndexOf('\r') >= 0 || targetHost.IndexOf('\n') >= 0 || pathQ.IndexOf('\r') >= 0 || pathQ.IndexOf('\n') >= 0)
                 throw new InvalidDataException("Invalid characters in request URL.");
 
-            var remMs = watchdog != null ? watchdog.RemainingMs() : socketTimeoutMs;
+            var remMs = watchdog.RemainingMs();
             var hopSockMs = Math.Min(socketTimeoutMs, remMs);
-            var timedOut = 0;
             var tcp = new TcpClient();
             Timer hardTimer = null;
+            CancellationTokenRegistration registration = default(CancellationTokenRegistration);
             try
             {
                 lock (_gate)
@@ -2132,11 +2146,9 @@ namespace OptScalerNR.Launcher
                 }
                 tcp.ReceiveTimeout = hopSockMs;
                 tcp.SendTimeout = hopSockMs;
-                hardTimer = new Timer(delegate
-                {
-                    Interlocked.Exchange(ref timedOut, 1);
-                    try { tcp.Close(); } catch { }
-                }, null, remMs, Timeout.Infinite);
+                Action abort = delegate { try { tcp.Close(); } catch { } };
+                registration = cancellation.Register(abort);
+                hardTimer = watchdog.Monitor(abort);
 
                 var ar = tcp.BeginConnect(proxy.Host, proxy.Port, null, null);
                 using (var connected = ar.AsyncWaitHandle)
@@ -2214,6 +2226,7 @@ namespace OptScalerNR.Launcher
                     innerSsl.Write(reqBytes, 0, reqBytes.Length);
                     innerSsl.Flush();
 
+                    if (!watchdog.HasDeadline) tcp.ReceiveTimeout = 0;
                     int status;
                     Dictionary<string, string> headers;
                     byte[] leftover;
@@ -2225,6 +2238,7 @@ namespace OptScalerNR.Launcher
                     byte[] body = null;
                     if (!string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase) && status == 200)
                         body = ReadHttpBody(innerSsl, headers, leftover, maxBytes, watchdog, onProgress);
+                    watchdog.Record(0);
                     return new HttpFetchResult { StatusCode = status, Body = body, ETag = etag ?? "", Location = loc ?? "" };
                 }
                 finally
@@ -2235,13 +2249,13 @@ namespace OptScalerNR.Launcher
             }
             catch
             {
-                if (Volatile.Read(ref timedOut) != 0 && watchdog != null)
-                    throw new TimeoutException("Download timed out after " + (watchdog.TotalTimeoutMs / 1000).ToString(CultureInfo.InvariantCulture) + "s; check proxy or GitHub mirror.");
+                watchdog.Record(0);
                 throw;
             }
             finally
             {
                 if (hardTimer != null) try { hardTimer.Dispose(); } catch { }
+                registration.Dispose();
                 try { tcp.Close(); } catch { }
                 lock (_gate) _activeTunnels.Remove(tcp);
             }
@@ -2257,13 +2271,13 @@ namespace OptScalerNR.Launcher
             return FetchHttps(url, method, maxBytes, timeoutMs, cleanMirror, ifNoneMatch, proxy, false, false, null);
         }
 
-        HttpFetchResult FetchHttps(string url, string method, int maxBytes, int timeoutMs, string cleanMirror, string ifNoneMatch, UpdateProxyConfig proxy, bool allowCustomOrigin, bool sameHostOnly = false, Action<long, long> onProgress = null)
+        HttpFetchResult FetchHttps(string url, string method, int maxBytes, int timeoutMs, string cleanMirror, string ifNoneMatch, UpdateProxyConfig proxy, bool allowCustomOrigin, bool sameHostOnly = false, Action<long, long> onProgress = null, CancellationToken cancellation = default(CancellationToken))
         {
             if (_disposed) throw new ObjectDisposedException("LauncherUpdateManager");
             var cleanProxy = proxy != null ? SanitizeProxy(proxy.Mode, proxy.Host, proxy.Port) : new UpdateProxyConfig { Mode = "system", Host = "", Port = 0 };
-            var totalBudgetMs = Math.Max(1000, timeoutMs);
-            var socketTimeoutMs = Math.Min(totalBudgetMs, 30000);
-            var watchdog = new DownloadWatchdog(totalBudgetMs, maxBytes > MaxJsonBytes);
+            var totalBudgetMs = timeoutMs == 0 ? 0 : Math.Max(1000, timeoutMs);
+            var socketTimeoutMs = totalBudgetMs == 0 ? 30000 : Math.Min(totalBudgetMs, 30000);
+            var watchdog = new DownloadWatchdog(totalBudgetMs, cancellation);
             string mirrorHost = "";
             if (!string.IsNullOrEmpty(cleanMirror))
             {
@@ -2311,7 +2325,7 @@ namespace OptScalerNR.Launcher
                 HttpFetchResult step;
                 if (useTunnel)
                 {
-                    step = ExecuteTunnelHttpOnce(uri, method, maxBytes, socketTimeoutMs, etag, cleanProxy, watchdog, onProgress);
+                    step = ExecuteTunnelHttpOnce(uri, method, maxBytes, socketTimeoutMs, etag, cleanProxy, watchdog, onProgress, cancellation);
                 }
                 else
                 {
@@ -2321,7 +2335,7 @@ namespace OptScalerNR.Launcher
                     req.UserAgent = "OptiScalerNR-Launcher-Windows";
                     req.AllowAutoRedirect = false;
                     req.Timeout = hopSockMs;
-                    req.ReadWriteTimeout = hopSockMs;
+                    req.ReadWriteTimeout = watchdog.HasDeadline ? hopSockMs : Timeout.Infinite;
                     req.AutomaticDecompression = DecompressionMethods.None;
                     if (cleanProxy.Mode == "direct") req.Proxy = null;
                     else if (cleanProxy.Mode == "http")
@@ -2332,16 +2346,14 @@ namespace OptScalerNR.Launcher
                     if (!string.IsNullOrEmpty(etag)) req.Headers["If-None-Match"] = etag;
 
                     lock (_gate) _activeRequest = req;
-                    var timedOut = 0;
                     Timer hardTimer = null;
+                    CancellationTokenRegistration registration = default(CancellationTokenRegistration);
                     HttpWebResponse resp = null;
                     try
                     {
-                        hardTimer = new Timer(delegate
-                        {
-                            Interlocked.Exchange(ref timedOut, 1);
-                            try { req.Abort(); } catch { }
-                        }, null, remMs, Timeout.Infinite);
+                        Action abort = delegate { try { req.Abort(); } catch { } };
+                        registration = cancellation.Register(abort);
+                        hardTimer = watchdog.Monitor(abort);
                         try { resp = (HttpWebResponse)req.GetResponse(); }
                         catch (WebException wex)
                         {
@@ -2375,17 +2387,18 @@ namespace OptScalerNR.Launcher
                                 body = ms.ToArray();
                             }
                         }
+                        watchdog.Record(0);
                         step = new HttpFetchResult { StatusCode = code, Body = body, ETag = retEtag, Location = loc };
                     }
                     catch
                     {
-                        if (Volatile.Read(ref timedOut) != 0)
-                            throw new TimeoutException("Download timed out after " + (totalBudgetMs / 1000).ToString(CultureInfo.InvariantCulture) + "s; check proxy or GitHub mirror.");
+                        watchdog.Record(0);
                         throw;
                     }
                     finally
                     {
                         if (hardTimer != null) try { hardTimer.Dispose(); } catch { }
+                        registration.Dispose();
                         if (resp != null) try { resp.Close(); } catch { }
                         lock (_gate) { if (ReferenceEquals(_activeRequest, req)) _activeRequest = null; }
                     }
@@ -3241,19 +3254,20 @@ namespace OptScalerNR.Launcher
             return DownloadWithFallback(url, maxBytes, timeoutMs, cleanMirror, cleanProxy, false, false, null);
         }
 
-        byte[] DownloadWithFallback(string url, int maxBytes, int timeoutMs, string cleanMirror, UpdateProxyConfig cleanProxy, bool allowCustomOrigin, bool sameHostOnly = false, Action<long, long> onProgress = null)
+        byte[] DownloadWithFallback(string url, int maxBytes, int timeoutMs, string cleanMirror, UpdateProxyConfig cleanProxy, bool allowCustomOrigin, bool sameHostOnly = false, Action<long, long> onProgress = null, CancellationToken cancellation = default(CancellationToken))
         {
             try
             {
-                var r = FetchHttps(url, "GET", maxBytes, timeoutMs, cleanMirror, "", cleanProxy, allowCustomOrigin, sameHostOnly, onProgress);
+                var r = FetchHttps(url, "GET", maxBytes, timeoutMs, cleanMirror, "", cleanProxy, allowCustomOrigin, sameHostOnly, onProgress, cancellation);
                 if (r.StatusCode == 200 && r.Body != null) return r.Body;
                 throw new InvalidOperationException("HTTP " + r.StatusCode.ToString(CultureInfo.InvariantCulture));
             }
+            catch (OperationCanceledException) { throw; }
             catch
             {
                 if (string.IsNullOrEmpty(cleanMirror)) throw;
                 if (onProgress != null) { try { onProgress(0, -1); } catch { } }
-                var r2 = FetchHttps(url, "GET", maxBytes, timeoutMs, "", "", cleanProxy, allowCustomOrigin, sameHostOnly, onProgress);
+                var r2 = FetchHttps(url, "GET", maxBytes, timeoutMs, "", "", cleanProxy, allowCustomOrigin, sameHostOnly, onProgress, cancellation);
                 if (r2.StatusCode == 200 && r2.Body != null) return r2.Body;
                 throw;
             }
@@ -3306,14 +3320,15 @@ namespace OptScalerNR.Launcher
             }
         }
 
-        byte[] DownloadDlssnrAsset(string url, string sha, string urlRef, string mirror, UpdateProxyConfig proxy, bool direct, bool customOrigin, Action<long, long> onProgress = null)
+        byte[] DownloadDlssnrAsset(string url, string sha, string urlRef, string mirror, UpdateProxyConfig proxy, bool direct, bool customOrigin, Action<long, long> onProgress, CancellationToken cancellation)
         {
             var hasSha = !string.IsNullOrEmpty(sha);
             if (!IsAllowedManifestTargetUrl("dlssnr", url, urlRef) || (hasSha ? !Sha256Regex.IsMatch(sha) : !direct))
                 throw new InvalidOperationException("Invalid DLSSNR-AMD archive metadata.");
-            var zip = DownloadWithFallback(url, MaxDlssnrArchiveBytes, 420000, direct ? "" : mirror, proxy, customOrigin, !hasSha, onProgress);
+            var zip = DownloadWithFallback(url, MaxDlssnrArchiveBytes, 0, direct ? "" : mirror, proxy, customOrigin, !hasSha, onProgress, cancellation);
             if (hasSha && !string.Equals(Sha256Hex(zip), sha, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("DLSSNR-AMD archive SHA-256 mismatch.");
+            cancellation.ThrowIfCancellationRequested();
             return zip;
         }
 
@@ -3322,10 +3337,11 @@ namespace OptScalerNR.Launcher
             return ApplyTargetAsync(target, mirror, packageRoot, recommendations, proxy, null);
         }
 
-        public Task<bool> ApplyTargetAsync(string target, string mirror, string packageRoot, ProxyRecommendations recommendations, UpdateProxyConfig proxy, Action<long, long> onProgress)
+        public Task<bool> ApplyTargetAsync(string target, string mirror, string packageRoot, ProxyRecommendations recommendations, UpdateProxyConfig proxy, Action<long, long> onProgress, CancellationToken cancellation = default(CancellationToken))
         {
             return Task.Run(delegate
             {
+                cancellation.ThrowIfCancellationRequested();
                 if (IsNetworkDisabled()) throw new InvalidOperationException("Network is disabled.");
                 if (!string.IsNullOrWhiteSpace(packageRoot)) SetPackageRoot(packageRoot);
                 var cleanMirror = SanitizeMirror(mirror);
@@ -3374,12 +3390,13 @@ namespace OptScalerNR.Launcher
                         IsOptiPatcherStaticFallbackStale(spec, activeOp, cachedOpMetaUpdated))
                         return false;
                     EnsureUpdatesDirWritable();
-                    var data = DownloadWithFallback(spec.Url, MaxBinaryBytes, 25000, cleanMirror, cleanProxy, isCustomManifest, false, onProgress);
+                    var data = DownloadWithFallback(spec.Url, MaxBinaryBytes, 0, cleanMirror, cleanProxy, isCustomManifest, false, onProgress, cancellation);
                     var actual = Sha256Hex(data);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("OptiPatcher.asi SHA-256 mismatch (rolling build may have updated).");
                     if (!IsValidAsiPe64(data))
                         throw new InvalidDataException("Downloaded OptiPatcher.asi failed 64-bit DLL PE validation.");
+                    cancellation.ThrowIfCancellationRequested();
                     AtomicWriteBytes(_optiPatcherPath, data);
                     var meta = new CachedBinaryMeta { Version = spec.Version ?? "", Updated = spec.Updated ?? "", Sha256 = actual, DownloadedAt = NowUnix() };
                     AtomicWriteBytes(_optiPatcherMetaPath, Encoding.UTF8.GetBytes(JsonUtil.Write(meta)));
@@ -3396,12 +3413,13 @@ namespace OptScalerNR.Launcher
                     if (spec.Revision <= BuiltInAsiPresets.ActiveRevision)
                         return false;
                     EnsureUpdatesDirWritable();
-                    var data = DownloadWithFallback(spec.Url, MaxJsonBytes, 15000, cleanMirror, cleanProxy, isCustomManifest);
+                    var data = DownloadWithFallback(spec.Url, MaxJsonBytes, 15000, cleanMirror, cleanProxy, isCustomManifest, false, onProgress, cancellation);
                     var actual = Sha256Hex(data);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Presets overlay SHA-256 mismatch.");
                     if (BuiltInAsiPresets.ValidateOverlayBytes(data) == null)
                         throw new InvalidDataException("Presets overlay failed schema validation.");
+                    cancellation.ThrowIfCancellationRequested();
                     AtomicWriteBytes(_presetsOverlayPath, data);
                     BuiltInAsiPresets.LoadOverlay(_presetsOverlayPath);
                     return true;
@@ -3417,10 +3435,11 @@ namespace OptScalerNR.Launcher
                     if (recommendations == null) throw new InvalidOperationException("Recommendation catalog unavailable.");
                     if (spec.Revision <= recommendations.OverrideRevision)
                         return false;
-                    var data = DownloadWithFallback(spec.Url, MaxJsonBytes, 15000, cleanMirror, cleanProxy, isCustomManifest);
+                    var data = DownloadWithFallback(spec.Url, MaxJsonBytes, 15000, cleanMirror, cleanProxy, isCustomManifest, false, onProgress, cancellation);
                     var actual = Sha256Hex(data);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Launcher overrides SHA-256 mismatch.");
+                    cancellation.ThrowIfCancellationRequested();
                     if (recommendations.ApplyOverridesPayload(data) == "busy")
                         throw new InvalidOperationException("Another launcher is updating recommendations.");
                     return true;
@@ -3439,10 +3458,11 @@ namespace OptScalerNR.Launcher
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
                     EnsureUpdatesDirWritable();
-                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 180000, cleanMirror, cleanProxy, isCustomManifest, false, onProgress);
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 0, cleanMirror, cleanProxy, isCustomManifest, false, onProgress, cancellation);
                     var actual = Sha256Hex(zip);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("OpenRR archive SHA-256 mismatch.");
+                    cancellation.ThrowIfCancellationRequested();
                     return StageOpenRrZip(zip, spec.Version, actual, spec.Updated ?? "");
                 }
 
@@ -3459,10 +3479,11 @@ namespace OptScalerNR.Launcher
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
                     EnsureUpdatesDirWritable();
-                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 180000, cleanMirror, cleanProxy, isCustomManifest, false, onProgress);
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 0, cleanMirror, cleanProxy, isCustomManifest, false, onProgress, cancellation);
                     var actual = Sha256Hex(zip);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("OpenSR archive SHA-256 mismatch.");
+                    cancellation.ThrowIfCancellationRequested();
                     return StageOpenSrZip(zip, spec.Version, actual, spec.Updated ?? "");
                 }
 
@@ -3487,10 +3508,11 @@ namespace OptScalerNR.Launcher
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (!srcChanged && cmp.HasValue && cmp.Value <= 0) return false;
                     EnsureUpdatesDirWritable();
-                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 90000, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest, !hasSha, onProgress);
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 0, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest, !hasSha, onProgress, cancellation);
                     var actual = Sha256Hex(zip);
                     if (hasSha && !string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("CameraFilters archive SHA-256 mismatch.");
+                    cancellation.ThrowIfCancellationRequested();
                     return StageCameraFiltersZip(zip, spec.Version, actual, spec.Updated ?? "", spec.Source ?? "");
                 }
 
@@ -3515,10 +3537,10 @@ namespace OptScalerNR.Launcher
                     var customOrigin = isDirect || isCustomManifest;
                     byte[] zip32 = null;
                     if (!string.IsNullOrEmpty(spec.Win32Url) && (isDirect || !string.IsNullOrEmpty(spec.Win32Sha256)))
-                        zip32 = DownloadDlssnrAsset(spec.Win32Url, spec.Win32Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress);
+                        zip32 = DownloadDlssnrAsset(spec.Win32Url, spec.Win32Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
                     try
                     {
-                        var zip64 = DownloadDlssnrAsset(spec.Win64Url, spec.Win64Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress);
+                        var zip64 = DownloadDlssnrAsset(spec.Win64Url, spec.Win64Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
                         return StageDlssnrZips(zip64, zip32, spec.Version, spec.Win64Sha256 != null && spec.Win64Sha256.Length > 0 ? spec.Win64Sha256 : Sha256Hex(zip64), spec.Updated ?? "", packageRoot, spec.Source ?? "");
                     }
                     catch (Exception ex)
@@ -3526,7 +3548,7 @@ namespace OptScalerNR.Launcher
                         if (!isDirect || string.IsNullOrEmpty(spec.Win64FallbackUrl) ||
                             !(ex is InvalidDataException || ex is InvalidOperationException || ex is WebException || ex is IOException || ex is TimeoutException))
                             throw;
-                        var full = DownloadDlssnrAsset(spec.Win64FallbackUrl, spec.Win64FallbackSha256, urlRef, "", cleanProxy, true, true, onProgress);
+                        var full = DownloadDlssnrAsset(spec.Win64FallbackUrl, spec.Win64FallbackSha256, urlRef, "", cleanProxy, true, true, onProgress, cancellation);
                         return StageDlssnrZips(full, zip32, spec.Version, string.IsNullOrEmpty(spec.Win64FallbackSha256) ? Sha256Hex(full) : spec.Win64FallbackSha256, spec.Updated ?? "", packageRoot, spec.Source ?? "");
                     }
                 }
@@ -3544,10 +3566,11 @@ namespace OptScalerNR.Launcher
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (cmp.HasValue && cmp.Value <= 0) return false;
                     EnsureUpdatesDirWritable();
-                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 90000, cleanMirror, cleanProxy, isCustomManifest, false, onProgress);
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 0, cleanMirror, cleanProxy, isCustomManifest, false, onProgress, cancellation);
                     var actual = Sha256Hex(zip);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("RTX Remix Minecraft archive SHA-256 mismatch.");
+                    cancellation.ThrowIfCancellationRequested();
                     return StageRtxRemixMcZip(zip, spec.Version, actual, spec.Updated ?? "");
                 }
                 if (target == "redrt")
@@ -3566,10 +3589,11 @@ namespace OptScalerNR.Launcher
                         if (cmp.HasValue && cmp.Value <= 0) return false;
                     }
                     EnsureUpdatesDirWritable();
-                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 90000, cleanMirror, cleanProxy, isCustomManifest, false, onProgress);
+                    var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 0, cleanMirror, cleanProxy, isCustomManifest, false, onProgress, cancellation);
                     var actual = Sha256Hex(zip);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("RedRT archive SHA-256 mismatch.");
+                    cancellation.ThrowIfCancellationRequested();
                     return StageRedRtZip(zip, spec.Version, actual, spec.Updated ?? "");
                 }
 
@@ -4018,7 +4042,7 @@ namespace OptScalerNR.Launcher
             return SelfUpdateLauncherAsync(includePrerelease, mirror, proxy, beforeSwap, null);
         }
 
-        public Task<string> SelfUpdateLauncherAsync(bool includePrerelease, string mirror, UpdateProxyConfig proxy, Action beforeSwap, Action<long, long> onProgress)
+        public Task<string> SelfUpdateLauncherAsync(bool includePrerelease, string mirror, UpdateProxyConfig proxy, Action beforeSwap, Action<long, long> onProgress, CancellationToken cancellation = default(CancellationToken))
         {
             return Task.Run(delegate
             {
@@ -4044,11 +4068,12 @@ namespace OptScalerNR.Launcher
                 if (!IsAllowedManifestTargetUrl("launcherArchive", best.WinUpdateUrl) || !Sha256Regex.IsMatch(best.WinUpdateSha256))
                     throw new InvalidOperationException("Invalid launcher self-update manifest entry.");
 
-                var zipBytes = DownloadWithFallback(best.WinUpdateUrl, MaxLauncherArchiveBytes, 90000, cleanMirror, cleanProxy, false, false, onProgress);
+                var zipBytes = DownloadWithFallback(best.WinUpdateUrl, MaxLauncherArchiveBytes, 0, cleanMirror, cleanProxy, false, false, onProgress, cancellation);
                 var actual = Sha256Hex(zipBytes);
                 if (!string.Equals(actual, best.WinUpdateSha256, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Launcher update archive SHA-256 mismatch.");
 
+                cancellation.ThrowIfCancellationRequested();
                 ApplyLauncherUpdateZip(zipBytes, installDir, currentExe, beforeSwap, true);
                 return best.Version;
             });

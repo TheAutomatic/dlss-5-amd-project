@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import http.client
 import io
 import ipaddress
 import json
@@ -34,6 +35,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from collections import deque
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -732,53 +735,142 @@ class _MemoryBioTlsStream:
             pass
 
 
-class _DownloadWatchdog:
-    """Enforces an overall transfer deadline and low-speed stall breaker."""
+class DownloadCancelled(Exception):
+    pass
 
+
+class UpdateTransfer:
+    def __init__(self):
+        self._cancelled = threading.Event()
+        self._lock = threading.Lock()
+        self._socket = None
+        self.progress = (0, 0)
+
+    def check(self):
+        if self._cancelled.is_set():
+            raise DownloadCancelled("Update download cancelled.")
+
+    def cancel(self):
+        self._cancelled.set()
+        self.interrupt()
+
+    def interrupt(self):
+        with self._lock:
+            if self._socket is not None:
+                try:
+                    self._socket.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def bind(self, sock):
+        with self._lock:
+            if sock is not None:
+                self.check()
+            self._socket = sock
+
+
+class _DownloadWatchdog:
     def __init__(
         self,
-        total_timeout: float,
-        enable_stall: bool,
-        stall_window_s: float = 15.0,
-        min_bytes_per_sec: float = 16384.0,
+        total_timeout: Optional[float],
+        transfer: Optional[UpdateTransfer] = None,
+        stall_window_s: float = 420.0,
+        min_bytes_per_sec: int = 16 * 1024,
     ):
-        self.total_timeout = max(1.0, float(total_timeout))
-        self.enable_stall = bool(enable_stall)
-        self.stall_window_s = max(1.0, float(stall_window_s))
-        self.min_bytes_per_sec = max(1.0, float(min_bytes_per_sec))
+        self.total_timeout = total_timeout
+        self.transfer = transfer or UpdateTransfer()
+        self.stall_window_s = stall_window_s
+        self.min_bytes_per_sec = min_bytes_per_sec
         self._start = time.monotonic()
-        self._total_bytes = 0
-        self._win_start_s = 0.0
-        self._win_start_bytes = 0
+        self._samples = deque()
+        self._window_bytes = 0
+        self._received = 0
+        self._length = 0
+        self._lock = threading.Lock()
+        self._error = None
+        self.set_length(0)
 
     def remaining(self) -> float:
-        rem = self.total_timeout - (time.monotonic() - self._start)
-        if rem <= 0.0:
-            raise TimeoutError(
-                f"Download timed out after {int(self.total_timeout)}s; check proxy or GitHub mirror."
-            )
-        return rem
+        self.record(0)
+        if self.total_timeout is None:
+            return float("inf")
+        return self.total_timeout - (time.monotonic() - self._start)
+
+    def set_length(self, length):
+        self._length = length
+        self.transfer.progress = (self._received, length)
 
     def record(self, delta_bytes: int) -> None:
-        self.check_elapsed(time.monotonic() - self._start, delta_bytes)
+        with self._lock:
+            self.transfer.check()
+            if self._error is not None:
+                raise self._error
+            self.check_elapsed(time.monotonic() - self._start, delta_bytes)
 
     def check_elapsed(self, elapsed_s: float, delta_bytes: int) -> None:
         if delta_bytes > 0:
-            self._total_bytes += delta_bytes
-        if elapsed_s > self.total_timeout:
-            raise TimeoutError(
-                f"Download timed out after {int(self.total_timeout)}s; check proxy or GitHub mirror."
+            self._received += delta_bytes
+            self.transfer.progress = (self._received, self._length)
+        if self.total_timeout is not None:
+            if elapsed_s >= self.total_timeout:
+                raise TimeoutError(
+                    f"Download timed out after {int(self.total_timeout)}s; check proxy or GitHub mirror."
+                )
+            return
+        if delta_bytes > 0:
+            self._samples.append((elapsed_s, delta_bytes))
+            self._window_bytes += delta_bytes
+        cutoff = elapsed_s - self.stall_window_s
+        while self._samples and self._samples[0][0] <= cutoff:
+            self._window_bytes -= self._samples.popleft()[1]
+        if cutoff >= 0 and self._window_bytes < self.min_bytes_per_sec * self.stall_window_s:
+            self._error = TimeoutError(
+                f"Download stalled (< {self.min_bytes_per_sec // 1024} KB/s for {int(self.stall_window_s)}s); check proxy or GitHub mirror."
             )
-        if self.enable_stall:
-            win_s = elapsed_s - self._win_start_s
-            if win_s >= self.stall_window_s:
-                win_bytes = self._total_bytes - self._win_start_bytes
-                if win_bytes < self.min_bytes_per_sec * win_s:
-                    raise TimeoutError(
-                        f"Download stalled (< {int(self.min_bytes_per_sec // 1024)} KB/s for {int(self.stall_window_s)}s); check proxy or GitHub mirror."
-                    )
-                self._win_start_s = elapsed_s
-                self._win_start_bytes = self._total_bytes
+            raise self._error
+
+    @contextmanager
+    def monitor(self):
+        done = threading.Event()
+
+        def check_idle():
+            while not done.wait(1):
+                try:
+                    self.record(0)
+                except (TimeoutError, DownloadCancelled):
+                    self.transfer.interrupt()
+                    return
+
+        worker = threading.Thread(target=check_idle, daemon=True) if self.total_timeout is None else None
+        if worker:
+            worker.start()
+        try:
+            yield
+        finally:
+            done.set()
+            if worker:
+                worker.join()
+            self.transfer.bind(None)
+            self.record(0)
+
+
+class _WatchedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, watchdog):
+        super().__init__()
+        self.watchdog = watchdog
+
+    def https_open(self, req):
+        watchdog = self.watchdog
+
+        class Connection(http.client.HTTPSConnection):
+            def connect(self):
+                super().connect()
+                watchdog.transfer.bind(self.sock)
+                watchdog.record(0)
+                if watchdog.total_timeout is None:
+                    self.sock.settimeout(None)
+
+        return self.do_open(Connection, req, context=self._context)
 
 
 def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[_DownloadWatchdog] = None):
@@ -819,17 +911,12 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
     if "chunked" in te:
         buf = bytearray(leftover)
         out = io.BytesIO()
-        if watchdog is not None and leftover:
-            watchdog.record(len(leftover))
-
         def ensure(need: int) -> None:
             while len(buf) < need:
                 c = stream.recv(16384)
                 if not c:
                     raise OSError("Truncated chunked HTTP response.")
                 buf.extend(c)
-                if watchdog is not None:
-                    watchdog.record(len(c))
 
         while True:
             while b"\r\n" not in buf:
@@ -839,8 +926,6 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
                 if not c:
                     raise OSError("Truncated chunk size line.")
                 buf.extend(c)
-                if watchdog is not None:
-                    watchdog.record(len(c))
             idx = buf.index(b"\r\n")
             if idx > 4096:
                 raise ValueError("Chunk size line too long.")
@@ -856,6 +941,8 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
                 break
             available = min(chunk_len, len(buf))
             out.write(buf[:available])
+            if watchdog is not None:
+                watchdog.record(available)
             del buf[:available]
             remaining = chunk_len - available
             while remaining:
@@ -877,6 +964,8 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
         expected = int(cl_str)
         if expected > max_bytes:
             raise ValueError("Response exceeds maximum allowed size.")
+        if watchdog is not None:
+            watchdog.set_length(expected)
         out = io.BytesIO()
         init_chunk = leftover[:expected]
         out.write(init_chunk)
@@ -953,6 +1042,12 @@ def _request_via_proxy_tunnel(
             stream = inner_ctx.wrap_socket(raw_sock, server_hostname=target_host)
         else:
             raise ValueError(f"Unsupported tunnel proxy mode: {mode}")
+
+        if watchdog is not None:
+            watchdog.transfer.bind(raw_sock if mode == "https" else stream)
+            watchdog.record(0)
+            if watchdog.total_timeout is None:
+                (raw_sock if mode == "https" else stream).settimeout(None)
 
         lines = [
             f"{method.upper()} {path_q} HTTP/1.1",
@@ -1054,6 +1149,8 @@ def _open_https_once(
 
     req = urllib.request.Request(url, method=method, headers=headers)
     handlers = [_NoRedirect]
+    if watchdog is not None:
+        handlers.append(_WatchedHTTPSHandler(watchdog))
     if eff_proxy["mode"] == "direct":
         handlers.append(urllib.request.ProxyHandler({}))
     opener = urllib.request.build_opener(*handlers)
@@ -1069,9 +1166,11 @@ def _open_https_once(
         cl = resp_headers.get("Content-Length") or resp_headers.get("content-length")
         if cl and cl.isdigit() and int(cl) > max_bytes:
             raise ValueError("Response exceeds maximum allowed size.")
+        if watchdog is not None and cl and cl.isdigit():
+            watchdog.set_length(int(cl))
         body = io.BytesIO()
         while True:
-            buf = resp.read(65536)
+            buf = resp.read1(65536)
             if not buf:
                 break
             if body.tell() + len(buf) > max_bytes:
@@ -1090,12 +1189,13 @@ def _open_https_once(
 def _http_get_bytes(
     url: str,
     max_bytes: int,
-    timeout: float = 15.0,
+    timeout: Optional[float] = 15.0,
     mirror: str = "",
     etag: str = "",
     proxy: Optional[dict] = None,
     allow_custom_origin: bool = False,
     same_host_only: bool = False,
+    transfer: Optional[UpdateTransfer] = None,
 ):
     """Fetch HTTPS resource with manual redirect validation and strict byte limit."""
     clean_mirror = sanitize_mirror(mirror)
@@ -1106,25 +1206,26 @@ def _http_get_bytes(
     req_headers = {"User-Agent": "OptiScalerNR-Launcher-Linux"}
     if etag:
         req_headers["If-None-Match"] = etag
-    watchdog = _DownloadWatchdog(timeout, enable_stall=(max_bytes > MAX_JSON_BYTES))
+    watchdog = _DownloadWatchdog(timeout, transfer)
 
     for hop in range(MAX_REDIRECTS + 1):
         watchdog.remaining()
         if same_host_only and urllib.parse.urlsplit(cur_url).hostname != initial_host:
             raise ValueError("Refusing cross-host redirect.")
-        status, resp_headers, body = _open_https_once(
-            cur_url,
-            "GET",
-            req_headers,
-            max_bytes,
-            timeout,
-            mirror_host,
-            clean_proxy,
-            allow_custom_origin=allow_custom_origin,
-            initial_host=initial_host,
-            hop=hop,
-            watchdog=watchdog,
-        )
+        with watchdog.monitor():
+            status, resp_headers, body = _open_https_once(
+                cur_url,
+                "GET",
+                req_headers,
+                max_bytes,
+                timeout if timeout is not None else 30.0,
+                mirror_host,
+                clean_proxy,
+                allow_custom_origin=allow_custom_origin,
+                initial_host=initial_host,
+                hop=hop,
+                watchdog=watchdog,
+            )
         if status in (301, 302, 303, 307, 308):
             loc = resp_headers.get("Location") or resp_headers.get("location") or ""
             if not loc:
@@ -2524,12 +2625,14 @@ class UpdateManager:
         self,
         url: str,
         max_bytes: int,
-        timeout: float,
+        timeout: Optional[float],
         clean_mirror: str,
         clean_proxy: dict,
         allow_custom_origin: bool = False,
         same_host_only: bool = False,
+        transfer: Optional[UpdateTransfer] = None,
     ) -> bytes:
+        transfer_args = {"transfer": transfer} if transfer is not None else {}
         try:
             st, payload, _ = _http_get_bytes(
                 url,
@@ -2539,10 +2642,13 @@ class UpdateManager:
                 proxy=clean_proxy,
                 allow_custom_origin=allow_custom_origin,
                 same_host_only=same_host_only,
+                **transfer_args,
             )
             if st == 200 and payload is not None:
                 return payload
             raise RuntimeError(f"HTTP {st}")
+        except DownloadCancelled:
+            raise
         except Exception:
             if not clean_mirror:
                 raise
@@ -2554,6 +2660,7 @@ class UpdateManager:
                 proxy=clean_proxy,
                 allow_custom_origin=allow_custom_origin,
                 same_host_only=same_host_only,
+                **transfer_args,
             )
             if st == 200 and payload is not None:
                 return payload
@@ -2611,6 +2718,7 @@ class UpdateManager:
         include_prerelease: bool = False,
         proxy: Optional[dict] = None,
         force_check: bool = False,
+        transfer: Optional[UpdateTransfer] = None,
     ) -> dict:
         """Download, SHA-256 verify, validate, and atomically apply a hot-update target."""
         if target not in ("dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
@@ -2632,6 +2740,8 @@ class UpdateManager:
         )
         if should_force_check:
             checked = self.check(force=True, include_prerelease=include_prerelease, mirror=clean_mirror, proxy=clean_proxy)
+            if transfer is not None:
+                transfer.check()
             if checked.get("state") in ("offline", "error") and (
                 target == "all" or not bool(((checked.get("items") or {}).get(target) or {}).get("updateAvailable"))
             ):
@@ -2647,11 +2757,18 @@ class UpdateManager:
 
         for item_key in targets:
             try:
-                changed = self._apply_one(item_key, clean_mirror, clean_proxy)
+                if transfer is not None:
+                    transfer.check()
+                changed = self._apply_one(item_key, clean_mirror, clean_proxy, transfer=transfer)
                 if changed:
                     updated.append(item_key)
                 else:
                     skipped.append(item_key)
+            except DownloadCancelled:
+                return {
+                    "updated": updated, "skipped": skipped, "errors": errors, "cancelled": True,
+                    "status": self.status(include_prerelease=include_prerelease),
+                }
             except Exception as e:
                 if target != "all":
                     raise
@@ -2664,7 +2781,16 @@ class UpdateManager:
             "status": self.status(include_prerelease=include_prerelease),
         }
 
-    def _apply_one(self, item_key: str, clean_mirror: str, clean_proxy: dict) -> bool:
+    def _apply_one(self, item_key: str, clean_mirror: str, clean_proxy: dict, transfer=None) -> bool:
+        def download(url, max_bytes, timeout, mirror, proxy, **kwargs):
+            if transfer is not None:
+                transfer.check()
+                kwargs["transfer"] = transfer
+            data = self._download_with_fallback(url, max_bytes, timeout, mirror, proxy, **kwargs)
+            if transfer is not None:
+                transfer.check()
+            return data
+
         with self._lock:
             manifest = self._state.get("manifest") or {}
             spec = manifest.get(item_key)
@@ -2709,8 +2835,8 @@ class UpdateManager:
                 spec, active_op, op_meta_updated
             ):
                 return False
-            data = self._download_with_fallback(
-                url, MAX_ASI_BYTES, 25.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+            data = download(
+                url, MAX_ASI_BYTES, None, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
@@ -2748,7 +2874,7 @@ class UpdateManager:
                     pass
             if int(spec.get("revision") or 0) <= active_rev:
                 return False
-            data = self._download_with_fallback(
+            data = download(
                 url, MAX_JSON_BYTES, 15.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
@@ -2775,8 +2901,8 @@ class UpdateManager:
             expected_sha = str(spec.get("sha256") or "").lower()
             if not _is_allowed_manifest_target_url("openrr", url, manifest_url) or not _SHA256_RE.match(expected_sha):
                 raise ValueError("Invalid OpenRR manifest entry.")
-            data = self._download_with_fallback(
-                url, MAX_COMPONENT_ARCHIVE_BYTES, 180.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+            data = download(
+                url, MAX_COMPONENT_ARCHIVE_BYTES, None, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
@@ -2804,8 +2930,8 @@ class UpdateManager:
                 not _SHA256_RE.match(expected_sha) if has_sha else not is_direct
             ):
                 raise ValueError("Invalid CameraFilters manifest entry.")
-            data = self._download_with_fallback(
-                url, MAX_COMPONENT_ARCHIVE_BYTES, 90.0, "" if is_direct else clean_mirror, clean_proxy,
+            data = download(
+                url, MAX_COMPONENT_ARCHIVE_BYTES, None, "" if is_direct else clean_mirror, clean_proxy,
                 allow_custom_origin=is_direct or is_custom_manifest, same_host_only=not has_sha,
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
@@ -2825,8 +2951,8 @@ class UpdateManager:
             expected_sha = str(spec.get("sha256") or "").lower()
             if not _is_allowed_manifest_target_url("rtxRemixMc", url, manifest_url) or not _SHA256_RE.match(expected_sha):
                 raise ValueError("Invalid RTX Remix Minecraft manifest entry.")
-            data = self._download_with_fallback(
-                url, MAX_COMPONENT_ARCHIVE_BYTES, 90.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+            data = download(
+                url, MAX_COMPONENT_ARCHIVE_BYTES, None, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
@@ -2856,8 +2982,8 @@ class UpdateManager:
                     not _SHA256_RE.match(expected_sha) if expected_sha else not is_direct
                 ):
                     raise ValueError("Invalid DLSSNR-AMD manifest entry for this architecture.")
-                data = self._download_with_fallback(
-                    url, MAX_DLSSNR_ARCHIVE_BYTES, 420.0, "" if is_direct else clean_mirror, clean_proxy,
+                data = download(
+                    url, MAX_DLSSNR_ARCHIVE_BYTES, None, "" if is_direct else clean_mirror, clean_proxy,
                     allow_custom_origin=is_direct or is_custom_manifest, same_host_only=not expected_sha,
                 )
                 actual_sha = hashlib.sha256(data).hexdigest()
@@ -3152,6 +3278,7 @@ class UpdateManager:
         include_prerelease: bool = False,
         mirror: str = "",
         proxy: Optional[dict] = None,
+        transfer: Optional[UpdateTransfer] = None,
     ) -> dict:
         """Download, verify, and atomically swap Linux launcher files (NEVER touches upstream ``install.sh``)."""
         if not (self.pkg and self.pkg.ok and self.pkg.root and (self.pkg.root / "launcher").is_dir()):
@@ -3188,10 +3315,13 @@ class UpdateManager:
         if not _is_allowed_manifest_target_url("launcherArchive", url) or not _SHA256_RE.match(expected_sha):
             raise ValueError("Invalid launcher self-update manifest entry.")
 
-        data = self._download_with_fallback(url, MAX_LAUNCHER_ARCHIVE_BYTES, 90.0, clean_mirror, clean_proxy)
+        transfer_args = {"transfer": transfer} if transfer is not None else {}
+        data = self._download_with_fallback(url, MAX_LAUNCHER_ARCHIVE_BYTES, None, clean_mirror, clean_proxy, **transfer_args)
         actual_sha = hashlib.sha256(data).hexdigest().lower()
         if actual_sha != expected_sha:
             raise ValueError("Launcher update archive SHA-256 mismatch.")
+        if transfer is not None:
+            transfer.check()
         return self.apply_launcher_tarball(data, launcher_info["latest"])
 
     def apply_launcher_tarball(self, tgz_bytes: bytes, new_version: str) -> dict:

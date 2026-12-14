@@ -84,6 +84,7 @@ class App:
         self._games = None
         self._games_lock = threading.Lock()
         self._updates_lock = threading.Lock()
+        self.update_transfer = None
         self.cache_dir = state_mod.cache_dir() if state.path == state_mod.state_file() else (state.path.parent / "cache")
         self.updates = updates.UpdateManager(self.cache_dir, pkg)
         init_s = state.snapshot().get("settings") or {}
@@ -214,6 +215,16 @@ class App:
     def start_install(self, body: dict):
         with self.operation():
             return self._start_install(body)
+
+    @contextmanager
+    def update_operation(self, transfer_id):
+        with self.operation():
+            transfer = updates.UpdateTransfer()
+            self.update_transfer = (transfer_id, transfer)
+            try:
+                yield transfer
+            finally:
+                self.update_transfer = None
 
     def _start_install(self, body: dict):
         g = self.game(str(body.get("id") or ""))
@@ -710,6 +721,20 @@ class Handler(BaseHTTPRequestHandler):
     def api_updates(self, q, b):
         return {"ok": True, "updates": self.app.updates.status(include_prerelease=self.app.include_prerelease())}
 
+    def api_updates_progress(self, q, b):
+        active = self.app.update_transfer
+        if not active or active[0] != (q.get("id") or [""])[0]:
+            return {"active": False}
+        received, total = active[1].progress
+        return {"active": True, "received": received, "total": total}
+
+    def api_updates_cancel(self, q, b):
+        active = self.app.update_transfer
+        if not active or not active[0] or active[0] != b.get("transferId"):
+            return {"ok": False}
+        active[1].cancel()
+        return {"ok": True}
+
     def api_updates_check(self, q, b):
         snap = self.app.state.snapshot()
         s = snap.get("settings") or {}
@@ -740,10 +765,14 @@ class Handler(BaseHTTPRequestHandler):
         proxy = self.app.proxy_config(s)
         force_check = bool(b.get("forceCheck", False))
         try:
-            with self.app.operation():
+            with self.app.update_operation(b.get("transferId")) as transfer:
                 res = self.app.updates.apply(
-                    target=target, mirror=mirror, include_prerelease=inc_pre, proxy=proxy, force_check=force_check
+                    target=target, mirror=mirror, include_prerelease=inc_pre, proxy=proxy, force_check=force_check,
+                    transfer=transfer,
                 )
+        except updates.DownloadCancelled:
+            res = {"updated": [], "skipped": [], "errors": {}, "cancelled": True,
+                   "status": self.app.updates.status(include_prerelease=inc_pre)}
         except ApiError:
             raise
         except ValueError as e:
@@ -751,11 +780,14 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             raise ApiError(502, "update_failed", str(e))
         ov_path = self.app.updates.active_presets_overlay_path()
+        if res.get("cancelled"):
+            print("Update download cancelled.", file=sys.stderr)
         return {
             "ok": True,
             "updated": res["updated"],
             "skipped": res["skipped"],
             "errors": res["errors"],
+            "cancelled": res.get("cancelled", False),
             "updates": res["status"],
             "presets": presets.public_list(ov_path),
             "presetCategories": presets.public_categories(ov_path),
@@ -784,10 +816,13 @@ class Handler(BaseHTTPRequestHandler):
         mirror = s.get("githubMirror") or ""
         proxy = self.app.proxy_config(s)
         try:
-            with self.app.operation():
-                res = self.app.updates.self_update_launcher(include_prerelease=inc_pre, mirror=mirror, proxy=proxy)
+            with self.app.update_operation(b.get("transferId")) as transfer:
+                res = self.app.updates.self_update_launcher(include_prerelease=inc_pre, mirror=mirror, proxy=proxy, transfer=transfer)
                 self.app.launcher_backup = res["backup"]
                 self.app.restart_requested = True
+        except updates.DownloadCancelled:
+            print("Update download cancelled.", file=sys.stderr)
+            return {"ok": True, "cancelled": True}
         except ApiError:
             raise
         except PermissionError as e:
@@ -1006,6 +1041,7 @@ class Handler(BaseHTTPRequestHandler):
 ROUTES = {
     ("GET", "/api/info"): Handler.api_info,
     ("GET", "/api/updates"): Handler.api_updates,
+    ("GET", "/api/updates/progress"): Handler.api_updates_progress,
     ("GET", "/api/games"): Handler.api_games,
     ("GET", "/api/game"): Handler.api_game,
     ("GET", "/api/art"): Handler.api_art,
@@ -1015,6 +1051,7 @@ ROUTES = {
     ("GET", "/api/events"): Handler.api_events,
     ("POST", "/api/settings"): Handler.api_settings,
     ("POST", "/api/updates/check"): Handler.api_updates_check,
+    ("POST", "/api/updates/cancel"): Handler.api_updates_cancel,
     ("POST", "/api/updates/apply"): Handler.api_updates_apply,
     ("POST", "/api/updates/reset"): Handler.api_updates_reset,
     ("POST", "/api/updates/self-update"): Handler.api_updates_self_update,

@@ -865,40 +865,55 @@ static class LauncherSmoke
                 Check(resolveDlssnrMethod.Invoke(bvMgr, null) == null && resolveCfMethod.Invoke(bvMgr, null) == null,
                     "ResolveActive* suppresses override equal to compiled bundled version when bundled-versions.json is absent");
 
-                // DownloadWatchdog: total deadline + low-speed (<16 KB/s over 15s) stall breaker
                 var wdType = updType.GetNestedType("DownloadWatchdog", BindingFlags.NonPublic | BindingFlags.Public);
                 Check(wdType != null, "DownloadWatchdog nested type exists");
-                var wdCtor = wdType.GetConstructor(new[] { typeof(int), typeof(bool), typeof(int), typeof(long) });
+                var wdCtor = wdType.GetConstructor(new[] { typeof(int), typeof(CancellationToken) });
                 var wdCheck = wdType.GetMethod("CheckElapsed", BindingFlags.Instance | BindingFlags.Public);
-                var wdOk = wdCtor.Invoke(new object[] { 60000, true, 15000, 16384L });
-                wdCheck.Invoke(wdOk, new object[] { 15000L, 512L * 1024L });
-                wdCheck.Invoke(wdOk, new object[] { 30000L, 512L * 1024L });
-                Check(true, "DownloadWatchdog allows healthy transfer speed within deadline");
+                var required = 420 * 16L * 1024;
+                var wdOk = wdCtor.Invoke(new object[] { 0, CancellationToken.None });
+                wdCheck.Invoke(wdOk, new object[] { 1000L, required });
+                wdCheck.Invoke(wdOk, new object[] { 420000L, 0L });
+                wdCheck.Invoke(wdOk, new object[] { 420500L, 0L });
+                Check(true, "DownloadWatchdog allows threshold speed after the old total deadline");
+                bool rollingThrew = false;
+                try { wdCheck.Invoke(wdOk, new object[] { 421000L, 0L }); }
+                catch (TargetInvocationException tex) { rollingThrew = tex.InnerException is TimeoutException; }
+                Check(rollingThrew, "DownloadWatchdog ages burst bytes out of the trailing window");
 
-                var wdStall = wdCtor.Invoke(new object[] { 180000, true, 15000, 16384L });
+                var wdStall = wdCtor.Invoke(new object[] { 0, CancellationToken.None });
                 var stalledThrew = false;
                 try
                 {
-                    wdCheck.Invoke(wdStall, new object[] { 10000L, 4096L });
-                    wdCheck.Invoke(wdStall, new object[] { 15000L, 4096L });
+                    wdCheck.Invoke(wdStall, new object[] { 419999L, required - 1 });
+                    wdCheck.Invoke(wdStall, new object[] { 420000L, 0L });
                 }
                 catch (TargetInvocationException tex)
                 {
                     stalledThrew = tex.InnerException is TimeoutException && tex.InnerException.Message.IndexOf("stalled", StringComparison.OrdinalIgnoreCase) >= 0;
                 }
-                Check(stalledThrew, "DownloadWatchdog trips low-speed stall breaker (<16 KB/s for 15s)");
+                Check(stalledThrew, "DownloadWatchdog trips low-speed stall breaker (<16 KB/s for 420s)");
 
-                var wdTotal = wdCtor.Invoke(new object[] { 60000, true, 15000, 16384L });
+                var wdTotal = wdCtor.Invoke(new object[] { 15000, CancellationToken.None });
                 var totalThrew = false;
                 try
                 {
-                    wdCheck.Invoke(wdTotal, new object[] { 60001L, 10L * 1024L * 1024L });
+                    wdCheck.Invoke(wdTotal, new object[] { 15000L, 10L * 1024L * 1024L });
                 }
                 catch (TargetInvocationException tex)
                 {
                     totalThrew = tex.InnerException is TimeoutException && tex.InnerException.Message.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0;
                 }
-                Check(totalThrew, "DownloadWatchdog enforces total download deadline");
+                Check(totalThrew, "DownloadWatchdog preserves small JSON total deadline");
+
+                using (var cancel = new CancellationTokenSource())
+                {
+                    var wdCancelled = wdCtor.Invoke(new object[] { 0, cancel.Token });
+                    cancel.Cancel();
+                    var cancelledThrew = false;
+                    try { wdCheck.Invoke(wdCancelled, new object[] { 1L, 0L }); }
+                    catch (TargetInvocationException tex) { cancelledThrew = tex.InnerException is OperationCanceledException; }
+                    Check(cancelledThrew, "DownloadWatchdog reports cancellation distinctly from a timeout");
+                }
 
                 // Multi-source sanitizers, slim/full fallback selectors, cross-source activation, and custom manifest isolation
                 var sanitizeManifestMethod = updType.GetMethod("SanitizeManifestUrl", BindingFlags.Static | BindingFlags.Public);
