@@ -47,18 +47,18 @@
     "minLauncherVersion": "2.1.1-alpha5"
   },
   "dlssnr": {
-    "version": "0.1.1m4",
+    "version": "0.1.1sp5",
     "layoutSchema": 2,
     "updated": "2026-12-14",
-    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m4/RedOtter-dlssnr-win64-0.1.1m4.zip",
-    "win64Sha256": "511469b06eed02824c2aa62baf48f5fb49d30be5f463e0d06fe027081eda900b",
-    "win32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m4/DLSSNR-AMD-Vulkan-Windows-0.1.1m4-preview-i686.zip",
-    "win32Sha256": "79a6f890831a40c3b8b7befcca6de1057fcf5f46f6777120a2914b82b7b204a9",
-    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m4/RedOtter-dlssnr-linux64-0.1.1m4.tar.gz",
-    "linux64Sha256": "59a226c66bf7c1d7fb9197bbd101a67c401b955c8878b8935018b65f707ef63f",
-    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m4/DLSSNR-AMD-Vulkan-Linux-0.1.1m4-i686.tar.gz",
-    "linux32Sha256": "5c1e6448d5e1958e98dc56a163a3d3f6a5054bc9af0152ee744c86064525b382",
-    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.1m4",
+    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp5/RedOtter-dlssnr-win64-0.1.1sp5.zip",
+    "win64Sha256": "5ae709862c2a2e57befa8c647f71e3dafb604a914a2443fe4a93c862ae42a855",
+    "win32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp5/DLSSNR-AMD-Vulkan-Windows-0.1.1sp5-preview-i686.zip",
+    "win32Sha256": "f4b273bb6b7189279b9100cd32367ec296850f98d35234514a2dc693a4a673ed",
+    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp5/RedOtter-dlssnr-linux64-0.1.1sp5.tar.gz",
+    "linux64Sha256": "e11ae9c16e117e320819ba9698c9a288971c4dd14adfab5ab34d4746ddf73319",
+    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp5/DLSSNR-AMD-Vulkan-Linux-0.1.1sp5-i686.tar.gz",
+    "linux32Sha256": "d2b25fbca38db2ea7864a0e3e2507e60144a88558a48adbb0bfdfcfe3c6ce9a6",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.1sp5",
     "minLauncherVersion": "2.3.1-alpha1"
   },
   "openrr": {
@@ -107,7 +107,7 @@
     "minLauncherVersion": "2.2.0-alpha5"
   },
   "components": {
-    "dlssnr": "0.1.1m4",
+    "dlssnr": "0.1.1sp5",
     "openrr": "2.0.1",
     "opensr": "0.1.0plus1",
     "cameraFilters": "4.0.0",
