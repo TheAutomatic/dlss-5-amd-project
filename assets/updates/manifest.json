@@ -82,12 +82,12 @@
     "minLauncherVersion": "2.1.1-alpha6"
   },
   "cameraFilters": {
-    "version": "3.1.2",
+    "version": "4.0.0",
     "layoutSchema": 1,
-    "updated": "2026-12-06",
-    "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v3.1.2/CameraFilters-v3.1.2-win64.zip",
-    "sha256": "e1e96a5f19c7afc0f93ac2b7d444196bcd8b78558348fc6b934b0402215139a4",
-    "releaseUrl": "https://github.com/D-PhoebeFOX/CameraFilters/releases/tag/v3.1.2",
+    "updated": "2026-12-14",
+    "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v4.0.0/CameraFilters-v4.0.0-win64.zip",
+    "sha256": "a8fd418ae9a0ffa5ca273365b9913f1316b70e21f32fdbbdf91d0a4e2d188d00",
+    "releaseUrl": "https://github.com/D-PhoebeFOX/CameraFilters/releases/tag/v4.0.0",
     "minLauncherVersion": "2.2.0-alpha"
   },
   "rtxRemixMc": {
@@ -112,7 +112,7 @@
     "dlssnr": "0.1.1m4",
     "openrr": "2.0.0-alpha",
     "opensr": "0.1.0plus1",
-    "cameraFilters": "3.1.2",
+    "cameraFilters": "4.0.0",
     "optiscaler": "v10.0.0-pre1_20261211_a5add74b",
     "rtxRemixMc": "0.1.1-amd.4",
     "redrt": "0.2.0"
