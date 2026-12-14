@@ -502,11 +502,12 @@ def sync_single_zip_component(
 
     expected_schema = int(cur.get("layoutSchema") or (2 if comp == "openrr" else 1))
     if comp == "openrr":
-        pat = r"^OtterRR-.*-OptiScaler\.zip$" if expected_schema >= 2 else r"^(?:OtterRR|OpenRR)-.*-OptiScaler\.zip$"
+        prefix = "OtterRR" if expected_schema >= 2 else "(?:OtterRR|OpenRR)"
+        pat = rf"^{prefix}-{re.escape(tag)}(?:-OptiScaler)?\.zip$"
         validator: Callable[[Path], None] = lambda p: validate_openrr_zip(p, expected_schema)
         default_min = "2.3.1-alpha1" if expected_schema >= 2 else "2.1.1-alpha5"
     elif comp == "opensr":
-        pat = r"^OpenSR-.*-OptiScaler\.zip$"
+        pat = rf"^OpenSR-{re.escape(tag)}(?:-OptiScaler)?\.zip$"
         validator = validate_opensr_zip
         default_min = "2.1.1-alpha6"
     elif comp == "cameraFilters":

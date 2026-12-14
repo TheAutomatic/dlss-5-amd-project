@@ -363,6 +363,42 @@ class TestSyncManifest(unittest.TestCase):
             self.assertEqual(mf2["generated"], "2026-12-08")
             self.assertEqual(mf2, mf1)
 
+    def test_openrr_opensr_select_first_zip_named_for_exact_tag(self):
+        with tempfile.TemporaryDirectory() as td:
+            for comp, repo, prefix, schema, extra in (
+                ("openrr", "OtterRR", "OtterRR", 2, "-Linux.zip"),
+                ("openrr", "OtterRR", "OpenRR", 1, "-debug.zip"),
+                ("opensr", "OpenSR", "OpenSR", 1, "-source.zip"),
+            ):
+                with self.subTest(prefix=prefix):
+                    root = Path(td) / prefix
+                    client = self._build_fixture(root)
+                    api = f"https://api.github.com/repos/TheAutomatic/{repo}/releases?per_page=10"
+                    release = client.json_map[api][0]
+                    original = release["assets"][0]
+                    base_url = original["browser_download_url"].rsplit("/", 1)[0]
+                    data = client.bin_map[original["browser_download_url"]]
+                    if prefix == "OpenRR":
+                        data = make_zip({"openrr-amd.asi": make_pe64(), "openrr-amd/shaders/ae.spv": b"SPV"})
+                    stem = f"{prefix}-{release['tag_name']}"
+                    assets = []
+                    for name in (
+                        stem + extra, stem.replace(".", "x", 1) + ".zip", stem + ".tar.gz",
+                        stem + ".zip.sha256", stem + ".zip", stem + "-OptiScaler.zip",
+                    ):
+                        url = f"{base_url}/{name}"
+                        payload = sha256_bytes(data).encode() if name.endswith(".sha256") else data
+                        client.bin_map[url] = payload
+                        assets.append({"name": name, "browser_download_url": url, "digest": "sha256:" + sha256_bytes(payload)})
+                    release["assets"] = assets
+                    before = base_manifest()
+                    before[comp]["layoutSchema"] = schema
+                    mf, changed, errs = sm.sync_manifest(before, client, root, component=comp, today="2026-12-08")
+                    self.assertEqual(errs, [])
+                    self.assertEqual(changed, [comp])
+                    self.assertEqual(mf[comp]["url"], f"{base_url}/{stem}.zip")
+                    self.assertEqual(client.downloads, [mf[comp]["url"]])
+
     def test_launcher_follows_own_releases(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
