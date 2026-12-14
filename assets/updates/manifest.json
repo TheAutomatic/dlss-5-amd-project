@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-13",
+  "generated": "2026-12-14",
   "launcher": {
     "stable": {
       "version": "2.3.1-alpha6",
@@ -41,12 +41,12 @@
     "minLauncherVersion": "2.1.1-alpha4"
   },
   "presetsOverlay": {
-    "revision": 2026120101,
-    "updated": "2026-12-01",
-    "extraCount": 0,
+    "revision": 2026121401,
+    "updated": "2026-12-14",
+    "extraCount": 20,
     "url": "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/updates/presets-overlay.json",
-    "sha256": "34904504059d969b7104d24be9cfa8a1e5775a258c782c018acf3a05bbf5982e",
-    "minLauncherVersion": "2.1.1-alpha4"
+    "sha256": "e70050205968a1ade7815498dfc4f427b579ed0952f6ffd84599b0f591d57838",
+    "minLauncherVersion": "2.1.1-alpha5"
   },
   "dlssnr": {
     "version": "0.1.1m3",
