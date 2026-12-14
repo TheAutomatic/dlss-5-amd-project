@@ -1485,6 +1485,7 @@ namespace OptScalerNR.Launcher
                 (snap.OptiPatcherUpdateAvailable ? 1 : 0);
 
             var showCta = snap.LauncherUpdateAvailable && !string.IsNullOrEmpty(snap.LauncherLatestVersion);
+            var busySelf = _updatesBusyTarget == "launcher";
 
             if (_updatesAllButton != null)
             {
@@ -1559,14 +1560,14 @@ namespace OptScalerNR.Launcher
                     _updatesStatusText.Foreground = LauncherTheme.Brush("ThemeMuted");
                     _updatesStatusText.Text = L("检查中…", "Checking…");
                 }
-                else if (showCta)
+                else if (busySelf || showCta)
                 {
                     showDot = true;
                     _updatesStatusBadge.Background = LauncherTheme.Brush("ThemeSubtle");
                     _updatesStatusBadge.BorderBrush = LauncherTheme.Brush("ThemeBorder");
                     _updatesStatusText.Foreground = LauncherTheme.Brush("ThemeInk");
-                    var progress = _updatesBusyTarget == "launcher" ? FormatDownloadProgressShort(zh) : "";
-                    _updatesStatusText.Text = _updatesBusyTarget == "launcher"
+                    var progress = busySelf ? FormatDownloadProgressShort(zh) : "";
+                    _updatesStatusText.Text = busySelf
                         ? (string.IsNullOrEmpty(progress) ? L("正在下载…", "Downloading…") : L("下载 ", "DL ") + progress)
                         : "v" + snap.LauncherLatestVersion;
                 }
@@ -1622,11 +1623,10 @@ namespace OptScalerNR.Launcher
             // Solo Monochrome Ink primary CTA in Zone 1
             if (_updatesDownloadButton != null)
             {
-                var busySelf = _updatesBusyTarget == "launcher";
                 _updatesDownloadButton.Content = busySelf
-                    ? L("取消", "Cancel")
+                    ? BusyButtonLabel("launcher", showCta, zh)
                     : (snap.LauncherCanSelfUpdate ? L("立即更新", "Update now") : L("前往下载", "Download"));
-                _updatesDownloadButton.Visibility = showCta ? Visibility.Visible : Visibility.Collapsed;
+                _updatesDownloadButton.Visibility = busySelf || showCta ? Visibility.Visible : Visibility.Collapsed;
                 _updatesDownloadButton.IsEnabled = !disabled || CanCancelUpdate("launcher");
             }
             if (_updatesErrorBanner != null && _updatesErrorText != null)

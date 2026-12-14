@@ -1326,6 +1326,33 @@ static class LauncherSmoke
         if (sv != null && heading != null) { heading.BringIntoView(); Pump(250); }
         Shot("win-updates-settings-light-en", false);
 
+        var controllerType = _controller.GetType();
+        var snapshotField = controllerType.GetField("_lastUpdateSnapshot", BindingFlags.Instance | BindingFlags.NonPublic);
+        var busyTargetField = controllerType.GetField("_updatesBusyTarget", BindingFlags.Instance | BindingFlags.NonPublic);
+        var cancellationField = controllerType.GetField("_updateCancellation", BindingFlags.Instance | BindingFlags.NonPublic);
+        var savedSnapshot = snapshotField.GetValue(_controller);
+        using (var cancellation = new CancellationTokenSource())
+        {
+            try
+            {
+                snapshotField.SetValue(_controller, Activator.CreateInstance(savedSnapshot.GetType()));
+                busyTargetField.SetValue(_controller, "launcher");
+                cancellationField.SetValue(_controller, cancellation);
+                Call("RefreshUpdatesUi");
+                var launcherCancel = (Button)Find("UpdatesDownloadButton");
+                Check(launcherCancel.Visibility == Visibility.Visible && launcherCancel.IsEnabled &&
+                      Convert.ToString(launcherCancel.Content) == "Cancel" &&
+                      ((TextBlock)Find("UpdatesStatusText")).Text == "Downloading…",
+                    "Launcher Cancel and progress survive a snapshot with no eligible update");
+            }
+            finally
+            {
+                snapshotField.SetValue(_controller, savedSnapshot);
+                busyTargetField.SetValue(_controller, "");
+                cancellationField.SetValue(_controller, null);
+            }
+        }
+
         Invoke("SetTheme", "dark");
         Invoke("SetLanguage", "zh");
         Call("SeedUpdatesPreviewForSmoke", true, true);
