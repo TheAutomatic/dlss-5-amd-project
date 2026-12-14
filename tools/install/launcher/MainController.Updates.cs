@@ -38,6 +38,8 @@ namespace OptScalerNR.Launcher
         bool _updatesChecking;
         string _updatesBusyTarget = "";
         CancellationTokenSource _updateCancellation;
+        readonly object _updateCommitLock = new object();
+        volatile bool _updateCommitting;
         string _updatesActiveItem = "";
         long _updatesDlReceived;
         long _updatesDlTotal = -1;
@@ -792,15 +794,29 @@ namespace OptScalerNR.Launcher
 
         bool CanCancelUpdate(string target)
         {
-            return _updatesBusyTarget == target && _updateCancellation != null && !_updateCancellation.IsCancellationRequested;
+            return _updatesBusyTarget == target && !_updateCommitting && _updateCancellation != null && !_updateCancellation.IsCancellationRequested;
         }
 
         bool CancelUpdate(string target)
         {
-            if (!CanCancelUpdate(target)) return false;
-            _updateCancellation.Cancel();
+            lock (_updateCommitLock)
+            {
+                if (!CanCancelUpdate(target)) return false;
+                _updateCancellation.Cancel();
+            }
             RefreshUpdatesUi();
             return true;
+        }
+
+        void BeginUpdateCommit()
+        {
+            lock (_updateCommitLock)
+            {
+                _updateCancellation.Token.ThrowIfCancellationRequested();
+                _updateCommitting = true;
+            }
+            if (!_window.Dispatcher.HasShutdownStarted)
+                _window.Dispatcher.BeginInvoke(new Action(RefreshUpdatesUi));
         }
 
         void ReportUpdateCancelled()
@@ -813,7 +829,7 @@ namespace OptScalerNR.Launcher
         string BusyButtonLabel(string targetKey, bool available, bool zh)
         {
             if (_updatesBusyTarget == targetKey)
-                return _updateCancellation != null ? L("取消", "Cancel") : L("更新中…", "Updating…");
+                return _updateCancellation != null && !_updateCommitting ? L("取消", "Cancel") : L("更新中…", "Updating…");
             if (_updatesBusyTarget == "all")
             {
                 var progress = _updatesActiveItem == targetKey ? FormatDownloadProgressShort(zh) : "";
@@ -854,7 +870,7 @@ namespace OptScalerNR.Launcher
                         }));
                     },
                     delegate(long got, long tot) { ReportUpdateDownloadProgress("launcher", got, tot); },
-                    _updateCancellation.Token);
+                    _updateCancellation.Token, BeginUpdateCommit);
                 if (!_window.Dispatcher.HasShutdownStarted)
                 {
                     SetStatus("启动器更新完成，正在重启…", "Launcher updated. Restarting…");
@@ -886,6 +902,7 @@ namespace OptScalerNR.Launcher
             {
                 _updateCancellation.Dispose();
                 _updateCancellation = null;
+                _updateCommitting = false;
                 _updatesBusyTarget = "";
                 _updatesActiveItem = "";
                 _updatesDlReceived = 0;
@@ -1049,6 +1066,7 @@ namespace OptScalerNR.Launcher
                     bool hitReadOnly = false;
                     for (var i = 0; i < targets.Length; i++)
                     {
+                        _updateCommitting = false;
                         var curTarget = targets[i];
                         _updatesActiveItem = curTarget;
                         _updatesDlReceived = 0;
@@ -1057,7 +1075,7 @@ namespace OptScalerNR.Launcher
                         try
                         {
                             if (await _updates.ApplyTargetAsync(curTarget, _githubMirror, _packageRoot, _recommendations, proxy,
-                                delegate(long got, long tot) { ReportUpdateDownloadProgress(curTarget, got, tot); }, cancellation))
+                                delegate(long got, long tot) { ReportUpdateDownloadProgress(curTarget, got, tot); }, cancellation, BeginUpdateCommit))
                             {
                                 applied++;
                                 if (curTarget == "redrt") TrySyncInstalledRedRtAfterUpdate();
@@ -1101,7 +1119,7 @@ namespace OptScalerNR.Launcher
                 else
                 {
                     var changed = await _updates.ApplyTargetAsync(target, _githubMirror, _packageRoot, _recommendations, proxy,
-                        delegate(long got, long tot) { ReportUpdateDownloadProgress(target, got, tot); }, cancellation);
+                        delegate(long got, long tot) { ReportUpdateDownloadProgress(target, got, tot); }, cancellation, BeginUpdateCommit);
                     if (target == "redrt" && changed) TrySyncInstalledRedRtAfterUpdate();
                     if (target == "launcherOverrides" && _recommendations != null)
                     {
@@ -1141,6 +1159,7 @@ namespace OptScalerNR.Launcher
             {
                 _updateCancellation.Dispose();
                 _updateCancellation = null;
+                _updateCommitting = false;
                 _updatesBusyTarget = "";
                 _updatesActiveItem = "";
                 _updatesDlReceived = 0;

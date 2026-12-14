@@ -3337,7 +3337,7 @@ namespace OptScalerNR.Launcher
             return ApplyTargetAsync(target, mirror, packageRoot, recommendations, proxy, null);
         }
 
-        public Task<bool> ApplyTargetAsync(string target, string mirror, string packageRoot, ProxyRecommendations recommendations, UpdateProxyConfig proxy, Action<long, long> onProgress, CancellationToken cancellation = default(CancellationToken))
+        public Task<bool> ApplyTargetAsync(string target, string mirror, string packageRoot, ProxyRecommendations recommendations, UpdateProxyConfig proxy, Action<long, long> onProgress, CancellationToken cancellation = default(CancellationToken), Action beforeCommit = null)
         {
             return Task.Run(delegate
             {
@@ -3397,6 +3397,7 @@ namespace OptScalerNR.Launcher
                     if (!IsValidAsiPe64(data))
                         throw new InvalidDataException("Downloaded OptiPatcher.asi failed 64-bit DLL PE validation.");
                     cancellation.ThrowIfCancellationRequested();
+                    if (beforeCommit != null) beforeCommit();
                     AtomicWriteBytes(_optiPatcherPath, data);
                     var meta = new CachedBinaryMeta { Version = spec.Version ?? "", Updated = spec.Updated ?? "", Sha256 = actual, DownloadedAt = NowUnix() };
                     AtomicWriteBytes(_optiPatcherMetaPath, Encoding.UTF8.GetBytes(JsonUtil.Write(meta)));
@@ -3420,6 +3421,7 @@ namespace OptScalerNR.Launcher
                     if (BuiltInAsiPresets.ValidateOverlayBytes(data) == null)
                         throw new InvalidDataException("Presets overlay failed schema validation.");
                     cancellation.ThrowIfCancellationRequested();
+                    if (beforeCommit != null) beforeCommit();
                     AtomicWriteBytes(_presetsOverlayPath, data);
                     BuiltInAsiPresets.LoadOverlay(_presetsOverlayPath);
                     return true;
@@ -3440,6 +3442,7 @@ namespace OptScalerNR.Launcher
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Launcher overrides SHA-256 mismatch.");
                     cancellation.ThrowIfCancellationRequested();
+                    if (beforeCommit != null) beforeCommit();
                     if (recommendations.ApplyOverridesPayload(data) == "busy")
                         throw new InvalidOperationException("Another launcher is updating recommendations.");
                     return true;
@@ -3463,7 +3466,7 @@ namespace OptScalerNR.Launcher
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("OpenRR archive SHA-256 mismatch.");
                     cancellation.ThrowIfCancellationRequested();
-                    return StageOpenRrZip(zip, spec.Version, actual, spec.Updated ?? "");
+                    return StageOpenRrZip(zip, spec.Version, actual, spec.Updated ?? "", beforeCommit);
                 }
 
                 if (target == "opensr")
@@ -3484,7 +3487,7 @@ namespace OptScalerNR.Launcher
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("OpenSR archive SHA-256 mismatch.");
                     cancellation.ThrowIfCancellationRequested();
-                    return StageOpenSrZip(zip, spec.Version, actual, spec.Updated ?? "");
+                    return StageOpenSrZip(zip, spec.Version, actual, spec.Updated ?? "", beforeCommit);
                 }
 
                 if (target == "cameraFilters")
@@ -3513,7 +3516,7 @@ namespace OptScalerNR.Launcher
                     if (hasSha && !string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("CameraFilters archive SHA-256 mismatch.");
                     cancellation.ThrowIfCancellationRequested();
-                    return StageCameraFiltersZip(zip, spec.Version, actual, spec.Updated ?? "", spec.Source ?? "");
+                    return StageCameraFiltersZip(zip, spec.Version, actual, spec.Updated ?? "", spec.Source ?? "", beforeCommit);
                 }
 
                 if (target == "dlssnr")
@@ -3541,7 +3544,7 @@ namespace OptScalerNR.Launcher
                     try
                     {
                         var zip64 = DownloadDlssnrAsset(spec.Win64Url, spec.Win64Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
-                        return StageDlssnrZips(zip64, zip32, spec.Version, spec.Win64Sha256 != null && spec.Win64Sha256.Length > 0 ? spec.Win64Sha256 : Sha256Hex(zip64), spec.Updated ?? "", packageRoot, spec.Source ?? "");
+                        return StageDlssnrZips(zip64, zip32, spec.Version, spec.Win64Sha256 != null && spec.Win64Sha256.Length > 0 ? spec.Win64Sha256 : Sha256Hex(zip64), spec.Updated ?? "", packageRoot, spec.Source ?? "", beforeCommit);
                     }
                     catch (Exception ex)
                     {
@@ -3549,7 +3552,7 @@ namespace OptScalerNR.Launcher
                             !(ex is InvalidDataException || ex is InvalidOperationException || ex is WebException || ex is IOException || ex is TimeoutException))
                             throw;
                         var full = DownloadDlssnrAsset(spec.Win64FallbackUrl, spec.Win64FallbackSha256, urlRef, "", cleanProxy, true, true, onProgress, cancellation);
-                        return StageDlssnrZips(full, zip32, spec.Version, string.IsNullOrEmpty(spec.Win64FallbackSha256) ? Sha256Hex(full) : spec.Win64FallbackSha256, spec.Updated ?? "", packageRoot, spec.Source ?? "");
+                        return StageDlssnrZips(full, zip32, spec.Version, string.IsNullOrEmpty(spec.Win64FallbackSha256) ? Sha256Hex(full) : spec.Win64FallbackSha256, spec.Updated ?? "", packageRoot, spec.Source ?? "", beforeCommit);
                     }
                 }
 
@@ -3571,7 +3574,7 @@ namespace OptScalerNR.Launcher
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("RTX Remix Minecraft archive SHA-256 mismatch.");
                     cancellation.ThrowIfCancellationRequested();
-                    return StageRtxRemixMcZip(zip, spec.Version, actual, spec.Updated ?? "");
+                    return StageRtxRemixMcZip(zip, spec.Version, actual, spec.Updated ?? "", beforeCommit);
                 }
                 if (target == "redrt")
                 {
@@ -3594,7 +3597,7 @@ namespace OptScalerNR.Launcher
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("RedRT archive SHA-256 mismatch.");
                     cancellation.ThrowIfCancellationRequested();
-                    return StageRedRtZip(zip, spec.Version, actual, spec.Updated ?? "");
+                    return StageRedRtZip(zip, spec.Version, actual, spec.Updated ?? "", beforeCommit);
                 }
 
                 throw new ArgumentException("Unknown update target: " + target);
@@ -3638,6 +3641,11 @@ namespace OptScalerNR.Launcher
 
         public bool StageOpenRrZip(byte[] zipBytes, string version, string sha256Hex, string updated)
         {
+            return StageOpenRrZip(zipBytes, version, sha256Hex, updated, null);
+        }
+
+        bool StageOpenRrZip(byte[] zipBytes, string version, string sha256Hex, string updated, Action beforeCommit)
+        {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_openRrRoot);
             var stage = Path.Combine(_openRrRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -3660,6 +3668,7 @@ namespace OptScalerNR.Launcher
                         Updated = updated ?? "",
                         InstalledAt = NowUnix()
                     };
+                    if (beforeCommit != null) beforeCommit();
                     ActivateComponentStage(_openRrRoot, stage, sha12, ptr);
                 }
                 return true;
@@ -3672,6 +3681,11 @@ namespace OptScalerNR.Launcher
         }
 
         public bool StageOpenSrZip(byte[] zipBytes, string version, string sha256Hex, string updated)
+        {
+            return StageOpenSrZip(zipBytes, version, sha256Hex, updated, null);
+        }
+
+        bool StageOpenSrZip(byte[] zipBytes, string version, string sha256Hex, string updated, Action beforeCommit)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_openSrRoot);
@@ -3695,6 +3709,7 @@ namespace OptScalerNR.Launcher
                         Updated = updated ?? "",
                         InstalledAt = NowUnix()
                     };
+                    if (beforeCommit != null) beforeCommit();
                     ActivateComponentStage(_openSrRoot, stage, sha12, ptr);
                 }
                 return true;
@@ -3712,6 +3727,11 @@ namespace OptScalerNR.Launcher
         }
 
         public bool StageCameraFiltersZip(byte[] zipBytes, string version, string sha256Hex, string updated, string source)
+        {
+            return StageCameraFiltersZip(zipBytes, version, sha256Hex, updated, source, null);
+        }
+
+        bool StageCameraFiltersZip(byte[] zipBytes, string version, string sha256Hex, string updated, string source, Action beforeCommit)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_cameraFiltersRoot);
@@ -3735,6 +3755,7 @@ namespace OptScalerNR.Launcher
                         Source = source ?? "",
                         BundledAtInstall = !string.IsNullOrWhiteSpace(source) ? GetBundledVersion("cameraFilters") : null
                     };
+                    if (beforeCommit != null) beforeCommit();
                     ActivateComponentStage(_cameraFiltersRoot, stage, sha12, ptr);
                 }
                 return true;
@@ -3769,6 +3790,11 @@ namespace OptScalerNR.Launcher
         }
 
         public bool StageDlssnrZips(byte[] zip64Bytes, byte[] zip32Bytes, string version, string sha256Hex, string updated, string packageRoot, string source)
+        {
+            return StageDlssnrZips(zip64Bytes, zip32Bytes, version, sha256Hex, updated, packageRoot, source, null);
+        }
+
+        bool StageDlssnrZips(byte[] zip64Bytes, byte[] zip32Bytes, string version, string sha256Hex, string updated, string packageRoot, string source, Action beforeCommit)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_dlssnrRoot);
@@ -3843,6 +3869,7 @@ namespace OptScalerNR.Launcher
                         Source = source ?? "",
                         BundledAtInstall = !string.IsNullOrWhiteSpace(source) ? GetBundledVersion("dlssnr", packageRoot) : null
                     };
+                    if (beforeCommit != null) beforeCommit();
                     ActivateComponentStage(_dlssnrRoot, stage, sha12, ptr);
                 }
                 return true;
@@ -3855,6 +3882,11 @@ namespace OptScalerNR.Launcher
         }
 
         public bool StageRtxRemixMcZip(byte[] zipBytes, string version, string sha256Hex, string updated)
+        {
+            return StageRtxRemixMcZip(zipBytes, version, sha256Hex, updated, null);
+        }
+
+        bool StageRtxRemixMcZip(byte[] zipBytes, string version, string sha256Hex, string updated, Action beforeCommit)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_rtxMcRoot);
@@ -3876,6 +3908,7 @@ namespace OptScalerNR.Launcher
                         Updated = updated ?? "",
                         InstalledAt = NowUnix()
                     };
+                    if (beforeCommit != null) beforeCommit();
                     ActivateComponentStage(_rtxMcRoot, stage, sha12, ptr);
                 }
                 return true;
@@ -3888,6 +3921,11 @@ namespace OptScalerNR.Launcher
         }
 
         public bool StageRedRtZip(byte[] zipBytes, string version, string sha256Hex, string updated)
+        {
+            return StageRedRtZip(zipBytes, version, sha256Hex, updated, null);
+        }
+
+        bool StageRedRtZip(byte[] zipBytes, string version, string sha256Hex, string updated, Action beforeCommit)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_redRtRoot);
@@ -3965,6 +4003,7 @@ namespace OptScalerNR.Launcher
                         Updated = updated ?? "",
                         InstalledAt = NowUnix()
                     };
+                    if (beforeCommit != null) beforeCommit();
                     ActivateComponentStage(_redRtRoot, stage, sha12, ptr);
                 }
                 return true;
@@ -4042,7 +4081,7 @@ namespace OptScalerNR.Launcher
             return SelfUpdateLauncherAsync(includePrerelease, mirror, proxy, beforeSwap, null);
         }
 
-        public Task<string> SelfUpdateLauncherAsync(bool includePrerelease, string mirror, UpdateProxyConfig proxy, Action beforeSwap, Action<long, long> onProgress, CancellationToken cancellation = default(CancellationToken))
+        public Task<string> SelfUpdateLauncherAsync(bool includePrerelease, string mirror, UpdateProxyConfig proxy, Action beforeSwap, Action<long, long> onProgress, CancellationToken cancellation = default(CancellationToken), Action beforeCommit = null)
         {
             return Task.Run(delegate
             {
@@ -4074,6 +4113,7 @@ namespace OptScalerNR.Launcher
                     throw new InvalidDataException("Launcher update archive SHA-256 mismatch.");
 
                 cancellation.ThrowIfCancellationRequested();
+                if (beforeCommit != null) beforeCommit();
                 ApplyLauncherUpdateZip(zipBytes, installDir, currentExe, beforeSwap, true);
                 return best.Version;
             });

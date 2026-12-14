@@ -1102,7 +1102,7 @@ function updatesCardHtml() {
   const preOn = typeof set.includePrerelease === 'boolean' ? set.includePrerelease : !!info.effectiveIncludePrerelease;
   const updDisabled = S.updChecking || !!S.updBusy || busy();
   const transferButton = (target, action) => S.updTransfer && S.updBusy === target
-    ? `data-act="upd-cancel" ${S.updTransfer.active && !S.updTransfer.cancelling ? '' : 'disabled'}`
+    ? `data-act="upd-cancel" ${S.updTransfer.cancellable && !S.updTransfer.cancelling ? '' : 'disabled'}`
     : `data-act="${action}" ${updDisabled ? 'disabled' : ''}`;
   const transferLabel = (target, label) => S.updTransfer && S.updBusy === target ? t('cancel') : label;
 
@@ -1123,7 +1123,7 @@ function updatesCardHtml() {
     const sTag = srcTag(srcVal);
     const sfx = sTag ? ` · ${sTag}` : '';
     let metaHtml = '', metaTipStr = '';
-    if (!comp.supported && !(S.updTransfer && S.updBusy === key)) {
+    if (!comp.supported) {
       metaTipStr = only64 ? t('upd_op_only64') : '—';
       metaHtml = esc(metaTipStr);
     } else if (comp.sourceError && comp.configuredSource) {
@@ -1141,7 +1141,7 @@ function updatesCardHtml() {
       metaHtml = esc(metaTipStr);
     }
     let ctl = '';
-    if (!comp.supported) {
+    if (!comp.supported && !(S.updTransfer && S.updBusy === key)) {
       ctl = `<span class="upd-quiet">${esc(only64 ? t('upd_op_only64') : '—')}</span>`;
     } else {
       const busyThis = S.updBusy === key || S.updBusy === 'all';
@@ -1202,7 +1202,7 @@ function updatesCardHtml() {
 
   // Zone 1 solo primary CTA (Monochrome Ink; Check/Refresh lives cleanly in the section heading)
   const busySelf = S.updBusy === 'launcher';
-  const launcherCtl = (busySelf || lu.available && lu.latest)
+  const launcherCtl = (busySelf || (lu.available && lu.latest))
     ? `<div class="upd-actions">
         ${busySelf || lu.canSelfUpdate
           ? `<button class="btn sm upd-cta" ${transferButton('launcher', 'upd-self-update')}>${esc(transferLabel('launcher', busySelf ? t('upd_updating') : t('upd_now')))}</button>`
@@ -1629,7 +1629,7 @@ function beginUpdateTransfer(target) {
       if (S.updTransfer !== transfer || !r.active) return;
       Object.assign(transfer, r);
       const cancel = $('[data-act="upd-cancel"]');
-      if (cancel) cancel.disabled = transfer.cancelling;
+      if (cancel) cancel.disabled = !transfer.cancellable || transfer.cancelling;
       const progress = $('#update-download-progress');
       if (progress) {
         if (r.total > 0) {
@@ -1701,11 +1701,16 @@ const ACT = {
   },
   async 'upd-cancel'() {
     const transfer = S.updTransfer;
-    if (!transfer || !transfer.active || transfer.cancelling) return;
+    if (!transfer || !transfer.cancellable || transfer.cancelling) return;
     transfer.cancelling = true;
     renderDialog();
     try {
-      await api('/api/updates/cancel', { transferId: transfer.id });
+      const r = await api('/api/updates/cancel', { transferId: transfer.id });
+      if (!r.ok && S.updTransfer === transfer) {
+        transfer.cancellable = false;
+        transfer.cancelling = false;
+        renderDialog();
+      }
     } catch (e) {
       transfer.cancelling = false;
       renderDialog();

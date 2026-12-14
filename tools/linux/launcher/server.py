@@ -200,7 +200,7 @@ class App:
             self.quit.set()
             active = self.update_transfer
         if active is not None:
-            active[1].cancel()
+            active[1].cancel(shutting_down=True)
         with self._updates_lock:
             if self.httpd:
                 threading.Thread(target=self.httpd.shutdown, daemon=True).start()
@@ -735,14 +735,13 @@ class Handler(BaseHTTPRequestHandler):
         if not active or active[0] != (q.get("id") or [""])[0]:
             return {"active": False}
         received, total = active[1].progress
-        return {"active": True, "received": received, "total": total}
+        return {"active": True, "received": received, "total": total, "cancellable": active[1].cancellable}
 
     def api_updates_cancel(self, q, b):
         active = self.app.update_transfer
         if not active or not active[0] or active[0] != b.get("transferId"):
             return {"ok": False}
-        active[1].cancel()
-        return {"ok": True}
+        return {"ok": active[1].cancel()}
 
     def api_updates_check(self, q, b):
         snap = self.app.state.snapshot()

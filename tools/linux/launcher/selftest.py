@@ -1074,9 +1074,15 @@ class TestUpdates(unittest.TestCase):
                 with fixture.app.update_operation("test-transfer") as transfer:
                     transfer.progress = (128, 1024)
                     _, progress = fixture.client.call("/api/updates/progress?id=test-transfer")
-                    self.assertEqual(progress, {"active": True, "received": 128, "total": 1024})
+                    self.assertEqual(progress, {"active": True, "received": 128, "total": 1024, "cancellable": True})
                     _, result = fixture.client.call("/api/updates/cancel", {"transferId": "other-transfer"})
                     self.assertFalse(result["ok"])
+                    with transfer.commit():
+                        _, progress = fixture.client.call("/api/updates/progress?id=test-transfer")
+                        self.assertFalse(progress["cancellable"])
+                        _, result = fixture.client.call("/api/updates/cancel", {"transferId": "test-transfer"})
+                        self.assertFalse(result["ok"])
+                        transfer.check()
                     _, result = fixture.client.call("/api/updates/cancel", {"transferId": "test-transfer"})
                     self.assertTrue(result["ok"])
                     with self.assertRaises(updates.DownloadCancelled):
@@ -1514,6 +1520,15 @@ class TestUpdates(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 mgr.apply_launcher_tarball(launcher_tarball(b"import missing_launcher_dependency\n"), "2.2.0")
             self.assertTrue((pkg_root / "launcher" / "__main__.py").is_file())
+
+            transfer = updates.UpdateTransfer()
+            original_version = (pkg_root / "VERSION").read_bytes()
+            with patch.object(updates.subprocess, "run", side_effect=lambda *a, **kw: transfer.cancel()):
+                with self.assertRaises(updates.DownloadCancelled):
+                    mgr.apply_launcher_tarball(launcher_tarball(b"# new\n"), "2.2.0", transfer=transfer)
+            self.assertEqual((pkg_root / "VERSION").read_bytes(), original_version)
+            self.assertFalse(list(pkg_root.glob(".launcher-stage-*")))
+            self.assertFalse(list(pkg_root.glob(".launcher-backup-*")))
 
             res = mgr.apply_launcher_tarball(launcher_tarball(b"# new\n"), "2.2.0")
             self.assertTrue(res["ok"])

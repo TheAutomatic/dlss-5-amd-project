@@ -36,7 +36,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from collections import deque
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Optional
 
@@ -747,15 +747,36 @@ class UpdateTransfer:
         self._cancelled = threading.Event()
         self._lock = threading.Lock()
         self._socket = None
+        self._committing = False
         self.progress = (0, 0)
 
     def check(self):
         if self._cancelled.is_set():
             raise DownloadCancelled("Update download cancelled.")
 
-    def cancel(self):
-        self._cancelled.set()
+    def cancel(self, *, shutting_down=False):
+        with self._lock:
+            if self._committing and not shutting_down:
+                return False
+            self._cancelled.set()
         self.interrupt()
+        return True
+
+    @property
+    def cancellable(self):
+        with self._lock:
+            return not self._committing and not self._cancelled.is_set()
+
+    @contextmanager
+    def commit(self):
+        with self._lock:
+            self.check()
+            self._committing = True
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._committing = False
 
     def interrupt(self):
         with self._lock:
@@ -770,6 +791,10 @@ class UpdateTransfer:
             if sock is not None:
                 self.check()
             self._socket = sock
+
+
+def _commit_update(transfer):
+    return transfer.commit() if transfer is not None else nullcontext()
 
 
 class _DownloadWatchdog:
@@ -2874,7 +2899,7 @@ class UpdateManager:
                 raise ValueError("OptiPatcher.asi SHA-256 mismatch (upstream rolling build may have updated).")
             if not is_valid_asi_pe64(data):
                 raise ValueError("Downloaded OptiPatcher.asi failed 64-bit DLL PE validation.")
-            with self._lock:
+            with self._lock, _commit_update(transfer):
                 _atomic_write_bytes(self._optipatcher_path, data)
                 meta = {
                     "sha256": actual_sha,
@@ -2916,7 +2941,7 @@ class UpdateManager:
                 raise ValueError("Downloaded presets overlay failed schema validation.")
             if int(doc.get("revision") or 0) <= presets_mod.BASE_REVISION and not (doc.get("presets") or []):
                 return False
-            with self._lock:
+            with self._lock, _commit_update(transfer):
                 _atomic_write_bytes(self._presets_overlay_path, data)
             return True
 
@@ -2938,7 +2963,7 @@ class UpdateManager:
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
                 raise ValueError("OpenRR archive SHA-256 mismatch.")
-            return self._stage_openrr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""))
+            return self._stage_openrr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), transfer=transfer)
 
         if item_key == "cameraFilters":
             if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_camera_filters):
@@ -2968,7 +2993,7 @@ class UpdateManager:
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if has_sha and actual_sha != expected_sha:
                 raise ValueError("CameraFilters archive SHA-256 mismatch.")
-            return self._stage_camera_filters_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source)
+            return self._stage_camera_filters_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source, transfer=transfer)
 
         if item_key == "rtxRemixMc":
             if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_rtx_remix_mc):
@@ -2988,7 +3013,7 @@ class UpdateManager:
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
                 raise ValueError("RTX Remix Minecraft archive SHA-256 mismatch.")
-            return self._stage_rtx_mc_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""))
+            return self._stage_rtx_mc_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), transfer=transfer)
 
         if item_key == "dlssnr":
             if not (self.pkg and self.pkg.ok):
@@ -3022,6 +3047,7 @@ class UpdateManager:
                     raise ValueError("DLSSNR-AMD archive SHA-256 mismatch.")
                 return self._stage_dlssnr_archive(
                     data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source,
+                    transfer=transfer,
                 )
 
             try:
@@ -3074,7 +3100,7 @@ class UpdateManager:
         if min_ver and not self._min_version_ok(min_ver):
             raise ValueError(f"{component} archive requires launcher >= {min_ver}.")
 
-    def _stage_rtx_mc_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str) -> bool:
+    def _stage_rtx_mc_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, transfer=None) -> bool:
         sha12 = sha256_hex[:12]
         self._rtx_mc_root.mkdir(parents=True, exist_ok=True)
         stage = self._rtx_mc_root / f".stage-{sha12}-{secrets.token_hex(4)}"
@@ -3087,7 +3113,7 @@ class UpdateManager:
                 dll = stage / "rtx-remix-mc" / "remixbridge.dll"
             if not _is_valid_pe_file(dll, bits=64):
                 raise ValueError("RTX Remix Minecraft archive missing valid 64-bit remixbridge.dll.")
-            with self._lock:
+            with self._lock, _commit_update(transfer):
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
@@ -3108,7 +3134,7 @@ class UpdateManager:
             shutil.rmtree(stage, ignore_errors=True)
             raise
 
-    def _stage_openrr_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str) -> bool:
+    def _stage_openrr_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, transfer=None) -> bool:
         sha12 = sha256_hex[:12]
         self._openrr_root.mkdir(parents=True, exist_ok=True)
         stage = self._openrr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
@@ -3128,7 +3154,7 @@ class UpdateManager:
                 raise ValueError("OtterRR / OpenRR archive missing valid 64-bit OtterRR.asi + OtterRR/ (or legacy openrr-amd.asi + openrr-amd/).")
             if compat_schema == 2 and found[3] != 2:
                 raise ValueError("OtterRR layoutSchema 2 archive missing OtterRR.asi + OtterRR/.")
-            with self._lock:
+            with self._lock, _commit_update(transfer):
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
@@ -3149,7 +3175,7 @@ class UpdateManager:
             shutil.rmtree(stage, ignore_errors=True)
             raise
 
-    def _stage_camera_filters_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "") -> bool:
+    def _stage_camera_filters_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "", transfer=None) -> bool:
         sha12 = sha256_hex[:12]
         self._camera_filters_root.mkdir(parents=True, exist_ok=True)
         stage = self._camera_filters_root / f".stage-{sha12}-{secrets.token_hex(4)}"
@@ -3164,7 +3190,7 @@ class UpdateManager:
                 asi = stage / "CameraFilters.asi"
             if not _is_valid_pe_file(asi, bits=64):
                 raise ValueError("CameraFilters archive missing valid 64-bit CameraFilters.asi.")
-            with self._lock:
+            with self._lock, _commit_update(transfer):
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
@@ -3187,7 +3213,7 @@ class UpdateManager:
             shutil.rmtree(stage, ignore_errors=True)
             raise
 
-    def _stage_dlssnr_archive(self, tgz_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "") -> bool:
+    def _stage_dlssnr_archive(self, tgz_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "", transfer=None) -> bool:
         sha12 = sha256_hex[:12]
         self._dlssnr_root.mkdir(parents=True, exist_ok=True)
         stage = self._dlssnr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
@@ -3243,7 +3269,7 @@ class UpdateManager:
                 if p.is_file() and not p.is_symlink():
                     os.chmod(p, 0o755)
 
-            with self._lock:
+            with self._lock, _commit_update(transfer):
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
@@ -3353,9 +3379,9 @@ class UpdateManager:
             raise ValueError("Launcher update archive SHA-256 mismatch.")
         if transfer is not None:
             transfer.check()
-        return self.apply_launcher_tarball(data, launcher_info["latest"])
+        return self.apply_launcher_tarball(data, launcher_info["latest"], transfer=transfer)
 
-    def apply_launcher_tarball(self, tgz_bytes: bytes, new_version: str) -> dict:
+    def apply_launcher_tarball(self, tgz_bytes: bytes, new_version: str, transfer=None) -> dict:
         """Atomically stage and swap a verified Linux launcher update tarball with full rollback on error."""
         root = self.pkg.root
         if not root or not (root / "launcher").is_dir():
@@ -3383,6 +3409,13 @@ class UpdateManager:
                 cwd=stage, check=True, timeout=30, capture_output=True,
             )
 
+            with _commit_update(transfer):
+                return self._swap_launcher_stage(root, stage, backup, new_version)
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+
+    def _swap_launcher_stage(self, root, stage, backup, new_version):
+        try:
             # Backup current launcher/ and root scripts
             backup.mkdir(parents=True, exist_ok=True)
             for fn in _LAUNCHER_ROOT_FILES:
@@ -3423,8 +3456,6 @@ class UpdateManager:
             else:
                 shutil.rmtree(backup, ignore_errors=True)
             raise
-        finally:
-            shutil.rmtree(stage, ignore_errors=True)
 
     @staticmethod
     def restore_launcher_backup(root: Path, name: str) -> None:

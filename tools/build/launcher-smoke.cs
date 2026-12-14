@@ -1087,6 +1087,17 @@ static class LauncherSmoke
                 var otterZip = BuildSmokeZip(new[] { "OptiScaler/plugins/OtterRR.asi", "OtterRR/shaders/s.spv", "OtterRR.ini" }, new[] { pe64, dummySpv, System.Text.Encoding.UTF8.GetBytes("[OtterRR]\nEnabled=true\n") });
                 var otterSha = (string)shaMethod.Invoke(null, new object[] { otterZip });
                 var otterTestMgr = Activator.CreateInstance(updType, new object[] { Path.Combine(migRoot, "otter-v2"), "2.3.1-alpha1" });
+                var cancellableStage = updType.GetMethod("StageOpenRrZip", BindingFlags.Instance | BindingFlags.NonPublic);
+                bool stageCancelled = false;
+                try
+                {
+                    cancellableStage.Invoke(otterTestMgr, new object[] { otterZip, "9.9.0-beta1", otterSha, "2026-12-08",
+                        new Action(delegate { throw new OperationCanceledException(); }) });
+                }
+                catch (TargetInvocationException ex) { stageCancelled = ex.InnerException is OperationCanceledException; }
+                Check(stageCancelled && resolveOpenRrMethod.Invoke(otterTestMgr, null) == null &&
+                      Directory.GetDirectories(Path.Combine(migRoot, "otter-v2"), ".stage-*", SearchOption.AllDirectories).Length == 0,
+                    "Cancelled OtterRR staging cleans up without activating the package");
                 Check((bool)stageOpenRrMethod.Invoke(otterTestMgr, new object[] { otterZip, "9.9.0-beta1", otterSha, "2026-12-08" }),
                     "StageOpenRrZip accepts OtterRR layoutSchema 2 archive (OtterRR.asi + OtterRR/shaders)");
                 var otterPtr = resolveOpenRrMethod.Invoke(otterTestMgr, null);
