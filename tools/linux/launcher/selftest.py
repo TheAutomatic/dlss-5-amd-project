@@ -1510,6 +1510,29 @@ class TestUpdates(unittest.TestCase):
             self.assertIsNotNone(ov_v231)
             self.assertEqual(ov_v231["version"], "0.1.1m1")
 
+            mgr_direct = updates.UpdateManager(d / "cache-direct", pkg_v231)
+            source = "https://github.com/TheAutomatic/DLSSNR-AMD"
+            mgr_direct.set_sources("", {"dlssnr": source})
+            slim_url = shared_manifest["dlssnr"]["linux64Url"]
+            full_url = source + "/releases/download/v0.1.1m1/DLSSNR-AMD-0.1.1m1.tar.gz"
+            mgr_direct._state["manifest"] = {"dlssnr": dict(
+                shared_manifest["dlssnr"], source=source, linux64Sha256="",
+                linux64FallbackUrl=full_url, linux64FallbackSha256=linux_v011_sha,
+            )}
+            transfer = updates.UpdateTransfer()
+            activation_error = OSError("Activation failed.")
+            with patch.object(mgr_direct, "_download_with_fallback", return_value=linux_v011_bytes) as download, \
+                 patch.object(updates.os, "replace", side_effect=activation_error):
+                with self.assertRaises(OSError) as raised:
+                    mgr_direct._apply_one("dlssnr", "", None, transfer=transfer)
+            self.assertIs(raised.exception, activation_error)
+            self.assertEqual([call.args[0] for call in download.call_args_list], [slim_url])
+            self.assertFalse(transfer.cancellable)
+
+            with patch.object(mgr_direct, "_download_with_fallback", side_effect=[b"invalid tar", linux_v011_bytes]) as download:
+                self.assertTrue(mgr_direct._apply_one("dlssnr", "", None, transfer=updates.UpdateTransfer()))
+            self.assertEqual([call.args[0] for call in download.call_args_list], [slim_url, full_url])
+
             pkg_v230 = Package(pkg_root)
             pkg_v230.meta["version"] = "2.3.0-alpha1"
             mgr_v230 = updates.UpdateManager(d / "cache-v230", pkg_v230)

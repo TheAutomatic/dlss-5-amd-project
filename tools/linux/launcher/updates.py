@@ -3055,6 +3055,11 @@ class UpdateManager:
             prefix = "linux64" if self.pkg.bits == 64 else "linux32"
             is_direct = bool(spec_source)
             url_ref = resolve_component_repo_url("dlssnr", spec_source) if is_direct else manifest_url
+            activation_started = False
+
+            def before_activation():
+                nonlocal activation_started
+                activation_started = True
 
             def apply_asset(asset):
                 url = str(spec.get(asset + "Url") or "")
@@ -3072,13 +3077,13 @@ class UpdateManager:
                     raise ValueError("DLSSNR-AMD archive SHA-256 mismatch.")
                 return self._stage_dlssnr_archive(
                     data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source,
-                    transfer=transfer,
+                    transfer=transfer, before_activation=before_activation,
                 )
 
             try:
                 return apply_asset(prefix)
             except (ValueError, OSError, RuntimeError, tarfile.TarError):
-                if not is_direct or not spec.get(prefix + "FallbackUrl"):
+                if activation_started or not is_direct or not spec.get(prefix + "FallbackUrl"):
                     raise
             return apply_asset(prefix + "Fallback")
 
@@ -3241,7 +3246,10 @@ class UpdateManager:
             shutil.rmtree(stage, ignore_errors=True)
             raise
 
-    def _stage_dlssnr_archive(self, tgz_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "", transfer=None) -> bool:
+    def _stage_dlssnr_archive(
+        self, tgz_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "",
+        transfer=None, before_activation=None,
+    ) -> bool:
         sha12 = sha256_hex[:12]
         self._dlssnr_root.mkdir(parents=True, exist_ok=True)
         stage = self._dlssnr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
@@ -3299,6 +3307,8 @@ class UpdateManager:
 
             with self._lock:
                 _begin_update_commit(transfer)
+                if before_activation is not None:
+                    before_activation()
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
