@@ -39,6 +39,8 @@ namespace OptScalerNR.Launcher
         public readonly string TipsZh;
         public readonly string TipsEn;
         public readonly string IniSource;
+        public readonly string TierZh;
+        public readonly string TierEn;
         string _shareCode;
 
         public string Tag { get { return BuiltInAsiPresets.TagPrefix + Id; } }
@@ -51,7 +53,7 @@ namespace OptScalerNR.Launcher
             string subtitleZh, string subtitleEn,
             string gameNoticeZh, string gameNoticeEn,
             string tipsZh, string tipsEn,
-            string iniSource)
+            string iniSource, string tierZh = null, string tierEn = null)
         {
             Id = id;
             Category = category ?? "universal";
@@ -69,6 +71,8 @@ namespace OptScalerNR.Launcher
             TipsZh = tipsZh ?? "";
             TipsEn = tipsEn ?? "";
             IniSource = iniSource;
+            TierZh = tierZh;
+            TierEn = tierEn;
         }
 
         public string DropdownLabel(bool chinese)
@@ -178,7 +182,7 @@ namespace OptScalerNR.Launcher
             new KeyValuePair<string, string>("影之刃零", "pbz")
         };
 
-        public static readonly BuiltInAsiPreset[] All = new BuiltInAsiPreset[]
+        static readonly BuiltInAsiPreset[] OriginalPresets = new BuiltInAsiPreset[]
         {
             new BuiltInAsiPreset(
                 "al-feibi-general-new",
@@ -1870,6 +1874,40 @@ namespace OptScalerNR.Launcher
             )
         };
 
+        public static readonly BuiltInAsiPreset[] All = LoadBuiltIns();
+
+        [DataContract]
+        public sealed class FilterPresetSource
+        {
+            [DataMember(Name = "id")] public string Id;
+            [DataMember(Name = "category")] public string Category;
+            [DataMember(Name = "titleZh")] public string TitleZh;
+            [DataMember(Name = "titleEn")] public string TitleEn;
+            [DataMember(Name = "tierZh")] public string TierZh;
+            [DataMember(Name = "tierEn")] public string TierEn;
+            [DataMember(Name = "iniSource")] public string IniSource;
+        }
+
+        static BuiltInAsiPreset[] LoadBuiltIns()
+        {
+            var presets = new List<BuiltInAsiPreset>(OriginalPresets);
+            using (var stream = typeof(BuiltInAsiPresets).Assembly.GetManifestResourceStream("OptScalerNR.Launcher.filter-presets.json"))
+            {
+                var sources = (FilterPresetSource[])new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(FilterPresetSource[])).ReadObject(stream);
+                foreach (var source in sources)
+                {
+                    bool universal = source.TierZh != null;
+                    presets.Add(new BuiltInAsiPreset(source.Id, source.Category, "Al菲比",
+                        universal ? "通用" : "剧情CG", universal ? "General" : "Cutscenes",
+                        "SMALL", "SMALL", source.TitleZh, source.TitleEn, "", "",
+                        universal ? "" : "此预设为《鸣潮》剧情和拍照调校，完整效果还需要单独配置 CameraFilters。",
+                        universal ? "" : "Tuned for Wuthering Waves cutscenes and photos. Configure CameraFilters separately for the full effect.",
+                        "", "", source.IniSource, source.TierZh, source.TierEn));
+                }
+            }
+            return presets.ToArray();
+        }
+
         public const int BaseRevision = 2026120101;
         const int MaxOverlayBytes = 512 * 1024;
         static readonly Regex OverlayIdRegex = new Regex("^[a-z0-9_-]{1,48}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -2176,6 +2214,8 @@ namespace OptScalerNR.Launcher
                     for (var i = 0; i < doc.Presets.Length; i++)
                     {
                         var p = doc.Presets[i];
+                        BuiltInAsiPreset original;
+                        ById.TryGetValue(p.Id, out original);
                         var built = new BuiltInAsiPreset(
                             p.Id,
                             string.IsNullOrEmpty(p.Category) ? "universal" : p.Category,
@@ -2192,7 +2232,9 @@ namespace OptScalerNR.Launcher
                             p.GameNoticeEn ?? "",
                             p.TipsZh ?? "",
                             p.TipsEn ?? "",
-                            p.IniSource
+                            p.IniSource,
+                            original == null ? null : original.TierZh,
+                            original == null ? null : original.TierEn
                         );
                         if (!presetMap.ContainsKey(built.Id))
                         {

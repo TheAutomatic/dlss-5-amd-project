@@ -25,6 +25,79 @@ static class LauncherSmoke
     static object _controller;
     static string _out;
 
+    static T FindDialogChild<T>(DependencyObject root, Predicate<T> matches) where T : FrameworkElement
+    {
+        var item = root as T;
+        if (item != null && matches(item)) return item;
+        foreach (var child in LogicalTreeHelper.GetChildren(root))
+        {
+            var element = child as DependencyObject;
+            if (element == null) continue;
+            var found = FindDialogChild(element, matches);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    static bool PickPresetCard(Window dialog, string id)
+    {
+        var card = FindDialogChild<Border>(dialog, b => object.Equals(b.Tag, id));
+        if (card == null) return false;
+        card.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,
+            Environment.TickCount, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+        return true;
+    }
+
+    static void PreviewFilterPresets(Window dialog, string theme, string lang)
+    {
+        var general = FindDialogChild<Button>(dialog, b => object.Equals(b.Tag, "universal"));
+        Check(general != null, "universal category is present");
+        if (general == null) return;
+        general.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(PickPresetCard(dialog, "al-feibi-filter-native-dual-realistic"), "universal parameters card is present");
+        var tier = FindDialogChild<ComboBox>(dialog, c => c.Name == "UniversalPresetTier");
+        var effect = FindDialogChild<ListBox>(dialog, c => c.Name == "UniversalPresetEffect");
+        var notice = FindDialogChild<TextBlock>(dialog, c => c.Name == "UniversalPresetNotice");
+        var export = FindDialogChild<Button>(dialog, c => c.Name == "PresetLibraryExport");
+        var apply = FindDialogChild<Button>(dialog, c => c.Name == "PresetLibraryApply");
+        Check(tier != null && effect != null && notice != null && export != null && apply != null, "universal chooser actions and disclaimer are present");
+        if (tier == null || effect == null || notice == null || export == null || apply == null) return;
+        var tierLabel = lang == "zh" ? "超分档位" : "Upscaling tier";
+        Check(FindDialogChild<TextBlock>(dialog, c => c.Text == tierLabel) != null &&
+            System.Windows.Automation.AutomationProperties.GetName(tier) == tierLabel &&
+            object.Equals(tier.SelectedItem, lang == "zh" ? "请选择超分档位" : "Choose an upscaling tier") &&
+            FindDialogChild<TextBlock>(dialog, c => c.Text == (lang == "zh" ? "请先选择超分档位" : "Choose an upscaling tier first")) != null,
+            "upscaling tier label and prompts are localized");
+        Check(notice.Text == (lang == "zh" ? "通用参数可能会在部分游戏内画面显示异常" : "Universal parameters may cause visual issues in some games"), "universal parameters disclaimer is localized");
+        Check(!export.IsEnabled && !apply.IsEnabled && !effect.IsEnabled, "universal actions and effects disabled before choosing a tier");
+        Pump(150);
+        ShotWindow(dialog, "win-preset-universal-" + theme + "-" + lang);
+
+        var tierNames = lang == "zh" ? new[] { "原生", "质量", "平衡", "性能", "超级性能" } : new[] { "Native", "Quality", "Balanced", "Performance", "Ultra Performance" };
+        Check(tier.Items.Count == 6, "universal chooser has five upscaling tiers");
+        if (tier.Items.Count != 6) return;
+        for (var i = 0; i < tierNames.Length; i++)
+            Check(object.Equals(tier.Items[i + 1], tierNames[i]), "correct tier order: " + tierNames[i]);
+        tier.SelectedIndex = 3;
+        Check(effect.Items.Count == 6 && effect.SelectedIndex == -1 && !export.IsEnabled && !apply.IsEnabled, "Balanced offers six effects and needs a selection");
+        Pump(150);
+        ShotWindow(dialog, "win-preset-universal-balanced-" + theme + "-" + lang);
+        effect.SelectedIndex = 0;
+        Check(export.IsEnabled, "export enabled after selecting a valid pair");
+        tier.SelectedIndex = 4;
+        Check(effect.Items.Count == 2 && effect.SelectedIndex == -1 && !export.IsEnabled && !apply.IsEnabled, "Performance offers two effects and resets prior selection");
+        Pump(150);
+        ShotWindow(dialog, "win-preset-universal-performance-" + theme + "-" + lang);
+
+        var wuwa = FindDialogChild<Button>(dialog, b => object.Equals(b.Tag, "wuwa"));
+        Check(wuwa != null, "Wuthering Waves category is present");
+        if (wuwa == null) return;
+        wuwa.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(PickPresetCard(dialog, "al-feibi-wuwa-cutscene"), "Wuthering Waves cutscene preset is present");
+        Pump(150);
+        ShotWindow(dialog, "win-preset-wuwa-cutscene-" + theme + "-" + lang);
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -260,6 +333,7 @@ static class LauncherSmoke
                         presetDialog.Show();
                         Pump(300);
                         ShotWindow(presetDialog, "win-preset-lib-" + theme + "-" + lang);
+                        PreviewFilterPresets(presetDialog, theme, lang);
                         presetDialog.Close();
                         Pump(100);
                     }
@@ -1717,7 +1791,7 @@ static class LauncherSmoke
         Check((string)Member(asiStore, "RootDirectory") != (string)Member(optiStore, "RootDirectory"), "profile stores have independent folders");
         var builtInType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.BuiltInAsiPresets", true);
         var builtInPresets = (Array)builtInType.GetField("All").GetValue(null);
-        Check(builtInPresets.Length == 15, "fifteen built-in Al菲比 presets registered");
+        Check(builtInPresets.Length == 34, "fifteen original presets, eighteen universal variants and one cutscene preset registered");
         var shareType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.MochizukiShareCode", true);
         var decodeMethod = shareType.GetMethod("Decode", new[] { typeof(string) });
         foreach (var presetObj in builtInPresets)
@@ -1743,7 +1817,7 @@ static class LauncherSmoke
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\鸣潮\Wuthering Waves Game\Client-Win64-Shipping.exe", @"D:\鸣潮", "鸣潮" }) == "wuwa", "DetectCategory matches WuWa CN by path/title");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\影之刃零\Game.exe", @"D:\影之刃零", "影之刃零" }) == "pbz", "DetectCategory matches Phantom Blade Zero CN by path/title");
         var presetLibBtn = (Button)Find("PresetLibraryButton");
-        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("15"), "PresetLibraryButton visible with 15-preset count");
+        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("17"), "PresetLibraryButton visible with 17 preset cards");
         Check(((ComboBox)Find("IniProfileCombo")).Items.Count == 2 && ((ComboBox)Find("AsiProfileCombo")).Items.Count == 2, "both profile dropdowns stay pure (current + user profiles)");
         var changed = "[NR]\r\nEnabled=false\r\n";
         File.WriteAllText(asi, changed);

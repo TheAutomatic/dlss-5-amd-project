@@ -113,6 +113,7 @@ $res = @(
     "/resource:`"$(Join-Path $src 'DialogTheme.xaml')`",OptScalerNR.Launcher.DialogTheme.xaml",
     "/resource:`"$(Join-Path $src 'app.ico')`",OptScalerNR.Launcher.app.ico",
     "/resource:`"$(Join-Path $root 'assets/compatibility/proxy-profiles.json')`",OptScalerNR.Launcher.proxy-profiles.json",
+    "/resource:`"$(Join-Path $root 'tools/linux/launcher/web/filter-presets.json')`",OptScalerNR.Launcher.filter-presets.json",
     "/resource:`"$overrideCatalogPath`",OptScalerNR.Launcher.launcher-overrides.json"
 )
 $argFile = Join-Path $obj 'csc.rsp'
@@ -145,6 +146,7 @@ $srcFiles = Get-ChildItem -LiteralPath $src -File | Where-Object { $_.Extension 
 if (Test-Path -LiteralPath $versionFile -PathType Leaf) { $srcFiles += Get-Item -LiteralPath $versionFile }
 if (Test-Path -LiteralPath $pinsFile -PathType Leaf) { $srcFiles += Get-Item -LiteralPath $pinsFile }
 $srcFiles += Get-Item -LiteralPath (Join-Path $root 'assets/compatibility/proxy-profiles.json')
+$srcFiles += Get-Item -LiteralPath (Join-Path $root 'tools/linux/launcher/web/filter-presets.json')
 $srcFiles += Get-Item -LiteralPath $overrideCatalogPath
 $srcFiles += Get-Item -LiteralPath (Join-Path $root 'tools/install/launcher-worker.ps1')
 $srcFiles += Get-Item -LiteralPath (Join-Path $root 'tools/install/proxy-probe.ps1')

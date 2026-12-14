@@ -513,7 +513,7 @@ class TestApiSecurity(unittest.TestCase):
     def test_presets_api(self):
         status, info = self.c.call("/api/info")
         self.assertEqual(status, 200)
-        self.assertEqual(len(info["presets"]), 15)
+        self.assertEqual(len(info["presets"]), 34)
         self.assertTrue(len(info["presetCategories"]) >= 10)
         self.assertTrue(all(p["author"] == "Al菲比" for p in info["presets"]))
 
@@ -562,10 +562,50 @@ class TestApiSecurity(unittest.TestCase):
         ini.unlink()
         (folder / applied["backup"]).unlink()
 
+    def test_filter_presets_variants_and_api(self):
+        status, info = self.c.call("/api/info")
+        self.assertEqual(status, 200)
+        variants = [pr for pr in info["presets"] if pr["tierZh"]]
+        tiers = {}
+        for pr in variants:
+            tiers.setdefault((pr["tierZh"], pr["tierEn"]), []).append(pr)
+            self.assertEqual(pr["category"], "universal")
+        self.assertEqual([(zh, en, len(items)) for (zh, en), items in tiers.items()], [
+            ("原生", "Native", 4), ("质量", "Quality", 4), ("平衡", "Balanced", 6),
+            ("性能", "Performance", 2), ("超级性能", "Ultra Performance", 2),
+        ])
+        cutscene = next(pr for pr in info["presets"] if pr["id"] == "al-feibi-wuwa-cutscene")
+        self.assertEqual(cutscene["category"], "wuwa")
+        self.assertIn("CameraFilters", cutscene["gameNoticeEn"])
+        variant_id = "al-feibi-filter-performance-single-texture"
+        for pr in variants + [cutscene]:
+            status, raw = self.c.call("/api/preset/export?id=steam:1001&preset=" + pr["id"], raw=True)
+            self.assertEqual(status, 200)
+            self.assertIn(b"Model = CC_SMALL_FP8\n", raw)
+            self.assertIn(b"[Layer1]\n", raw)
+            self.assertEqual(b"[Layer2]\n" in raw, not "-single-" in pr["id"])
+        status, game = self.c.call("/api/game?id=steam:1001")
+        self.assertEqual(status, 200)
+        folder = Path(game["game"]["folder"])
+        ini = folder / "dlssnr-amd.ini"
+        original = b"[GPU]\nArchitecture = custom\n[NRControl]\nMenuKey = F9\nLanguage = zh-CN\n[Layer2]\nEnabled = 1\n"
+        ini.write_bytes(original)
+        status, applied = self.c.call("/api/preset/apply", {"id": "steam:1001", "presetId": variant_id})
+        self.assertEqual(status, 200, applied)
+        self.assertEqual((folder / applied["backup"]).read_bytes(), original)
+        updated = ini.read_bytes()
+        self.assertIn(b"Model=CC_SMALL_FP8", updated)
+        self.assertIn(b"Placement=before", updated)
+        self.assertIn(b"MenuKey = F9", updated)
+        self.assertIn(b"Architecture = custom", updated)
+        ini.unlink()
+        (folder / applied["backup"]).unlink()
+
 
 class TestPresets(unittest.TestCase):
     def test_all_fifteen_presets_merge_and_metadata(self):
-        self.assertEqual(len(presets.PRESETS), 15)
+        original = [pr for pr in presets.PRESETS if not pr.get("tierZh") and pr["id"] != "al-feibi-wuwa-cutscene"]
+        self.assertEqual(len(original), 15)
         valid_cats = {c["id"] for c in presets.CATEGORIES} - {"all"}
         base = (
             b"; header comment\r\n"
@@ -578,7 +618,7 @@ class TestPresets(unittest.TestCase):
             b"[NRControl]\r\nMenuKey = F10\r\nLanguage = zh-CN\nLayers = 0\r\n"
             b"[Layer3]\r\nToggleKey = F12\r\nEnabled = 1\r\nProcessing = RenoDX\r\n"
         )
-        for pr in presets.PRESETS:
+        for pr in original:
             self.assertEqual(pr["author"], "Al菲比")
             self.assertIn(pr["category"], valid_cats)
             if pr["category"] == "universal":

@@ -8,6 +8,7 @@ retires stale higher layers, and creates an atomic backup before replacing the I
 from __future__ import annotations
 
 import datetime
+import json
 import os
 import re
 import secrets
@@ -1974,6 +1975,32 @@ PRESETS = (
     },
 )
 
+def _load_filter_presets() -> tuple[dict, ...]:
+    sources = json.loads(Path(__file__).with_name("web").joinpath("filter-presets.json").read_text(encoding="utf-8"))
+    entries = []
+    for source in sources:
+        universal = "tierZh" in source
+        entries.append({
+            **source,
+            "author": "Al菲比",
+            "badgeZh": "通用" if universal else "剧情CG",
+            "badgeEn": "General" if universal else "Cutscenes",
+            "modelTagZh": "SMALL",
+            "modelTagEn": "SMALL",
+            "subtitleZh": "",
+            "subtitleEn": "",
+            "summaryZh": "CC_SMALL_FP8",
+            "summaryEn": "CC_SMALL_FP8",
+            "gameNoticeZh": "" if universal else "此预设为《鸣潮》剧情和拍照调校，完整效果还需要单独配置 CameraFilters。",
+            "gameNoticeEn": "" if universal else "Tuned for Wuthering Waves cutscenes and photos. Configure CameraFilters separately for the full effect.",
+            "tipsZh": "",
+            "tipsEn": "",
+            "requiredModels": ("CC_SMALL_FP8.bin",),
+        })
+    return tuple(entries)
+
+
+PRESETS += _load_filter_presets()
 _BY_ID = {p["id"]: p for p in PRESETS}
 BASE_REVISION = 2026120101
 
@@ -2145,7 +2172,6 @@ def _load_overlay(overlay_path: Optional[Path]) -> Optional[dict]:
         cached = _OVERLAY_CACHE.get(key)
         if cached and cached[0] == (st.st_mtime_ns, st.st_size):
             return cached[1]
-        import json
         doc = json.loads(p.read_text(encoding="utf-8"))
         val = validate_overlay(doc)
         _OVERLAY_CACHE[key] = ((st.st_mtime_ns, st.st_size), val)
@@ -2163,7 +2189,9 @@ def _merged_presets(overlay_path: Optional[Path] = None) -> tuple[list[dict], di
     for p in ov["presets"]:
         if p["id"] not in by_id:
             order.append(p["id"])
-        by_id[p["id"]] = p
+        original = _BY_ID.get(p["id"], {})
+        tier = {k: original[k] for k in ("tierZh", "tierEn") if k in original}
+        by_id[p["id"]] = {**p, **tier}
     return [by_id[pid] for pid in order], by_id
 
 
@@ -2236,6 +2264,8 @@ def public_preset(preset: dict) -> dict:
         "tipsZh": preset["tipsZh"],
         "tipsEn": preset["tipsEn"],
         "requiredModels": list(preset["requiredModels"]),
+        "tierZh": preset.get("tierZh"),
+        "tierEn": preset.get("tierEn"),
     }
 
 

@@ -497,6 +497,8 @@ html[data-theme="dark"] .dialog-foot { background: #202020; }
 .plib-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--hair); background: var(--console); color: var(--muted); }
 .plib-item.sel .plib-tag.scene { border-color: var(--accent); color: var(--accent); }
 .plib-detail { overflow-y: auto; border: 1px solid var(--hair); border-radius: var(--radius-sm); background: var(--card-solid); padding: 14px 16px; }
+.plib-chooser { display: grid; gap: 6px; margin: 10px 0; }
+.plib-chooser .select { min-width: 0; width: 100%; }
 @media (max-width: 720px) {
   .plib-split { grid-template-columns: 1fr; max-height: none; }
   .plib-list { max-height: 180px; }

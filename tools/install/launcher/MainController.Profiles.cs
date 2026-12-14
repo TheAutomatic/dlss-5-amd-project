@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -348,7 +349,8 @@ namespace OptScalerNR.Launcher
         {
             if (_presetLibraryButton == null) return;
             bool zh = L("zh", "en") == "zh";
-            var total = BuiltInAsiPresets.GetAll().Length;
+            var presets = BuiltInAsiPresets.GetAll();
+            var total = presets.Count(p => p.TierZh == null) + (presets.Any(p => p.TierZh != null) ? 1 : 0);
             var matchedCat = BuiltInAsiPresets.FindCategory(BuiltInAsiPresets.DetectCategory(_selectedGame));
             if (matchedCat != null && matchedCat.Id != "all" && matchedCat.Id != "universal")
             {
@@ -412,15 +414,19 @@ namespace OptScalerNR.Launcher
             var matchedCategory = BuiltInAsiPresets.DetectCategory(_selectedGame);
             var activeCategory = string.IsNullOrEmpty(matchedCategory) ? "all" : matchedCategory;
 
-            var presets = BuiltInAsiPresets.GetAll();
+            var allPresets = BuiltInAsiPresets.GetAll();
+            var tiers = allPresets.Where(p => p.TierZh != null).GroupBy(p => zh ? p.TierZh : p.TierEn).ToArray();
+            var universalCard = tiers.Length == 0 ? null : tiers[0].First();
+            var presets = allPresets.Where(p => p.TierZh == null || p == universalCard).ToArray();
+            var universalTitle = L("通用参数", "Universal Parameters");
             if (presets.Length == 0) return null;
 
-            BuiltInAsiPreset selectedPreset = presets[0];
+            BuiltInAsiPreset selectedCard = presets[0];
             for (var i = 0; i < presets.Length; i++)
             {
                 if (activeCategory == "all" || string.Equals(presets[i].Category, activeCategory, StringComparison.OrdinalIgnoreCase))
                 {
-                    selectedPreset = presets[i];
+                    selectedCard = presets[i];
                     break;
                 }
             }
@@ -430,8 +436,8 @@ namespace OptScalerNR.Launcher
 
             root.Children.Add(new TextBlock {
                 Text = L(
-                    "收录 " + presets.Length + " 套 Al菲比 调校预设（统一 Optimized 极致性能档，RX 7000 自动安全回退）；可随时按顶部分类自由切换。",
-                    presets.Length + " curated presets by Al菲比 (Optimized Ultra Performance with automatic RX 7000 fallback). Switch categories freely at any time."),
+                    "收录 " + presets.Length + " 个 Al菲比 调校预设条目；可随时按顶部分类自由切换。",
+                    presets.Length + " curated preset entries by Al菲比. Switch categories freely at any time."),
                 FontSize = 11.5,
                 Foreground = TryFindResourceString("ThemeMuted"),
                 TextWrapping = TextWrapping.Wrap,
@@ -464,8 +470,12 @@ namespace OptScalerNR.Launcher
             split.Children.Add(listBorder);
 
             var detailPanel = new StackPanel();
+            var chooserPanel = new StackPanel();
+            var detailContent = new StackPanel();
+            detailContent.Children.Add(chooserPanel);
+            detailContent.Children.Add(detailPanel);
             var detailScroll = new ScrollViewer {
-                Content = detailPanel,
+                Content = detailContent,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
             };
@@ -482,9 +492,9 @@ namespace OptScalerNR.Launcher
             root.Children.Add(split);
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            var exportBtn = new Button { Content = L("导出为 INI…", "Export INI…"), MinWidth = 100, Margin = new Thickness(4) };
+            var exportBtn = new Button { Name = "PresetLibraryExport", Content = L("导出为 INI…", "Export INI…"), MinWidth = 100, Margin = new Thickness(4) };
             var closeBtn = new Button { Content = L("关闭", "Close"), IsCancel = true, MinWidth = 85, Margin = new Thickness(4) };
-            var applyBtn = new Button { Content = L("应用到当前游戏", "Apply to game"), MinWidth = 120, Margin = new Thickness(4), IsEnabled = hasIni };
+            var applyBtn = new Button { Name = "PresetLibraryApply", Content = L("应用到当前游戏", "Apply to game"), MinWidth = 120, Margin = new Thickness(4), IsEnabled = hasIni };
             DialogTheme.Primary(dialog, applyBtn);
             buttons.Children.Add(exportBtn);
             buttons.Children.Add(closeBtn);
@@ -493,9 +503,14 @@ namespace OptScalerNR.Launcher
             Action renderDetail = null;
             Action renderList = null;
             Action renderCategories = null;
+            BuiltInAsiPreset selectedVariant = null;
+            Func<BuiltInAsiPreset> selectedPayload = () => selectedCard == universalCard ? selectedVariant : selectedCard;
 
-            renderDetail = delegate {
+            Action renderPresetDetail = delegate {
                 detailPanel.Children.Clear();
+                var selectedPreset = selectedPayload();
+                exportBtn.IsEnabled = selectedPreset != null;
+                applyBtn.IsEnabled = hasIni && selectedPreset != null;
                 if (selectedPreset == null) return;
                 var notice = zh ? selectedPreset.GameNoticeZh : selectedPreset.GameNoticeEn;
                 if (!string.IsNullOrEmpty(notice))
@@ -606,6 +621,67 @@ namespace OptScalerNR.Launcher
                 });
             };
 
+            renderDetail = delegate {
+                chooserPanel.Children.Clear();
+                selectedVariant = null;
+                if (selectedCard == universalCard && universalCard != null)
+                {
+                    chooserPanel.Children.Add(new TextBlock {
+                        Text = universalTitle, FontSize = 15, FontWeight = FontWeights.SemiBold,
+                        Foreground = TryFindResourceString("ThemeInk")
+                    });
+                    chooserPanel.Children.Add(new TextBlock {
+                        Name = "UniversalPresetNotice",
+                        Text = L("通用参数可能会在部分游戏内画面显示异常", "Universal parameters may cause visual issues in some games"),
+                        Foreground = TryFindResourceString("ThemeWarning"), TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 6, 0, 10)
+                    });
+                    var tierPicker = new ComboBox { Name = "UniversalPresetTier", Margin = new Thickness(0, 3, 0, 10) };
+                    var effectPicker = new ListBox {
+                        Name = "UniversalPresetEffect", IsEnabled = false, Margin = new Thickness(0, 3, 0, 10),
+                        Visibility = Visibility.Collapsed,
+                        Background = TryFindResourceString("ThemeControl"), Foreground = TryFindResourceString("ThemeInk"),
+                        BorderBrush = TryFindResourceString("ThemeBorder")
+                    };
+                    var effectHint = new TextBlock {
+                        Text = L("请先选择超分档位", "Choose an upscaling tier first"),
+                        Foreground = TryFindResourceString("ThemeMuted"), Margin = new Thickness(0, 3, 0, 0)
+                    };
+                    var tierLabel = L("超分档位", "Upscaling tier");
+                    var effectLabel = L("画面效果", "Visual Effect");
+                    System.Windows.Automation.AutomationProperties.SetName(tierPicker, tierLabel);
+                    System.Windows.Automation.AutomationProperties.SetName(effectPicker, effectLabel);
+                    chooserPanel.Children.Add(new TextBlock { Text = tierLabel, Foreground = TryFindResourceString("ThemeInk") });
+                    chooserPanel.Children.Add(tierPicker);
+                    chooserPanel.Children.Add(new TextBlock { Text = effectLabel, Foreground = TryFindResourceString("ThemeInk") });
+                    chooserPanel.Children.Add(effectHint);
+                    chooserPanel.Children.Add(effectPicker);
+                    tierPicker.Items.Add(L("请选择超分档位", "Choose an upscaling tier"));
+                    foreach (var tier in tiers) tierPicker.Items.Add(tier.Key);
+                    tierPicker.SelectedIndex = 0;
+                    effectPicker.SelectionChanged += delegate {
+                        var item = effectPicker.SelectedItem as ListBoxItem;
+                        selectedVariant = item == null ? null : item.Tag as BuiltInAsiPreset;
+                        renderPresetDetail();
+                    };
+                    tierPicker.SelectionChanged += delegate {
+                        selectedVariant = null;
+                        effectPicker.Items.Clear();
+                        effectPicker.IsEnabled = tierPicker.SelectedIndex > 0;
+                        effectPicker.Visibility = effectPicker.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+                        effectHint.Visibility = effectPicker.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
+                        if (effectPicker.IsEnabled)
+                            foreach (var variant in tiers[tierPicker.SelectedIndex - 1])
+                                effectPicker.Items.Add(new ListBoxItem {
+                                    Content = zh ? variant.TitleZh : variant.TitleEn, Tag = variant,
+                                    Padding = new Thickness(10, 6, 10, 6)
+                                });
+                        renderPresetDetail();
+                    };
+                }
+                renderPresetDetail();
+            };
+
             renderList = delegate {
                 listPanel.Children.Clear();
                 var filtered = new List<BuiltInAsiPreset>();
@@ -615,16 +691,16 @@ namespace OptScalerNR.Launcher
                         filtered.Add(presets[i]);
                 }
                 if (filtered.Count == 0) return;
-                if (selectedPreset == null || !filtered.Contains(selectedPreset))
-                    selectedPreset = filtered[0];
+                if (selectedCard == null || !filtered.Contains(selectedCard))
+                    selectedCard = filtered[0];
 
                 foreach (var preset in filtered)
                 {
                     var captured = preset;
-                    var isSel = captured == selectedPreset;
+                    var isSel = captured == selectedCard;
                     var itemContent = new StackPanel();
                     itemContent.Children.Add(new TextBlock {
-                        Text = zh ? captured.TitleZh : captured.TitleEn,
+                        Text = captured == universalCard ? universalTitle : zh ? captured.TitleZh : captured.TitleEn,
                         FontSize = 12.5,
                         FontWeight = isSel ? FontWeights.SemiBold : FontWeights.Normal,
                         Foreground = TryFindResourceString("ThemeInk"),
@@ -659,6 +735,7 @@ namespace OptScalerNR.Launcher
                     itemContent.Children.Add(meta);
 
                     var card = new Border {
+                        Tag = captured.Id,
                         Background = isSel ? TryFindResourceString("ThemeCardBg") : Brushes.Transparent,
                         BorderBrush = isSel ? TryFindResourceString("ThemeAccent") : Brushes.Transparent,
                         BorderThickness = new Thickness(1),
@@ -669,8 +746,8 @@ namespace OptScalerNR.Launcher
                         Child = itemContent
                     };
                     card.MouseLeftButtonUp += delegate {
-                        if (selectedPreset == captured) return;
-                        selectedPreset = captured;
+                        if (selectedCard == captured) return;
+                        selectedCard = captured;
                         renderList();
                         renderDetail();
                     };
@@ -691,6 +768,7 @@ namespace OptScalerNR.Launcher
                     var isMatched = !string.IsNullOrEmpty(matchedCategory) && string.Equals(matchedCategory, capturedCat.Id, StringComparison.OrdinalIgnoreCase);
                     var label = (zh ? capturedCat.LabelZh : capturedCat.LabelEn) + " (" + count + ")" + (isMatched ? " ★" : "");
                     var btn = new Button {
+                        Tag = capturedCat.Id,
                         Content = label,
                         Height = 28,
                         Padding = new Thickness(10, 0, 10, 0),
@@ -713,6 +791,7 @@ namespace OptScalerNR.Launcher
             };
 
             exportBtn.Click += delegate {
+                var selectedPreset = selectedPayload();
                 if (selectedPreset == null) return;
                 var picker = new SaveFileDialog {
                     Title = L("导出内置预设为 dlssnr-amd.ini", "Export built-in preset as dlssnr-amd.ini"),
@@ -736,6 +815,7 @@ namespace OptScalerNR.Launcher
             };
 
             applyBtn.Click += delegate {
+                var selectedPreset = selectedPayload();
                 if (!hasIni || selectedPreset == null) return;
                 if (RunAsiProfileAction(game, "apply", "", selectedPreset.Tag))
                     dialog.DialogResult = true;

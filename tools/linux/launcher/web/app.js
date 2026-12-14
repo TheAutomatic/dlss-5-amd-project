@@ -58,7 +58,13 @@ const STR = {
     preset_lib_btn_m: 'Preset Library ({n} · {cat})…',
     preset_apply: 'Apply to game', preset_export: 'Export INI…',
     preset_dlg_t: 'Built-in Preset Library',
-    preset_lib_sub: '{n} curated presets by Al菲比 (Optimized Ultra Performance, automatic RX 7000 fallback). Switch categories freely at any time.',
+    preset_universal: 'Universal Parameters',
+    preset_universal_notice: 'Universal parameters may cause visual issues in some games',
+    preset_tier: 'Upscaling tier',
+    preset_choose_tier: 'Choose an upscaling tier',
+    preset_effect: 'Visual Effect',
+    preset_choose_effect: 'Choose a visual effect',
+    preset_lib_sub: '{n} curated preset entries by Al菲比. Switch categories freely at any time.',
     preset_author: 'Preset author: {author}',
     preset_missing_t: 'Missing model files',
     preset_missing_d: '{files} not found in dlssnr-amd/ (applying does not replace the network; install or extract the model first).',
@@ -228,7 +234,13 @@ const STR = {
     preset_lib_btn_m: '预设库 ({n} · 含{cat}特调)…',
     preset_apply: '应用到当前游戏', preset_export: '导出为 INI…',
     preset_dlg_t: '内置预设库',
-    preset_lib_sub: '收录 {n} 套 Al菲比 调校预设（统一 Optimized 极致性能档，RX 7000 自动安全回退）；可随时按顶部分类自由切换。',
+    preset_universal: '通用参数',
+    preset_universal_notice: '通用参数可能会在部分游戏内画面显示异常',
+    preset_tier: '超分档位',
+    preset_choose_tier: '请选择超分档位',
+    preset_effect: '画面效果',
+    preset_choose_effect: '请选择画面效果',
+    preset_lib_sub: '收录 {n} 个 Al菲比 调校预设条目；可随时按顶部分类自由切换。',
     preset_author: '预设作者：{author}',
     preset_missing_t: '缺少模型文件',
     preset_missing_d: '游戏 dlssnr-amd/ 中未找到 {files}（应用预设不会自动替换网络；请先安装或提取对应模型）。',
@@ -795,7 +807,7 @@ function renderDetail() {
     </div>`;
 
   // built-in presets (dlssnr-amd.ini) — Option A: clean Preset Library button opening categorized modal
-  const presets = presetsList();
+  const presets = presetCards();
   let presetsSec = '';
   if (presets.length && (wantNr || g.hasDlssnrIni)) {
     const isZh = S.lang === 'zh';
@@ -956,19 +968,39 @@ function renderDialog() {
   if (fresh) setTimeout(() => { if (root._dlg === d) box.focus({ preventScroll: true }); }, 0);
 }
 
+const UNIVERSAL_PRESET_CARD = 'universal-parameters';
+
+function presetCards() {
+  let hasUniversalCard = false;
+  return presetsList().flatMap((p) => {
+    if (!p.tierZh) return [p];
+    if (hasUniversalCard) return [];
+    hasUniversalCard = true;
+    return [{ ...p, id: UNIVERSAL_PRESET_CARD, titleZh: STR.zh.preset_universal, titleEn: STR.en.preset_universal }];
+  });
+}
+
+function dialogPreset(d) {
+  return presetsList().find((p) => d.presetId === UNIVERSAL_PRESET_CARD
+    ? p.tierZh === d.tier && p.id === d.effectId
+    : p.id === d.presetId);
+}
+
 function presetLibraryHtml(d) {
-  const presets = presetsList();
+  const presets = presetCards();
   const cats = presetCategories();
   const g = d.game;
   const isZh = S.lang === 'zh';
   const matched = (g && g.presetCategory) || '';
   const activeCat = d.cat || 'all';
   const filtered = activeCat === 'all' ? presets : presets.filter((p) => p.category === activeCat);
-  let pr = filtered.find((p) => p.id === d.presetId) || filtered[0] || presets[0];
-  if (pr) d.presetId = pr.id;
-  const title = pr ? (isZh ? pr.titleZh : pr.titleEn) : '';
+  const card = filtered.find((p) => p.id === d.presetId) || filtered[0] || presets[0];
+  if (card) d.presetId = card.id;
+  const universal = d.presetId === UNIVERSAL_PRESET_CARD;
+  const pr = dialogPreset(d);
+  const title = universal ? t('preset_universal') : pr ? (isZh ? pr.titleZh : pr.titleEn) : '';
   const summary = pr ? (isZh ? pr.summaryZh : pr.summaryEn) : '';
-  const notice = pr ? (isZh ? pr.gameNoticeZh : pr.gameNoticeEn) : '';
+  const notice = [universal && t('preset_universal_notice'), pr && (isZh ? pr.gameNoticeZh : pr.gameNoticeEn)].filter(Boolean).join(' ');
   const tips = pr ? (isZh ? pr.tipsZh : pr.tipsEn) : '';
   const haveModels = new Set((g && g.dlssnrModels) || []);
   const missing = pr ? (pr.requiredModels || []).filter((m) => !haveModels.has(m)) : [];
@@ -979,7 +1011,7 @@ function presetLibraryHtml(d) {
     return `<button class="plib-cat${c.id === activeCat ? ' on' : ''}" data-act="plib-cat" data-cat="${esc(c.id)}">${esc((isZh ? c.labelZh : c.labelEn) + ' (' + cnt + ')' + star)}</button>`;
   }).join('');
   const listHtml = filtered.map((item) => {
-    const sel = pr && item.id === pr.id;
+    const sel = card && item.id === card.id;
     const itTitle = isZh ? item.titleZh : item.titleEn;
     const itModel = isZh ? item.modelTagZh : item.modelTagEn;
     const itScene = isZh ? item.badgeZh : item.badgeEn;
@@ -988,6 +1020,20 @@ function presetLibraryHtml(d) {
       <div class="plib-tags">${itModel ? `<span class="plib-tag">${esc(itModel)}</span>` : ''}${itScene ? `<span class="plib-tag scene">${esc(itScene)}</span>` : ''}</div>
     </button>`;
   }).join('');
+  const variants = universal ? presetsList().filter((p) => p.tierZh) : [];
+  const tiers = new Map(variants.map((p) => [p.tierZh, isZh ? p.tierZh : p.tierEn]));
+  const effects = variants.filter((p) => p.tierZh === d.tier);
+  const options = (items, selected) => items.map(([value, label]) =>
+    `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(label)}</option>`).join('');
+  const chooser = universal ? `<div class="plib-chooser">
+      <label for="plib-tier">${esc(t('preset_tier'))}</label>
+      <select id="plib-tier" class="select"><option value="">${esc(t('preset_choose_tier'))}</option>${options([...tiers], d.tier)}</select>
+      <label for="plib-effect">${esc(t('preset_effect'))}</label>
+      <select id="plib-effect" class="select" ${effects.length ? '' : 'disabled'}>
+        <option value="">${esc(t(d.tier ? 'preset_choose_effect' : 'preset_choose_tier'))}</option>
+        ${options(effects.map((p) => [p.id, isZh ? p.titleZh : p.titleEn]), d.effectId)}
+      </select>
+    </div>` : '';
   return `<div class="dialog-head"><h2>${esc(t('preset_dlg_t'))}</h2><button class="icon-btn sm" data-act="dlg-cancel" aria-label="${esc(t('close'))}">${icon('x')}</button></div>
     <div class="dialog-body">
       <div class="plib-sub">${esc(t('preset_lib_sub', { n: presets.length }))}</div>
@@ -997,7 +1043,8 @@ function presetLibraryHtml(d) {
         <div class="plib-detail">
           ${notice ? infobar('warn', '', esc(notice)) : ''}
           <div class="preset-title">${esc(title)}</div>
-          <div class="preset-meta">${esc(t('preset_author', { author: pr ? pr.author : '' }))} · ${esc(summary)}</div>
+          ${chooser}
+          ${pr ? `<div class="preset-meta">${esc(t('preset_author', { author: pr.author }))} · ${esc(summary)}</div>` : ''}
           ${missing.length ? infobar('warn', t('preset_missing_t'), esc(t('preset_missing_d', { files: missing.join(', ') }))) : ''}
           ${tips ? `<div class="preset-tips">${esc(tips)}</div>` : ''}
           ${g && !g.hasDlssnrIni ? infobar('info', '', esc(t('preset_need_ini'))) : ''}
@@ -1846,7 +1893,7 @@ const ACT = {
   async 'open-preset-lib'() {
     const g = selected();
     if (!g) return;
-    const presets = presetsList();
+    const presets = presetCards();
     if (!presets.length) return;
     const initCat = g.presetCategory || 'all';
     const firstMatch = (initCat === 'all' ? presets : presets.filter((p) => p.category === initCat))[0] || presets[0];
@@ -1857,8 +1904,7 @@ const ACT = {
       presetId: firstMatch.id,
     };
     dlg.onOk = async () => {
-      const pid = dlg.presetId || firstMatch.id;
-      const pr = presetsList().find((p) => p.id === pid) || firstMatch;
+      const pr = dialogPreset(dlg);
       if (!pr) return;
       try {
         const r = await api('/api/preset/apply', { id: g.id, presetId: pr.id });
@@ -1877,17 +1923,19 @@ const ACT = {
   'plib-cat'(el) {
     if (!S.dialog || S.dialog.type !== 'preset') return;
     S.dialog.cat = el.dataset.cat || 'all';
+    S.dialog.tier = S.dialog.effectId = '';
     renderDialog();
   },
   'plib-pick'(el) {
     if (!S.dialog || S.dialog.type !== 'preset') return;
     S.dialog.presetId = el.dataset.id || '';
+    S.dialog.tier = S.dialog.effectId = '';
     renderDialog();
   },
   async 'plib-export'() {
     if (!S.dialog || S.dialog.type !== 'preset') return;
     const g = S.dialog.game || selected();
-    const pr = presetsList().find((p) => p.id === S.dialog.presetId) || presetsList()[0];
+    const pr = dialogPreset(S.dialog);
     if (!g || !pr) return;
     try {
       const url = `/api/preset/export?id=${encodeURIComponent(g.id)}&preset=${encodeURIComponent(pr.id)}`;
@@ -1987,7 +2035,15 @@ document.addEventListener('input', (ev) => {
   }
 });
 document.addEventListener('change', async (ev) => {
-  if (ev.target.id === 'sel-model') { formFor(selected()).model = ev.target.value; }
+  if (ev.target.id === 'plib-tier' || ev.target.id === 'plib-effect') {
+    const d = S.dialog;
+    if (!d || d.type !== 'preset') return;
+    if (ev.target.id === 'plib-tier') { d.tier = ev.target.value; d.effectId = ''; }
+    else d.effectId = ev.target.value;
+    renderDialog();
+    document.getElementById(ev.target.id)?.focus();
+  }
+  else if (ev.target.id === 'sel-model') { formFor(selected()).model = ev.target.value; }
   else if (ev.target.id === 'sel-preset') { const g = selected(); if (g) { formFor(g).presetId = ev.target.value; renderDetail(); } }
   else if (ev.target.id === 'fb-hidden') { const d = S.dialog; d.hidden = ev.target.checked; browse(d, d.res ? d.res.path : ''); }
   else if (ev.target.id === 'upd-proxy-mode') {
