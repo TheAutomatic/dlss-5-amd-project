@@ -704,7 +704,10 @@ class TestUpdates(unittest.TestCase):
     def test_cancel_interrupts_authenticated_system_proxy_connect(self):
         self._assert_cancel_interrupts_http_proxy_connect(system=True)
 
-    def _assert_cancel_interrupts_http_proxy_connect(self, system):
+    def test_cancel_interrupts_system_proxy_tls_handshake(self):
+        self._assert_cancel_interrupts_http_proxy_connect(system=True, tls=True)
+
+    def _assert_cancel_interrupts_http_proxy_connect(self, system, tls=False):
         transfer = updates.UpdateTransfer()
         with socket.socket() as proxy:
             proxy.bind(("127.0.0.1", 0))
@@ -721,8 +724,17 @@ class TestUpdates(unittest.TestCase):
                         if not chunk:
                             return
                         request.extend(chunk)
+                    if tls:
+                        conn.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                        if not conn.recv(4096).startswith(b"\x16"):
+                            return
                     transfer.cancel()
-                    observed.append((bytes(request), conn.recv(1)))
+                    try:
+                        while conn.recv(4096):
+                            pass
+                    except TimeoutError:
+                        return
+                    observed.append(bytes(request))
 
             worker = threading.Thread(target=wait_for_connect)
             worker.start()
@@ -739,9 +751,9 @@ class TestUpdates(unittest.TestCase):
                     )
             finally:
                 worker.join(3)
-            self.assertEqual([eof for _, eof in observed], [b""])
+            self.assertEqual(len(observed), 1)
             if system:
-                self.assertIn(b"proxy-authorization: basic dxnlcjpwyxnz\r\n", observed[0][0].lower())
+                self.assertIn(b"proxy-authorization: basic dxnlcjpwyxnz\r\n", observed[0].lower())
 
     def test_apply_is_not_cancellable_while_building_the_final_status(self):
         for target in ("presetsOverlay", "all"):
