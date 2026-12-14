@@ -36,7 +36,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from collections import deque
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -747,7 +747,7 @@ class UpdateTransfer:
         self._cancelled = threading.Event()
         self._lock = threading.Lock()
         self._socket = None
-        self._committing = False
+        self._accepting_cancel = True
         self.progress = (0, 0)
 
     def check(self):
@@ -756,7 +756,7 @@ class UpdateTransfer:
 
     def cancel(self, *, shutting_down=False):
         with self._lock:
-            if self._committing and not shutting_down:
+            if not self._accepting_cancel and not shutting_down:
                 return False
             self._cancelled.set()
         self.interrupt()
@@ -765,18 +765,23 @@ class UpdateTransfer:
     @property
     def cancellable(self):
         with self._lock:
-            return not self._committing and not self._cancelled.is_set()
+            return self._accepting_cancel and not self._cancelled.is_set()
 
-    @contextmanager
-    def commit(self):
+    def begin_commit(self):
         with self._lock:
             self.check()
-            self._committing = True
-        try:
-            yield
-        finally:
-            with self._lock:
-                self._committing = False
+            self._accepting_cancel = False
+
+    def begin_next_target(self):
+        with self._lock:
+            self.check()
+            self._accepting_cancel = True
+
+    def finish(self):
+        with self._lock:
+            if self._accepting_cancel:
+                self._accepting_cancel = False
+                self.check()
 
     def interrupt(self):
         with self._lock:
@@ -793,8 +798,9 @@ class UpdateTransfer:
             self._socket = sock
 
 
-def _commit_update(transfer):
-    return transfer.commit() if transfer is not None else nullcontext()
+def _begin_update_commit(transfer):
+    if transfer is not None:
+        transfer.begin_commit()
 
 
 class _DownloadWatchdog:
@@ -2814,30 +2820,39 @@ class UpdateManager:
         updated = []
         skipped = []
         errors = {}
+        cancelled = False
 
-        for item_key in targets:
+        for index, item_key in enumerate(targets):
             try:
                 if transfer is not None:
-                    transfer.check()
+                    if index:
+                        transfer.begin_next_target()
+                    else:
+                        transfer.check()
                 changed = self._apply_one(item_key, clean_mirror, clean_proxy, transfer=transfer)
                 if changed:
                     updated.append(item_key)
                 else:
                     skipped.append(item_key)
             except DownloadCancelled:
-                return {
-                    "updated": updated, "skipped": skipped, "errors": errors, "cancelled": True,
-                    "status": self.status(include_prerelease=include_prerelease),
-                }
+                cancelled = True
+                break
             except Exception as e:
                 if target != "all":
                     raise
                 errors[item_key] = str(e)
 
+        if transfer is not None:
+            try:
+                transfer.finish()
+            except DownloadCancelled:
+                cancelled = True
+
         return {
             "updated": updated,
             "skipped": skipped,
             "errors": errors,
+            **({"cancelled": True} if cancelled else {}),
             "status": self.status(include_prerelease=include_prerelease),
         }
 
@@ -2903,7 +2918,8 @@ class UpdateManager:
                 raise ValueError("OptiPatcher.asi SHA-256 mismatch (upstream rolling build may have updated).")
             if not is_valid_asi_pe64(data):
                 raise ValueError("Downloaded OptiPatcher.asi failed 64-bit DLL PE validation.")
-            with self._lock, _commit_update(transfer):
+            with self._lock:
+                _begin_update_commit(transfer)
                 _atomic_write_bytes(self._optipatcher_path, data)
                 meta = {
                     "sha256": actual_sha,
@@ -2945,7 +2961,8 @@ class UpdateManager:
                 raise ValueError("Downloaded presets overlay failed schema validation.")
             if int(doc.get("revision") or 0) <= presets_mod.BASE_REVISION and not (doc.get("presets") or []):
                 return False
-            with self._lock, _commit_update(transfer):
+            with self._lock:
+                _begin_update_commit(transfer)
                 _atomic_write_bytes(self._presets_overlay_path, data)
             return True
 
@@ -3117,7 +3134,8 @@ class UpdateManager:
                 dll = stage / "rtx-remix-mc" / "remixbridge.dll"
             if not _is_valid_pe_file(dll, bits=64):
                 raise ValueError("RTX Remix Minecraft archive missing valid 64-bit remixbridge.dll.")
-            with self._lock, _commit_update(transfer):
+            with self._lock:
+                _begin_update_commit(transfer)
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
@@ -3158,7 +3176,8 @@ class UpdateManager:
                 raise ValueError("OtterRR / OpenRR archive missing valid 64-bit OtterRR.asi + OtterRR/ (or legacy openrr-amd.asi + openrr-amd/).")
             if compat_schema == 2 and found[3] != 2:
                 raise ValueError("OtterRR layoutSchema 2 archive missing OtterRR.asi + OtterRR/.")
-            with self._lock, _commit_update(transfer):
+            with self._lock:
+                _begin_update_commit(transfer)
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
@@ -3194,7 +3213,8 @@ class UpdateManager:
                 asi = stage / "CameraFilters.asi"
             if not _is_valid_pe_file(asi, bits=64):
                 raise ValueError("CameraFilters archive missing valid 64-bit CameraFilters.asi.")
-            with self._lock, _commit_update(transfer):
+            with self._lock:
+                _begin_update_commit(transfer)
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
@@ -3273,7 +3293,8 @@ class UpdateManager:
                 if p.is_file() and not p.is_symlink():
                     os.chmod(p, 0o755)
 
-            with self._lock, _commit_update(transfer):
+            with self._lock:
+                _begin_update_commit(transfer)
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
@@ -3413,8 +3434,8 @@ class UpdateManager:
                 cwd=stage, check=True, timeout=30, capture_output=True,
             )
 
-            with _commit_update(transfer):
-                return self._swap_launcher_stage(root, stage, backup, new_version)
+            _begin_update_commit(transfer)
+            return self._swap_launcher_stage(root, stage, backup, new_version)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
 

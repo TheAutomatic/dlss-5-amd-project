@@ -743,6 +743,34 @@ class TestUpdates(unittest.TestCase):
             if system:
                 self.assertIn(b"proxy-authorization: basic dxnlcjpwyxnz\r\n", observed[0][0].lower())
 
+    def test_apply_is_not_cancellable_while_building_the_final_status(self):
+        for target in ("presetsOverlay", "all"):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as td:
+                transfer = updates.UpdateTransfer()
+                mgr = updates.UpdateManager(Path(td), None)
+                mgr._state.update(manifest={"presetsOverlay": {}}, checkedAt=1)
+                observed = []
+
+                def apply_one(key, *args, transfer):
+                    observed.append((key, transfer.cancellable))
+                    transfer.begin_commit()
+                    return True
+
+                def status(**kwargs):
+                    if observed:
+                        self.assertFalse(transfer.cancel())
+                    return {"state": "ok", "items": {"presetsOverlay": {"updateAvailable": True}}}
+
+                with patch.object(mgr, "status", side_effect=status), \
+                     patch.object(mgr, "check", return_value={"state": "ok"}), \
+                     patch.object(updates, "_network_disabled", return_value=False), \
+                     patch.object(mgr, "_apply_one", side_effect=apply_one):
+                    result = mgr.apply(target, transfer=transfer)
+                self.assertFalse(result.get("cancelled"))
+                self.assertEqual(result["updated"], [key for key, _ in observed])
+                self.assertEqual(len(observed), 1 if target != "all" else 6)
+                self.assertTrue(all(cancellable for _, cancellable in observed))
+
     def test_cancel_interrupts_blocked_download_without_mirror_fallback(self):
         transfer = updates.UpdateTransfer()
         reading = threading.Event()
@@ -1089,12 +1117,13 @@ class TestUpdates(unittest.TestCase):
                     self.assertEqual(progress, {"active": True, "received": 128, "total": 1024, "cancellable": True})
                     _, result = fixture.client.call("/api/updates/cancel", {"transferId": "other-transfer"})
                     self.assertFalse(result["ok"])
-                    with transfer.commit():
-                        _, progress = fixture.client.call("/api/updates/progress?id=test-transfer")
-                        self.assertFalse(progress["cancellable"])
-                        _, result = fixture.client.call("/api/updates/cancel", {"transferId": "test-transfer"})
-                        self.assertFalse(result["ok"])
-                        transfer.check()
+                    transfer.begin_commit()
+                    _, progress = fixture.client.call("/api/updates/progress?id=test-transfer")
+                    self.assertFalse(progress["cancellable"])
+                    _, result = fixture.client.call("/api/updates/cancel", {"transferId": "test-transfer"})
+                    self.assertFalse(result["ok"])
+                    transfer.check()
+                    transfer.begin_next_target()
                     _, result = fixture.client.call("/api/updates/cancel", {"transferId": "test-transfer"})
                     self.assertTrue(result["ok"])
                     with self.assertRaises(updates.DownloadCancelled):
