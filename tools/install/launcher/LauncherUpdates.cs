@@ -2334,7 +2334,7 @@ namespace OptScalerNR.Launcher
                     req.Method = method;
                     req.UserAgent = "OptiScalerNR-Launcher-Windows";
                     req.AllowAutoRedirect = false;
-                    req.Timeout = hopSockMs;
+                    req.Timeout = watchdog.HasDeadline ? hopSockMs : Timeout.Infinite;
                     req.ReadWriteTimeout = watchdog.HasDeadline ? hopSockMs : Timeout.Infinite;
                     req.AutomaticDecompression = DecompressionMethods.None;
                     if (cleanProxy.Mode == "direct") req.Proxy = null;
