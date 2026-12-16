@@ -2899,7 +2899,7 @@ class UpdateManager:
                         transfer.begin_next_target()
                     else:
                         transfer.check()
-                changed = self._apply_one(item_key, clean_mirror, clean_proxy, transfer=transfer)
+                changed = self._apply_one(item_key, clean_mirror, clean_proxy, transfer=transfer, bulk=target == "all")
                 if changed:
                     updated.append(item_key)
                 else:
@@ -2926,7 +2926,7 @@ class UpdateManager:
             "status": self.status(include_prerelease=include_prerelease),
         }
 
-    def _apply_one(self, item_key: str, clean_mirror: str, clean_proxy: dict, transfer=None) -> bool:
+    def _apply_one(self, item_key: str, clean_mirror: str, clean_proxy: dict, transfer=None, *, bulk: bool = False) -> bool:
         def download(url, max_bytes, timeout, mirror, proxy, **kwargs):
             if transfer is not None:
                 transfer.check()
@@ -2950,6 +2950,8 @@ class UpdateManager:
         if item_key == "cameraFilters" and cf_src_err and cf_cfg_src:
             raise ValueError(cf_src_err)
         if not isinstance(spec, dict):
+            if bulk and item_key in ("openrr", "opensr", "cameraFilters"):
+                return False
             raise ValueError(f"No manifest entry for {item_key}. Check for updates first.")
         if not self._min_version_ok(spec.get("minLauncherVersion") or ""):
             raise ValueError(f"{item_key} requires launcher >= {spec['minLauncherVersion']}.")

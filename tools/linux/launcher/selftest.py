@@ -788,7 +788,7 @@ class TestUpdates(unittest.TestCase):
                 mgr._state.update(manifest={"presetsOverlay": {}}, checkedAt=1)
                 observed = []
 
-                def apply_one(key, *args, transfer):
+                def apply_one(key, *args, transfer, bulk):
                     observed.append((key, transfer.cancellable))
                     transfer.begin_commit()
                     return True
@@ -807,6 +807,22 @@ class TestUpdates(unittest.TestCase):
                 self.assertEqual(result["updated"], [key for key, _ in observed])
                 self.assertEqual(len(observed), 1 if target != "all" else 7)
                 self.assertTrue(all(cancellable for _, cancellable in observed))
+
+    def test_bulk_apply_skips_plugins_omitted_by_community_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            mgr = updates.UpdateManager(Path(td), None)
+            url = "https://example.org/manifest.json"
+            mgr.set_sources(url)
+            with patch.object(updates, "_network_disabled", return_value=False), \
+                 patch.object(updates, "_http_get_bytes", return_value=(200, b'{"schema":1}', {})) as fetch:
+                result = mgr.apply("all")
+                self.assertEqual(fetch.call_args.args[0], url)
+                self.assertEqual(result["status"]["state"], "ok")
+                for key in ("openrr", "opensr", "cameraFilters"):
+                    self.assertIn(key, result["skipped"])
+                    self.assertNotIn(key, result["errors"])
+                with self.assertRaisesRegex(ValueError, "No manifest entry for opensr"):
+                    mgr.apply("opensr")
 
     def test_cancel_interrupts_blocked_download_without_mirror_fallback(self):
         transfer = updates.UpdateTransfer()
