@@ -1115,6 +1115,7 @@ function updatesCardHtml() {
   const items = u.items || {};
   const dnr = items.dlssnr || {};
   const orr = items.openrr || {};
+  const osr = items.opensr || {};
   const cf = items.cameraFilters || {};
   const rtx = items.rtxRemixMc || {};
   const op = items.optipatcher || {};
@@ -1153,7 +1154,7 @@ function updatesCardHtml() {
     : `data-act="${action}" ${updDisabled ? 'disabled' : ''}`;
   const transferLabel = (target, label) => S.updTransfer && S.updBusy === target ? t('cancel') : label;
 
-  const availCount = [dnr, orr, cf, rtx, pr, op].filter((x) => x && x.updateAvailable).length;
+  const availCount = [dnr, orr, osr, cf, rtx, pr, op].filter((x) => x && x.updateAvailable).length;
 
   const srcTag = (s) => {
     if (!s) return '';
@@ -1342,7 +1343,7 @@ function updatesCardHtml() {
       <progress id="update-download-progress" ${S.updTransfer.total > 0 ? `max="${S.updTransfer.total}" value="${S.updTransfer.received}"` : ''}></progress></div>` : ''}
     ${compRow('dlssnr', 'upd_dnr_title', dnr, false)}
     ${compRow('openrr', 'upd_orr_title', orr, true)}
-    ${compRow('opensr', 'upd_opensr_title', items.opensr || {}, true)}
+    ${compRow('opensr', 'upd_opensr_title', osr, true)}
     ${compRow('cameraFilters', 'upd_cf_title', cf, true)}
     ${compRow('rtxRemixMc', 'upd_rtx_mc_title', rtx, true)}
     <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d" title="${esc(prMetaTip)}">${prMetaHtml}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" ${transferButton('presetsOverlay', 'upd-apply')} data-target="presetsOverlay">${esc(transferLabel('presetsOverlay', prBtnLbl))}</button></div></div>
