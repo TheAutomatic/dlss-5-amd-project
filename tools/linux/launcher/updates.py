@@ -1839,6 +1839,8 @@ class UpdateManager:
     @staticmethod
     def _find_opensr_stage_layout(root: Path) -> Optional[tuple[Path, Path]]:
         asi = root / "OptiScaler/plugins/opensr-amd.asi"
+        if not asi.is_file():
+            asi = root / "opensr-amd.asi"
         assets = root / "opensr-amd"
         if _is_valid_pe_file(asi, bits=64) and (assets / "shaders").is_dir():
             return asi, assets
@@ -1848,7 +1850,7 @@ class UpdateManager:
         if not (self.pkg and self.pkg.has_opensr):
             return None
         ptr = self._read_active_pointer(self._opensr_root)
-        if not ptr or (compare_component_versions(ptr["version"], self.pkg.opensr_version) or 0) <= 0:
+        if not ptr or _superseded_by_bundled(ptr, self.pkg.opensr_version):
             return None
         found = self._find_opensr_stage_layout(ptr["path"])
         if not found:

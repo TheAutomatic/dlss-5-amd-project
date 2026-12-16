@@ -1441,6 +1441,18 @@ class TestUpdates(unittest.TestCase):
             mgr.reset("opensr")
             self.assertIsNone(mgr.active_opensr_override())
 
+            osr_flat_buf = _io.BytesIO()
+            with zipfile.ZipFile(osr_flat_buf, "w") as zf:
+                zf.writestr("opensr-amd.asi", pe64)
+                zf.writestr("opensr-amd/shaders/ae.spv", b"SPV")
+            osr_flat = osr_flat_buf.getvalue()
+            with patch.dict(mgr.pkg.meta, {"opensrVersion": ""}):
+                self.assertTrue(mgr._stage_opensr_archive(
+                    osr_flat, "0.1.2plus2", hashlib.sha256(osr_flat).hexdigest(), "2026-12-17"
+                ))
+                osr_override = mgr.active_opensr_override()
+                self.assertEqual(osr_override["asiPath"], osr_override["path"] / "opensr-amd.asi")
+
             # 2) DLSSNR tar.gz hot-update overlays bundled optiscaler/release & CJK lang, activates, checks layoutSchema & resets
             self.assertGreaterEqual(updates.MAX_DLSSNR_ARCHIVE_BYTES, 512 * 1024 * 1024)
             self.assertGreaterEqual(updates.MAX_DLSSNR_EXTRACTED_BYTES, 1024 * 1024 * 1024)
