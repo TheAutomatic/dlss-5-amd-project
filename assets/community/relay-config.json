@@ -1,8 +1,10 @@
 {
   "schema": 1,
+  "inboxRepo": "TheAutomatic/RedOtter-Community-Inbox",
+  "inboxBranch": "main",
+  "inboxSubmissionsDir": "submissions",
   "relayEndpoint": "",
-  "exportPath": "/api/presets",
-  "healthPath": "/api/presets",
+  "healthPath": "/health",
   "mirrorIndexUrl": "",
   "maxConsecutiveFailures": 3,
   "consecutiveFailures": 0

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -52,31 +53,45 @@ class CommunityPresetsSyncTests(unittest.TestCase):
             ["quality", "cinematic", "other"],
         )
 
-    def test_versions_and_future_kind_field(self) -> None:
-        code = make_mz5("Cyberpunk2077")
-        cand = scp.normalize_candidate(
-            {
-                "game": "Cyberpunk2077",
-                "gameName": "Cyberpunk 2077",
-                "code": code,
-                "versions": {"launcher": "2.3.3", "dlssnr": "0.1.1sp5", "cameraFilters": "4.0.0"},
-                "tags": ["quality", "cinematic", "other"],
-            },
-            "relay",
-        )
-        self.assertEqual(cand["kind"], "dlssnr-mz5")
-        self.assertEqual(cand["launcherVersion"], "2.3.3")
-        self.assertEqual(cand["versions"]["dlssnr"], "0.1.1sp5")
-        self.assertEqual(cand["versions"]["cameraFilters"], "4.0.0")
+    def test_load_inbox_candidates_single_wrapped_and_invalid(self) -> None:
+        code1 = make_mz5("Cyberpunk2077", lines=["G\tRenoDX\tNRIntensity\t0.85"])
+        code2 = make_mz5("AlanWake2", lines=["G\tRenoDX\tNRIntensity\t0.70"])
+        with tempfile.TemporaryDirectory() as tmp:
+            inbox = Path(tmp)
+            sub = inbox / "submissions" / "2026-12"
+            sub.mkdir(parents=True)
+            (sub / "sub1.json").write_text(
+                json.dumps({
+                    "game": "Cyberpunk2077",
+                    "gameName": "Cyberpunk 2077",
+                    "code": code1,
+                    "versions": {"launcher": "2.3.3", "dlssnr": "0.1.1sp5"},
+                    "tags": ["quality", "cinematic"],
+                }),
+                encoding="utf-8",
+            )
+            (sub / "batch.json").write_text(
+                json.dumps({"presets": [{"id": "b-1", "game": "AlanWake2", "code": code2}]}),
+                encoding="utf-8",
+            )
+            (sub / "bad.json").write_text("{not valid json", encoding="utf-8")
+            (sub / "bad_code.json").write_text(
+                json.dumps({"game": "Cyberpunk2077", "code": make_mz5("Cyberpunk2077", note="spam")}),
+                encoding="utf-8",
+            )
 
-        with self.assertRaises(scp.ValidationError):
-            scp.normalize_candidate({"kind": "unknown-v9", "game": "Cyberpunk2077", "code": code}, "relay")
+            items = scp.load_inbox_candidates(inbox, "submissions")
+            self.assertEqual(len(items), 2)
+            by_game = {x["game"]: x for x in items}
+            self.assertEqual(by_game["Cyberpunk2077"]["versions"]["dlssnr"], "0.1.1sp5")
+            self.assertEqual(by_game["Cyberpunk2077"]["relayId"], "2026-12/sub1.json")
+            self.assertEqual(by_game["AlanWake2"]["relayId"], "b-1")
 
     def test_game_aliases_unify_exe_and_display_name(self) -> None:
         code = make_mz5("b1-Win64-Shipping")
         cand = scp.normalize_candidate(
             {"game": "b1-Win64-Shipping", "gameName": "BMW test", "code": code, "createdAt": "2026-12-16T00:00:00Z"},
-            "relay",
+            "inbox",
         )
         aliases = {
             "schema": 1,
@@ -101,12 +116,12 @@ class CommunityPresetsSyncTests(unittest.TestCase):
         code1 = make_mz5("Cyberpunk2077", lines=["G\tRenoDX\tNRIntensity\t0.85"])
         code2 = make_mz5("AlanWake2", lines=["G\tRenoDX\tNRIntensity\t0.70"])
         c1 = scp.normalize_candidate(
-            {"game": "Cyberpunk2077", "gameName": "Cyberpunk 2077", "code": code1, "createdAt": "2026-12-15T01:00:00Z", "useCount": 2, "relayId": "r-1"},
-            "relay",
+            {"game": "Cyberpunk2077", "gameName": "Cyberpunk 2077", "code": code1, "createdAt": "2026-12-15T01:00:00Z", "useCount": 2, "relayId": "sub1.json"},
+            "inbox",
         )
         c2 = scp.normalize_candidate(
-            {"game": "AlanWake2", "gameName": "Alan Wake 2", "code": code2, "createdAt": "2026-12-15T02:00:00Z", "useCount": 7, "relayId": "r-9"},
-            "relay",
+            {"game": "AlanWake2", "gameName": "Alan Wake 2", "code": code2, "createdAt": "2026-12-15T02:00:00Z", "useCount": 7, "relayId": "sub2.json"},
+            "inbox",
         )
         merged1 = scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [c1, c2], {})
         self.assertEqual(len(merged1["presets"]), 2)
@@ -116,14 +131,14 @@ class CommunityPresetsSyncTests(unittest.TestCase):
         self.assertEqual(cp["id"], "1")
         self.assertEqual(cp["useCount"], 12)
 
-        merged3 = scp.merge_presets(merged2, [], {"blockedPresetIds": ["1"], "blockedRelayIds": ["r-9"]})
+        merged3 = scp.merge_presets(merged2, [], {"blockedPresetIds": ["1"], "blockedRelayIds": ["sub2.json"]})
         self.assertEqual(merged3["presets"], [])
 
     def test_relay_circuit_breaker_trips_and_recovers(self) -> None:
         manifest = {"communityPresets": {"enabled": True}}
         relay_cfg = {
             "relayEndpoint": "https://relay.example.com",
-            "mirrorIndexUrl": "https://relay.example.com/api/presets",
+            "mirrorIndexUrl": "https://relay.example.com/presets.json",
             "maxConsecutiveFailures": 2,
             "consecutiveFailures": 0,
         }

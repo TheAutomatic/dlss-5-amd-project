@@ -1,14 +1,17 @@
 # Automated control plane for RedOtter community presets:
-# - Periodically pulls presets from the configured HTTPS 443 community relay / CF Worker inbox
+# - Imports verified submissions from private inbox repo (`TheAutomatic/RedOtter-Community-Inbox`)
+#   via a read-only token (`secrets.COMMUNITY_INBOX_READ_TOKEN`)
 # - Validates MZ4/MZ5 codes, enforces `assets/community/tags.json` & `blocklist.json`,
 #   applies `assets/community/game-aliases.json` exe unification, and writes `assets/community/presets.json`
-# - Runs the relay health watchdog to auto-trip/recover `manifest.json` (`communityPresets.relayEndpoint`)
+# - Independently probes `relayEndpoint + healthPath` and auto-trips/recovers `manifest.json`
 
 name: sync-community-presets
 
 on:
   schedule:
     - cron: '23 * * * *'
+  repository_dispatch:
+    types: [community-inbox-updated]
   push:
     branches: [v2.0]
     paths:
@@ -40,6 +43,16 @@ jobs:
         with:
           ref: v2.0
 
+      - name: Checkout private community inbox (read-only)
+        if: ${{ secrets.COMMUNITY_INBOX_READ_TOKEN != '' }}
+        uses: actions/checkout@v6
+        with:
+          repository: TheAutomatic/RedOtter-Community-Inbox
+          path: _inbox
+          token: ${{ secrets.COMMUNITY_INBOX_READ_TOKEN }}
+          fetch-depth: 1
+          persist-credentials: false
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
@@ -48,10 +61,13 @@ jobs:
       - name: Run unit tests
         run: python3 -B -m unittest discover -s tools/community -p 'test_*.py' -v
 
-      - name: Sync community presets and relay watchdog
+      - name: Sync community presets and probe relay health
         run: |
           set -euo pipefail
           extra=()
+          if [ -d "_inbox" ]; then
+            extra+=(--inbox-dir _inbox)
+          fi
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             extra+=(--dry-run)
           fi

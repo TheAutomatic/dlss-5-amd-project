@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Sync assets/community/presets.json and manage relay circuit breaker (Python 3 stdlib only).
+"""Sync assets/community/presets.json from private GitHub inbox and run relay health watchdog (Python 3 stdlib only).
 
 Control-plane pipeline for RedOtter community presets:
-- Pulls presets from the configured global HTTPS 443 relay / Cloudflare Worker inbox
-  (zero GitHub Issue friction for users; zero bare VPS required for upstream).
+- Ingests preset submissions from a checked-out private GitHub inbox repo (`--inbox-dir`, e.g.
+  `TheAutomatic/RedOtter-Community-Inbox` -> `submissions/**/*.json`), completely decoupled from
+  the live relay endpoint so zero GitHub API rate limits apply and relay downtime never blocks archiving.
 - Validates every MZ4/MZ5 share code (CRC-16/CCITT-FALSE, payload structure, GameTag match, empty Note),
   sanitizes display strings, enforces the tag catalog in `assets/community/tags.json`,
   unifies exe grouping / canonical game display names via `assets/community/game-aliases.json`,
   and strips moderated entries via `assets/community/blocklist.json`.
-- Records `versions` (`launcher`, `dlssnr`, optional `cameraFilters`) and reserves `kind` + `attachments`
-  for future CameraFilters / multi-plugin preset compatibility.
-- Runs a relay health watchdog that automatically trips/recovers `manifest.json` (`communityPresets.relayEndpoint`).
+- Records `versions` (`launcher`, `dlssnr`, optional `cameraFilters`) and reserves `kind` for future
+  CameraFilters / multi-plugin preset compatibility.
+- Independently probes `relayEndpoint + healthPath` (HTTPS port 443) and automatically trips/recovers
+  `manifest.json` (`communityPresets.relayEndpoint`).
 """
 from __future__ import annotations
 
@@ -37,7 +39,7 @@ CANONICAL_TAGS_URL = (
     f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}/v2.0/assets/community/tags.json"
 )
 USER_AGENT = "RedOtter-CommunityPresetsSync/1.0"
-MAX_HTTP_BYTES = 4 * 1024 * 1024
+MAX_FILE_BYTES = 1 * 1024 * 1024
 MAX_CODE_CHARS = 65536
 HTTP_TIMEOUT_SEC = 15
 
@@ -299,7 +301,7 @@ def normalize_candidate(
     allowed_tags: frozenset[str] = DEFAULT_ALLOWED_TAGS,
     max_tags: int = 3,
 ) -> dict[str, Any]:
-    """Validate and normalize a preset candidate from relay or local import."""
+    """Validate and normalize a preset submission from the private inbox."""
     kind = sanitize_text(raw.get("kind") or "dlssnr-mz5", 32).lower()
     if kind not in SUPPORTED_KINDS:
         raise ValidationError(f"Unsupported preset kind: {kind}")
@@ -341,53 +343,58 @@ def normalize_candidate(
     return entry
 
 
-def http_get_json(url: str, headers: Optional[dict[str, str]] = None) -> Any:
-    req_headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
-    if headers:
-        req_headers.update(headers)
-    req = urllib.request.Request(url, headers=req_headers, method="GET")
-    opener = urllib.request.build_opener(_NoRedirectHandler())
-    with opener.open(req, timeout=HTTP_TIMEOUT_SEC) as resp:
-        cl = resp.headers.get("Content-Length")
-        if cl and cl.isdigit() and int(cl) > MAX_HTTP_BYTES:
-            raise ValueError(f"Response too large: {cl} bytes")
-        data = resp.read(MAX_HTTP_BYTES + 1)
-        if len(data) > MAX_HTTP_BYTES:
-            raise ValueError("Response exceeded maximum byte limit")
-        return json.loads(data.decode("utf-8"))
-
-
-def fetch_relay_candidates(
-    relay_cfg: dict[str, Any],
+def load_inbox_candidates(
+    inbox_dir: Path,
+    submissions_subdir: str = "submissions",
     *,
     allowed_tags: frozenset[str] = DEFAULT_ALLOWED_TAGS,
     max_tags: int = 3,
-) -> tuple[bool, list[dict[str, Any]]]:
+) -> list[dict[str, Any]]:
+    """Read and validate submission JSON files from a checked-out private inbox directory."""
+    target = inbox_dir / submissions_subdir
+    if not target.is_dir():
+        return []
+    candidates: list[dict[str, Any]] = []
+    for path in sorted(target.rglob("*.json")):
+        try:
+            if path.stat().st_size > MAX_FILE_BYTES:
+                print(f"[skip] inbox file too large: {path.name}", file=sys.stderr)
+                continue
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            print(f"[skip] unreadable inbox file {path.name}: {exc}", file=sys.stderr)
+            continue
+
+        rel_id = path.relative_to(target).as_posix()
+        items = payload.get("presets") if isinstance(payload, dict) and isinstance(payload.get("presets"), list) else [payload]
+        for idx, item in enumerate(items):
+            if not isinstance(item, dict):
+                continue
+            raw = dict(item)
+            if not raw.get("relayId"):
+                raw["relayId"] = str(item.get("id") or (rel_id if len(items) == 1 else f"{rel_id}#{idx}"))
+            try:
+                candidates.append(normalize_candidate(raw, "inbox", allowed_tags=allowed_tags, max_tags=max_tags))
+            except ValidationError as exc:
+                print(f"[skip] inbox item {raw['relayId']}: {exc}", file=sys.stderr)
+    return candidates
+
+
+def probe_relay_health(relay_cfg: dict[str, Any]) -> Optional[bool]:
+    """Independently probe relayEndpoint + healthPath (HTTPS port 443, HTTP 2xx = healthy)."""
     endpoint = validate_https_endpoint(relay_cfg.get("relayEndpoint", ""), allow_empty=True)
     if not endpoint:
-        return False, []
-    export_path = "/" + str(relay_cfg.get("exportPath") or "/api/presets").lstrip("/")
-    url = endpoint + export_path
+        return None
+    health_path = "/" + str(relay_cfg.get("healthPath") or "/health").lstrip("/")
+    url = endpoint + health_path
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}, method="GET")
+    opener = urllib.request.build_opener(_NoRedirectHandler())
     try:
-        payload = http_get_json(url)
+        with opener.open(req, timeout=HTTP_TIMEOUT_SEC) as resp:
+            return 200 <= resp.status < 300
     except Exception as exc:
-        print(f"[relay] fetch failed ({url}): {exc}", file=sys.stderr)
-        return False, []
-    if not isinstance(payload, dict) or not isinstance(payload.get("presets"), list):
-        print(f"[relay] invalid payload shape from {url}", file=sys.stderr)
-        return False, []
-    candidates: list[dict[str, Any]] = []
-    for item in payload["presets"]:
-        if not isinstance(item, dict):
-            continue
-        raw = dict(item)
-        if isinstance(item.get("id"), str):
-            raw["relayId"] = item["id"]
-        try:
-            candidates.append(normalize_candidate(raw, "relay", allowed_tags=allowed_tags, max_tags=max_tags))
-        except ValidationError as exc:
-            print(f"[skip] relay item {item.get('id')}: {exc}", file=sys.stderr)
-    return True, candidates
+        print(f"[relay] health probe failed ({url}): {exc}", file=sys.stderr)
+        return False
 
 
 def merge_presets(
@@ -540,10 +547,12 @@ def write_json_if_changed(path: Path, data: dict[str, Any], *, ignore_keys: tupl
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Sync RedOtter community presets SSOT and relay watchdog.")
+    parser = argparse.ArgumentParser(description="Sync RedOtter community presets SSOT from private inbox and probe relay health.")
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--inbox-dir", type=Path, default=None, help="Path to checked-out private inbox repo")
     parser.add_argument("--dry-run", action="store_true", help="Validate and compute without writing files")
-    parser.add_argument("--skip-relay", action="store_true", help="Skip relay node fetch and watchdog")
+    parser.add_argument("--skip-inbox", action="store_true", help="Skip reading submissions from inbox")
+    parser.add_argument("--skip-relay-probe", action="store_true", help="Skip independent relay health probe")
     args = parser.parse_args(argv)
 
     root: Path = args.repo_root
@@ -564,16 +573,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     allowed_tags, max_tags = load_allowed_tags(tags_doc)
 
     candidates: list[dict[str, Any]] = []
+    if not args.skip_inbox and args.inbox_dir is not None and args.inbox_dir.is_dir():
+        subdir = str(relay_cfg.get("inboxSubmissionsDir") or "submissions")
+        candidates.extend(
+            load_inbox_candidates(args.inbox_dir, subdir, allowed_tags=allowed_tags, max_tags=max_tags)
+        )
+
     relay_ok: Optional[bool] = None
-    if not args.skip_relay:
-        configured = validate_https_endpoint(relay_cfg.get("relayEndpoint", ""), allow_empty=True)
-        if configured:
-            relay_ok, relay_items = fetch_relay_candidates(
-                relay_cfg, allowed_tags=allowed_tags, max_tags=max_tags
-            )
-            candidates.extend(relay_items)
-        else:
-            relay_ok = None
+    if not args.skip_relay_probe:
+        relay_ok = probe_relay_health(relay_cfg)
 
     merged = merge_presets(existing_doc, candidates, blocklist, aliases_doc)
     update_relay_circuit_breaker(manifest, relay_cfg, relay_ok)
