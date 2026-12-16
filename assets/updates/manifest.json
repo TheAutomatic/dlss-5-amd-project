@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-15",
+  "generated": "2026-12-16",
   "launcher": {
     "stable": {
       "version": "2.3.3",
@@ -45,18 +45,18 @@
     "minLauncherVersion": "2.1.1-alpha5"
   },
   "dlssnr": {
-    "version": "0.1.1sp5",
+    "version": "0.1.1sp6",
     "layoutSchema": 2,
-    "updated": "2026-12-14",
-    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp5/RedOtter-dlssnr-win64-0.1.1sp5.zip",
-    "win64Sha256": "5ae709862c2a2e57befa8c647f71e3dafb604a914a2443fe4a93c862ae42a855",
-    "win32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp5/DLSSNR-AMD-Vulkan-Windows-0.1.1sp5-preview-i686.zip",
-    "win32Sha256": "f4b273bb6b7189279b9100cd32367ec296850f98d35234514a2dc693a4a673ed",
-    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp5/RedOtter-dlssnr-linux64-0.1.1sp5.tar.gz",
-    "linux64Sha256": "e11ae9c16e117e320819ba9698c9a288971c4dd14adfab5ab34d4746ddf73319",
-    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp5/DLSSNR-AMD-Vulkan-Linux-0.1.1sp5-i686.tar.gz",
-    "linux32Sha256": "d2b25fbca38db2ea7864a0e3e2507e60144a88558a48adbb0bfdfcfe3c6ce9a6",
-    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.1sp5",
+    "updated": "2026-12-16",
+    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp6/RedOtter-dlssnr-win64-0.1.1sp6.zip",
+    "win64Sha256": "b68ea0e0a415857f077dcbcb79daf97765cfcf8bb10ace2aa2e609a5b1924104",
+    "win32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp6/DLSSNR-AMD-Vulkan-Windows-0.1.1sp6-preview-i686.zip",
+    "win32Sha256": "11bfb4d11b75832f8eae2f8ba4a32eefa7f7d98ed9ef4ac5e8d7b1f90689a70b",
+    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp6/RedOtter-dlssnr-linux64-0.1.1sp6.tar.gz",
+    "linux64Sha256": "a0d9a303d902f28ff555cc3f828feead67e557d99a11028af85091840ff514cb",
+    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp6/DLSSNR-AMD-Vulkan-Linux-0.1.1sp6-i686.tar.gz",
+    "linux32Sha256": "a7d17941d5265ac10cda5b7d673adcf87efc5e682d5a6696ba8dcc62e80e39b6",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.1sp6",
     "minLauncherVersion": "2.3.1-alpha1"
   },
   "openrr": {
@@ -105,7 +105,7 @@
     "minLauncherVersion": "2.2.0-alpha5"
   },
   "components": {
-    "dlssnr": "0.1.1sp5",
+    "dlssnr": "0.1.1sp6",
     "openrr": "2.0.1",
     "opensr": "0.1.0plus1",
     "cameraFilters": "4.0.1",
