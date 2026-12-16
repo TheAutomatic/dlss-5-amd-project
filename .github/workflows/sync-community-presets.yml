@@ -43,8 +43,19 @@ jobs:
         with:
           ref: v2.0
 
+      - name: Check private inbox token
+        id: inbox_check
+        env:
+          INBOX_TOKEN: ${{ secrets.COMMUNITY_INBOX_READ_TOKEN }}
+        run: |
+          if [ -n "$INBOX_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout private community inbox (read-only)
-        if: ${{ secrets.COMMUNITY_INBOX_READ_TOKEN != '' }}
+        if: steps.inbox_check.outputs.enabled == 'true'
         uses: actions/checkout@v6
         with:
           repository: TheAutomatic/RedOtter-Community-Inbox
