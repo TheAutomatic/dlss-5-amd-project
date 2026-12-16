@@ -68,7 +68,7 @@ MIN_ASI_BYTES = 4096
 MAX_REDIRECTS = 5
 
 PROXY_MODES = ("system", "direct", "http", "https", "socks4", "socks5")
-NOTIFY_KEYS = ("launcher", "data", "dlssnr", "openrr", "cameraFilters")
+NOTIFY_KEYS = ("launcher", "data", "dlssnr", "openrr", "opensr", "cameraFilters")
 
 DLSSNR_GITLAB_PRESET_URL = "https://gitlab.com/mochizuki0323/DLSSNR-AMD"
 CAMERA_FILTERS_UPSTREAM_URL = "https://github.com/D-PhoebeFOX/CameraFilters"
@@ -545,6 +545,8 @@ def _is_allowed_manifest_target_url(target: str, url: str, manifest_source_url: 
             or url.startswith(f"https://github.com/{REPO_OWNER}/OpenRR-ASI/releases/download/")
             or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
         )
+    if target == "opensr":
+        return url.startswith(f"https://github.com/{REPO_OWNER}/OpenSR/releases/download/")
     if target == "cameraFilters":
         return (
             url.startswith(f"https://github.com/{REPO_OWNER}/CameraFilters/releases/download/")
@@ -1695,6 +1697,7 @@ class UpdateManager:
         self._optipatcher_meta = self.cache_dir / "OptiPatcher.meta.json"
         self._presets_overlay_path = self.cache_dir / "presets-overlay.json"
         self._openrr_root = self.cache_dir / "updates" / "openrr"
+        self._opensr_root = self.cache_dir / "updates" / "opensr"
         self._camera_filters_root = self.cache_dir / "updates" / "camera-filters"
         self._dlssnr_root = self.cache_dir / "updates" / "dlssnr"
         self._rtx_mc_root = self.cache_dir / "updates" / "rtx-remix-mc"
@@ -1831,6 +1834,26 @@ class UpdateManager:
         ptr["assetsDir"] = assets_dir
         ptr["iniPath"] = ini
         ptr["layoutSchema"] = layout_schema
+        return ptr
+
+    @staticmethod
+    def _find_opensr_stage_layout(root: Path) -> Optional[tuple[Path, Path]]:
+        asi = root / "OptiScaler/plugins/opensr-amd.asi"
+        assets = root / "opensr-amd"
+        if _is_valid_pe_file(asi, bits=64) and (assets / "shaders").is_dir():
+            return asi, assets
+        return None
+
+    def active_opensr_override(self) -> Optional[dict]:
+        if not (self.pkg and self.pkg.has_opensr):
+            return None
+        ptr = self._read_active_pointer(self._opensr_root)
+        if not ptr or (compare_component_versions(ptr["version"], self.pkg.opensr_version) or 0) <= 0:
+            return None
+        found = self._find_opensr_stage_layout(ptr["path"])
+        if not found:
+            return None
+        ptr["asiPath"], ptr["assetsDir"] = found
         return ptr
 
     def active_camera_filters_override(self) -> Optional[dict]:
@@ -2015,6 +2038,26 @@ class UpdateManager:
                     "url": url,
                     "sha256": sha,
                     "minLauncherVersion": str(orr.get("minLauncherVersion") or ""),
+                }
+
+        # OpenSR component
+        osr = doc.get("opensr")
+        if isinstance(osr, dict):
+            ver = str(osr.get("version") or "").strip()
+            url = str(osr.get("url") or "")
+            sha = str(osr.get("sha256") or "").lower()
+            try:
+                ls = int(osr.get("layoutSchema", 1))
+            except (TypeError, ValueError):
+                ls = 0
+            if ver and _is_allowed_manifest_target_url("opensr", url, manifest_source_url) and _SHA256_RE.match(sha):
+                out["opensr"] = {
+                    "version": ver,
+                    "layoutSchema": ls,
+                    "updated": str(osr.get("updated") or ""),
+                    "url": url,
+                    "sha256": sha,
+                    "minLauncherVersion": str(osr.get("minLauncherVersion") or ""),
                 }
 
         # CameraFilters component
@@ -2213,6 +2256,18 @@ class UpdateManager:
             ) if (remote_orr and orr_active_ver) else None
             orr_avail = bool(orr_supported and remote_orr and orr_compat and orr_cmp is not None and orr_cmp > 0)
 
+            # OpenSR (64-bit only)
+            osr_supported = bool(self.pkg and self.pkg.bits == 64 and self.pkg.has_opensr)
+            osr_bundled = (self.pkg.opensr_version if self.pkg else "") or ""
+            osr_ov = self.active_opensr_override()
+            osr_active_ver = osr_ov["version"] if osr_ov else osr_bundled
+            remote_osr = manifest.get("opensr") if isinstance(manifest, dict) else None
+            osr_compat = self._min_version_ok((remote_osr or {}).get("minLauncherVersion") or "") and self.is_layout_schema_supported("opensr", (remote_osr or {}).get("layoutSchema", 1))
+            osr_cmp = compare_component_versions(
+                (remote_osr or {}).get("version") or "", osr_active_ver
+            ) if (remote_osr and osr_active_ver) else None
+            osr_avail = bool(osr_supported and remote_osr and osr_compat and osr_cmp is not None and osr_cmp > 0)
+
             # CameraFilters (64-bit only)
             cf_supported = bool(self.pkg and self.pkg.bits == 64 and self.pkg.has_camera_filters)
             cf_bundled = (self.pkg.camera_filters_version if self.pkg else "") or ""
@@ -2330,6 +2385,16 @@ class UpdateManager:
                         "remoteUpdated": (remote_orr.get("updated") or "") if remote_orr else "",
                         "compatible": orr_compat,
                         "updateAvailable": orr_avail,
+                    },
+                    "opensr": {
+                        "supported": osr_supported,
+                        "hasOverride": bool(osr_ov),
+                        "bundledVersion": osr_bundled,
+                        "activeVersion": osr_active_ver,
+                        "remoteVersion": (remote_osr.get("version") or "") if remote_osr else "",
+                        "remoteUpdated": (remote_osr.get("updated") or "") if remote_osr else "",
+                        "compatible": osr_compat,
+                        "updateAvailable": osr_avail,
                     },
                     "cameraFilters": {
                         "supported": cf_supported,
@@ -2751,6 +2816,7 @@ class UpdateManager:
         with self._lock:
             roots = (
                 (self._openrr_root, getattr(self.pkg, "openrr_version", "") or ""),
+                (self._opensr_root, getattr(self.pkg, "opensr_version", "") or ""),
                 (self._camera_filters_root, getattr(self.pkg, "camera_filters_version", "") or ""),
                 (self._dlssnr_root, getattr(self.pkg, "upstream_version", "") or ""),
                 (self._rtx_mc_root, getattr(self.pkg, "rtx_remix_mc_version", "") or ""),
@@ -2791,7 +2857,7 @@ class UpdateManager:
         transfer: Optional[UpdateTransfer] = None,
     ) -> dict:
         """Download, SHA-256 verify, validate, and atomically apply a hot-update target."""
-        if target not in ("dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
+        if target not in ("dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
             raise ValueError(f"Unsupported update target: {target}")
         clean_mirror = sanitize_mirror(mirror)
         clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
@@ -2818,7 +2884,7 @@ class UpdateManager:
                 raise RuntimeError(checked.get("error") or "Unable to reach GitHub.")
 
         if target == "all":
-            targets = ["dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "presetsOverlay", "optipatcher"]
+            targets = ["dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "presetsOverlay", "optipatcher"]
         else:
             targets = [target]
         updated = []
@@ -2888,7 +2954,7 @@ class UpdateManager:
         if not self._min_version_ok(spec.get("minLauncherVersion") or ""):
             raise ValueError(f"{item_key} requires launcher >= {spec['minLauncherVersion']}.")
 
-        if item_key in ("openrr", "cameraFilters", "dlssnr", "rtxRemixMc") and not self.is_layout_schema_supported(item_key, spec.get("layoutSchema", 1)):
+        if item_key in ("openrr", "opensr", "cameraFilters", "dlssnr", "rtxRemixMc") and not self.is_layout_schema_supported(item_key, spec.get("layoutSchema", 1)):
             raise ValueError(f"{item_key} layoutSchema {spec.get('layoutSchema')} is not supported by this launcher; please update the launcher first.")
 
         if item_key == "optipatcher":
@@ -2989,6 +3055,26 @@ class UpdateManager:
             if actual_sha != expected_sha:
                 raise ValueError("OpenRR archive SHA-256 mismatch.")
             return self._stage_openrr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), transfer=transfer)
+
+        if item_key == "opensr":
+            if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_opensr):
+                return False
+            remote_ver = str(spec.get("version") or "").strip()
+            cur_ov = self.active_opensr_override()
+            cur_ver = cur_ov["version"] if cur_ov else (self.pkg.opensr_version or "")
+            if cur_ver and (compare_component_versions(remote_ver, cur_ver) or 0) <= 0:
+                return False
+            url = str(spec.get("url") or "")
+            expected_sha = str(spec.get("sha256") or "").lower()
+            if not _is_allowed_manifest_target_url("opensr", url, manifest_url) or not _SHA256_RE.match(expected_sha):
+                raise ValueError("Invalid OpenSR manifest entry.")
+            data = download(
+                url, MAX_COMPONENT_ARCHIVE_BYTES, None, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+            )
+            actual_sha = hashlib.sha256(data).hexdigest().lower()
+            if actual_sha != expected_sha:
+                raise ValueError("OpenSR archive SHA-256 mismatch.")
+            return self._stage_opensr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), transfer=transfer)
 
         if item_key == "cameraFilters":
             if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_camera_filters):
@@ -3092,6 +3178,7 @@ class UpdateManager:
     SUPPORTED_LAYOUT_SCHEMAS = {
         "dlssnr": (1, 2),
         "openrr": (1, 2),
+        "opensr": (1,),
         "cameraFilters": (1,),
         "rtxRemixMc": (1,),
     }
@@ -3202,6 +3289,38 @@ class UpdateManager:
                     (json.dumps(ptr, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
                 )
                 self._prune_old_dirs(self._openrr_root, sha12)
+            return True
+        except BaseException:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
+
+    def _stage_opensr_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, transfer=None) -> bool:
+        sha12 = sha256_hex[:12]
+        self._opensr_root.mkdir(parents=True, exist_ok=True)
+        stage = self._opensr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
+        final_dir = self._opensr_root / sha12
+        try:
+            safe_extract_zip(zip_bytes, stage, strip_single_root=False)
+            self._verify_archive_compat(stage, "opensr")
+            if not self._find_opensr_stage_layout(stage):
+                raise ValueError("OpenSR archive missing valid 64-bit opensr-amd.asi or shaders.")
+            with self._lock:
+                _begin_update_commit(transfer)
+                if final_dir.exists():
+                    shutil.rmtree(final_dir)
+                os.replace(stage, final_dir)
+                ptr = {
+                    "dir": sha12,
+                    "version": version,
+                    "sha256": sha256_hex,
+                    "updated": updated,
+                    "installedAt": int(time.time()),
+                }
+                _atomic_write_bytes(
+                    self._opensr_root / "active.json",
+                    (json.dumps(ptr, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+                )
+                self._prune_old_dirs(self._opensr_root, sha12)
             return True
         except BaseException:
             shutil.rmtree(stage, ignore_errors=True)
@@ -3519,7 +3638,7 @@ class UpdateManager:
 
     def reset(self, target: str, include_prerelease: bool = False) -> dict:
         """Remove a cached hot-update override and fall back to the bundled copy."""
-        if target not in ("dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay"):
+        if target not in ("dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay"):
             raise ValueError(f"Unsupported reset target: {target}")
         with self._lock:
             if target == "optipatcher":
@@ -3537,6 +3656,8 @@ class UpdateManager:
                     pass
             elif target == "openrr":
                 shutil.rmtree(self._openrr_root, ignore_errors=True)
+            elif target == "opensr":
+                shutil.rmtree(self._opensr_root, ignore_errors=True)
             elif target == "cameraFilters":
                 shutil.rmtree(self._camera_filters_root, ignore_errors=True)
             elif target == "rtxRemixMc":

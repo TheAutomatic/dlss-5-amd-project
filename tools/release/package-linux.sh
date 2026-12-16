@@ -186,6 +186,7 @@ upstream_version=$(pin version)
 upstream_release_url=$(pin releaseUrl)
 openrr_version=$(pin_root openrr version)
 camera_filters_version=$(pin_root cameraFilters version)
+opensr_version=$(pin_root opensr version)
 optiscaler_version=$(pin_root optiscaler version)
 rtx_mc_version=$(pin_root rtxRemixMc version)
 epoch=${SOURCE_DATE_EPOCH:-$(git -C "$repo" log -1 --format=%ct 2> /dev/null || date +%s)}
@@ -238,6 +239,11 @@ for a in "${arches[@]}"; do
         fetch_names+=("$(pin_root openrr archiveName)")
         fetch_urls+=("$(pin_root openrr archiveUrl)")
         fetch_shas+=("$(pin_root openrr archiveSha256)")
+        fetch_keys+=("opensr")
+        fetch_kinds+=("pinned")
+        fetch_names+=("$(pin_root opensr archiveName)")
+        fetch_urls+=("$(pin_root opensr archiveUrl)")
+        fetch_shas+=("$(pin_root opensr archiveSha256)")
         fetch_keys+=("camera_filters")
         fetch_kinds+=("pinned")
         fetch_names+=("$(pin_root cameraFilters archiveName)")
@@ -353,6 +359,7 @@ optiscaler_7z=""
 optiscaler_lic=""
 openrr_zip=""
 camera_filters_zip=""
+opensr_zip=""
 rtx_mc_zip=""
 optipatcher_asi=""
 if [[ -f "$work/fetch-optiscaler.path" ]]; then
@@ -366,6 +373,9 @@ if [[ -f "$work/fetch-openrr.path" ]]; then
 fi
 if [[ -f "$work/fetch-camera_filters.path" ]]; then
     camera_filters_zip=$(cat "$work/fetch-camera_filters.path")
+fi
+if [[ -f "$work/fetch-opensr.path" ]]; then
+    opensr_zip=$(cat "$work/fetch-opensr.path")
 fi
 if [[ -f "$work/fetch-rtx_mc.path" ]]; then
     rtx_mc_zip=$(cat "$work/fetch-rtx_mc.path")
@@ -383,7 +393,7 @@ build_arch() {
     local tgz upstream_install_sha tarball
     tgz=$(cat "$work/fetch-arch_$a.path")
 
-    echo "== $name (DLSSNR-AMD $upstream_version$([[ "$a" == x86_64 ]] && echo ", OptiScaler $optiscaler_version, OpenRR $openrr_version, CameraFilters $camera_filters_version, RTX-MC $rtx_mc_version" || true); jobs=$arch_jobs, $([[ "$have_pigz" -eq 1 ]] && echo "pigz -$gzip_level" || echo "gzip -$gzip_level"))"
+    echo "== $name (DLSSNR-AMD $upstream_version$([[ "$a" == x86_64 ]] && echo ", OptiScaler $optiscaler_version, OpenRR $openrr_version, OpenSR $opensr_version, CameraFilters $camera_filters_version, RTX-MC $rtx_mc_version" || true); jobs=$arch_jobs, $([[ "$have_pigz" -eq 1 ]] && echo "pigz -$gzip_level" || echo "gzip -$gzip_level"))"
 
     # Validate members (refuse absolute paths, .. components, device nodes, escaping links)
     # via fast streaming decompression before extracting anything.
@@ -514,6 +524,41 @@ with zipfile.ZipFile(src) as z:
             shutil.copyfileobj(r, w)
 PY
 
+        python3 - "$opensr_zip" "$stage" <<'PY'
+import shutil, sys, zipfile
+from pathlib import Path, PurePosixPath
+
+src, stage = sys.argv[1], Path(sys.argv[2])
+with zipfile.ZipFile(src) as z:
+    for info in z.infolist():
+        name = PurePosixPath(info.filename.replace("\\", "/"))
+        if name.is_absolute() or ".." in name.parts:
+            sys.exit(f"unsafe entry in OpenSR archive: {name}")
+        if info.is_dir():
+            continue
+        if name == PurePosixPath("OptiScaler/plugins/opensr-amd.asi"):
+            target = stage / "optiscaler/asi/opensr-amd.asi"
+        elif name.parts and name.parts[0] == "opensr-amd":
+            if name == PurePosixPath("opensr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf"):
+                if (stage / "dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf").is_file():
+                    continue
+            target = stage / name
+        else:
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with z.open(info) as r, target.open("wb") as w:
+            shutil.copyfileobj(r, w)
+licenses = stage / "licenses"
+licenses.mkdir(exist_ok=True)
+for license_file in (stage / "opensr-amd").glob("OpenSR_*"):
+    if license_file.is_file():
+        shutil.copy2(license_file, licenses / license_file.name)
+PY
+        if ! is_pe64 "$stage/optiscaler/asi/opensr-amd.asi"; then
+            echo "OpenSR archive missing valid x86_64 opensr-amd.asi" >&2
+            return 1
+        fi
+
         # CameraFilters (CameraFilters.asi + licenses)
         python3 - "$camera_filters_zip" "$stage" <<'PY'
 import os, shutil, sys, zipfile
@@ -604,9 +649,9 @@ strictly under GPL-3.0 with no additional restrictions imposed by this project.
 EOF
     fi
     printf '%s\n' "$version" > "$stage/VERSION"
-    python3 - "$stage/OptiScaler-NR-package.json" "$a" "$version" "$upstream_version" "$upstream_release_url" "$openrr_version" "$camera_filters_version" "$optiscaler_version" "$rtx_mc_version" <<'PY'
+    python3 - "$stage/OptiScaler-NR-package.json" "$a" "$version" "$upstream_version" "$upstream_release_url" "$openrr_version" "$camera_filters_version" "$optiscaler_version" "$rtx_mc_version" "$opensr_version" <<'PY'
 import json, sys
-path, arch, version, upstream, url, openrr_ver, cf_ver, opti_ver, rtx_mc_ver = sys.argv[1:]
+path, arch, version, upstream, url, openrr_ver, cf_ver, opti_ver, rtx_mc_ver, osr_ver = sys.argv[1:]
 is64 = arch != "i686"
 meta = {
     "schema": 1,
@@ -619,6 +664,7 @@ meta = {
     "upstreamRelease": url,
     "optiscalerVersion": opti_ver if is64 else None,
     "openrrVersion": openrr_ver if is64 else None,
+    "opensrVersion": osr_ver if is64 else None,
     "cameraFiltersVersion": cf_ver if is64 else None,
     "rtxRemixMcVersion": rtx_mc_ver if is64 else None,
     "optipatcher": is64,
@@ -649,6 +695,8 @@ if arch == "x86_64":
     required += [
         "optiscaler/release/OptiScaler.dll", "optiscaler/asi/dlssnr-amd.asi", "reshade/dlssnr_amd.addon64",
         "optiscaler/asi/CameraFilters.asi", "optiscaler/asi/OptiPatcher.asi",
+        "optiscaler/asi/opensr-amd.asi", "opensr-amd/shaders", "opensr-amd/shaders-gfx11",
+        "opensr-amd/lang/zh-CN.txt", "opensr-amd/OpenSR_LICENSE.txt", "licenses/OpenSR_LICENSE.txt",
         "licenses/OptiPatcher_SOURCE.txt", "licenses/CameraFilters_LICENSE.txt",
         "rtx-remix-mc/remixbridge.dll", "licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt",
         "licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt",
@@ -679,8 +727,6 @@ if arch == "x86_64":
         sys.exit("x86_64 Linux package unexpectedly duplicates OtterRR/lang/fonts/NotoSansCJKsc-Regular.ttf")
     if os.path.exists(os.path.join(stage, "openrr-amd", "lang", "fonts", "NotoSansCJKsc-Regular.ttf")):
         sys.exit("x86_64 Linux package unexpectedly duplicates openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf")
-    if os.path.exists(os.path.join(stage, "optiscaler", "asi", "opensr-amd.asi")) or os.path.isdir(os.path.join(stage, "opensr-amd")):
-        sys.exit("x86_64 Linux package unexpectedly contains Windows-only OpenSR")
 else:
     required += ["reshade/dlssnr_amd.addon32"]
     if os.path.isdir(os.path.join(stage, "optiscaler")):

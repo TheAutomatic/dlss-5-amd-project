@@ -11,8 +11,9 @@ AMD Radeon 水獭图形工具箱 / Graphics Toolkit for AMD Radeon GPUs
 本包 = TheAutomatic / DLSSNR-AMD Linux 版（基于 Mochizuki 上游，`install.sh` 原样保留，为权威安装程序）+ 中日韩语言包 + **官方原版 OptiScaler + OtterRR（光线重建）+ 实验性 RTX Remix MC 补丁 + CameraFilters（相机滤镜）+ OptiPatcher（均仅 x86_64）** + RedOtter 图形启动器。
 适用于 Linux + Proton，AMD RX 9000（RDNA4）显卡（OtterRR 与 DLSSNR-AMD 亦支持 RX 7000 / RDNA3），Mesa 26.2+（RADV；OtterRR 需 Mesa RADV ≥ 26.3）。
 
-- **x86_64 包**：64 位游戏；支持 OptiScaler 路线（含 DLSSNR-AMD、OtterRR 光线重建、CameraFilters 与 OptiPatcher 插件）、三条 ReShade Feeder 路线及实验性 RTX Remix MC 路线。
-- **i686 包**：32 位游戏；只有 ReShade Feeder 路线（OptiScaler、OtterRR 与 CameraFilters 只有 64 位）。
+- **x86_64 包**：64 位游戏；支持 OptiScaler 路线（含 DLSSNR-AMD、OtterRR 光线重建、实验性 OpenSR、CameraFilters 与 OptiPatcher 插件）、三条 ReShade Feeder 路线及实验性 RTX Remix MC 路线。
+- **i686 包**：32 位游戏；只有 ReShade Feeder 路线。
+- **OpenSR（实验性）**：仅支持 Proton 下的 D3D12 游戏，不支持原生 Vulkan 游戏。若游戏没有合适的 DLSS DLL，请自行准备并放到游戏目录下的 `opensr-amd/nvngx_dlss.dll`。
 
 **使用**
 
@@ -33,8 +34,9 @@ This package = TheAutomatic / DLSSNR-AMD for Linux (derived from Mochizuki's ups
 + the CJK language pack + **official OptiScaler + OtterRR (Ray Reconstruction) + experimental RTX Remix MC patch + CameraFilters + OptiPatcher (x86_64 only)**
 + the RedOtter graphical launcher. For Linux + Proton on AMD RX 9000 (RDNA4; DLSSNR-AMD & OtterRR also support RX 7000 / RDNA3), Mesa 26.2+ (RADV; OtterRR requires Mesa RADV >= 26.3).
 
-- **x86_64 package**: 64-bit games; OptiScaler route (with DLSSNR-AMD, OtterRR Ray Reconstruction, CameraFilters, and OptiPatcher), three ReShade Feeder routes, and experimental RTX Remix MC route.
-- **i686 package**: 32-bit games; ReShade Feeder routes only (OptiScaler, OtterRR, and CameraFilters are 64-bit only).
+- **x86_64 package**: 64-bit games; OptiScaler route (with DLSSNR-AMD, OtterRR Ray Reconstruction, experimental OpenSR, CameraFilters, and OptiPatcher), three ReShade Feeder routes, and experimental RTX Remix MC route.
+- **i686 package**: 32-bit games; ReShade Feeder routes only.
+- **OpenSR (Experimental)**: D3D12 games under Proton only, not native Vulkan games. If the game does not provide a compatible DLSS DLL, supply your own at `opensr-amd/nvngx_dlss.dll` in the game folder.
 
 **Usage**
 

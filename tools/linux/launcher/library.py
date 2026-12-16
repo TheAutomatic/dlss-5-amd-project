@@ -279,6 +279,8 @@ RUNTIME_FILES = {
     "openrr-control.bin",
     "openrr-amd-crash.dmp",
     "CameraFilters.log",
+    "opensr-amd.log",
+    "opensr-amd-crash.dmp",
 }
 
 
@@ -365,7 +367,7 @@ def has_native_dlssd(folder, install_dir=None) -> bool:
 
 
 def detect_install(folder) -> dict:
-    """Is OptiScaler NR / DLSSNR-AMD / OpenRR / CameraFilters installed in this folder, and by which route?
+    """Detect the installed route and plugins in this folder.
 
     ``installed`` follows the installer's manifest. The route is inferred from the files:
     dxgi.dll + OptiScaler.ini => optiscaler, vulkan-1.dll + winevulkan.dll => vulkan (dx9 when the
@@ -415,6 +417,7 @@ def detect_install(folder) -> dict:
         (folder / "OptiScaler" / "plugins" / "OtterRR.asi").is_file()
         or (folder / "OptiScaler" / "plugins" / "openrr-amd.asi").is_file()
     )
+    opensr = bool(entries) and (folder / "OptiScaler" / "plugins" / "opensr-amd.asi").is_file()
     camera_filters = bool(entries) and (folder / "OptiScaler" / "plugins" / "CameraFilters.asi").is_file()
     optipatcher = bool(entries) and (folder / "OptiScaler" / "plugins" / "OptiPatcher.asi").is_file()
     openrr_spoof = "auto"
@@ -435,6 +438,7 @@ def detect_install(folder) -> dict:
         "style": style,
         "nr": nr,
         "openrr": openrr,
+        "opensr": opensr,
         "cameraFilters": camera_filters,
         "optipatcher": optipatcher,
         "openrrSpoof": openrr_spoof,

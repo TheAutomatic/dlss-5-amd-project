@@ -34,6 +34,11 @@ const STR = {
     sec_output: 'Installer output',
     p_nr: 'Mochizuki NR {ver} (Neural Rendering)', p_nr_d: 'DLSS 5 Neural Rendering plugin (dlssnr-amd.asi). Requires nvngx_dlssnr.dll on first install.',
     p_openrr: 'OtterRR {ver} (Ray Reconstruction)',
+    p_opensr: 'OpenSR {ver} (DLSS Super Resolution)',
+    p_opensr_d: 'Experimental super resolution for D3D12 games under Proton. Requires a compatible AMD Vulkan driver and a user-supplied nvngx_dlss.dll if the game does not provide one.',
+    opensr_tag: 'Experimental',
+    opensr_cf_title: 'Install OpenSR (Experimental)?',
+    opensr_cf_text: 'OpenSR is currently an experimental super-resolution plugin (D3D12 only). If you encounter visual artifacts or poor performance, try FSR 4.1.2 or another mature upscaler in OptiScaler. Continue installing OpenSR?',
     p_openrr_d: 'DLSS Ray Reconstruction on AMD RX 9000 (RDNA4) & experimental RX 7000 (RDNA3), Mesa RADV ≥ 26.3.',
     p_cf: 'CameraFilters {ver} (Post-Processing Filters)',
     p_cf_d: 'Post-processing filter plugin · Grading / Sharpen / HDR (in-game: Insert → PLUGINS).',
@@ -94,7 +99,7 @@ const STR = {
     out_idle: 'Nothing yet. The installer’s output appears here.', clear: 'Clear',
     j_install: 'Installing', j_remove: 'Uninstalling', j_logs: 'Packing logs', j_done: 'Finished', j_failed: 'Failed',
     sum_install: 'Will install <b>{route}</b> into this folder', sum_re: 'Installed: <b>{route}</b> — reinstall replaces it',
-    sum_need_model: 'Choose the model file first', sum_need_plugin: 'Enable Mochizuki NR, OtterRR, or CameraFilters first', sum_busy: 'Working…',
+    sum_need_model: 'Choose the model file first', sum_need_plugin: 'Enable Mochizuki NR, OtterRR, OpenSR, or CameraFilters first', sum_busy: 'Working…',
     w_bits: '{exe} is {b}-bit, but this is the {pb}-bit package. Its DLLs will not load — use the RedOtter Linux {other} package.',
     w_bits_t: 'Bitness mismatch', w_foreign_t: 'Another mod', w_foreign: '{file} is in the game folder but was not installed by RedOtter. Installing replaces it.',
     w_noexe_t: 'No game exe', w_noexe: 'No Windows .exe was found here. Use “Change…” to pick the folder that holds the game’s exe (for Unreal games: <project>/Binaries/Win64).',
@@ -120,7 +125,8 @@ const STR = {
     notice: 'This tool is free. If you paid for it, request a refund and report the seller.',
     stopped: 'The launcher has stopped', stopped_d: 'You can close this window.', lost: 'Connection to the launcher lost — retrying…',
     e_model_required: 'Choose nvngx_dlssnr.dll (or its zip) first — the package has no model yet.',
-    e_plugin_required: 'Enable at least one plugin (Mochizuki NR, OtterRR, or CameraFilters).',
+    e_plugin_required: 'Enable at least one plugin (Mochizuki NR, OtterRR, OpenSR, or CameraFilters).',
+    e_opensr_unavailable: 'OpenSR is only available on the x86_64 OptiScaler route (D3D12 under Proton).',
     e_openrr_unavailable: 'OtterRR is only available on the x86_64 OptiScaler route.',
     e_camerafilters_unavailable: 'CameraFilters is only available on the x86_64 OptiScaler route.',
     e_optipatcher_unavailable: 'OptiPatcher is only available on the x86_64 OptiScaler route.',
@@ -144,6 +150,7 @@ const STR = {
     upd_dnr_title: 'mochizuki',
     upd_orr_title: 'OtterRR',
     upd_cf_title: 'CameraFilters',
+    upd_opensr_title: 'OpenSR',
     upd_rtx_mc_title: 'RTX Remix Minecraft',
     upd_comp_bundled: 'Bundled {ver}', upd_comp_override: 'Hot-updated {ver}',
     upd_comp_avail: '{cur} → {remote}',
@@ -156,7 +163,7 @@ const STR = {
     upd_pr_avail: 'Update · rev {rev}',
     upd_btn: 'Update', upd_btn_idle: 'Check', upd_updating: 'Updating…', upd_reset: 'Reset', upd_cancelled: 'Update download cancelled.',
     upd_inline_upd: 'Update', upd_inline_preset: 'New', upd_inline_tip: 'Update available · Open Settings',
-    upd_alerts_lbl: 'Update alerts', upd_alerts_all: 'All on', upd_alerts_part: '{n}/5 on', upd_alerts_off: 'Off',
+    upd_alerts_lbl: 'Update alerts', upd_alerts_all: 'All on', upd_alerts_part: '{n}/{total} on', upd_alerts_off: 'Off',
     upd_al_launcher: 'Launcher', upd_al_data: 'Presets & online data', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OtterRR', upd_al_cf: 'CameraFilters',
     upd_alerts_hint: 'Launcher alerts appear in the top bar; component hints appear inline beside each item.',
     upd_net_lbl: 'Proxy & mirror (optional)',
@@ -212,6 +219,11 @@ const STR = {
     sec_route: '安装路线', sec_plugins: 'ASI 插件选择（画质 & 滤镜 & 光线重建）', sec_options: '选项', sec_model: '模型', sec_launch: 'Steam 启动选项', sec_output: '安装程序输出',
     p_nr: 'Mochizuki NR {ver}（神经渲染）', p_nr_d: 'DLSS 5 神经渲染插件（dlssnr-amd.asi），首次安装需要 nvngx_dlssnr.dll。',
     p_openrr: 'OtterRR {ver}（光线重建）',
+    p_opensr: 'OpenSR {ver}（DLSS 超分辨率）',
+    p_opensr_d: '面向 Proton 下 D3D12 游戏的实验性超分辨率。需要兼容的 AMD Vulkan 驱动；如果游戏未自带合适的 nvngx_dlss.dll，请自行提供。',
+    opensr_tag: '实验性',
+    opensr_cf_title: '确认安装 OpenSR（实验性）？',
+    opensr_cf_text: 'OpenSR 当前为实验性超分辨率插件（仅限 D3D12）。如遇到画面伪影或性能不佳，建议在 OptiScaler 中切换至 FSR 4.1.2 等成熟超分方案。是否继续安装 OpenSR？',
     p_openrr_d: '适用于 RX 9000（RDNA4）及实验性 RX 7000（RDNA3），需 Mesa RADV ≥ 26.3（仅限光线重建游戏）。',
     p_cf: 'CameraFilters {ver}（相机滤镜）',
     p_cf_d: '画质滤镜插件 · 调色 / 锐化 / HDR 等（游戏内按 Insert → PLUGINS 开启）。',
@@ -269,7 +281,7 @@ const STR = {
     out_idle: '暂无输出。安装程序的输出会显示在这里。', clear: '清空',
     j_install: '正在安装', j_remove: '正在卸载', j_logs: '正在打包日志', j_done: '已完成', j_failed: '失败',
     sum_install: '将把 <b>{route}</b> 安装到此文件夹', sum_re: '已安装：<b>{route}</b> —— 重新安装将替换它',
-    sum_need_model: '请先选择模型文件', sum_need_plugin: '请至少启用 Mochizuki NR、OtterRR 或 CameraFilters', sum_busy: '处理中…',
+    sum_need_model: '请先选择模型文件', sum_need_plugin: '请至少启用 Mochizuki NR、OtterRR、OpenSR 或 CameraFilters', sum_busy: '处理中…',
     w_bits: '{exe} 是 {b} 位程序，而这是 {pb} 位包，其 DLL 无法加载 —— 请使用 RedOtter Linux {other} 包。',
     w_bits_t: '位数不匹配', w_foreign_t: '其他模组', w_foreign: '游戏文件夹中有 {file}，但并非 RedOtter 安装。安装会替换它。',
     w_noexe_t: '未找到游戏 exe', w_noexe: '此处没有找到 Windows .exe。请用“更改…”选择游戏 exe 所在的文件夹（虚幻引擎游戏：<项目>/Binaries/Win64）。',
@@ -295,7 +307,8 @@ const STR = {
     notice: '本工具完全免费，如果你是付费购买的，请立即退款并举报',
     stopped: '启动器已停止', stopped_d: '现在可以关闭此窗口。', lost: '与启动器的连接已断开，正在重试…',
     e_model_required: '请先选择 nvngx_dlssnr.dll（或其 zip）—— 安装包中还没有模型。',
-    e_plugin_required: '请至少启用 Mochizuki NR、OtterRR 或 CameraFilters 其中一个插件。',
+    e_plugin_required: '请至少启用 Mochizuki NR、OtterRR、OpenSR 或 CameraFilters 其中一个插件。',
+    e_opensr_unavailable: 'OpenSR 仅在 x86_64 安装包的 OptiScaler 路线（Proton 下的 D3D12 游戏）中提供。',
     e_openrr_unavailable: 'OtterRR 仅在 x86_64 包的 OptiScaler 路线中提供。',
     e_camerafilters_unavailable: 'CameraFilters 仅在 x86_64 包的 OptiScaler 路线中提供。',
     e_optipatcher_unavailable: 'OptiPatcher 仅在 x86_64 包的 OptiScaler 路线中提供。',
@@ -319,6 +332,7 @@ const STR = {
     upd_dnr_title: 'mochizuki',
     upd_orr_title: 'OtterRR',
     upd_cf_title: 'CameraFilters',
+    upd_opensr_title: 'OpenSR',
     upd_rtx_mc_title: 'RTX Remix Minecraft',
     upd_comp_bundled: '内置 {ver}', upd_comp_override: '已热更新 {ver}',
     upd_comp_avail: '{cur} → {remote}',
@@ -331,7 +345,7 @@ const STR = {
     upd_pr_avail: '新预设 · rev {rev}',
     upd_btn: '更新', upd_btn_idle: '检查', upd_updating: '更新中…', upd_reset: '还原', upd_cancelled: '已取消更新下载。',
     upd_inline_upd: '可更新', upd_inline_preset: '新预设', upd_inline_tip: '有可用更新 · 点击打开设置',
-    upd_alerts_lbl: '更新提醒项目', upd_alerts_all: '全部开启', upd_alerts_part: '已选 {n}/5', upd_alerts_off: '已关闭',
+    upd_alerts_lbl: '更新提醒项目', upd_alerts_all: '全部开启', upd_alerts_part: '已选 {n}/{total}', upd_alerts_off: '已关闭',
     upd_al_launcher: '启动器本体', upd_al_data: '预设库与热更资料', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OtterRR', upd_al_cf: 'CameraFilters',
     upd_alerts_hint: '启动器更新提示在顶部栏，组件与预设仅在主界面对应项旁轻提示。',
     upd_net_lbl: '网络代理与加速（可选）',
@@ -514,6 +528,9 @@ function formFor(g) {
       c.cameraFilters !== undefined ? !!c.cameraFilters :
       st.installed ? !!st.cameraFilters : false
     );
+    const defOpenSr = !!(p.opensr && p.opensr.available) && !isRtxMc && (
+      c.opensr !== undefined ? !!c.opensr : !!(st.installed && st.opensr)
+    );
     const defNr = c.nr !== undefined
       ? !!c.nr
       : (st.installed && (st.route === 'optiscaler' || st.route === 'rtx-remix-mc') ? !!st.nr : !isRtxMc);
@@ -525,6 +542,7 @@ function formFor(g) {
       lumenite: !!c.lumenite,
       nr: defNr,
       openrr: defOpenRr,
+      opensr: defOpenSr,
       cameraFilters: defCameraFilters,
       openrrSpoof: c.openrrSpoof || st.openrrSpoof || 'auto',
       optipatcher: !!(p.optipatcher && (c.optipatcher !== undefined ? c.optipatcher : st.optipatcher)),
@@ -559,6 +577,7 @@ function notifyPrefs() {
     data: n.data !== false,
     dlssnr: n.dlssnr !== false,
     openrr: n.openrr !== false,
+    opensr: n.opensr !== false,
     cameraFilters: n.cameraFilters !== false,
   };
 }
@@ -567,7 +586,7 @@ function updInlineBtn(itemKey, label) {
   const it = items[itemKey];
   if (!it || !it.updateAvailable) return '';
   const n = notifyPrefs();
-  const prefKey = itemKey === 'dlssnr' ? 'dlssnr' : itemKey === 'openrr' ? 'openrr' : itemKey === 'cameraFilters' ? 'cameraFilters' : 'data';
+  const prefKey = ['dlssnr', 'openrr', 'opensr', 'cameraFilters'].includes(itemKey) ? itemKey : 'data';
   if (!n[prefKey]) return '';
   return `<button class="upd-inline" data-act="open-updates" title="${esc(t('upd_inline_tip'))}"><span class="upd-dot" aria-hidden="true"></span><span>${esc(label)}</span></button>`;
 }
@@ -690,6 +709,7 @@ function renderDetail() {
     if (g.status.nr) installedPlugins.push('NR');
     if (g.status.openrr) installedPlugins.push('OtterRR');
     if (g.status.cameraFilters) installedPlugins.push('CameraFilters');
+    if (g.status.opensr) installedPlugins.push('OpenSR');
     if (g.status.optipatcher) installedPlugins.push('OptiPatcher');
   }
   const stateLine = st.route
@@ -739,10 +759,12 @@ function renderDetail() {
   }
 
   const opti = f.route === 'optiscaler' || f.route === 'rtx-remix-mc';
-  const hasAnyOptiAddon = hasOpenRr || (f.route === 'optiscaler' && hasCameraFilters);
+  const hasOpenSr = f.route === 'optiscaler' && !!(p.opensr && p.opensr.available);
+  const hasAnyOptiAddon = hasOpenRr || hasOpenSr || (f.route === 'optiscaler' && hasCameraFilters);
   const wantNr = f.route === 'rtx-remix-mc' ? !!f.nr : (!opti || !hasAnyOptiAddon || f.nr);
   const wantOpenRr = opti && hasOpenRr && f.openrr;
   const wantCameraFilters = f.route === 'optiscaler' && hasCameraFilters && f.cameraFilters;
+  const wantOpenSr = hasOpenSr && f.opensr;
   const wantOptiPatcher = opti && hasOptiPatcher && f.optipatcher;
 
   // ASI plugins section (OptiScaler / RTX Remix MC route on x86_64 when OpenRR or CameraFilters is bundled)
@@ -781,6 +803,10 @@ function renderDetail() {
         <div class="row">${icon('layers')}<div><div class="t t-flex"><span>${esc(t('p_openrr', { ver: orrVer }))}</span>${orrPill}${dlssdBadge}</div><div class="d">${esc(t('p_openrr_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.openrr}" data-act="toggle-openrr"><span class="lbl">${esc(f.openrr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
         ${dlssdRow}` : '';
+    const osr = updItems.opensr || {};
+    const opensrRow = hasOpenSr ? `
+        <div class="row">${icon('layers')}<div><div class="t t-flex"><span>${esc(t('p_opensr', { ver: osr.activeVersion || p.opensr.version }))}</span>${updInlineBtn('opensr', osr.remoteVersion || '')}</div><div class="d">${esc(t('p_opensr_d'))}</div></div>
+          <div class="ctl"><button class="switch" role="switch" aria-checked="${f.opensr}" data-act="toggle-opensr"><span class="lbl">${esc(f.opensr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button><span class="experimental-badge">${esc(t('opensr_tag'))}</span></div></div>` : '';
     const cameraFiltersRow = (f.route === 'optiscaler' && hasCameraFilters) ? `
         <div class="row">${icon('wand')}<div><div class="t t-flex"><span>${esc(t('p_cf', { ver: cfVer }))}</span>${cfPill}</div><div class="d">${esc(t('p_cf_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.cameraFilters}" data-act="toggle-cf"><span class="lbl">${esc(f.cameraFilters ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>` : '';
@@ -792,6 +818,7 @@ function renderDetail() {
         <div class="row">${icon('chip')}<div><div class="t t-flex"><span>${esc(t('p_nr', { ver: dnrVer }))}</span>${dnrPill}</div><div class="d">${esc(t('p_nr_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.nr}" data-act="toggle-nr"><span class="lbl">${esc(f.nr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
         ${openRrRows}
+        ${opensrRow}
         ${cameraFiltersRow}
         ${patcherRow}
       </div></section>`;
@@ -870,7 +897,7 @@ function renderDetail() {
       <pre class="console" id="console">${lines.length ? lines.map(lineHtml).join('') : `<span class="empty">${esc(t('out_idle'))}</span>`}</pre></div></section>`;
 
   // action bar
-  const noPlugin = f.route === 'optiscaler' && !wantNr && !wantOpenRr && !wantCameraFilters;
+  const noPlugin = f.route === 'optiscaler' && !wantNr && !wantOpenRr && !wantOpenSr && !wantCameraFilters;
   const missingNrDll = wantNr && needDll && !f.dll.trim();
   const canInstall = p.ok && !g.missing && !running && (routes[f.route] && routes[f.route].available) && !noPlugin && !missingNrDll;
   let summary;
@@ -1237,8 +1264,9 @@ function updatesCardHtml() {
 
   // Disclosure 1: Update alerts (neutral checkboxes)
   const np = notifyPrefs();
-  const nOn = ['launcher', 'data', 'dlssnr', 'openrr', 'cameraFilters'].filter((k) => np[k]).length;
-  const alertsBadge = nOn === 5 ? t('upd_alerts_all') : nOn === 0 ? t('upd_alerts_off') : t('upd_alerts_part', { n: nOn });
+  const alerts = Object.values(np);
+  const nOn = alerts.filter(Boolean).length;
+  const alertsBadge = nOn === alerts.length ? t('upd_alerts_all') : nOn === 0 ? t('upd_alerts_off') : t('upd_alerts_part', { n: nOn, total: alerts.length });
 
   // Disclosure 2: Proxy & mirror (optional)
   const savedMode = (set.proxyMode || 'system').toLowerCase();
@@ -1314,6 +1342,7 @@ function updatesCardHtml() {
       <progress id="update-download-progress" ${S.updTransfer.total > 0 ? `max="${S.updTransfer.total}" value="${S.updTransfer.received}"` : ''}></progress></div>` : ''}
     ${compRow('dlssnr', 'upd_dnr_title', dnr, false)}
     ${compRow('openrr', 'upd_orr_title', orr, true)}
+    ${compRow('opensr', 'upd_opensr_title', items.opensr || {}, true)}
     ${compRow('cameraFilters', 'upd_cf_title', cf, true)}
     ${compRow('rtxRemixMc', 'upd_rtx_mc_title', rtx, true)}
     <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d" title="${esc(prMetaTip)}">${prMetaHtml}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" ${transferButton('presetsOverlay', 'upd-apply')} data-target="presetsOverlay">${esc(transferLabel('presetsOverlay', prBtnLbl))}</button></div></div>
@@ -1328,6 +1357,7 @@ function updatesCardHtml() {
         <label class="upd-alert-chk"><input type="checkbox" data-notify="data" ${np.data ? 'checked' : ''}><span>${esc(t('upd_al_data'))}</span></label>
         <label class="upd-alert-chk"><input type="checkbox" data-notify="dlssnr" ${np.dlssnr ? 'checked' : ''}><span>${esc(t('upd_al_dlssnr'))}</span></label>
         <label class="upd-alert-chk"><input type="checkbox" data-notify="openrr" ${np.openrr ? 'checked' : ''}><span>${esc(t('upd_al_openrr'))}</span></label>
+        <label class="upd-alert-chk"><input type="checkbox" data-notify="opensr" ${np.opensr ? 'checked' : ''}><span>${esc(t('upd_opensr_title'))}</span></label>
         <label class="upd-alert-chk"><input type="checkbox" data-notify="cameraFilters" ${np.cameraFilters ? 'checked' : ''}><span>${esc(t('upd_al_cf'))}</span></label>
       </div>
       <div class="upd-disc-hint">${esc(t('upd_alerts_hint'))}</div>
@@ -1934,6 +1964,7 @@ const ACT = {
   async lumenite() { const g = selected(); const f = formFor(g); f.lumenite = !f.lumenite; renderDetail(); },
   async 'toggle-nr'() { const g = selected(); const f = formFor(g); f.nr = !f.nr; renderDetail(); },
   async 'toggle-openrr'() { const g = selected(); const f = formFor(g); f.openrr = !f.openrr; renderDetail(); },
+  async 'toggle-opensr'() { const g = selected(); const f = formFor(g); f.opensr = !f.opensr; renderDetail(); },
   async 'toggle-cf'() { const g = selected(); const f = formFor(g); f.cameraFilters = !f.cameraFilters; renderDetail(); },
   async 'openrr-spoof'() { const g = selected(); const f = formFor(g); f.openrrSpoof = f.openrrSpoof === 'full' ? 'auto' : 'full'; renderDetail(); },
   async optipatcher() { const g = selected(); const f = formFor(g); f.optipatcher = !f.optipatcher; renderDetail(); },
@@ -1953,19 +1984,26 @@ const ACT = {
     const opti = f.route === 'optiscaler' || f.route === 'rtx-remix-mc';
     const hasOpenRr = !!(p.openrr && p.openrr.available);
     const hasCameraFilters = !!(p.cameraFilters && p.cameraFilters.available);
-    const hasAnyOptiAddon = hasOpenRr || (f.route === 'optiscaler' && hasCameraFilters);
+    const hasOpenSr = f.route === 'optiscaler' && !!(p.opensr && p.opensr.available);
+    const hasAnyOptiAddon = hasOpenRr || hasOpenSr || (f.route === 'optiscaler' && hasCameraFilters);
     const wantNr = f.route === 'rtx-remix-mc' ? !!f.nr : (!opti || !hasAnyOptiAddon || f.nr);
     const wantOpenRr = opti && hasOpenRr && f.openrr;
     const wantCameraFilters = f.route === 'optiscaler' && hasCameraFilters && f.cameraFilters;
     const wantOptiPatcher = opti && !!p.optipatcher && f.optipatcher;
-    startJob('/api/install', {
+    const wantOpenSr = hasOpenSr && f.opensr;
+    const install = () => startJob('/api/install', {
       id: g.id, route: f.route, model: f.model, style: f.style,
       lumenite: !opti && f.lumenite,
-      nr: wantNr, openrr: wantOpenRr, cameraFilters: wantCameraFilters, openrrSpoof: f.openrrSpoof, optipatcher: wantOptiPatcher,
+      nr: wantNr, openrr: wantOpenRr, opensr: wantOpenSr, cameraFilters: wantCameraFilters, openrrSpoof: f.openrrSpoof, optipatcher: wantOptiPatcher,
       dll: wantNr ? (f.dll.trim() || null) : null,
       dlssd: wantOpenRr ? (f.dlssd.trim() || null) : null,
     });
     delete S.flash[g.id];
+    if (wantOpenSr) {
+      openDialog({ type: 'confirm', title: t('opensr_cf_title'), text: t('opensr_cf_text'), ok: t('install'), onOk: install });
+    } else {
+      install();
+    }
   },
   async uninstall() {
     const g = selected();

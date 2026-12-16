@@ -129,6 +129,20 @@ class Package:
         return "0.1.7.1plus6" if self.has_openrr else ""
 
     @property
+    def has_opensr(self) -> bool:
+        return bool(
+            self.root
+            and self.bits == 64
+            and self.has_optiscaler
+            and (self.root / "optiscaler" / "asi" / "opensr-amd.asi").is_file()
+            and (self.root / "opensr-amd" / "shaders").is_dir()
+        )
+
+    @property
+    def opensr_version(self) -> str:
+        return str(self.meta.get("opensrVersion") or "") if self.has_opensr else ""
+
+    @property
     def has_camera_filters(self) -> bool:
         return bool(
             self.root
@@ -260,6 +274,7 @@ class Package:
             "version": self.version,
             "upstreamVersion": self.upstream_version,
             "openrr": {"available": self.has_openrr, "version": self.openrr_version},
+            "opensr": {"available": self.has_opensr, "version": self.opensr_version},
             "cameraFilters": {"available": self.has_camera_filters, "version": self.camera_filters_version},
             "rtxRemixMc": {"available": self.has_rtx_remix_mc, "version": self.rtx_remix_mc_version},
             "optipatcher": self.has_optipatcher,

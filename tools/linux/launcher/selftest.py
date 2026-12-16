@@ -282,6 +282,7 @@ class TestDetection(unittest.TestCase):
         self.assertEqual(library.detect_install(d), {
             "installed": False, "route": None, "entries": 0, "foreign": None,
             "model": None, "style": None, "nr": False, "openrr": False, "cameraFilters": False,
+            "opensr": False,
             "optipatcher": False, "openrrSpoof": "auto",
         })
 
@@ -804,7 +805,7 @@ class TestUpdates(unittest.TestCase):
                     result = mgr.apply(target, transfer=transfer)
                 self.assertFalse(result.get("cancelled"))
                 self.assertEqual(result["updated"], [key for key, _ in observed])
-                self.assertEqual(len(observed), 1 if target != "all" else 6)
+                self.assertEqual(len(observed), 1 if target != "all" else 7)
                 self.assertTrue(all(cancellable for _, cancellable in observed))
 
     def test_cancel_interrupts_blocked_download_without_mirror_fallback(self):
@@ -1323,6 +1324,7 @@ class TestUpdates(unittest.TestCase):
             (pkg_root / "OptiScaler-NR-package.json").write_text(json.dumps({
                 "version": "2.1.1-alpha6", "arch": "x86_64", "bits": 64,
                 "upstreamVersion": "0.1.0m8", "openrrVersion": "0.1.7.1plus6", "cameraFiltersVersion": "1.1.2m1",
+                "opensrVersion": "0.1.2plus1",
             }), encoding="utf-8")
             (pkg_root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI")
             (pkg_root / "dlssnr-amd" / "lang" / "zh-CN.txt").write_text("zh", encoding="utf-8")
@@ -1335,6 +1337,8 @@ class TestUpdates(unittest.TestCase):
             struct.pack_into("<H", pe_buf, 0x98, 0x020B)
             pe64 = bytes(pe_buf)
             (pkg_root / "optiscaler" / "asi" / "openrr-amd.asi").write_bytes(pe64)
+            (pkg_root / "optiscaler" / "asi" / "opensr-amd.asi").write_bytes(pe64)
+            (pkg_root / "opensr-amd" / "shaders").mkdir(parents=True)
             (pkg_root / "optiscaler" / "asi" / "CameraFilters.asi").write_bytes(pe64)
             (pkg_root / "optiscaler" / "asi" / "OptiPatcher.asi").write_bytes(pe64)
             (pkg_root / "optiscaler" / "asi" / "dlssnr-amd.asi").write_bytes(pe64)
@@ -1407,6 +1411,19 @@ class TestUpdates(unittest.TestCase):
                 zf.writestr("compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 2}))
             with self.assertRaises(ValueError):
                 mgr._stage_camera_filters_archive(bad_cf_zip.getvalue(), "1.2.0", hashlib.sha256(bad_cf_zip.getvalue()).hexdigest(), "2026-12-02")
+
+            osr_buf = _io.BytesIO()
+            with zipfile.ZipFile(osr_buf, "w") as zf:
+                zf.writestr("OptiScaler/plugins/opensr-amd.asi", pe64)
+                zf.writestr("opensr-amd/shaders/ae.spv", b"SPV")
+            osr_bytes = osr_buf.getvalue()
+            osr_sha = hashlib.sha256(osr_bytes).hexdigest()
+            self.assertTrue(mgr._stage_opensr_archive(osr_bytes, "0.1.2plus2", osr_sha, "2026-12-17"))
+            osr_override = mgr.active_opensr_override()
+            self.assertEqual(osr_override["version"], "0.1.2plus2")
+            self.assertEqual((osr_override["assetsDir"] / "shaders/ae.spv").read_bytes(), b"SPV")
+            mgr.reset("opensr")
+            self.assertIsNone(mgr.active_opensr_override())
 
             # 2) DLSSNR tar.gz hot-update overlays bundled optiscaler/release & CJK lang, activates, checks layoutSchema & resets
             self.assertGreaterEqual(updates.MAX_DLSSNR_ARCHIVE_BYTES, 512 * 1024 * 1024)
@@ -2780,6 +2797,7 @@ class E2E(unittest.TestCase):
             self.assertEqual("optiscaler" in routes, bits == 64)
             self.assertEqual("rtx-remix-mc" in routes, bits == 64)
             self.assertEqual(meta.has_openrr, bits == 64)
+            self.assertEqual(meta.has_opensr, bits == 64)
             self.assertEqual(meta.has_camera_filters, bits == 64)
             self.assertEqual(meta.has_optipatcher, bits == 64)
             self.assertEqual(meta.has_rtx_remix_mc, bits == 64)
@@ -2882,6 +2900,33 @@ class E2E(unittest.TestCase):
                 self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
                 self.assertEqual(snapshot(own), orig[own], "CameraFilters-only uninstall did not restore game folder")
                 print("[e2e]   optiscaler (CameraFilters-only) install -> remove OK", flush=True)
+
+                request = {"id": gid, "route": "optiscaler", "nr": False, "opensr": True}
+                status, r = c.call("/api/install", request)
+                self.assertEqual(status, 200, r)
+                job = c.wait_job(r["job"]["id"])
+                self.assertEqual(job["state"], "done", job["result"])
+                g = c.call("/api/game?refresh=1&id=" + urllib.request.quote(gid))[1]["game"]
+                self.assertTrue(g["status"]["opensr"])
+                self.assertFalse(g["status"]["nr"])
+                self.assertTrue((own / "OptiScaler/plugins/opensr-amd.asi").is_file())
+                self.assertTrue(any((own / "opensr-amd/shaders-gfx11").glob("*.spv")))
+                ini = (own / "OptiScaler.ini").read_text(encoding="utf-8", errors="replace")
+                self.assertEqual(library.ini_value(ini, "Plugins", "LoadAsiPlugins"), "true")
+                self.assertEqual(library.ini_value(ini, "Upscalers", "Dx12Upscaler"), "OpenSR")
+                dlss = make_pe(own / "opensr-amd/nvngx_dlss.dll", 64)
+                original_dll = dlss.read_bytes()
+                status, r = c.call("/api/install", request)
+                self.assertEqual(status, 200, r)
+                job = c.wait_job(r["job"]["id"])
+                self.assertEqual(job["state"], "done", job["result"])
+                self.assertEqual(dlss.read_bytes(), original_dll)
+                self.check_manifest(own)
+                p = subprocess.run(["bash", str(pkg / "uninstall.sh"), str(own)], stdin=subprocess.DEVNULL,
+                                   capture_output=True, text=True)
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                self.assertEqual(snapshot(own), orig[own], "OpenSR-only uninstall did not restore game folder")
+                print("[e2e]   optiscaler (OpenSR-only) install -> reinstall -> remove OK", flush=True)
 
                 # --- 1c. x86_64: RTX Remix Minecraft (experimental) install & lossless uninstall
                 mc_sdk = home / "Games" / "Minecraft" / ".minecraft" / "remix-sdk"
