@@ -14,20 +14,24 @@ namespace OptScalerNR.Launcher
 {
     public sealed partial class MainController
     {
-        const string CommunityPresetsEndpoint = "https://klang.top:9999";
-        static readonly string[] CommunityPriorityTags = { "balanced", "quality", "performance" };
-        static readonly string[] CommunityStyleTags = { "natural", "vivid", "warm", "cool", "low-light" };
-
         sealed class CommunityPresetListItem : ListBoxItem
         {
             internal CommunityPreset Preset;
-            internal TextBlock UseCountText;
+        }
+
+        void UpdateCommunityPresetsButton(CommunityPresetManifest config)
+        {
+            var button = _window.FindName("CommunityPresetsButton") as Button;
+            if (button != null)
+                button.Visibility = config != null && config.IsEnabledFor(_runningLauncherVersion)
+                    ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void ShowCommunityPresets()
         {
-            var client = new CommunityPresetClient(CommunityPresetsEndpoint);
-            var usage = new CommunityPresetUsage(_settingsDir);
+            var snapshot = _lastUpdateSnapshot ?? _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
+            var config = snapshot.CommunityPresets;
+            if (config == null || !config.IsEnabledFor(_runningLauncherVersion)) return;
             var game = CaptureIniGame();
             var selectedGame = _selectedGame;
             var executable = selectedGame == null ? null : selectedGame.Exe;
@@ -41,13 +45,6 @@ namespace OptScalerNR.Launcher
             refresh.SetResourceReference(FrameworkElement.StyleProperty, "GhostButton");
             DockPanel.SetDock(refresh, Dock.Right);
             toolbar.Children.Add(refresh);
-            var sort = new ComboBox { Width = 135, Height = 30 };
-            sort.Items.Add(L("最新发布", "Newest"));
-            sort.Items.Add(L("最多应用", "Most Applied"));
-            sort.SelectedIndex = 0;
-            AutomationProperties.SetName(sort, L("预设排序", "Preset sort order"));
-            DockPanel.SetDock(sort, Dock.Right);
-            toolbar.Children.Add(sort);
             var currentGameOnly = new CheckBox {
                 Content = game == null ? L("仅看当前游戏", "Selected game only") : L("仅看当前游戏 · ", "Selected game only · ") + game.Name,
                 IsChecked = !string.IsNullOrEmpty(gameTag),
@@ -75,6 +72,7 @@ namespace OptScalerNR.Launcher
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var publish = new Button { Content = L("分享当前参数", "Share Current Settings"), Margin = new Thickness(0, 0, 8, 0) };
             publish.SetResourceReference(FrameworkElement.StyleProperty, "GhostButton");
+            ToolTipService.SetShowOnDisabled(publish, true);
             buttons.Children.Add(publish);
             var preview = new Button { Content = L("预览并应用", "Preview and Apply") };
             preview.SetResourceReference(FrameworkElement.StyleProperty, "DialogPrimary");
@@ -86,63 +84,99 @@ namespace OptScalerNR.Launcher
                 var token = lifetime.Token;
                 bool busy = false;
                 bool closed = false;
-                bool retrying = false;
+                CommunityPreset[] items = new CommunityPreset[0];
+                var tagCatalog = CommunityTagCatalog.Default;
+                string communityUnavailable = L("社区预设暂不可用。", "Community presets are unavailable.");
+                string publishingUnavailable = L("投稿暂不可用，仍可浏览和应用预设。", "Publishing is unavailable. You can still browse and apply presets.");
+                Func<bool> featureEnabled = delegate { return config != null && config.IsEnabledFor(_runningLauncherVersion); };
                 Action updateActions = delegate
                 {
-                    refresh.IsEnabled = sort.IsEnabled = !busy;
-                    currentGameOnly.IsEnabled = !busy && !string.IsNullOrEmpty(gameTag);
-                    publish.IsEnabled = !busy && hasPresetSource;
-                    preview.IsEnabled = !busy && hasPresetSource && presets.SelectedItem != null;
+                    bool enabled = featureEnabled();
+                    refresh.IsEnabled = !busy;
+                    currentGameOnly.IsEnabled = !busy && enabled && !string.IsNullOrEmpty(gameTag);
+                    bool relayAvailable = enabled && CommunityPresetManifest.HttpsUrl(config.RelayEndpoint, true) != null;
+                    publish.IsEnabled = !busy && hasPresetSource && relayAvailable;
+                    publish.ToolTip = enabled ? (relayAvailable ? null : publishingUnavailable) : communityUnavailable;
+                    preview.IsEnabled = !busy && enabled && hasPresetSource && presets.SelectedItem != null;
                 };
-                Action<string, int> updateCount = delegate(string id, int count)
+                Action render = delegate
                 {
-                    var row = presets.Items.OfType<CommunityPresetListItem>().FirstOrDefault(x => x.Preset.Id == id);
-                    if (row == null || count == row.Preset.UseCount) return;
-                    row.Preset.UseCount = count;
-                    row.UseCountText.Text = CommunityUseLabel(count);
-                    if (sort.SelectedIndex == 1)
-                        SortCommunityRows(presets);
-                };
-                Func<string, Task<bool>> load = async delegate(string focusId)
-                {
-                    if (busy) return false;
                     var selected = presets.SelectedItem as CommunityPresetListItem;
-                    if (focusId == null && selected != null) focusId = selected.Preset.Id;
+                    presets.Items.Clear();
+                    foreach (var item in CommunityPresetClient.SelectPresets(items,
+                        currentGameOnly.IsChecked == true ? gameTag : null))
+                    {
+                        CommunityPresetListItem row;
+                        try { row = MakeCommunityPresetRow(item, tagCatalog); }
+                        catch (FormatException) { continue; }
+                        catch (MochizukiShareCode.CodeException) { continue; }
+                        presets.Items.Add(row);
+                        if (selected != null && item.Id == selected.Preset.Id) presets.SelectedItem = row;
+                    }
+                    if (presets.SelectedItem != null) presets.ScrollIntoView(presets.SelectedItem);
+                    updateActions();
+                };
+                Action<CommunityPresetManifest> useManifestConfig = delegate (CommunityPresetManifest latest)
+                {
+                    config = latest;
+                    snapshot = _lastUpdateSnapshot ?? snapshot;
+                    snapshot.CommunityPresets = config;
+                    _lastUpdateSnapshot = snapshot;
+                    UpdateCommunityPresetsButton(config);
+                    if (!featureEnabled())
+                    {
+                        items = new CommunityPreset[0];
+                        render();
+                    }
+                };
+                Func<bool, Task> load = async delegate (bool refreshManifest)
+                {
+                    if (busy) return;
                     busy = true;
                     updateActions();
                     status.Text = L("正在读取社区预设…", "Loading community presets…");
                     try
                     {
-                        var items = await client.ListAsync(currentGameOnly.IsChecked == true ? gameTag : null, sort.SelectedIndex == 1, token);
-                        if (closed) return false;
-                        presets.Items.Clear();
-                        foreach (var item in items)
+                        if (refreshManifest)
                         {
-                            CommunityPresetListItem row;
-                            try { row = MakeCommunityPresetRow(item); }
-                            catch (FormatException) { continue; }
-                            catch (MochizukiShareCode.CodeException) { continue; }
-                            presets.Items.Add(row);
-                            if (item.Id == focusId) presets.SelectedItem = row;
+                            try
+                            {
+                                var latest = await _updates.ReadCommunityPresetManifestAsync(CurrentUpdateProxy(), token);
+                                if (closed) return;
+                                useManifestConfig(latest);
+                            }
+                            catch (Exception ex)
+                            {
+                                if (!CommunityPresetClient.IsRequestFailure(ex)) throw;
+                                // A transient manifest failure can leave a configured index mirror usable.
+                            }
                         }
-                        if (presets.SelectedItem != null) presets.ScrollIntoView(presets.SelectedItem);
+                        if (closed) return;
+                        if (!featureEnabled())
+                        {
+                            status.Text = communityUnavailable;
+                            return;
+                        }
+                        var client = new CommunityPresetClient(config, CurrentUpdateProxy());
+                        var indexTask = client.ListAsync(token);
+                        var tagsTask = client.LoadTagsAsync(token);
+                        await Task.WhenAll(indexTask, tagsTask);
+                        if (closed) return;
+                        items = indexTask.Result;
+                        tagCatalog = tagsTask.Result;
+                        render();
                         status.Text = presets.Items.Count == 0 ? L("这里还没有可用的预设。", "There are no available presets here yet.") : "";
-                        return true;
                     }
                     catch (OperationCanceledException) { }
+                    catch (CommunityPresetServiceException error)
+                    {
+                        if (!closed) status.Text = CommunityServiceError(error);
+                    }
                     catch (Exception)
                     {
                         if (!closed) status.Text = L("暂时无法读取社区预设，请稍后刷新。", "Could not load community presets. Try refreshing in a moment.");
                     }
                     finally { if (!closed) { busy = false; updateActions(); } }
-                    return false;
-                };
-                Func<Task> refreshAndSync = async delegate
-                {
-                    if (!await load(null) || closed || retrying) return;
-                    retrying = true;
-                    try { await RetryCommunityUsesAsync(client, usage, updateCount, token); }
-                    finally { retrying = false; }
                 };
                 Func<bool> canAccessGame = delegate
                 {
@@ -151,46 +185,38 @@ namespace OptScalerNR.Launcher
                     return false;
                 };
 
-                refresh.Click += async delegate { await refreshAndSync(); };
-                sort.SelectionChanged += async delegate { await load(null); };
-                currentGameOnly.Click += async delegate { await load(null); };
+                refresh.Click += async delegate { await load(true); };
+                currentGameOnly.Click += delegate
+                {
+                    render();
+                    status.Text = presets.Items.Count == 0 ? L("这里还没有可用的预设。", "There are no available presets here yet.") : "";
+                };
                 presets.SelectionChanged += delegate { updateActions(); };
-                preview.Click += async delegate
+                preview.Click += delegate
                 {
                     var row = presets.SelectedItem as CommunityPresetListItem;
-                    if (busy || row == null || !canAccessGame() || !ShowShareCode(true, row.Preset.Code, dialog)) return;
-                    busy = true;
-                    updateActions();
-                    status.Text = L("已应用，正在同步使用记录…", "Preset applied. Syncing the usage record…");
-                    try
-                    {
-                        usage.Queue(row.Preset.Id);
-                        var count = await SyncCommunityUseAsync(client, usage, row.Preset.Id, token);
-                        if (closed) return;
-                        if (count.HasValue) updateCount(row.Preset.Id, count.Value);
+                    if (!busy && row != null && canAccessGame() && ShowShareCode(true, row.Preset.Code, dialog))
                         status.Text = L("预设已应用。", "Preset applied.");
-                    }
-                    catch (OperationCanceledException) { }
-                    catch (Exception)
-                    {
-                        if (!closed) status.Text = L("预设已应用，使用记录暂未同步。", "Preset applied. The usage record has not synced yet.");
-                    }
-                    finally { if (!closed) { busy = false; updateActions(); } }
                 };
                 publish.Click += async delegate
                 {
                     if (busy || !canAccessGame()) return;
-                    string gameName = string.IsNullOrWhiteSpace(selectedGame.Name) ? gameTag : selectedGame.Name.Trim();
+                    string gameName = CommunityPresetClient.DisplayText(selectedGame.Name, 120);
+                    if (gameName.Length == 0) gameName = gameTag;
                     busy = true;
                     updateActions();
                     string previousStatus = status.Text;
                     status.Text = L("正在读取本机硬件…", "Reading this PC's hardware…");
-                    CommunityPreset published = null;
                     try
                     {
-                        var hardware = await Task.Run(new Func<CommunityPresetHardware>(CommunityPresetHardwareReader.Read), token);
+                        var versions = GetCommunityPresetVersions();
+                        var hardwareTask = Task.Run(new Func<CommunityPresetHardware>(CommunityPresetHardwareReader.Read), token);
+                        var tagsTask = new CommunityPresetClient(config, CurrentUpdateProxy()).LoadTagsAsync(token);
+                        await Task.WhenAll(hardwareTask, tagsTask);
                         if (closed) return;
-                        var tags = ChooseCommunityTags(dialog, gameName, hardware);
+                        var hardware = hardwareTask.Result;
+                        tagCatalog = tagsTask.Result;
+                        var tags = ChooseCommunityTags(dialog, gameName, hardware, versions, tagCatalog);
                         if (tags == null) { status.Text = previousStatus; return; }
                         if (!canAccessGame()) return;
                         string code;
@@ -206,81 +232,76 @@ namespace OptScalerNR.Launcher
                             return;
                         }
                         status.Text = L("正在发布…", "Publishing…");
-                        published = await client.PublishAsync(gameTag, gameName, code, hardware, tags, _runningLauncherVersion, token);
+                        var latest = await _updates.ReadCommunityPresetManifestAsync(CurrentUpdateProxy(), token);
+                        if (closed) return;
+                        useManifestConfig(latest);
+                        if (!featureEnabled())
+                        {
+                            status.Text = communityUnavailable;
+                            return;
+                        }
+                        if (CommunityPresetManifest.HttpsUrl(config.RelayEndpoint, true) == null)
+                        {
+                            status.Text = publishingUnavailable;
+                            return;
+                        }
+                        await new CommunityPresetClient(config, CurrentUpdateProxy())
+                            .PublishAsync(gameTag, gameName, code, hardware, tags, versions, token);
+                        if (!closed) status.Text = L("投稿已收到，预计很快同步到社区列表。", "Submission received. It will appear in the community list after the next successful sync.");
                     }
                     catch (OperationCanceledException) { }
+                    catch (CommunityPresetServiceException error)
+                    {
+                        if (!closed) status.Text = CommunityServiceError(error);
+                    }
                     catch (Exception)
                     {
                         if (!closed) status.Text = L("发布失败。请稍后重试。", "Could not publish the preset. Please retry.");
                     }
                     finally { if (!closed) { busy = false; updateActions(); } }
-                    if (closed || published == null) return;
-
-                    bool reloaded = await load(published.Id);
-                    if (!closed)
-                    {
-                        bool listed = presets.Items.OfType<CommunityPresetListItem>().Any(x => x.Preset.Id == published.Id);
-                        status.Text = !reloaded
-                            ? L("参数已公开，列表暂未刷新。", "Your preset is public. The list could not refresh.")
-                            : listed ? L("参数已公开。", "Your preset is public.")
-                                : L("参数已公开。可按最新发布排序查看。", "Your preset is public. Sort by newest to find it.");
-                    }
                 };
-                dialog.Loaded += async delegate { await refreshAndSync(); };
+                dialog.Loaded += async delegate { await load(false); };
                 dialog.Closed += delegate { closed = true; lifetime.Cancel(); };
                 updateActions();
                 dialog.ShowDialog();
             }
         }
 
-        static async Task<int?> SyncCommunityUseAsync(CommunityPresetClient client, CommunityPresetUsage usage, string id, CancellationToken token)
+        string CommunityServiceError(CommunityPresetServiceException error)
         {
-            string clientToken, previous;
-            if (!usage.TryReadPending(id, out clientToken, out previous)) return null;
-            if (clientToken == null) throw new IOException("Could not read the Windows machine identifier.");
-            int count;
-            try { count = await client.RecordUseAsync(id, clientToken, previous, token); }
-            catch (CommunityPresetServiceException ex)
-            {
-                if (ex.StatusCode != HttpStatusCode.NotFound) throw;
-                usage.MarkComplete(id, clientToken);
-                return null;
-            }
-            usage.MarkComplete(id, clientToken);
-            return count;
+            var detail = string.IsNullOrEmpty(error.ServerError) ? "" : " " + error.ServerError;
+            if ((int)error.StatusCode == 429)
+                return L("投稿过于频繁，请稍后重试。", "Too many requests. Please try again later.") + detail;
+            var code = ((int)error.StatusCode).ToString(CultureInfo.InvariantCulture);
+            return L("社区服务拒绝了请求（HTTP ", "The community service rejected the request (HTTP ") + code +
+                L("）。", ").") + detail;
         }
 
-        static async Task RetryCommunityUsesAsync(CommunityPresetClient client, CommunityPresetUsage usage, Action<string, int> updateCount, CancellationToken token)
+        CommunityPresetVersions GetCommunityPresetVersions()
         {
-            try
-            {
-                foreach (var id in usage.PendingIds())
-                {
-                    token.ThrowIfCancellationRequested();
-                    var count = await SyncCommunityUseAsync(client, usage, id, token);
-                    if (count.HasValue && !token.IsCancellationRequested) updateCount(id, count.Value);
-                }
-            }
-            catch (OperationCanceledException) { }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            catch (TimeoutException) { }
-            catch (WebException) { }
+            var snapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
+            return new CommunityPresetVersions {
+                Launcher = CommunityPresetClient.DisplayText(_runningLauncherVersion, 40),
+                Dlssnr = CommunityPresetClient.DisplayText(snapshot.DlssnrActiveVersion, 40),
+                CameraFilters = CommunityPresetClient.DisplayText(snapshot.CameraFiltersActiveVersion, 40)
+            };
         }
 
-        static void SortCommunityRows(ListBox list)
+        static string[] CommunityVersionLabels(CommunityPresetVersions versions, string legacyLauncher)
         {
-            var original = list.Items.OfType<CommunityPresetListItem>().ToArray();
-            var sorted = original.OrderByDescending(row => row.Preset.UseCount)
-                .ThenByDescending(row => long.Parse(row.Preset.Id, CultureInfo.InvariantCulture)).ToArray();
-            if (original.SequenceEqual(sorted)) return;
-            var selected = list.SelectedItem;
-            list.Items.Clear();
-            foreach (var row in sorted) list.Items.Add(row);
-            list.SelectedItem = selected;
+            var labels = new List<string>(3);
+            var launcher = CommunityPresetClient.DisplayText(versions == null ? null : versions.Launcher, 40);
+            if (launcher.Length == 0) launcher = CommunityPresetClient.DisplayText(legacyLauncher, 40);
+            if (launcher.Length != 0) labels.Add("RedOtter " + launcher);
+            var dlssnr = CommunityPresetClient.DisplayText(versions == null ? null : versions.Dlssnr, 40);
+            if (dlssnr.Length != 0) labels.Add("DLSSNR " + dlssnr);
+            var camera = CommunityPresetClient.DisplayText(versions == null ? null : versions.CameraFilters, 40);
+            if (camera.Length != 0) labels.Add("CameraFilters " + camera);
+            return labels.ToArray();
         }
 
-        string[] ChooseCommunityTags(Window owner, string gameName, CommunityPresetHardware hardware)
+        string[] ChooseCommunityTags(Window owner, string gameName, CommunityPresetHardware hardware,
+            CommunityPresetVersions versions, CommunityTagCatalog catalog)
         {
             var dialog = DialogTheme.Create(owner, L("分享当前参数", "Share Current Settings"), 570);
             var panel = new StackPanel { Margin = new Thickness(20) };
@@ -289,31 +310,47 @@ namespace OptScalerNR.Launcher
                 TextWrapping = TextWrapping.Wrap
             });
             var notice = CommunityDetailText(
-                L("会公开当前画风参数、启动器版本和下列硬件摘要。", "Your visual settings, launcher version, and this hardware summary will be public."),
+                L("会公开当前画风参数、组件版本和下列硬件摘要。", "Your visual settings, component versions, and this hardware summary will be public."),
                 new Thickness(0, 6, 0, 5));
             notice.TextWrapping = TextWrapping.Wrap;
             panel.Children.Add(notice);
             panel.Children.Add(new TextBlock {
-                Text = "RedOtter " + _runningLauncherVersion + "\n" + CommunityHardwareSummary(hardware, true),
+                Text = string.Join("  ·  ", CommunityVersionLabels(versions, null)) + "\n" + CommunityHardwareSummary(hardware, true),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 16)
             });
 
-            var priorityRow = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            var priorityLabel = new TextBlock { Text = L("调校取向", "Tuning focus"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-            priorityRow.Children.Add(priorityLabel);
-            var priority = new ComboBox { Width = 155, Height = 30, HorizontalAlignment = HorizontalAlignment.Left };
-            AutomationProperties.SetName(priority, priorityLabel.Text);
-            priority.Items.Add(L("不标注", "None"));
-            foreach (var tag in CommunityPriorityTags) priority.Items.Add(CommunityTagLabel(tag));
-            priority.SelectedIndex = 0;
-            priorityRow.Children.Add(priority);
-            panel.Children.Add(priorityRow);
-
-            var style = new WrapPanel();
-            foreach (var tag in CommunityStyleTags)
-                style.Children.Add(new CheckBox { Content = CommunityTagLabel(tag), Tag = tag, Margin = new Thickness(0, 0, 14, 6) });
-            panel.Children.Add(style);
+            var tagGroups = new StackPanel();
+            panel.Children.Add(new ScrollViewer { Content = tagGroups, MaxHeight = 270, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            var choices = new List<ComboBox>();
+            var checks = new List<CheckBox>();
+            foreach (var group in catalog.Groups)
+            {
+                bool chinese = _language == "zh";
+                var heading = group.Localize(chinese);
+                tagGroups.Children.Add(new TextBlock { Text = heading, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 4) });
+                if (group.SingleSelect)
+                {
+                    var combo = new ComboBox { MinWidth = 155, Height = 30, HorizontalAlignment = HorizontalAlignment.Left };
+                    AutomationProperties.SetName(combo, heading);
+                    combo.Items.Add(new ComboBoxItem { Content = L("不标注", "None") });
+                    foreach (var tag in group.Tags) combo.Items.Add(new ComboBoxItem { Content = tag.Localize(chinese), Tag = tag.Id });
+                    combo.SelectedIndex = 0;
+                    choices.Add(combo);
+                    tagGroups.Children.Add(combo);
+                }
+                else
+                {
+                    var style = new WrapPanel();
+                    foreach (var tag in group.Tags)
+                    {
+                        var check = new CheckBox { Content = tag.Localize(chinese), Tag = tag.Id, Margin = new Thickness(0, 0, 14, 6) };
+                        checks.Add(check);
+                        style.Children.Add(check);
+                    }
+                    tagGroups.Children.Add(style);
+                }
+            }
             var tagLimit = CommunityDetailText("", new Thickness(0, 4, 0, 0));
             panel.Children.Add(tagLimit);
             var controls = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -327,43 +364,34 @@ namespace OptScalerNR.Launcher
 
             Func<string[]> selectedTags = delegate
             {
-                var tags = new List<string>(3);
-                if (priority.SelectedIndex > 0) tags.Add(CommunityPriorityTags[priority.SelectedIndex - 1]);
-                tags.AddRange(style.Children.OfType<CheckBox>().Where(box => box.IsChecked == true).Select(box => (string)box.Tag));
-                return tags.ToArray();
+                return choices.Where(combo => combo.SelectedIndex > 0).Select(combo => (string)((ComboBoxItem)combo.SelectedItem).Tag)
+                    .Concat(checks.Where(box => box.IsChecked == true).Select(box => (string)box.Tag)).ToArray();
             };
             Action updateTags = delegate
             {
                 int count = selectedTags().Length;
-                submit.IsEnabled = count <= 3;
-                tagLimit.Text = L("最多 3 个标签 · 已选 ", "Up to 3 tags · Selected ") + count.ToString(CultureInfo.CurrentCulture);
+                submit.IsEnabled = count <= catalog.MaxTags;
+                string maximum = catalog.MaxTags.ToString(CultureInfo.CurrentCulture);
+                tagLimit.Text = L("最多 " + maximum + " 个标签 · 已选 ", "Up to " + maximum + " tags · Selected ") + count.ToString(CultureInfo.CurrentCulture);
             };
-            priority.SelectionChanged += delegate { updateTags(); };
-            foreach (CheckBox check in style.Children) check.Click += delegate { updateTags(); };
+            foreach (var combo in choices) combo.SelectionChanged += delegate { updateTags(); };
+            foreach (var check in checks) check.Click += delegate { updateTags(); };
             submit.Click += delegate { if (submit.IsEnabled) dialog.DialogResult = true; };
             updateTags();
             return dialog.ShowDialog() == true ? selectedTags() : null;
         }
 
-        CommunityPresetListItem MakeCommunityPresetRow(CommunityPreset item)
+        CommunityPresetListItem MakeCommunityPresetRow(CommunityPreset item, CommunityTagCatalog tagCatalog)
         {
             var decoded = MochizukiShareCode.Decode(item.Code);
-            long id;
-            if (!long.TryParse(item.Id, NumberStyles.None, CultureInfo.InvariantCulture, out id) || id <= 0 ||
-                item.Id != id.ToString(CultureInfo.InvariantCulture) ||
-                !string.Equals(item.Game, decoded.GameTag, StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(decoded.Note))
+            var executable = string.IsNullOrWhiteSpace(item.Exe) ? item.Game : item.Exe;
+            if (!CommunityPresetClient.MatchesGameTag(executable, decoded.GameTag) || !string.IsNullOrEmpty(decoded.Note))
                 throw new FormatException("Invalid community preset metadata.");
 
             var stack = new StackPanel { Margin = new Thickness(8, 5, 8, 5) };
-            var header = new DockPanel();
-            var count = CommunityDetailText(CommunityUseLabel(item.UseCount), new Thickness(12, 0, 0, 0));
-            count.ToolTip = L("同一台 Windows 机器成功应用这条预设只计一次。", "A Windows PC counts once when it successfully applies this preset.");
-            DockPanel.SetDock(count, Dock.Right);
-            header.Children.Add(count);
-            header.Children.Add(new TextBlock {
-                Text = item.GameName, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis
+            stack.Children.Add(new TextBlock {
+                Text = item.DisplayName(_language == "zh"), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis
             });
-            stack.Children.Add(header);
 
             string hardware = CommunityHardwareSummary(item.Hardware, false);
             var summary = CommunityDetailText(hardware, new Thickness(0, 4, 0, 0));
@@ -371,8 +399,8 @@ namespace OptScalerNR.Launcher
             stack.Children.Add(summary);
 
             var meta = new List<string>();
-            if (!string.IsNullOrWhiteSpace(item.LauncherVersion)) meta.Add("RedOtter " + item.LauncherVersion);
-            meta.AddRange((item.Tags ?? new string[0]).Select(CommunityTagLabel).Where(label => label != null));
+            meta.AddRange(CommunityVersionLabels(item.Versions, item.LauncherVersion));
+            meta.AddRange((item.Tags ?? new string[0]).Select(id => tagCatalog.Label(id, _language == "zh")).Where(label => label != null).Take(3));
             DateTimeOffset published;
             if (DateTimeOffset.TryParse(item.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out published))
                 meta.Add(published.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
@@ -381,7 +409,7 @@ namespace OptScalerNR.Launcher
             details.ToolTip = details.Text;
             stack.Children.Add(details);
             return new CommunityPresetListItem {
-                Preset = item, UseCountText = count, Content = stack,
+                Preset = item, Content = stack,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
         }
@@ -397,33 +425,13 @@ namespace OptScalerNR.Launcher
         {
             if (info == null) return L("早期投稿未记录硬件", "Hardware was not recorded for this preset");
             var parts = new List<string>(3);
-            if (!string.IsNullOrWhiteSpace(info.Cpu)) parts.Add("CPU  " + info.Cpu);
-            if (!string.IsNullOrWhiteSpace(info.Gpu)) parts.Add("GPU  " + info.Gpu);
-            if (info.MemoryGb > 0) parts.Add(L("内存  ", "RAM  ") + info.MemoryGb.ToString(CultureInfo.CurrentCulture) + " GiB");
+            string cpu = CommunityPresetClient.DisplayText(info.Cpu, 120);
+            string gpu = CommunityPresetClient.DisplayText(info.Gpu, 240);
+            if (cpu.Length != 0) parts.Add("CPU  " + cpu);
+            if (gpu.Length != 0) parts.Add("GPU  " + gpu);
+            if (info.MemoryGb > 0 && info.MemoryGb <= 4096) parts.Add(L("内存  ", "RAM  ") + info.MemoryGb.ToString(CultureInfo.CurrentCulture) + " GiB");
             return parts.Count > 0 ? string.Join(multiline ? "\n" : "  ·  ", parts.ToArray())
                 : L("硬件摘要暂不可用", "Hardware summary unavailable");
-        }
-
-        string CommunityUseLabel(int count)
-        {
-            string number = count.ToString(CultureInfo.CurrentCulture);
-            return L(number + " 次应用", "Applied " + number + (count == 1 ? " time" : " times"));
-        }
-
-        string CommunityTagLabel(string tag)
-        {
-            switch (tag)
-            {
-                case "balanced": return L("均衡", "Balanced");
-                case "quality": return L("画质优先", "Quality");
-                case "performance": return L("性能优先", "Performance");
-                case "natural": return L("自然", "Natural");
-                case "vivid": return L("鲜艳", "Vivid");
-                case "warm": return L("暖色", "Warm");
-                case "cool": return L("冷色", "Cool");
-                case "low-light": return L("暗光", "Low Light");
-                default: return null;
-            }
         }
     }
 }

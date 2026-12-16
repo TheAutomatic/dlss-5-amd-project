@@ -44,7 +44,7 @@ $cs = @(
     'DialogTheme.cs', 'FolderGameScanner.cs', 'ProxyRecommendations.cs',
     'MainController.Library.cs', 'MainController.Recommendations.cs', 'MainController.Modes.cs', 'LauncherTheme.cs', 'MainController.Presentation.cs',
     'MainController.Profiles.cs', 'BuiltInAsiPresets.cs', 'MainController.ShareCode.cs', 'MainController.Hotkeys.cs', 'MainController.ModelImport.cs', 'MochizukiShareCode.cs', 'ModelDependencyLock.cs', 'MainController.Diagnostics.cs', 'MainController.LogPack.cs', 'RedRtDiagnostics.cs', 'RtLogTriage.cs', 'IniProfiles.cs', 'LocalArtwork.cs',
-    'MainController.CommunityPresets.cs', 'CommunityPresetClient.cs', 'CommunityPresetHardwareReader.cs', 'CommunityPresetUsage.cs', 'CommunityPresetMachineToken.cs',
+    'MainController.CommunityPresets.cs', 'CommunityPresetClient.cs', 'CommunityPresetHardwareReader.cs',
     'MainController.UnlockerPlugin.cs', 'UnlockerPlugin.cs', 'LauncherUpdates.cs', 'MainController.Updates.cs'
 ) | ForEach-Object { Join-Path $src $_ }
 $versionFile = Join-Path $root 'VERSION'

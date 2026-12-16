@@ -1,26 +1,77 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Runtime.Serialization;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace OptScalerNR.Launcher
 {
     [DataContract]
+    internal sealed class CommunityPresetManifest
+    {
+        [DataMember(Name = "schema")] public int Schema { get; set; }
+        [DataMember(Name = "enabled")] public bool Enabled { get; set; }
+        [DataMember(Name = "indexUrls")] public string[] IndexUrls { get; set; }
+        [DataMember(Name = "tagsUrl")] public string TagsUrl { get; set; }
+        [DataMember(Name = "relayEndpoint")] public string RelayEndpoint { get; set; }
+        [DataMember(Name = "minLauncherVersion")] public string MinLauncherVersion { get; set; }
+
+        internal bool IsEnabledFor(string launcherVersion)
+        {
+            return Schema == 1 && Enabled && (string.IsNullOrWhiteSpace(MinLauncherVersion) ||
+                (LauncherUpdateManager.CompareVersions(launcherVersion, MinLauncherVersion) ?? -1) >= 0);
+        }
+
+        internal static Uri HttpsUrl(string value, bool relay)
+        {
+            Uri uri;
+            if (!Uri.TryCreate(value == null ? "" : value.Trim(), UriKind.Absolute, out uri) ||
+                uri.Scheme != Uri.UriSchemeHttps || uri.Host.Length == 0 || uri.UserInfo.Length != 0 ||
+                uri.Fragment.Length != 0 || (relay && (uri.Port != 443 || uri.Query.Length != 0))) return null;
+            return uri;
+        }
+    }
+
+    [DataContract]
     internal sealed class CommunityPreset
     {
-        [DataMember(Name = "id", IsRequired = true)] public string Id { get; set; }
-        [DataMember(Name = "game", IsRequired = true)] public string Game { get; set; }
-        [DataMember(Name = "gameName", IsRequired = true)] public string GameName { get; set; }
-        [DataMember(Name = "code", IsRequired = true)] public string Code { get; set; }
-        [DataMember(Name = "createdAt", IsRequired = true)] public string CreatedAt { get; set; }
+        [DataMember(Name = "id")] public string Id { get; set; }
+        [DataMember(Name = "kind")] public string Kind { get; set; }
+        [DataMember(Name = "exe")] public string Exe { get; set; }
+        [DataMember(Name = "game")] public string Game { get; set; }
+        [DataMember(Name = "gameName")] public string GameName { get; set; }
+        [DataMember(Name = "gameNameZh")] public string GameNameZh { get; set; }
+        [DataMember(Name = "gameNameEn")] public string GameNameEn { get; set; }
+        [DataMember(Name = "code")] public string Code { get; set; }
+        [DataMember(Name = "createdAt")] public string CreatedAt { get; set; }
         [DataMember(Name = "hardware")] public CommunityPresetHardware Hardware { get; set; }
         [DataMember(Name = "tags")] public string[] Tags { get; set; }
         [DataMember(Name = "launcherVersion")] public string LauncherVersion { get; set; }
-        [DataMember(Name = "useCount")] public int UseCount { get; set; }
+        [DataMember(Name = "versions")] public CommunityPresetVersions Versions { get; set; }
+
+        internal string DisplayName(bool chinese)
+        {
+            var preferred = CommunityPresetClient.DisplayText(chinese ? GameNameZh : GameNameEn, 120);
+            if (preferred.Length != 0) return preferred;
+            var common = CommunityPresetClient.DisplayText(GameName, 120);
+            if (common.Length != 0) return common;
+            var game = CommunityPresetClient.DisplayText(Game, 120);
+            return game.Length != 0 ? game : CommunityPresetClient.DisplayText(Exe, 120);
+        }
+    }
+
+    [DataContract]
+    internal sealed class CommunityPresetVersions
+    {
+        [DataMember(Name = "launcher")] public string Launcher { get; set; }
+        [DataMember(Name = "dlssnr")] public string Dlssnr { get; set; }
+        [DataMember(Name = "cameraFilters")] public string CameraFilters { get; set; }
     }
 
     [DataContract]
@@ -29,6 +80,101 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "cpu")] public string Cpu { get; set; }
         [DataMember(Name = "gpu")] public string Gpu { get; set; }
         [DataMember(Name = "memoryGb")] public int MemoryGb { get; set; }
+    }
+
+    [DataContract]
+    internal class CommunityTagLabel
+    {
+        [DataMember(Name = "labelZh")] public string LabelZh;
+        [DataMember(Name = "labelEn")] public string LabelEn;
+
+        internal string Localize(bool chinese)
+        {
+            var preferred = CommunityPresetClient.DisplayText(chinese ? LabelZh : LabelEn, 60);
+            return preferred.Length != 0 ? preferred : CommunityPresetClient.DisplayText(chinese ? LabelEn : LabelZh, 60);
+        }
+    }
+
+    [DataContract]
+    internal sealed class CommunityTag : CommunityTagLabel
+    {
+        [DataMember(Name = "id")] public string Id;
+    }
+
+    [DataContract]
+    internal sealed class CommunityTagGroup : CommunityTagLabel
+    {
+        [DataMember(Name = "singleSelect")] public bool SingleSelect;
+        [DataMember(Name = "tags")] public CommunityTag[] Tags;
+    }
+
+    [DataContract]
+    internal sealed class CommunityTagCatalog
+    {
+        [DataMember(Name = "schema")] public int Schema;
+        [DataMember(Name = "maxTagsPerPreset")] public int MaxTags;
+        [DataMember(Name = "groups")] public CommunityTagGroup[] Groups;
+
+        static readonly Regex TagId = new Regex(@"^[a-z0-9][a-z0-9_-]{0,31}$", RegexOptions.Compiled);
+
+        internal static readonly CommunityTagCatalog Default = new CommunityTagCatalog {
+            Schema = 1, MaxTags = 3, Groups = new[] {
+                new CommunityTagGroup { LabelZh = "调校取向", LabelEn = "Tuning Focus", SingleSelect = true, Tags = new[] {
+                    Tag("balanced", "均衡", "Balanced"),
+                    Tag("quality", "画质优先", "Quality"),
+                    Tag("performance", "性能优先", "Performance")
+                } },
+                new CommunityTagGroup { LabelZh = "色彩与光影", LabelEn = "Color & Lighting", Tags = new[] {
+                    Tag("natural", "自然", "Natural"),
+                    Tag("vivid", "鲜艳", "Vivid"),
+                    Tag("warm", "暖色", "Warm"),
+                    Tag("cool", "冷色", "Cool"),
+                    Tag("cinematic", "电影感", "Cinematic"),
+                    Tag("low-light", "暗光 / 夜景", "Low Light"),
+                    Tag("shadow-lift", "暗部提亮", "Shadow Lift"),
+                    Tag("high-contrast", "高对比", "High Contrast"),
+                    Tag("dehaze", "去灰通透", "Dehaze"),
+                    Tag("hdr", "HDR 适配", "HDR Tuned")
+                } },
+                new CommunityTagGroup { LabelZh = "画面质感", LabelEn = "Visual Feel", Tags = new[] {
+                    Tag("sharp", "锐利清晰", "Sharp"),
+                    Tag("soft", "柔和", "Soft"),
+                    Tag("realistic", "写实", "Realistic"),
+                    Tag("anime", "二次元 / 风格化", "Stylized / Anime"),
+                    Tag("other", "其他", "Other")
+                } }
+            }
+        };
+
+        static CommunityTag Tag(string id, string zh, string en)
+        {
+            return new CommunityTag { Id = id, LabelZh = zh, LabelEn = en };
+        }
+
+        internal static CommunityTagCatalog Normalize(CommunityTagCatalog catalog)
+        {
+            if (catalog == null || catalog.Schema != 1 || catalog.Groups == null)
+                throw new InvalidDataException("The tag catalog uses an unsupported format.");
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var groups = new List<CommunityTagGroup>();
+            foreach (var group in catalog.Groups)
+            {
+                if (group == null || group.Tags == null || group.Localize(false).Length == 0) continue;
+                group.Tags = group.Tags.Where(tag => tag != null && tag.Id != null && TagId.IsMatch(tag.Id) &&
+                    tag.Localize(false).Length != 0 && ids.Add(tag.Id)).ToArray();
+                if (group.Tags.Length != 0) groups.Add(group);
+            }
+            if (groups.Count == 0) throw new InvalidDataException("The tag catalog contains no usable tags.");
+            catalog.Groups = groups.ToArray();
+            if (catalog.MaxTags <= 0 || catalog.MaxTags > 3) catalog.MaxTags = 3;
+            return catalog;
+        }
+
+        internal string Label(string id, bool chinese)
+        {
+            var tag = Groups.SelectMany(group => group.Tags).FirstOrDefault(candidate => candidate.Id == id);
+            return tag != null ? tag.Localize(chinese) : null;
+        }
     }
 
     internal sealed class CommunityPresetServiceException : IOException
@@ -46,139 +192,180 @@ namespace OptScalerNR.Launcher
 
     internal sealed class CommunityPresetClient
     {
+        internal const string PresetKind = "dlssnr-mz5";
         const int RequestTimeoutMs = 15000;
         const int MaxRequestBytes = 72 * 1024;
         const int MaxResponseBytes = 4 * 1024 * 1024;
         static readonly Encoding Utf8 = new UTF8Encoding(false, true);
-        static readonly string[] NoTags = new string[0];
-        readonly Uri _resourceUri;
+        static readonly Regex DisplaySeparators = new Regex(@"[\s\p{Cc}\p{Cf}]+", RegexOptions.Compiled);
+        readonly CommunityPresetManifest _manifest;
+        readonly UpdateProxyConfig _proxy;
+
+        static CommunityPresetClient()
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+        }
 
         [DataContract]
         sealed class PresetList
         {
+            [DataMember(Name = "schema")] public int Schema { get; set; }
             [DataMember(Name = "presets", IsRequired = true)] public CommunityPreset[] Presets { get; set; }
         }
 
         [DataContract]
-        sealed class PresetResult
+        sealed class SubmissionReceipt
         {
-            [DataMember(Name = "preset", IsRequired = true)] public CommunityPreset Preset { get; set; }
+            [DataMember(Name = "status")] public string Status { get; set; }
+            [DataMember(Name = "relayId")] public string RelayId { get; set; }
         }
 
         [DataContract]
         sealed class PresetSubmission
         {
+            [DataMember(Name = "kind")] public string Kind { get; set; }
+            [DataMember(Name = "exe")] public string Exe { get; set; }
             [DataMember(Name = "game")] public string Game { get; set; }
             [DataMember(Name = "gameName")] public string GameName { get; set; }
             [DataMember(Name = "code")] public string Code { get; set; }
             [DataMember(Name = "hardware", EmitDefaultValue = false)] public CommunityPresetHardware Hardware { get; set; }
             [DataMember(Name = "tags", EmitDefaultValue = false)] public string[] Tags { get; set; }
             [DataMember(Name = "launcherVersion", EmitDefaultValue = false)] public string LauncherVersion { get; set; }
-        }
-
-        [DataContract]
-        sealed class UseSubmission
-        {
-            [DataMember(Name = "client")] public string Client { get; set; }
-            [DataMember(Name = "scope")] public string Scope { get; set; }
-            [DataMember(Name = "previous", EmitDefaultValue = false)] public string Previous { get; set; }
-        }
-
-        [DataContract]
-        sealed class UseResult
-        {
-            [DataMember(Name = "useCount", IsRequired = true)] public int UseCount { get; set; }
+            [DataMember(Name = "versions")] public CommunityPresetVersions Versions { get; set; }
         }
 
         [DataContract]
         sealed class ServiceError
         {
             [DataMember(Name = "error")] public string Error { get; set; }
+            [DataMember(Name = "message")] public string Message { get; set; }
         }
 
-        public CommunityPresetClient(string endpoint)
+        internal CommunityPresetClient(CommunityPresetManifest manifest, UpdateProxyConfig proxy)
         {
-            Uri uri;
-            if (!Uri.TryCreate((endpoint ?? "").Trim(), UriKind.Absolute, out uri) ||
-                string.IsNullOrEmpty(uri.Host) || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0 ||
-                (uri.Scheme != Uri.UriSchemeHttps && (uri.Scheme != Uri.UriSchemeHttp || !uri.IsLoopback)))
-                throw new ArgumentException("Use an HTTPS preset service URL or a local HTTP URL, without a query or fragment.", "endpoint");
-
-            _resourceUri = new Uri(uri.AbsoluteUri.TrimEnd('/') + "/api/presets");
+            _manifest = manifest;
+            _proxy = proxy;
         }
 
-        public async Task<CommunityPreset[]> ListAsync(string game, bool popular, CancellationToken cancellationToken)
+        internal async Task<CommunityPreset[]> ListAsync(CancellationToken cancellationToken)
         {
-            var query = string.IsNullOrEmpty(game) ? "" : "game=" + Uri.EscapeDataString(game);
-            if (popular) query += query.Length == 0 ? "sort=popular" : "&sort=popular";
-            var uri = query.Length == 0 ? _resourceUri : new UriBuilder(_resourceUri) { Query = query }.Uri;
-            var result = await SendAsync<PresetList>(uri, null, cancellationToken).ConfigureAwait(false);
-            if (result.Presets == null) throw new InvalidDataException("The preset service returned no list.");
-            foreach (var preset in result.Presets) ValidatePreset(preset);
-            return result.Presets;
+            Exception failure = null;
+            foreach (var url in _manifest.IndexUrls ?? new string[0])
+            {
+                var uri = CommunityPresetManifest.HttpsUrl(url, false);
+                if (uri == null) continue;
+                try
+                {
+                    var list = await SendAsync<PresetList>(uri, null, cancellationToken).ConfigureAwait(false);
+                    if (list.Presets == null || (list.Schema != 0 && list.Schema != 1))
+                        throw new InvalidDataException("The preset index uses an unsupported format.");
+                    return list.Presets;
+                }
+                catch (Exception ex)
+                {
+                    if (!IsRequestFailure(ex)) throw;
+                    failure = ex;
+                }
+            }
+            if (failure != null) throw failure;
+            throw new InvalidDataException("The manifest contains no usable preset index URL.");
         }
 
-        public async Task<CommunityPreset> PublishAsync(string game, string gameName, string code,
-            CommunityPresetHardware hardware, string[] tags, string launcherVersion, CancellationToken cancellationToken)
+        internal async Task<CommunityTagCatalog> LoadTagsAsync(CancellationToken cancellationToken)
         {
+            var uri = CommunityPresetManifest.HttpsUrl(_manifest.TagsUrl, false);
+            if (uri != null)
+            {
+                try
+                {
+                    var catalog = await SendAsync<CommunityTagCatalog>(uri, null, cancellationToken).ConfigureAwait(false);
+                    return CommunityTagCatalog.Normalize(catalog);
+                }
+                catch (Exception ex)
+                {
+                    if (!IsRequestFailure(ex)) throw;
+                }
+            }
+            return CommunityTagCatalog.Default;
+        }
+
+        internal async Task PublishAsync(string game, string gameName, string code,
+            CommunityPresetHardware hardware, string[] tags, CommunityPresetVersions versions, CancellationToken cancellationToken)
+        {
+            var relay = CommunityPresetManifest.HttpsUrl(_manifest.RelayEndpoint, true);
+            if (relay == null) throw new InvalidOperationException("The preset relay is unavailable.");
             var submission = new PresetSubmission {
-                Game = game, GameName = gameName, Code = code, Hardware = hardware, Tags = tags, LauncherVersion = launcherVersion
+                Kind = PresetKind, Exe = game, Game = game, GameName = gameName, Code = code, Hardware = hardware,
+                Tags = tags, LauncherVersion = versions.Launcher, Versions = versions
             };
+            var uri = new Uri(relay.AbsoluteUri.TrimEnd('/') + "/api/presets");
             var body = Utf8.GetBytes(JsonUtil.Write(submission));
-            var result = await SendAsync<PresetResult>(_resourceUri, body, cancellationToken).ConfigureAwait(false);
-            ValidatePreset(result.Preset);
-            return result.Preset;
+            var receipt = await SendAsync<SubmissionReceipt>(uri, body, cancellationToken).ConfigureAwait(false);
+            if (receipt.Status != "accepted" || string.IsNullOrWhiteSpace(receipt.RelayId))
+                throw new InvalidDataException("The preset relay did not acknowledge the submission.");
         }
 
-        public async Task<int> RecordUseAsync(string id, string client, string previous, CancellationToken cancellationToken)
+        internal static bool IsRequestFailure(Exception error)
         {
-            if (!IsPresetId(id)) throw new ArgumentException("Invalid preset ID.", "id");
-            if (!IsUsageToken(client)) throw new ArgumentException("Invalid usage token.", "client");
-            if (previous != null && !IsUsageToken(previous)) throw new ArgumentException("Invalid legacy usage token.", "previous");
-            var uri = new Uri(_resourceUri.AbsoluteUri + "/" + id + "/uses");
-            var body = Utf8.GetBytes(JsonUtil.Write(new UseSubmission {
-                Client = client, Scope = "windows-machine-v1", Previous = previous == client ? null : previous
-            }));
-            var result = await SendAsync<UseResult>(uri, body, cancellationToken).ConfigureAwait(false);
-            if (result.UseCount < 0) throw new InvalidDataException("The preset service returned an invalid usage count.");
-            return result.UseCount;
+            return error is IOException || error is InvalidDataException || error is WebException || error is TimeoutException;
         }
 
-        internal static bool IsUsageToken(string token)
+        internal static string DisplayText(string value, int maximum)
         {
-            if (token == null || token.Length != 64) return false;
-            foreach (var ch in token)
-                if ((ch < '0' || ch > '9') && (ch < 'a' || ch > 'f')) return false;
-            return true;
+            if (maximum <= 0) return "";
+            var result = DisplaySeparators.Replace(value ?? "", " ").Trim();
+            if (result.Length <= maximum) return result;
+            int length = char.IsHighSurrogate(result[maximum - 1]) ? maximum - 1 : maximum;
+            return result.Substring(0, length).TrimEnd();
         }
 
-        static bool IsPresetId(string id)
+        internal static CommunityPreset[] SelectPresets(IEnumerable<CommunityPreset> entries, string game)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var rows = entries.Where(preset => IsSupportedPreset(preset) &&
+                (string.IsNullOrEmpty(game) || MatchesGameTag(preset.Exe, game) || MatchesGameTag(preset.Game, game)) && ids.Add(preset.Id));
+            return rows.OrderByDescending(preset => ParseDate(preset.CreatedAt))
+                .ThenByDescending(preset => long.Parse(preset.Id, CultureInfo.InvariantCulture)).ToArray();
+        }
+
+        static bool IsSupportedPreset(CommunityPreset preset)
         {
             long number;
-            return long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number > 0 &&
-                id == number.ToString(CultureInfo.InvariantCulture);
+            return preset != null && (string.IsNullOrEmpty(preset.Kind) || preset.Kind == PresetKind) &&
+                long.TryParse(preset.Id, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number > 0 &&
+                preset.Id == number.ToString(CultureInfo.InvariantCulture) &&
+                (!string.IsNullOrWhiteSpace(preset.Exe) || !string.IsNullOrWhiteSpace(preset.Game)) &&
+                !string.IsNullOrWhiteSpace(preset.Code);
         }
 
-        static void ValidatePreset(CommunityPreset preset)
+        internal static bool MatchesGameTag(string name, string gameTag)
         {
-            if (preset == null || !IsPresetId(preset.Id) || string.IsNullOrWhiteSpace(preset.Game) ||
-                string.IsNullOrWhiteSpace(preset.GameName) || string.IsNullOrWhiteSpace(preset.Code) ||
-                string.IsNullOrWhiteSpace(preset.CreatedAt))
-                throw new InvalidDataException("The preset service returned an incomplete entry.");
-            if (preset.UseCount < 0) throw new InvalidDataException("The preset service returned an invalid usage count.");
-            if (preset.Tags == null) preset.Tags = NoTags;
+            if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(gameTag) ||
+                name.IndexOfAny(new[] { '/', '\\', ':' }) >= 0) return false;
+            if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 4);
+            return string.Equals(name, gameTag, StringComparison.OrdinalIgnoreCase);
         }
 
-        static async Task<T> SendAsync<T>(Uri uri, byte[] body, CancellationToken cancellationToken) where T : class
+        static DateTimeOffset ParseDate(string value)
+        {
+            DateTimeOffset date;
+            return DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out date)
+                ? date : DateTimeOffset.MinValue;
+        }
+
+        async Task<T> SendAsync<T>(Uri uri, byte[] body, CancellationToken cancellationToken) where T : class
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (LauncherUpdateManager.IsNetworkDisabled()) throw new IOException("Network is disabled.");
             if (body != null && body.Length > MaxRequestBytes) throw new InvalidDataException("The preset service request is too large.");
             var request = (HttpWebRequest)WebRequest.Create(uri);
             request.Method = body == null ? "GET" : "POST";
             request.Accept = "application/json";
             request.UserAgent = "RedOtter/CommunityPresets";
             request.AllowAutoRedirect = false;
-            if (uri.IsLoopback) request.Proxy = null;
+            if (_proxy != null && _proxy.Mode == "direct") request.Proxy = null;
+            else if (_proxy != null && _proxy.Mode == "http")
+                request.Proxy = new WebProxy(new UriBuilder(Uri.UriSchemeHttp, _proxy.Host, _proxy.Port).Uri);
             if (body != null)
             {
                 request.ContentType = "application/json; charset=utf-8";
@@ -200,7 +387,7 @@ namespace OptScalerNR.Launcher
                             try
                             {
                                 var errorResult = await ReadJsonAsync<ServiceError>(response, 4096, deadline.Token).ConfigureAwait(false);
-                                error = errorResult.Error;
+                                error = DisplayText(string.IsNullOrWhiteSpace(errorResult.Message) ? errorResult.Error : errorResult.Message, 200);
                             }
                             catch (InvalidDataException) { }
                             throw new CommunityPresetServiceException(response.StatusCode, error);

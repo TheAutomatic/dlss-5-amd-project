@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -37,7 +38,7 @@ namespace OptScalerNR.Launcher
 
             static string ReadGpuModels()
             {
-                var models = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+                var models = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 var presentDrivers = ReadPresentDisplayDriverSubkeys();
                 if (presentDrivers != null && presentDrivers.Count != 0)
                 {
@@ -55,7 +56,7 @@ namespace OptScalerNR.Launcher
                                             if (driver == null) continue;
                                             string model = CleanModel(driver.GetValue("DriverDesc") as string);
                                             string device = driver.GetValue("MatchingDeviceId") as string;
-                                            if (model.Length != 0 && PhysicalAdapterRank(model, device) >= 0) models.Add(model);
+                                            AddGpuModel(models, model, device);
                                         }
                                     }
                                     catch { }
@@ -69,12 +70,13 @@ namespace OptScalerNR.Launcher
                     string device, name;
                     ReadPrimaryDisplayAdapter(out device, out name);
                     string model = CleanModel(name);
-                    if (model.Length != 0 && PhysicalAdapterRank(model, device) >= 0) models.Add(model);
+                    AddGpuModel(models, model, device);
                 }
 
                 var summary = new StringBuilder();
                 const string delimiter = " / ";
-                foreach (string model in models)
+                foreach (var model in models.OrderByDescending(entry => entry.Value)
+                    .ThenBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase).Select(entry => entry.Key))
                 {
                     int delimiterLength = summary.Length == 0 ? 0 : delimiter.Length;
                     if (summary.Length + delimiterLength + model.Length > GpuSummaryMaxLength) break;
@@ -82,6 +84,14 @@ namespace OptScalerNR.Launcher
                     summary.Append(model);
                 }
                 return summary.ToString();
+            }
+
+            static void AddGpuModel(Dictionary<string, int> models, string model, string device)
+            {
+                if (model.Length == 0) return;
+                int rank = PhysicalAdapterRank(model, device);
+                int previous;
+                if (rank >= 0 && (!models.TryGetValue(model, out previous) || rank > previous)) models[model] = rank;
             }
 
             static string CleanModel(string model)

@@ -1466,6 +1466,7 @@ namespace OptScalerNR.Launcher
             if (_updates == null) return;
             var zh = _language == "zh";
             var snap = _lastUpdateSnapshot ?? _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
+            UpdateCommunityPresetsButton(snap.CommunityPresets);
             var disabled = _updatesChecking || !string.IsNullOrEmpty(_updatesBusyTarget) || _writeBusy;
 
             SetLabel("UpdatesSectionHeading", "更新与在线资料", "Updates & Online Data");
