@@ -846,6 +846,25 @@ class TestUpdates(unittest.TestCase):
                 self.assertNotIn("opensr", result["skipped"])
                 self.assertEqual(result["errors"]["opensr"], "Invalid manifest entry for opensr.")
 
+    def test_bulk_apply_skips_omitted_plugins_from_same_version_cached_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            pkg = Package(None)
+            mgr = updates.UpdateManager(Path(td), pkg)
+            mgr.set_sources("https://example.org/manifest.json")
+            mgr._state.update(
+                manifest={"schema": 1, "launcher": {}},
+                manifestEtag='"old"',
+                manifestLauncherVersion=pkg.version,
+            )
+            with patch.object(updates, "_network_disabled", return_value=False), \
+                 patch.object(updates, "_http_get_bytes", return_value=(304, None, {})) as fetch:
+                result = mgr.apply("all")
+                self.assertEqual(fetch.call_args.kwargs["etag"], '"old"')
+                self.assertEqual(result["status"]["state"], "ok")
+                for key in ("openrr", "opensr", "cameraFilters"):
+                    self.assertIn(key, result["skipped"])
+                    self.assertNotIn(key, result["errors"])
+
     def test_cancel_interrupts_blocked_download_without_mirror_fallback(self):
         transfer = updates.UpdateTransfer()
         reading = threading.Event()
