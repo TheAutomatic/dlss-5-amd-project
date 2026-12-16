@@ -357,7 +357,7 @@ def has_native_dlssd(folder, install_dir=None) -> bool:
                     if (
                         e.is_dir(follow_symlinks=False)
                         and depth < 4
-                        and low not in ("otterrr", "openrr-amd", "opennr-rr", "dlssnr-amd", "optiscaler", ".git")
+                        and low not in ("otterrr", "openrr-amd", "opennr-rr", "opensr-amd", "dlssnr-amd", "optiscaler", ".git")
                         and not e.name.startswith(".")
                     ):
                         stack.append((Path(e.path), depth + 1))

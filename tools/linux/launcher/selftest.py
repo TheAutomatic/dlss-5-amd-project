@@ -2315,11 +2315,12 @@ class TestAddons(unittest.TestCase):
             self.assertEqual(library.ini_value(doom_ini_full, "Spoofing", "Vulkan"), "true")
             self.assertEqual(library.ini_value(doom_ini_full, "Spoofing", "VulkanExtensionSpoofing"), "true")
 
-    def test_has_native_dlssd_ignores_openrr_dir(self):
+    def test_has_native_dlssd_ignores_plugin_dirs(self):
         with tempfile.TemporaryDirectory() as td:
             game = Path(td) / "Game"
             make_pe(game / "openrr-amd" / "nvngx_dlssd.dll", 64)
             make_pe(game / "OtterRR" / "nvngx_dlssd.dll", 64)
+            make_pe(game / "opensr-amd" / "nvngx_dlssd.dll", 64)
             self.assertFalse(library.has_native_dlssd(game))
             make_pe(game / "Plugins" / "x86_64" / "nvngx_dlssd.dll", 64)
             self.assertTrue(library.has_native_dlssd(game))
