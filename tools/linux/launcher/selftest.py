@@ -831,6 +831,21 @@ class TestUpdates(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "No manifest entry for opensr"):
                     mgr.apply("opensr")
 
+    def test_bulk_apply_reports_invalid_plugin_from_community_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            mgr = updates.UpdateManager(Path(td), None)
+            mgr.set_sources("https://example.org/manifest.json")
+            doc = {
+                "schema": 1,
+                "opensr": {"version": "0.1.2plus2", "url": "https://example.org/OpenSR.zip", "sha256": "malformed"},
+            }
+            with patch.object(updates, "_network_disabled", return_value=False), \
+                 patch.object(updates, "_http_get_bytes", return_value=(200, json.dumps(doc).encode(), {})):
+                result = mgr.apply("all")
+                self.assertEqual(result["status"]["state"], "ok")
+                self.assertNotIn("opensr", result["skipped"])
+                self.assertEqual(result["errors"]["opensr"], "Invalid manifest entry for opensr.")
+
     def test_cancel_interrupts_blocked_download_without_mirror_fallback(self):
         transfer = updates.UpdateTransfer()
         reading = threading.Event()

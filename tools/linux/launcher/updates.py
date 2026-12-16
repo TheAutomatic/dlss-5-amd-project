@@ -1981,6 +1981,7 @@ class UpdateManager:
             "schema": 1,
             "generated": str(doc.get("generated") or ""),
             "launcher": {},
+            "optionalPluginEntries": {key: key in doc for key in ("openrr", "opensr", "cameraFilters")},
         }
         launcher = doc.get("launcher")
         if isinstance(launcher, dict):
@@ -2955,7 +2956,10 @@ class UpdateManager:
         if item_key == "cameraFilters" and cf_src_err and cf_cfg_src:
             raise ValueError(cf_src_err)
         if not isinstance(spec, dict):
-            if bulk and item_key in ("openrr", "opensr", "cameraFilters"):
+            present = (manifest.get("optionalPluginEntries") or {}).get(item_key)
+            if present:
+                raise ValueError(f"Invalid manifest entry for {item_key}.")
+            if bulk and present is False:
                 return False
             raise ValueError(f"No manifest entry for {item_key}. Check for updates first.")
         if not self._min_version_ok(spec.get("minLauncherVersion") or ""):
