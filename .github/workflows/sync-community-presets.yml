@@ -1,0 +1,74 @@
+# Automated control plane for RedOtter community presets:
+# - Ingests verified MZ5 presets from GitHub Issues (`community-preset` label)
+# - Periodically pulls incremental presets from the configured community relay (if any)
+# - Applies `assets/community/blocklist.json` and writes `assets/community/presets.json`
+# - Runs the relay health watchdog to auto-trip/recover `manifest.json` (`communityPresets.relayEndpoint`)
+
+name: sync-community-presets
+
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled, closed, reopened]
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate and preview without committing
+        type: boolean
+        default: false
+
+concurrency:
+  group: sync-community-presets
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: read
+
+jobs:
+  sync:
+    if: >-
+      github.event_name != 'issues' ||
+      contains(github.event.issue.labels.*.name, 'community-preset')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout v2.0
+        uses: actions/checkout@v6
+        with:
+          ref: v2.0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Run unit tests
+        run: python3 -B -m unittest discover -s tools/community -p 'test_*.py' -v
+
+      - name: Sync community presets and relay watchdog
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          extra=()
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            extra+=(--dry-run)
+          fi
+          python3 -B tools/community/sync_community_presets.py "${extra[@]}"
+
+      - name: Commit and push updates
+        if: inputs.dry_run != true
+        run: |
+          set -euo pipefail
+          if git diff --quiet assets/community/presets.json assets/community/relay-config.json assets/updates/manifest.json; then
+            echo "No community preset changes; skipping commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/community/presets.json assets/community/relay-config.json assets/updates/manifest.json
+          git commit -m "chore(community): sync community presets index"
+          git pull --rebase origin v2.0
+          git push origin HEAD:v2.0

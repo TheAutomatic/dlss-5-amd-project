@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "relayEndpoint": "",
+  "exportPath": "/api/presets",
+  "healthPath": "/api/presets",
+  "mirrorIndexUrl": "",
+  "maxConsecutiveFailures": 3,
+  "consecutiveFailures": 0
+}
