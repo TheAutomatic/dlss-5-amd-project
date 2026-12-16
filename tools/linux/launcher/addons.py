@@ -724,13 +724,15 @@ def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, st
                 pass
 
 
-def read_opensr_user_dll(game_dir: Path) -> Optional[bytes]:
+def read_opensr_user_dll(game_dir: Path) -> Optional[bytes | Path]:
     path = game_dir / "opensr-amd" / "nvngx_dlss.dll"
-    if not path.is_symlink() and is_pe64_file(path):
-        try:
+    try:
+        if path.is_symlink():
+            return path.readlink()
+        if is_pe64_file(path):
             return path.read_bytes()
-        except OSError:
-            pass
+    except OSError:
+        pass
     return None
 
 
@@ -751,7 +753,7 @@ def apply_optiscaler_addons(
     preserved_openrr: Optional[Path] = None,
     want_opensr: bool = False,
     opensr_override: Optional[dict] = None,
-    preserved_opensr_dll: Optional[bytes] = None,
+    preserved_opensr_dll: Optional[bytes | Path] = None,
 ) -> int:
     """Overlay optional plugins onto an installed OptiScaler game folder."""
     root = pkg.root
@@ -971,7 +973,11 @@ def apply_optiscaler_addons(
             new_entries.append("D opensr-amd")
             owned.add("opensr-amd")
             _copy_tree_filtered(osr_assets, target)
-            if user_dll is not None:
+            if isinstance(user_dll, Path):
+                dll_path = target / "nvngx_dlss.dll"
+                dll_path.unlink(missing_ok=True)
+                dll_path.symlink_to(user_dll)
+            elif user_dll is not None:
                 _atomic_copy_bytes(user_dll, target / "nvngx_dlss.dll")
             osr_font = target / "lang/fonts/NotoSansCJKsc-Regular.ttf"
             shared_font = root / "dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf"
