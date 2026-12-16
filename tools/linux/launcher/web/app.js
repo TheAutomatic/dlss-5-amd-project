@@ -2001,7 +2001,8 @@ const ACT = {
     });
     delete S.flash[g.id];
     if (wantOpenSr) {
-      openDialog({ type: 'confirm', title: t('opensr_cf_title'), text: t('opensr_cf_text'), ok: t('install'), onOk: install });
+      openDialog({ type: 'confirm', title: t('opensr_cf_title'), text: t('opensr_cf_text'),
+        ok: t(g.status.installed ? 'reinstall' : 'install'), okClass: 'primary', onOk: install });
     } else {
       install();
     }
