@@ -940,7 +940,7 @@ function renderDetail() {
 }
 
 function lineHtml(l) {
-  const cls = l.s === 'err' ? 'err' : l.s === 'sys' ? 'sys' : /^(Installed the|Steam launch options|Uninstalled from|Logs packed|OtterRR |OpenRR |CameraFilters |OptiPatcher)/.test(l.t) ? 'hl' : '';
+  const cls = l.s === 'err' ? 'err' : l.s === 'sys' ? 'sys' : /^(Installed the|Steam launch options|Uninstalled from|Logs packed|OtterRR |OpenRR |OpenSR |CameraFilters |OptiPatcher)/.test(l.t) ? 'hl' : '';
   return `<span class="${cls}">${esc(l.t)}</span>\n`;
 }
 function scrollConsole() { const c = $('#console'); if (c) c.scrollTop = c.scrollHeight; }
@@ -1429,6 +1429,7 @@ function settingsHtml() {
   const m = info.model || {};
   const dl = info.dlssd || {};
   const hasOpenRr = !!(p.openrr && p.openrr.available);
+  const hasOpenSr = !!(p.opensr && p.opensr.available);
   const hasCameraFilters = !!(p.cameraFilters && p.cameraFilters.available);
   const hasRtxMc = !!(p.rtxRemixMc && p.rtxRemixMc.available);
   const mc = (k) => `<span class="mstat ${m[k] || 'missing'}">${icon(m[k] === 'ok' ? 'checkCircle' : m[k] === 'bad' ? 'error' : 'info')}${k === 'aardwold' ? 'CC_SILVER_AARDWOLD' : 'CC_SMALL_FP8'} · ${esc(t('mc_' + (m[k] || 'missing')))}</span>`;
@@ -1454,6 +1455,7 @@ function settingsHtml() {
         <dt>${esc(t('set_arch'))}</dt><dd>Linux ${esc(p.arch)} · ${esc(t('bits', { b: p.bits }))}</dd>
         <dt>${esc(t('set_up'))}</dt><dd>${esc(p.upstreamVersion || '—')}</dd>
         ${hasOpenRr ? `<dt>${esc(t('set_openrr'))}</dt><dd>${esc(p.openrr.version || '0.1.7.1plus6')}${p.optipatcher ? ' · OptiPatcher' : ''}</dd>` : ''}
+        ${hasOpenSr ? `<dt>${esc(t('upd_opensr_title'))}</dt><dd>${esc(p.opensr.version || '—')}</dd>` : ''}
         ${hasCameraFilters ? `<dt>${esc(t('set_cf'))}</dt><dd>${esc(p.cameraFilters.version || '2.0.0')}</dd>` : ''}
         ${hasRtxMc ? `<dt>${esc(t('set_rtx_mc'))}</dt><dd>${esc(p.rtxRemixMc.version || '0.1.1-amd.3')}</dd>` : ''}
         <dt>${esc(t('set_path'))}</dt><dd title="${esc(p.root || '')}">${esc(p.root || '—')}</dd>
