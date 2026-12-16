@@ -808,6 +808,13 @@ class TestUpdates(unittest.TestCase):
                 self.assertEqual(len(observed), 1 if target != "all" else 7)
                 self.assertTrue(all(cancellable for _, cancellable in observed))
 
+    def test_opensr_accepts_launcher_repository_release_asset(self):
+        with tempfile.TemporaryDirectory() as td:
+            mgr = updates.UpdateManager(Path(td), None)
+            asset = f"https://github.com/{updates.REPO_OWNER}/{updates.REPO_NAME}/releases/download/v1/OpenSR.zip"
+            doc = {"schema": 1, "opensr": {"url": asset, "version": "1.0.0", "sha256": "a" * 64}}
+            self.assertEqual(mgr._validate_manifest(doc)["opensr"]["url"], asset)
+
     def test_bulk_apply_skips_plugins_omitted_by_community_manifest(self):
         with tempfile.TemporaryDirectory() as td:
             mgr = updates.UpdateManager(Path(td), None)
