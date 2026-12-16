@@ -2,11 +2,14 @@
 """Sync assets/community/presets.json and manage relay circuit breaker (Python 3 stdlib only).
 
 Control-plane pipeline for RedOtter community presets:
-- Ingests verified presets from GitHub Issues labeled `community-preset` (global / GitHub users)
-  and optionally pulls incremental presets from a community relay node (e.g. China / no-GitHub users).
+- Pulls presets from the configured global HTTPS 443 relay / Cloudflare Worker inbox
+  (zero GitHub Issue friction for users; zero bare VPS required for upstream).
 - Validates every MZ4/MZ5 share code (CRC-16/CCITT-FALSE, payload structure, GameTag match, empty Note),
-  sanitizes display strings, enforces tag allowlist, and applies `assets/community/blocklist.json`.
-- Maintains monotonic positive integer preset IDs compatible with the Windows launcher client.
+  sanitizes display strings, enforces the tag catalog in `assets/community/tags.json`,
+  unifies exe grouping / canonical game display names via `assets/community/game-aliases.json`,
+  and strips moderated entries via `assets/community/blocklist.json`.
+- Records `versions` (`launcher`, `dlssnr`, optional `cameraFilters`) and reserves `kind` + `attachments`
+  for future CameraFilters / multi-plugin preset compatibility.
 - Runs a relay health watchdog that automatically trips/recovers `manifest.json` (`communityPresets.relayEndpoint`).
 """
 from __future__ import annotations
@@ -16,7 +19,6 @@ import base64
 import datetime as dt
 import hashlib
 import json
-import os
 import re
 import sys
 import unicodedata
@@ -31,15 +33,16 @@ REPO_NAME = "dlss-5-amd-project"
 CANONICAL_INDEX_URL = (
     f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}/v2.0/assets/community/presets.json"
 )
-GITHUB_SUBMIT_URL = (
-    f"https://github.com/{REPO_OWNER}/{REPO_NAME}/issues/new?template=community-preset.yml"
+CANONICAL_TAGS_URL = (
+    f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}/v2.0/assets/community/tags.json"
 )
 USER_AGENT = "RedOtter-CommunityPresetsSync/1.0"
 MAX_HTTP_BYTES = 4 * 1024 * 1024
 MAX_CODE_CHARS = 65536
 HTTP_TIMEOUT_SEC = 15
 
-ALLOWED_TAGS = (
+SUPPORTED_KINDS = frozenset({"dlssnr-mz5"})
+DEFAULT_ALLOWED_TAGS = frozenset({
     "balanced",
     "quality",
     "performance",
@@ -47,12 +50,20 @@ ALLOWED_TAGS = (
     "vivid",
     "warm",
     "cool",
+    "cinematic",
     "low-light",
-)
-ALLOWED_TAG_SET = frozenset(ALLOWED_TAGS)
+    "shadow-lift",
+    "high-contrast",
+    "dehaze",
+    "hdr",
+    "sharp",
+    "soft",
+    "realistic",
+    "anime",
+    "other",
+})
 MZ_PREFIX_RE = re.compile(r"^MZ([1-9]\d*):")
 HEX4_RE = re.compile(r"^[0-9A-Fa-f]{4}$")
-ISSUE_SECTION_RE = re.compile(r"^###\s+(.+?)\s*$", re.MULTILINE)
 
 
 class ValidationError(ValueError):
@@ -86,16 +97,6 @@ def unescape_field(value: str) -> str:
     return value.replace("~3B", ";").replace("~7C", "|").replace("~7E", "~")
 
 
-def normalize_game_tag(game: str) -> str:
-    text = sanitize_text(game, 80)
-    if not text:
-        return ""
-    text = text.replace("\\", "/").rsplit("/", 1)[-1].strip()
-    if text.lower().endswith(".exe"):
-        text = text[:-4]
-    return text
-
-
 def sanitize_text(value: Any, max_len: int) -> str:
     if not isinstance(value, str):
         return ""
@@ -113,7 +114,33 @@ def sanitize_text(value: Any, max_len: int) -> str:
     return normalized
 
 
-def sanitize_tags(raw: Any) -> list[str]:
+def normalize_game_tag(game: str) -> str:
+    text = sanitize_text(game, 80)
+    if not text:
+        return ""
+    text = text.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if text.lower().endswith(".exe"):
+        text = text[:-4]
+    return text
+
+
+def load_allowed_tags(tags_doc: Optional[dict[str, Any]]) -> tuple[frozenset[str], int]:
+    if not isinstance(tags_doc, dict) or not isinstance(tags_doc.get("groups"), list):
+        return DEFAULT_ALLOWED_TAGS, 3
+    ids: set[str] = set()
+    for group in tags_doc["groups"]:
+        if not isinstance(group, dict) or not isinstance(group.get("tags"), list):
+            continue
+        for item in group["tags"]:
+            if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"].strip():
+                ids.add(item["id"].strip().lower())
+    max_tags = int(tags_doc.get("maxTagsPerPreset", 3))
+    if max_tags < 1 or max_tags > 10:
+        max_tags = 3
+    return (frozenset(ids) if ids else DEFAULT_ALLOWED_TAGS), max_tags
+
+
+def sanitize_tags(raw: Any, allowed_tags: frozenset[str] = DEFAULT_ALLOWED_TAGS, max_tags: int = 3) -> list[str]:
     if isinstance(raw, str):
         items = [part.strip().lower() for part in re.split(r"[,;\s]+", raw) if part.strip()]
     elif isinstance(raw, list):
@@ -122,9 +149,9 @@ def sanitize_tags(raw: Any) -> list[str]:
         return []
     result: list[str] = []
     for tag in items:
-        if tag in ALLOWED_TAG_SET and tag not in result:
+        if tag in allowed_tags and tag not in result:
             result.append(tag)
-            if len(result) >= 3:
+            if len(result) >= max_tags:
                 break
     return result
 
@@ -140,6 +167,22 @@ def sanitize_memory_gb(raw: Any) -> int:
     else:
         return 0
     return val if 0 < val <= 4096 else 0
+
+
+def sanitize_versions(raw: dict[str, Any]) -> tuple[str, dict[str, str]]:
+    """Extract normalized component versions (`launcher`, `dlssnr`, optional `cameraFilters`)."""
+    ver_obj = raw.get("versions") if isinstance(raw.get("versions"), dict) else {}
+    launcher = sanitize_text(ver_obj.get("launcher") or raw.get("launcherVersion", ""), 40)
+    dlssnr = sanitize_text(ver_obj.get("dlssnr") or raw.get("dlssnrVersion", ""), 40)
+    camera_filters = sanitize_text(ver_obj.get("cameraFilters") or raw.get("cameraFiltersVersion", ""), 40)
+    versions: dict[str, str] = {}
+    if launcher:
+        versions["launcher"] = launcher
+    if dlssnr:
+        versions["dlssnr"] = dlssnr
+    if camera_filters:
+        versions["cameraFilters"] = camera_filters
+    return launcher, versions
 
 
 def validate_https_endpoint(url: str, *, allow_empty: bool = True) -> str:
@@ -223,58 +266,51 @@ def code_sha256(code: str) -> str:
     return hashlib.sha256(code.strip().encode("utf-8")).hexdigest()
 
 
-def parse_issue_form(body: str) -> dict[str, str]:
-    """Parse GitHub Issue Form markdown body into normalized field keys."""
-    if not isinstance(body, str) or not body.strip():
-        return {}
-    matches = list(ISSUE_SECTION_RE.finditer(body))
-    fields: dict[str, str] = {}
-    heading_map = (
-        ("game tag", "game"),
-        ("游戏标识", "game"),
-        ("game display name", "game_name"),
-        ("游戏名称", "game_name"),
-        ("mz5 share code", "code"),
-        ("mz5 分享码", "code"),
-        ("redotter version", "launcher_version"),
-        ("启动器版本", "launcher_version"),
-        ("cpu model", "cpu"),
-        ("处理器型号", "cpu"),
-        ("gpu model", "gpu"),
-        ("显卡型号", "gpu"),
-        ("system ram", "memory_gb"),
-        ("内存容量", "memory_gb"),
-        ("tags", "tags"),
-        ("标签", "tags"),
-    )
-    for idx, match in enumerate(matches):
-        heading = match.group(1).strip().lower()
-        start = match.end()
-        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(body)
-        val = body[start:end].strip()
-        if val == "_No response_":
-            val = ""
-        # Strip optional fenced code block around MZ5 code
-        if val.startswith("```") and val.endswith("```"):
-            lines = val.splitlines()
-            if len(lines) >= 2:
-                val = "\n".join(lines[1:-1]).strip()
-        for needle, key in heading_map:
-            if needle in heading:
-                fields[key] = val
-                break
-    return fields
+def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any]]) -> None:
+    """Apply canonical exe grouping & unified display name from game-aliases.json."""
+    if not isinstance(aliases_doc, dict) or not isinstance(aliases_doc.get("aliases"), dict):
+        return
+    lookup = {k.lower(): v for k, v in aliases_doc["aliases"].items() if isinstance(k, str) and isinstance(v, dict)}
+    raw_exe = normalize_game_tag(str(record.get("exe") or record.get("game") or ""))
+    if not raw_exe:
+        return
+    record["exe"] = raw_exe
+    rule = lookup.get(raw_exe.lower())
+    if not rule:
+        return
+    canonical = normalize_game_tag(str(rule.get("canonicalExe") or raw_exe))
+    if canonical:
+        record["game"] = canonical
+    display = sanitize_text(rule.get("displayName", ""), 120)
+    if display:
+        record["gameName"] = display
+    display_zh = sanitize_text(rule.get("displayNameZh", ""), 120)
+    display_en = sanitize_text(rule.get("displayNameEn", ""), 120)
+    if display_zh:
+        record["gameNameZh"] = display_zh
+    if display_en:
+        record["gameNameEn"] = display_en
 
 
-def normalize_candidate(raw: dict[str, Any], source: str) -> dict[str, Any]:
-    """Validate and normalize a preset candidate from GitHub Issue or relay."""
-    game = normalize_game_tag(raw.get("game", ""))
+def normalize_candidate(
+    raw: dict[str, Any],
+    source: str,
+    *,
+    allowed_tags: frozenset[str] = DEFAULT_ALLOWED_TAGS,
+    max_tags: int = 3,
+) -> dict[str, Any]:
+    """Validate and normalize a preset candidate from relay or local import."""
+    kind = sanitize_text(raw.get("kind") or "dlssnr-mz5", 32).lower()
+    if kind not in SUPPORTED_KINDS:
+        raise ValidationError(f"Unsupported preset kind: {kind}")
+
+    game = normalize_game_tag(raw.get("exe") or raw.get("game", ""))
     code, decoded_game = validate_share_code(raw.get("code", ""), game)
-    game = decoded_game
-    game_name = sanitize_text(raw.get("gameName", ""), 120) or game
+    exe = decoded_game
+    game_name = sanitize_text(raw.get("gameName", ""), 120) or exe
     created_at = sanitize_text(raw.get("createdAt", ""), 40) or utc_now_iso()
-    launcher_version = sanitize_text(raw.get("launcherVersion", ""), 40)
-    tags = sanitize_tags(raw.get("tags"))
+    launcher_version, versions = sanitize_versions(raw)
+    tags = sanitize_tags(raw.get("tags"), allowed_tags=allowed_tags, max_tags=max_tags)
 
     hw_raw = raw.get("hardware") if isinstance(raw.get("hardware"), dict) else {}
     hardware = {
@@ -287,18 +323,19 @@ def normalize_candidate(raw: dict[str, Any], source: str) -> dict[str, Any]:
         use_count = 0
 
     entry: dict[str, Any] = {
-        "game": game,
+        "kind": kind,
+        "exe": exe,
+        "game": exe,
         "gameName": game_name,
         "code": code,
         "createdAt": created_at,
         "hardware": hardware,
         "tags": tags,
         "launcherVersion": launcher_version,
+        "versions": versions,
         "useCount": use_count,
         "source": source,
     }
-    if "issueNumber" in raw and isinstance(raw["issueNumber"], int):
-        entry["issueNumber"] = raw["issueNumber"]
     if "relayId" in raw and isinstance(raw["relayId"], str) and raw["relayId"]:
         entry["relayId"] = raw["relayId"]
     return entry
@@ -320,52 +357,12 @@ def http_get_json(url: str, headers: Optional[dict[str, str]] = None) -> Any:
         return json.loads(data.decode("utf-8"))
 
 
-def fetch_github_issue_candidates(token: Optional[str]) -> list[dict[str, Any]]:
-    headers: dict[str, str] = {"Accept": "application/vnd.github+json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    candidates: list[dict[str, Any]] = []
-    for page in range(1, 11):
-        url = (
-            f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/issues"
-            f"?labels=community-preset&state=open&per_page=100&page={page}"
-        )
-        items = http_get_json(url, headers=headers)
-        if not isinstance(items, list) or not items:
-            break
-        for issue in items:
-            if not isinstance(issue, dict) or "pull_request" in issue:
-                continue
-            parsed = parse_issue_form(issue.get("body") or "")
-            if not parsed.get("code"):
-                continue
-            reactions = issue.get("reactions") if isinstance(issue.get("reactions"), dict) else {}
-            upvotes = reactions.get("+1", 0) if isinstance(reactions.get("+1"), int) else 0
-            raw = {
-                "game": parsed.get("game", ""),
-                "gameName": parsed.get("game_name", ""),
-                "code": parsed.get("code", ""),
-                "createdAt": issue.get("created_at") or utc_now_iso(),
-                "launcherVersion": parsed.get("launcher_version", ""),
-                "tags": parsed.get("tags", ""),
-                "hardware": {
-                    "cpu": parsed.get("cpu", ""),
-                    "gpu": parsed.get("gpu", ""),
-                    "memoryGb": parsed.get("memory_gb", 0),
-                },
-                "useCount": max(0, upvotes),
-                "issueNumber": issue.get("number"),
-            }
-            try:
-                candidates.append(normalize_candidate(raw, "github"))
-            except ValidationError as exc:
-                print(f"[skip] issue #{issue.get('number')}: {exc}", file=sys.stderr)
-        if len(items) < 100:
-            break
-    return candidates
-
-
-def fetch_relay_candidates(relay_cfg: dict[str, Any]) -> tuple[bool, list[dict[str, Any]]]:
+def fetch_relay_candidates(
+    relay_cfg: dict[str, Any],
+    *,
+    allowed_tags: frozenset[str] = DEFAULT_ALLOWED_TAGS,
+    max_tags: int = 3,
+) -> tuple[bool, list[dict[str, Any]]]:
     endpoint = validate_https_endpoint(relay_cfg.get("relayEndpoint", ""), allow_empty=True)
     if not endpoint:
         return False, []
@@ -387,7 +384,7 @@ def fetch_relay_candidates(relay_cfg: dict[str, Any]) -> tuple[bool, list[dict[s
         if isinstance(item.get("id"), str):
             raw["relayId"] = item["id"]
         try:
-            candidates.append(normalize_candidate(raw, "relay"))
+            candidates.append(normalize_candidate(raw, "relay", allowed_tags=allowed_tags, max_tags=max_tags))
         except ValidationError as exc:
             print(f"[skip] relay item {item.get('id')}: {exc}", file=sys.stderr)
     return True, candidates
@@ -397,10 +394,10 @@ def merge_presets(
     existing_doc: dict[str, Any],
     candidates: list[dict[str, Any]],
     blocklist: dict[str, Any],
+    aliases_doc: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     blocked_ids = set(str(x) for x in blocklist.get("blockedPresetIds", []))
     blocked_hashes = set(str(x).lower() for x in blocklist.get("blockedCodeSha256", []))
-    blocked_issues = set(int(x) for x in blocklist.get("blockedIssueNumbers", []) if isinstance(x, int))
     blocked_relay_ids = set(str(x) for x in blocklist.get("blockedRelayIds", []))
 
     existing_presets = existing_doc.get("presets", []) if isinstance(existing_doc, dict) else []
@@ -417,29 +414,36 @@ def merge_presets(
         h = code_sha256(str(item.get("code", "")))
         if pid in blocked_ids or h in blocked_hashes:
             continue
-        if isinstance(item.get("issueNumber"), int) and item["issueNumber"] in blocked_issues:
-            continue
         if isinstance(item.get("relayId"), str) and item["relayId"] in blocked_relay_ids:
             continue
-        key = (str(item.get("game", "")).lower(), h)
-        by_key[key] = dict(item)
+        record = dict(item)
+        record.setdefault("kind", "dlssnr-mz5")
+        record.setdefault("exe", normalize_game_tag(str(record.get("game", ""))))
+        apply_game_alias(record, aliases_doc)
+        key = (str(record.get("exe", "")).lower(), h)
+        by_key[key] = record
 
     for cand in candidates:
         h = code_sha256(cand["code"])
         if h in blocked_hashes:
             continue
-        if isinstance(cand.get("issueNumber"), int) and cand["issueNumber"] in blocked_issues:
-            continue
         if isinstance(cand.get("relayId"), str) and cand["relayId"] in blocked_relay_ids:
             continue
-        key = (cand["game"].lower(), h)
+        key = (cand["exe"].lower(), h)
         existing = by_key.get(key)
         if existing is not None:
             existing["useCount"] = max(int(existing.get("useCount", 0)), int(cand.get("useCount", 0)))
             if cand.get("tags") and not existing.get("tags"):
                 existing["tags"] = cand["tags"]
-            if cand.get("launcherVersion") and not existing.get("launcherVersion"):
-                existing["launcherVersion"] = cand["launcherVersion"]
+            if cand.get("versions"):
+                merged_ver = dict(existing.get("versions") or {})
+                for vk, vv in cand["versions"].items():
+                    if vv and not merged_ver.get(vk):
+                        merged_ver[vk] = vv
+                existing["versions"] = merged_ver
+                if merged_ver.get("launcher") and not existing.get("launcherVersion"):
+                    existing["launcherVersion"] = merged_ver["launcher"]
+            apply_game_alias(existing, aliases_doc)
             continue
         pid = str(next_id)
         next_id += 1
@@ -447,6 +451,8 @@ def merge_presets(
             continue
         record = {
             "id": pid,
+            "kind": cand["kind"],
+            "exe": cand["exe"],
             "game": cand["game"],
             "gameName": cand["gameName"],
             "code": cand["code"],
@@ -454,13 +460,13 @@ def merge_presets(
             "hardware": cand["hardware"],
             "tags": cand["tags"],
             "launcherVersion": cand["launcherVersion"],
+            "versions": cand["versions"],
             "useCount": cand["useCount"],
             "source": cand["source"],
         }
-        if "issueNumber" in cand:
-            record["issueNumber"] = cand["issueNumber"]
         if "relayId" in cand:
             record["relayId"] = cand["relayId"]
+        apply_game_alias(record, aliases_doc)
         by_key[key] = record
 
     ordered = sorted(
@@ -484,7 +490,7 @@ def update_relay_circuit_breaker(
     cp = manifest.setdefault("communityPresets", {})
     cp.setdefault("schema", 1)
     cp.setdefault("enabled", False)
-    cp.setdefault("githubSubmitUrl", GITHUB_SUBMIT_URL)
+    cp["tagsUrl"] = CANONICAL_TAGS_URL
     cp.setdefault("minLauncherVersion", "2.3.3")
 
     configured_endpoint = validate_https_endpoint(relay_cfg.get("relayEndpoint", ""), allow_empty=True)
@@ -537,35 +543,39 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Sync RedOtter community presets SSOT and relay watchdog.")
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--dry-run", action="store_true", help="Validate and compute without writing files")
-    parser.add_argument("--skip-github", action="store_true", help="Skip GitHub Issues API fetch")
     parser.add_argument("--skip-relay", action="store_true", help="Skip relay node fetch and watchdog")
     args = parser.parse_args(argv)
 
     root: Path = args.repo_root
     presets_path = root / "assets" / "community" / "presets.json"
     blocklist_path = root / "assets" / "community" / "blocklist.json"
+    aliases_path = root / "assets" / "community" / "game-aliases.json"
+    tags_path = root / "assets" / "community" / "tags.json"
     relay_cfg_path = root / "assets" / "community" / "relay-config.json"
     manifest_path = root / "assets" / "updates" / "manifest.json"
 
     existing_doc = json.loads(presets_path.read_text(encoding="utf-8")) if presets_path.exists() else {}
     blocklist = json.loads(blocklist_path.read_text(encoding="utf-8")) if blocklist_path.exists() else {}
+    aliases_doc = json.loads(aliases_path.read_text(encoding="utf-8")) if aliases_path.exists() else {}
+    tags_doc = json.loads(tags_path.read_text(encoding="utf-8")) if tags_path.exists() else {}
     relay_cfg = json.loads(relay_cfg_path.read_text(encoding="utf-8")) if relay_cfg_path.exists() else {}
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
-    candidates: list[dict[str, Any]] = []
-    if not args.skip_github:
-        candidates.extend(fetch_github_issue_candidates(os.environ.get("GITHUB_TOKEN")))
+    allowed_tags, max_tags = load_allowed_tags(tags_doc)
 
+    candidates: list[dict[str, Any]] = []
     relay_ok: Optional[bool] = None
     if not args.skip_relay:
         configured = validate_https_endpoint(relay_cfg.get("relayEndpoint", ""), allow_empty=True)
         if configured:
-            relay_ok, relay_items = fetch_relay_candidates(relay_cfg)
+            relay_ok, relay_items = fetch_relay_candidates(
+                relay_cfg, allowed_tags=allowed_tags, max_tags=max_tags
+            )
             candidates.extend(relay_items)
         else:
             relay_ok = None
 
-    merged = merge_presets(existing_doc, candidates, blocklist)
+    merged = merge_presets(existing_doc, candidates, blocklist, aliases_doc)
     update_relay_circuit_breaker(manifest, relay_cfg, relay_ok)
 
     if args.dry_run:

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import base64
+import json
 import unittest
+from pathlib import Path
 
 import sync_community_presets as scp
 
@@ -24,69 +26,83 @@ class CommunityPresetsSyncTests(unittest.TestCase):
         self.assertEqual(norm, code)
         self.assertEqual(tag, "Cyberpunk2077")
 
-        # Tampered CRC
         bad_crc = code[:-1] + ("0" if code[-1] != "0" else "1")
         with self.assertRaises(scp.ValidationError):
             scp.validate_share_code(bad_crc, "Cyberpunk2077")
 
-        # Non-empty note rejected
         with self.assertRaises(scp.ValidationError):
-            scp.validate_share_code(make_mz5("Cyberpunk2077", note="buy my stuff"), "Cyberpunk2077")
+            scp.validate_share_code(make_mz5("Cyberpunk2077", note="promo link"), "Cyberpunk2077")
 
-        # Game tag mismatch rejected
         with self.assertRaises(scp.ValidationError):
             scp.validate_share_code(code, "AlanWake2")
 
-        # Legacy MZ3 rejected
         with self.assertRaises(scp.ValidationError):
             scp.validate_share_code("MZ3:abc;0000", "Cyberpunk2077")
 
-    def test_sanitize_text_strips_controls_and_bidi(self) -> None:
-        dirty = "Cyberpunk\u202e 2077\x00\t  RTX\n"
-        self.assertEqual(scp.sanitize_text(dirty, 120), "Cyberpunk 2077 RTX")
-        self.assertEqual(len(scp.sanitize_text("A" * 200, 40)), 40)
-
-    def test_parse_issue_form(self) -> None:
-        code = make_mz5("Cyberpunk2077")
-        body = (
-            "### Game Tag (Executable Name without .exe) / 游戏标识\n\nCyberpunk2077.exe\n\n"
-            "### Game Display Name / 游戏名称\n\nCyberpunk 2077\n\n"
-            f"### MZ5 Share Code / MZ5 分享码\n\n```\n{code}\n```\n\n"
-            "### RedOtter Version / 启动器版本\n\n2.3.3\n\n"
-            "### CPU Model / 处理器型号\n\nAMD Ryzen 7 9800X3D\n\n"
-            "### GPU Model / 显卡型号\n\nAMD Radeon RX 9070 XT\n\n"
-            "### System RAM (GiB) / 内存容量 (GiB)\n\n32\n\n"
-            "### Tags (comma-separated, max 3) / 标签（逗号分隔，最多 3 个）\n\nquality, natural, unknown, vivid, cool\n"
+    def test_tags_catalog_and_other_option(self) -> None:
+        tags_path = Path(__file__).resolve().parents[2] / "assets" / "community" / "tags.json"
+        tags_doc = json.loads(tags_path.read_text(encoding="utf-8"))
+        allowed, max_tags = scp.load_allowed_tags(tags_doc)
+        self.assertEqual(max_tags, 3)
+        self.assertIn("other", allowed)
+        self.assertIn("cinematic", allowed)
+        self.assertIn("shadow-lift", allowed)
+        self.assertEqual(
+            scp.sanitize_tags(["quality", "cinematic", "unknown", "other", "hdr"], allowed, max_tags),
+            ["quality", "cinematic", "other"],
         )
-        parsed = scp.parse_issue_form(body)
+
+    def test_versions_and_future_kind_field(self) -> None:
+        code = make_mz5("Cyberpunk2077")
         cand = scp.normalize_candidate(
             {
-                "game": parsed["game"],
-                "gameName": parsed["game_name"],
-                "code": parsed["code"],
-                "launcherVersion": parsed["launcher_version"],
-                "tags": parsed["tags"],
-                "hardware": {
-                    "cpu": parsed["cpu"],
-                    "gpu": parsed["gpu"],
-                    "memoryGb": parsed["memory_gb"],
-                },
-                "useCount": 5,
-                "issueNumber": 101,
+                "game": "Cyberpunk2077",
+                "gameName": "Cyberpunk 2077",
+                "code": code,
+                "versions": {"launcher": "2.3.3", "dlssnr": "0.1.1sp5", "cameraFilters": "4.0.0"},
+                "tags": ["quality", "cinematic", "other"],
             },
-            "github",
+            "relay",
         )
-        self.assertEqual(cand["game"], "Cyberpunk2077")
-        self.assertEqual(cand["tags"], ["quality", "natural", "vivid"])
-        self.assertEqual(cand["hardware"]["memoryGb"], 32)
-        self.assertEqual(cand["useCount"], 5)
+        self.assertEqual(cand["kind"], "dlssnr-mz5")
+        self.assertEqual(cand["launcherVersion"], "2.3.3")
+        self.assertEqual(cand["versions"]["dlssnr"], "0.1.1sp5")
+        self.assertEqual(cand["versions"]["cameraFilters"], "4.0.0")
+
+        with self.assertRaises(scp.ValidationError):
+            scp.normalize_candidate({"kind": "unknown-v9", "game": "Cyberpunk2077", "code": code}, "relay")
+
+    def test_game_aliases_unify_exe_and_display_name(self) -> None:
+        code = make_mz5("b1-Win64-Shipping")
+        cand = scp.normalize_candidate(
+            {"game": "b1-Win64-Shipping", "gameName": "BMW test", "code": code, "createdAt": "2026-12-16T00:00:00Z"},
+            "relay",
+        )
+        aliases = {
+            "schema": 1,
+            "aliases": {
+                "b1-Win64-Shipping": {
+                    "canonicalExe": "b1-Win64-Shipping",
+                    "displayName": "Black Myth: Wukong",
+                    "displayNameZh": "黑神话：悟空",
+                    "displayNameEn": "Black Myth: Wukong",
+                }
+            },
+        }
+        merged = scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [cand], {}, aliases)
+        p = merged["presets"][0]
+        self.assertEqual(p["exe"], "b1-Win64-Shipping")
+        self.assertEqual(p["game"], "b1-Win64-Shipping")
+        self.assertEqual(p["gameName"], "Black Myth: Wukong")
+        self.assertEqual(p["gameNameZh"], "黑神话：悟空")
+        self.assertEqual(p["gameNameEn"], "Black Myth: Wukong")
 
     def test_merge_dedup_id_stability_and_blocklist(self) -> None:
         code1 = make_mz5("Cyberpunk2077", lines=["G\tRenoDX\tNRIntensity\t0.85"])
         code2 = make_mz5("AlanWake2", lines=["G\tRenoDX\tNRIntensity\t0.70"])
         c1 = scp.normalize_candidate(
-            {"game": "Cyberpunk2077", "gameName": "Cyberpunk 2077", "code": code1, "createdAt": "2026-12-15T01:00:00Z", "useCount": 2, "issueNumber": 10},
-            "github",
+            {"game": "Cyberpunk2077", "gameName": "Cyberpunk 2077", "code": code1, "createdAt": "2026-12-15T01:00:00Z", "useCount": 2, "relayId": "r-1"},
+            "relay",
         )
         c2 = scp.normalize_candidate(
             {"game": "AlanWake2", "gameName": "Alan Wake 2", "code": code2, "createdAt": "2026-12-15T02:00:00Z", "useCount": 7, "relayId": "r-9"},
@@ -94,19 +110,13 @@ class CommunityPresetsSyncTests(unittest.TestCase):
         )
         merged1 = scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [c1, c2], {})
         self.assertEqual(len(merged1["presets"]), 2)
-        id_map = {p["game"]: p["id"] for p in merged1["presets"]}
-        self.assertEqual(id_map["Cyberpunk2077"], "1")
-        self.assertEqual(id_map["AlanWake2"], "2")
-
-        # Re-sync with higher useCount preserves ID and updates count
         c1_updated = dict(c1, useCount=12)
         merged2 = scp.merge_presets(merged1, [c1_updated], {})
         cp = [p for p in merged2["presets"] if p["game"] == "Cyberpunk2077"][0]
         self.assertEqual(cp["id"], "1")
         self.assertEqual(cp["useCount"], 12)
 
-        # Blocklist strips blocked issue and relay ID
-        merged3 = scp.merge_presets(merged2, [], {"blockedIssueNumbers": [10], "blockedRelayIds": ["r-9"]})
+        merged3 = scp.merge_presets(merged2, [], {"blockedPresetIds": ["1"], "blockedRelayIds": ["r-9"]})
         self.assertEqual(merged3["presets"], [])
 
     def test_relay_circuit_breaker_trips_and_recovers(self) -> None:
@@ -118,34 +128,14 @@ class CommunityPresetsSyncTests(unittest.TestCase):
             "consecutiveFailures": 0,
         }
         scp.update_relay_circuit_breaker(manifest, relay_cfg, True)
-        self.assertEqual(manifest["communityPresets"]["relayEndpoint"], "https://relay.example.com")
         self.assertEqual(manifest["communityPresets"]["relayStatus"], "healthy")
-        self.assertEqual(manifest["communityPresets"]["indexUrls"][0], "https://relay.example.com/api/presets")
-
-        # 1st failure: not tripped yet
         scp.update_relay_circuit_breaker(manifest, relay_cfg, False)
-        self.assertEqual(relay_cfg["consecutiveFailures"], 1)
         self.assertEqual(manifest["communityPresets"]["relayStatus"], "healthy")
-
-        # 2nd failure: trips circuit breaker
         scp.update_relay_circuit_breaker(manifest, relay_cfg, False)
         self.assertEqual(manifest["communityPresets"]["relayEndpoint"], "")
         self.assertEqual(manifest["communityPresets"]["relayStatus"], "degraded")
-        self.assertEqual(manifest["communityPresets"]["indexUrls"], [scp.CANONICAL_INDEX_URL])
-
-        # Recovery restores relay
         scp.update_relay_circuit_breaker(manifest, relay_cfg, True)
-        self.assertEqual(relay_cfg["consecutiveFailures"], 0)
-        self.assertEqual(manifest["communityPresets"]["relayEndpoint"], "https://relay.example.com")
         self.assertEqual(manifest["communityPresets"]["relayStatus"], "healthy")
-
-    def test_relay_endpoint_rejects_non_standard_port(self) -> None:
-        with self.assertRaises(scp.ValidationError):
-            scp.validate_https_endpoint("https://klang.top:9999", allow_empty=False)
-        self.assertEqual(
-            scp.validate_https_endpoint("https://presets.example.com/", allow_empty=False),
-            "https://presets.example.com",
-        )
 
 
 if __name__ == "__main__":

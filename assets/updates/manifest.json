@@ -50,9 +50,9 @@
     "indexUrls": [
       "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/community/presets.json"
     ],
+    "tagsUrl": "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/community/tags.json",
     "relayEndpoint": "",
     "relayStatus": "disabled",
-    "githubSubmitUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/issues/new?template=community-preset.yml",
     "minLauncherVersion": "2.3.3"
   },
   "dlssnr": {

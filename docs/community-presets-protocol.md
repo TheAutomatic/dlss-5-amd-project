@@ -1,6 +1,6 @@
 # RedOtter Community Presets Protocol (Control Plane + Relay)
 
-This document defines the upstream contract between the RedOtter launcher client, the GitHub-hosted SSOT control plane, and an optional community relay node (for regions/users without direct GitHub access).
+This document defines the upstream contract between the RedOtter launcher client, the GitHub-hosted SSOT control plane, and the HTTPS 443 submission relay (community relay behind Cloudflare or Cloudflare Worker inbox).
 
 ## 1. Discovery & Kill-Switch (`assets/updates/manifest.json`)
 
@@ -13,21 +13,21 @@ The launcher MUST NOT hardcode any third-party preset service URL. Read `communi
   "indexUrls": [
     "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/community/presets.json"
   ],
+  "tagsUrl": "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/community/tags.json",
   "relayEndpoint": "",
   "relayStatus": "disabled",
-  "githubSubmitUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/issues/new?template=community-preset.yml",
   "minLauncherVersion": "2.3.3"
 }
 ```
 
 - **`enabled: false` (or block absent)**: Hide the top-bar "Shared Presets / 参数分享" entry.
-- **`indexUrls`**: Ordered read-only JSON index URLs. Try in order and fall back to the next URL on network/HTTP error.
-- **`relayEndpoint`**: Optional HTTPS (standard port 443) community relay base URL for direct submission & usage count sync. Empty string means relay is disabled or tripped by the automated watchdog; hide direct relay submission and fall back cleanly to `githubSubmitUrl`.
-- **`githubSubmitUrl`**: GitHub Issue Form URL. Clients can prefill fields via query parameters: `title`, `game`, `game_name`, `code`, `launcher_version`, `cpu`, `gpu`, `memory_gb`, `tags`.
+- **`indexUrls`**: Ordered read-only JSON index URLs. Try in order and fall back on network/HTTP error.
+- **`tagsUrl`**: Canonical tag catalog (`assets/community/tags.json`, grouped bilingual tags including `other`). Clients should fall back to built-in defaults if offline, and dynamically render newly added tags from `tagsUrl` without requiring a launcher update.
+- **`relayEndpoint`**: Optional HTTPS (standard port 443 only) submission & usage-count endpoint. Empty string means relay is disabled or tripped by the automated watchdog; disable publishing gracefully while keeping browsing/applying from `indexUrls` functional.
 
 ## 2. Preset Index Schema (`assets/community/presets.json`)
 
-Compatible with `PresetList` (`{"presets": [...]}`):
+Backward-compatible with `PresetList` (`{"presets": [...]}`), with explicit `dlssnr` version tracking, `exe`-based grouping, and forward-compatible `kind` / `versions` fields for future CameraFilters presets:
 
 ```json
 {
@@ -37,6 +37,8 @@ Compatible with `PresetList` (`{"presets": [...]}`):
   "presets": [
     {
       "id": "1",
+      "kind": "dlssnr-mz5",
+      "exe": "Cyberpunk2077",
       "game": "Cyberpunk2077",
       "gameName": "Cyberpunk 2077",
       "code": "MZ5:1|Cyberpunk2077||...;XXXX",
@@ -46,18 +48,27 @@ Compatible with `PresetList` (`{"presets": [...]}`):
         "gpu": "AMD Radeon RX 9070 XT",
         "memoryGb": 32
       },
-      "tags": ["quality", "natural"],
+      "tags": ["quality", "cinematic", "other"],
       "launcherVersion": "2.3.3",
+      "versions": {
+        "launcher": "2.3.3",
+        "dlssnr": "0.1.1sp5",
+        "cameraFilters": ""
+      },
       "useCount": 0,
-      "source": "github"
+      "source": "relay"
     }
   ]
 }
 ```
 
-## 3. Automated Control Plane & Moderation
+- **`kind`**: Currently `"dlssnr-mz5"`. Reserved for future `"camerafilters-v1"` / `"bundle-v1"` presets; clients MUST ignore entries whose `kind` they do not support.
+- **`exe` & `game`**: `exe` is the original executable tag from the share code; `game` is the canonical grouping key after applying `assets/community/game-aliases.json`.
+- **`versions`**: Tracks exact `launcher`, `dlssnr`, and (reserved) `cameraFilters` versions so users can verify compatibility even when plugins update independently of the launcher.
 
-- **GitHub Submission**: Issues labeled `community-preset` (via `.github/ISSUE_TEMPLATE/community-preset.yml`) are validated by `.github/workflows/sync-community-presets.yml` (`tools/community/sync_community_presets.py`) and merged into `assets/community/presets.json`.
-- **Relay Ingestion (Pull Model)**: When `assets/community/relay-config.json` has `relayEndpoint` set (HTTPS port 443 only), the hourly workflow pulls `GET <relayEndpoint>/api/presets`, validates every `MZ5` payload, deduplicates by `(game, sha256(code))`, and archives into the GitHub SSOT. No GitHub write token is ever shared with the relay.
-- **Auto Circuit Breaker**: After `maxConsecutiveFailures` (default 3) consecutive relay failures, the workflow automatically clears `manifest.json`'s `communityPresets.relayEndpoint` (`relayStatus: "degraded"`) until the relay recovers.
-- **Moderation**: Adding an ID, code SHA-256, issue number, or relay ID to `assets/community/blocklist.json` permanently removes it from `presets.json` on the next sync.
+## 3. Automated Control Plane, Aliasing & Moderation
+
+- **Zero-Moderation-Risk Tag Catalog (`assets/community/tags.json`)**: No free-text `Note` allowed; users pick up to 3 tags from grouped built-in tags (including `other` / `其他`). Maintainers can add new tags via GitHub PR/Issue without shipping a new launcher binary.
+- **Exe Grouping & Name Unification (`assets/community/game-aliases.json`)**: Editing `game-aliases.json` triggers the workflow to immediately unify `game` grouping and `gameName` / `gameNameZh` / `gameNameEn` across all archived presets.
+- **Moderation (`assets/community/blocklist.json`)**: Adding a preset ID, code SHA-256, or relay ID immediately removes it from `presets.json` on push.
+- **Auto Circuit Breaker (`assets/community/relay-config.json`)**: After `maxConsecutiveFailures` consecutive relay failures, the hourly workflow clears `manifest.json`'s `communityPresets.relayEndpoint` (`relayStatus: "degraded"`) until the relay recovers.

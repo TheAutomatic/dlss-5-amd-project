@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "maxTagsPerPreset": 3,
+  "groups": [
+    {
+      "id": "focus",
+      "labelZh": "调校取向",
+      "labelEn": "Tuning focus",
+      "singleSelect": true,
+      "tags": [
+        { "id": "balanced", "labelZh": "均衡", "labelEn": "Balanced" },
+        { "id": "quality", "labelZh": "画质优先", "labelEn": "Quality" },
+        { "id": "performance", "labelZh": "性能优先", "labelEn": "Performance" }
+      ]
+    },
+    {
+      "id": "color_light",
+      "labelZh": "色彩与光影",
+      "labelEn": "Color & Lighting",
+      "singleSelect": false,
+      "tags": [
+        { "id": "natural", "labelZh": "自然", "labelEn": "Natural" },
+        { "id": "vivid", "labelZh": "鲜艳", "labelEn": "Vivid" },
+        { "id": "warm", "labelZh": "暖色", "labelEn": "Warm" },
+        { "id": "cool", "labelZh": "冷色", "labelEn": "Cool" },
+        { "id": "cinematic", "labelZh": "电影感", "labelEn": "Cinematic" },
+        { "id": "low-light", "labelZh": "暗光 / 夜景", "labelEn": "Low Light" },
+        { "id": "shadow-lift", "labelZh": "暗部提亮", "labelEn": "Shadow Lift" },
+        { "id": "high-contrast", "labelZh": "高对比", "labelEn": "High Contrast" },
+        { "id": "dehaze", "labelZh": "去灰通透", "labelEn": "Dehaze" },
+        { "id": "hdr", "labelZh": "HDR 适配", "labelEn": "HDR Tuned" }
+      ]
+    },
+    {
+      "id": "style_feel",
+      "labelZh": "画面质感",
+      "labelEn": "Visual Feel",
+      "singleSelect": false,
+      "tags": [
+        { "id": "sharp", "labelZh": "锐利清晰", "labelEn": "Sharp" },
+        { "id": "soft", "labelZh": "柔和", "labelEn": "Soft" },
+        { "id": "realistic", "labelZh": "写实", "labelEn": "Realistic" },
+        { "id": "anime", "labelZh": "二次元 / 风格化", "labelEn": "Stylized / Anime" },
+        { "id": "other", "labelZh": "其他", "labelEn": "Other" }
+      ]
+    }
+  ]
+}

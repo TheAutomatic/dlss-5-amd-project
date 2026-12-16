@@ -1,16 +1,21 @@
 # Automated control plane for RedOtter community presets:
-# - Ingests verified MZ5 presets from GitHub Issues (`community-preset` label)
-# - Periodically pulls incremental presets from the configured community relay (if any)
-# - Applies `assets/community/blocklist.json` and writes `assets/community/presets.json`
+# - Periodically pulls presets from the configured HTTPS 443 community relay / CF Worker inbox
+# - Validates MZ4/MZ5 codes, enforces `assets/community/tags.json` & `blocklist.json`,
+#   applies `assets/community/game-aliases.json` exe unification, and writes `assets/community/presets.json`
 # - Runs the relay health watchdog to auto-trip/recover `manifest.json` (`communityPresets.relayEndpoint`)
 
 name: sync-community-presets
 
 on:
-  issues:
-    types: [opened, edited, labeled, unlabeled, closed, reopened]
   schedule:
     - cron: '23 * * * *'
+  push:
+    branches: [v2.0]
+    paths:
+      - 'assets/community/blocklist.json'
+      - 'assets/community/game-aliases.json'
+      - 'assets/community/tags.json'
+      - 'assets/community/relay-config.json'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -24,13 +29,9 @@ concurrency:
 
 permissions:
   contents: write
-  issues: read
 
 jobs:
   sync:
-    if: >-
-      github.event_name != 'issues' ||
-      contains(github.event.issue.labels.*.name, 'community-preset')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -48,8 +49,6 @@ jobs:
         run: python3 -B -m unittest discover -s tools/community -p 'test_*.py' -v
 
       - name: Sync community presets and relay watchdog
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           extra=()
