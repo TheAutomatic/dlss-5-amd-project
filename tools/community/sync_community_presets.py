@@ -320,9 +320,8 @@ def normalize_candidate(
         "gpu": sanitize_text(hw_raw.get("gpu", ""), 240),
         "memoryGb": sanitize_memory_gb(hw_raw.get("memoryGb", 0)),
     }
-    use_count = raw.get("useCount", 0)
-    if not isinstance(use_count, int) or isinstance(use_count, bool) or use_count < 0:
-        use_count = 0
+    # Never trust untrusted external useCount from inbox submissions (prevents ranking spoofing).
+    use_count = 0
 
     entry: dict[str, Any] = {
         "kind": kind,
@@ -402,6 +401,8 @@ def merge_presets(
     candidates: list[dict[str, Any]],
     blocklist: dict[str, Any],
     aliases_doc: Optional[dict[str, Any]] = None,
+    *,
+    max_new_per_sync: int = 50,
 ) -> dict[str, Any]:
     blocked_ids = set(str(x) for x in blocklist.get("blockedPresetIds", []))
     blocked_hashes = set(str(x).lower() for x in blocklist.get("blockedCodeSha256", []))
@@ -430,6 +431,7 @@ def merge_presets(
         key = (str(record.get("exe", "")).lower(), h)
         by_key[key] = record
 
+    added_count = 0
     for cand in candidates:
         h = code_sha256(cand["code"])
         if h in blocked_hashes:
@@ -439,7 +441,7 @@ def merge_presets(
         key = (cand["exe"].lower(), h)
         existing = by_key.get(key)
         if existing is not None:
-            existing["useCount"] = max(int(existing.get("useCount", 0)), int(cand.get("useCount", 0)))
+            # Preserve archived useCount; never allow untrusted inbox entries to inflate it.
             if cand.get("tags") and not existing.get("tags"):
                 existing["tags"] = cand["tags"]
             if cand.get("versions"):
@@ -452,6 +454,10 @@ def merge_presets(
                     existing["launcherVersion"] = merged_ver["launcher"]
             apply_game_alias(existing, aliases_doc)
             continue
+        if max_new_per_sync > 0 and added_count >= max_new_per_sync:
+            raise ValidationError(
+                f"New preset surge detected: exceeded maxNewPresetsPerSync ({max_new_per_sync}); aborting sync for manual review."
+            )
         pid = str(next_id)
         next_id += 1
         if pid in blocked_ids:
@@ -468,13 +474,14 @@ def merge_presets(
             "tags": cand["tags"],
             "launcherVersion": cand["launcherVersion"],
             "versions": cand["versions"],
-            "useCount": cand["useCount"],
+            "useCount": 0,
             "source": cand["source"],
         }
         if "relayId" in cand:
             record["relayId"] = cand["relayId"]
         apply_game_alias(record, aliases_doc)
         by_key[key] = record
+        added_count += 1
 
     ordered = sorted(
         by_key.values(),
@@ -553,6 +560,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="Validate and compute without writing files")
     parser.add_argument("--skip-inbox", action="store_true", help="Skip reading submissions from inbox")
     parser.add_argument("--skip-relay-probe", action="store_true", help="Skip independent relay health probe")
+    parser.add_argument("--allow-surge", action="store_true", help="Bypass maxNewPresetsPerSync surge protection")
     args = parser.parse_args(argv)
 
     root: Path = args.repo_root
@@ -583,7 +591,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     if not args.skip_relay_probe:
         relay_ok = probe_relay_health(relay_cfg)
 
-    merged = merge_presets(existing_doc, candidates, blocklist, aliases_doc)
+    max_new = 0 if args.allow_surge else max(1, int(relay_cfg.get("maxNewPresetsPerSync", 50)))
+    merged = merge_presets(existing_doc, candidates, blocklist, aliases_doc, max_new_per_sync=max_new)
     update_relay_circuit_breaker(manifest, relay_cfg, relay_ok)
 
     if args.dry_run:

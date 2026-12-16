@@ -7,5 +7,6 @@
   "healthPath": "/health",
   "mirrorIndexUrl": "",
   "maxConsecutiveFailures": 3,
-  "consecutiveFailures": 0
+  "consecutiveFailures": 0,
+  "maxNewPresetsPerSync": 50
 }
