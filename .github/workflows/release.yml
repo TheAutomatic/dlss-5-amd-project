@@ -305,6 +305,47 @@ jobs:
           foreach ($req in @('OptiScalerNRLauncher.exe', 'Setup.ps1', 'Uninstall_OptiScaler_NR.ps1', 'launcher-worker.ps1', 'install-capabilities.ps1', 'library-scan.ps1', 'proxy-probe.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'launcher-overrides.json', 'VERSION')) {
             if ($lPaths -notcontains $req) { throw "REQUIRED LAUNCHER UPDATE ENTRY MISSING: $req" }
           }
+          $expectedVer = ($ver.Trim() -replace '^[vV]+', '')
+          $verTmp = Join-Path ([IO.Path]::GetTempPath()) ('nr-ver-guard-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Force -Path $verTmp | Out-Null
+          try {
+            foreach ($pair in @(
+              @{ Zip = $zipPath; Exe = 'RedOtter.exe'; Label = 'main package zip' },
+              @{ Zip = $launcherZip; Exe = 'OptiScalerNRLauncher.exe'; Label = 'launcher update zip' }
+            )) {
+              $za = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $pair.Zip))
+              try {
+                $verEntry = $za.GetEntry('VERSION')
+                if ($null -eq $verEntry) { throw "Missing VERSION in $($pair.Label)" }
+                $ms = New-Object IO.MemoryStream
+                try {
+                  $vs = $verEntry.Open()
+                  try { $vs.CopyTo($ms) } finally { $vs.Dispose() }
+                  $vBytes = $ms.ToArray()
+                } finally { $ms.Dispose() }
+                if ($vBytes.Length -ge 3 -and $vBytes[0] -eq 0xEF -and $vBytes[1] -eq 0xBB -and $vBytes[2] -eq 0xBF) {
+                  throw "VERSION in $($pair.Label) contains unexpected UTF-8 BOM."
+                }
+                $vText = [Text.Encoding]::UTF8.GetString($vBytes).Trim()
+                if ($vText -ne $expectedVer) {
+                  throw "VERSION in $($pair.Label) ('$vText') does not match expected '$expectedVer'."
+                }
+                $exeEntry = $za.GetEntry($pair.Exe)
+                if ($null -eq $exeEntry) { throw "Missing $($pair.Exe) in $($pair.Label)" }
+                $tmpExe = Join-Path $verTmp ($pair.Exe + '.' + ([Guid]::NewGuid().ToString('N').Substring(0, 6)) + '.exe')
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($exeEntry, $tmpExe, $true)
+                $pv = [Diagnostics.FileVersionInfo]::GetVersionInfo($tmpExe).ProductVersion
+                $pvClean = if ($null -ne $pv) { ($pv.Trim() -replace '^[vV]+', '') } else { '' }
+                if ($pvClean -ne $expectedVer) {
+                  throw "$($pair.Exe) ProductVersion in $($pair.Label) ('$pv') does not match expected '$expectedVer'."
+                }
+              } finally {
+                $za.Dispose()
+              }
+            }
+          } finally {
+            if (Test-Path -LiteralPath $verTmp) { Remove-Item -LiteralPath $verTmp -Recurse -Force -ErrorAction SilentlyContinue }
+          }
 
       - name: Upload tested package
         if: github.event_name == 'workflow_dispatch'
@@ -493,9 +534,10 @@ jobs:
           test -f "$ltgz" && test -f "$ltgz.sha256"
           (cd dist && sha256sum -c "OptiScalerNR-Launcher-Update-Linux.tar.gz.sha256")
           tar -tzf "$ltgz" > "$work/list-launcher.txt"
-          python3 -B - "$work/list-launcher.txt" <<'PY'
-          import re, sys
-          names = [l.rstrip('\r\n') for l in open(sys.argv[1], encoding='utf-8')]
+          python3 -B - "$work/list-launcher.txt" "$ltgz" "$ver" <<'PY'
+          import re, sys, tarfile
+          list_path, ltgz_path, ver = sys.argv[1], sys.argv[2], sys.argv[3]
+          names = [l.rstrip('\r\n') for l in open(list_path, encoding='utf-8')]
           allowed = re.compile(r'^(launcher/(?:|[a-zA-Z0-9_.-]+\.py|web/(?:|[a-zA-Z0-9_.-]+))|OptiScalerNR-Launcher\.sh|uninstall\.sh|VERSION)$')
           bad = [n for n in names if not allowed.match(n)]
           if bad:
@@ -503,6 +545,13 @@ jobs:
           for req in ('launcher/__main__.py', 'launcher/updates.py', 'launcher/web/app.js', 'OptiScalerNR-Launcher.sh', 'uninstall.sh', 'VERSION'):
               if req not in names:
                   sys.exit('Missing required launcher update entry: ' + req)
+          with tarfile.open(ltgz_path, 'r:gz') as tf:
+              raw = tf.extractfile('VERSION').read()
+          if raw.startswith(b'\xef\xbb\xbf'):
+              sys.exit('VERSION in Linux launcher update archive contains unexpected UTF-8 BOM')
+          actual_ver = raw.decode('utf-8').strip()
+          if actual_ver != ver:
+              sys.exit(f'VERSION in Linux launcher update archive ({actual_ver!r}) != expected ({ver!r})')
           PY
 
       - name: Upload tested Linux packages

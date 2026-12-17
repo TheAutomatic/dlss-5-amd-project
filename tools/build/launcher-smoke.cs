@@ -1476,6 +1476,27 @@ static class LauncherSmoke
         Pump(400);
         var settingsPage = (FrameworkElement)Find("SettingsPage");
         Check(settingsPage.IsVisible, "clicking UpdateAvailablePill opens Settings");
+        var settingsVerText = ((TextBlock)Find("SettingsVersionText")).Text;
+        var updatesCurVerText = ((TextBlock)Find("UpdatesCurrentVer")).Text;
+        Check(!string.IsNullOrEmpty(settingsVerText) && settingsVerText != "v—" && settingsVerText == updatesCurVerText,
+            "Settings About version (" + settingsVerText + ") matches Updates current version (" + updatesCurVerText + ")");
+
+        var resolveProductVer = _controller.GetType().GetMethod("ResolveProductVersion", BindingFlags.Static | BindingFlags.NonPublic);
+        Check(resolveProductVer != null, "MainController.ResolveProductVersion method exists");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "2.3.4-alpha2", "2.3.4-alpha2", "" }) == "2.3.4-alpha2",
+            "ResolveProductVersion returns matching assembly and adjacent file version");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "2.3.4-alpha2", "", "2.3.3" }) == "2.3.4-alpha2",
+            "ResolveProductVersion prefers newer assembly version over stale ancestor VERSION file");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "2.3.4-alpha2", "2.3.3", "" }) == "2.3.4-alpha2",
+            "ResolveProductVersion does not let stale adjacent VERSION downgrade assembly version");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "2.3.3", "2.3.4-alpha1", "" }) == "2.3.4-alpha1",
+            "ResolveProductVersion picks newer adjacent VERSION over stale assembly version");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "2.3.3", "not-a-version", "" }) == "2.3.3",
+            "ResolveProductVersion ignores invalid adjacent VERSION text");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "", "", "2.3.3" }) == "2.3.3",
+            "ResolveProductVersion falls back to ancestor VERSION when assembly and adjacent are empty");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "", "v2.3.4-alpha1", "2.3.3" }) == "2.3.4-alpha1",
+            "ResolveProductVersion strips leading v and prefers valid adjacent VERSION over ancestor");
         var sv = (ScrollViewer)Find("SettingsScrollViewer");
         var heading = (FrameworkElement)Find("UpdatesSectionHeading");
         if (sv != null && heading != null)

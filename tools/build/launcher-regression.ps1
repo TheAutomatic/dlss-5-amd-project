@@ -19,6 +19,10 @@ try {
     $builtExe = (Resolve-Path (Join-Path $PSScriptRoot '..\..\exports\launcher\RedOtter.exe')).Path
     $vi = [Diagnostics.FileVersionInfo]::GetVersionInfo($builtExe)
     Assert ($vi.CompanyName -eq 'TheAutomatic' -and $vi.LegalCopyright -like '*TheAutomatic*' -and $vi.LegalCopyright -like '*dlss-5-amd-project*' -and $vi.ProductName -eq 'RedOtter' -and -not [string]::IsNullOrWhiteSpace($vi.ProductVersion)) "Missing EXE FileVersionInfo metadata: $($vi | Out-String)"
+    & (Join-Path $PSScriptRoot 'build-launcher.ps1') -OutDir (Join-Path $work 'ver-override') -Version 'v9.8.7-alpha1'
+    $viOverride = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $work 'ver-override\RedOtter.exe'))
+    Assert ($viOverride.ProductVersion -eq '9.8.7-alpha1' -and $viOverride.FileVersion -eq '9.8.7.0') "build-launcher.ps1 -Version override failed: $($viOverride | Out-String)"
+    Assert ((Get-Content -LiteralPath (Join-Path $work 'ver-override\build.json') -Raw | ConvertFrom-Json).version -eq '9.8.7-alpha1') 'build.json missing version override'
     Add-Type -AssemblyName PresentationFramework
     $asm = [Reflection.Assembly]::LoadFrom($builtExe)
     $type = $asm.GetType('OptScalerNR.Launcher.MainController', $true)

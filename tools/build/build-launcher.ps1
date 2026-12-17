@@ -2,7 +2,8 @@
 # Output: exports/launcher/ (never the repo root).
 [CmdletBinding()]
 param(
-    [string]$OutDir
+    [string]$OutDir,
+    [string]$Version = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -47,8 +48,15 @@ $cs = @(
     'MainController.UnlockerPlugin.cs', 'UnlockerPlugin.cs', 'LauncherUpdates.cs', 'MainController.Updates.cs'
 ) | ForEach-Object { Join-Path $src $_ }
 $versionFile = Join-Path $root 'VERSION'
-$productVersion = if (Test-Path -LiteralPath $versionFile -PathType Leaf) { ([string](Get-Content -LiteralPath $versionFile -Encoding UTF8 -TotalCount 1)).Trim() } else { '2.0.0' }
+$productVersion = if (-not [string]::IsNullOrWhiteSpace($Version)) {
+    ($Version.Trim() -replace '^[vV]+', '')
+} elseif (Test-Path -LiteralPath $versionFile -PathType Leaf) {
+    (([string](Get-Content -LiteralPath $versionFile -Encoding UTF8 -TotalCount 1)).Trim() -replace '^[vV]+', '')
+} else {
+    '2.0.0'
+}
 if (-not $productVersion) { $productVersion = '2.0.0' }
+if ($productVersion -notmatch '^[0-9A-Za-z._-]+$') { throw "Invalid launcher version: $productVersion" }
 $numericVersion = '2.0.0.0'
 if ($productVersion -match '^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?') {
     $vMaj = $Matches[1]
@@ -155,6 +163,8 @@ $srcFiles += Get-Item -LiteralPath (Join-Path $root 'tools/install/install-capab
 $srcFiles += Get-Item -LiteralPath (Join-Path $root 'tools/install/xess-compat.ps1')
 $sha = [Security.Cryptography.SHA256]::Create()
 $concat = New-Object IO.MemoryStream
+$verBytes = [Text.Encoding]::UTF8.GetBytes("version:$productVersion`n")
+$concat.Write($verBytes, 0, $verBytes.Length)
 foreach ($f in ($srcFiles | Sort-Object FullName)) {
     $bytes = [IO.File]::ReadAllBytes($f.FullName)
     $concat.Write($bytes, 0, $bytes.Length)
@@ -175,6 +185,7 @@ foreach ($r in $refs) {
 $stamp = Join-Path $OutDir 'build.json'
 @{
     exe = $exe
+    version = $productVersion
     length = (Get-Item -LiteralPath $exe).Length
     utc = [DateTime]::UtcNow.ToString('o')
     csc = $csc

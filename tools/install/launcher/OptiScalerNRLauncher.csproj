@@ -58,7 +58,8 @@
     <PropertyGroup>
       <_VersionFile>$(MSBuildProjectDirectory)\..\..\..\VERSION</_VersionFile>
       <_PinsFile>$(MSBuildProjectDirectory)\..\..\build\upstream-pins.json</_PinsFile>
-      <_RawProductVersion Condition="Exists('$(_VersionFile)')">$([System.IO.File]::ReadAllText('$(_VersionFile)').Trim())</_RawProductVersion>
+      <_RawProductVersion Condition="'$(LauncherVersion)' != ''">$([System.Text.RegularExpressions.Regex]::Replace('$(LauncherVersion.Trim())', '^[vV]+', ''))</_RawProductVersion>
+      <_RawProductVersion Condition="'$(_RawProductVersion)' == '' and Exists('$(_VersionFile)')">$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(_VersionFile)').Trim()), '^[vV]+', ''))</_RawProductVersion>
       <_ProductVersion Condition="'$(_RawProductVersion)' != ''">$(_RawProductVersion)</_ProductVersion>
       <_ProductVersion Condition="'$(_ProductVersion)' == ''">2.0.0</_ProductVersion>
       <_VerMatch>$([System.Text.RegularExpressions.Regex]::Match('$(_ProductVersion)', '^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?').Success)</_VerMatch>

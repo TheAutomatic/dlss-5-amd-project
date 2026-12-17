@@ -557,9 +557,15 @@ Copy-Item -LiteralPath $cameraFiltersAsiSrc -Destination (Join-Path $optiPluginD
 Get-ChildItem -LiteralPath (Join-Path $cameraFiltersPayload 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
 
 # 8. Build & stage Launcher + Installer scripts
-& (Join-Path $root 'tools/build/build-launcher.ps1') -OutDir (Join-Path $root 'exports/launcher')
+& (Join-Path $root 'tools/build/build-launcher.ps1') -OutDir (Join-Path $root 'exports/launcher') -Version $Version
 $launcherExe = Join-Path $root 'exports/launcher/RedOtter.exe'
 if (-not (Test-Path -LiteralPath $launcherExe -PathType Leaf)) { throw 'Launcher EXE was not produced' }
+$expectedVersion = ($Version.Trim() -replace '^[vV]+', '')
+$exeProductVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($launcherExe).ProductVersion
+$actualExeVersion = if ($null -ne $exeProductVersion) { ($exeProductVersion.Trim() -replace '^[vV]+', '') } else { '' }
+if ([string]::IsNullOrWhiteSpace($actualExeVersion) -or $actualExeVersion -ne $expectedVersion) {
+    throw "Compiled RedOtter.exe ProductVersion '$exeProductVersion' does not match package version '$expectedVersion'."
+}
 Copy-Item -LiteralPath $launcherExe -Destination (Join-Path $stage 'RedOtter.exe') -Force
 foreach ($pair in @(
     @('tools/install/install.ps1', 'Setup.ps1'),
@@ -591,7 +597,7 @@ if (Test-Path -LiteralPath (Join-Path $root 'docs/legacy-readme') -PathType Cont
     New-Item -ItemType Directory -Force -Path $legacyReadmeDst | Out-Null
     Get-ChildItem -LiteralPath (Join-Path $root 'docs/legacy-readme') -File | Copy-Item -Destination $legacyReadmeDst -Force
 }
-Set-Content -LiteralPath (Join-Path $stage 'VERSION') -Value ($Version + "`n") -Encoding UTF8
+[IO.File]::WriteAllText((Join-Path $stage 'VERSION'), ($expectedVersion + "`n"), [Text.UTF8Encoding]::new($false))
 
 (@'
 @echo off

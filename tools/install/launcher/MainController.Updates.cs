@@ -118,16 +118,8 @@ namespace OptScalerNR.Launcher
         string GetLauncherProductVersion()
         {
             if (!string.IsNullOrEmpty(_productVersion)) return _productVersion.Trim().TrimStart('v', 'V');
-            try
-            {
-                var attrs = System.Reflection.Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false);
-                if (attrs != null && attrs.Length > 0)
-                {
-                    var iv = ((System.Reflection.AssemblyInformationalVersionAttribute)attrs[0]).InformationalVersion;
-                    if (!string.IsNullOrEmpty(iv)) return iv.Trim().TrimStart('v', 'V');
-                }
-            }
-            catch { }
+            var asmVer = ReadAssemblyInformationalVersion();
+            if (!string.IsNullOrEmpty(asmVer)) return asmVer;
             return "2.1.1";
         }
 

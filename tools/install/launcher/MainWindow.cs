@@ -183,22 +183,6 @@ namespace OptScalerNR.Launcher
             var settingsIcon = window.FindName("SettingsBrandIcon") as Image;
             if (settingsIcon != null)
                 settingsIcon.Source = brandIcon;
-            var infoAttrs = System.Reflection.Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false);
-            if (infoAttrs != null && infoAttrs.Length > 0)
-            {
-                var iv = ((System.Reflection.AssemblyInformationalVersionAttribute)infoAttrs[0]).InformationalVersion;
-                if (!string.IsNullOrEmpty(iv))
-                {
-                    var trimmedVer = iv.TrimStart('v', 'V');
-                    _productVersion = " " + trimmedVer;
-                    var versionTag = window.FindName("VersionTag") as TextBlock;
-                    if (versionTag != null) versionTag.Text = trimmedVer;
-                    var hiddenVer = window.FindName("VersionText") as TextBlock;
-                    if (hiddenVer != null) hiddenVer.Text = "RedOtter v" + trimmedVer;
-                    var settingsVer = window.FindName("SettingsVersionText") as TextBlock;
-                    if (settingsVer != null) settingsVer.Text = "v" + trimmedVer;
-                }
-            }
 
             _minBtn = (Button)window.FindName("MinBtn");
             _maxBtn = (Button)window.FindName("MaxBtn");
@@ -287,6 +271,7 @@ namespace OptScalerNR.Launcher
             _statusLed = (Ellipse)window.FindName("StatusLed");
             _countText = (TextBlock)window.FindName("CountText");
             _versionText = (TextBlock)window.FindName("VersionText");
+            ShowVersion();
 
             _langCombo = (ComboBox)window.FindName("LangCombo");
             _scanOnStartup = (CheckBox)window.FindName("ScanOnStartup");
@@ -430,7 +415,6 @@ namespace OptScalerNR.Launcher
             _loadingSettings = false;
             LoadLibraryCache();
             RefreshPackageComparisons(_packageRoot);
-            ShowVersion();
             ApplyLang();
             ApplyModeVisibility();
             if (_saveInitialLanguage) SaveSettings();
@@ -640,10 +624,54 @@ namespace OptScalerNR.Launcher
             catch { }
         }
 
+        static string ReadAssemblyInformationalVersion()
+        {
+            try
+            {
+                var attrs = typeof(MainController).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false);
+                if (attrs != null && attrs.Length > 0)
+                {
+                    var iv = ((System.Reflection.AssemblyInformationalVersionAttribute)attrs[0]).InformationalVersion;
+                    if (!string.IsNullOrWhiteSpace(iv)) return iv.Trim().TrimStart('v', 'V');
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        internal static string ResolveProductVersion(string assemblyVersion, string adjacentFileVersion, string ancestorFileVersion)
+        {
+            var asmVer = string.IsNullOrWhiteSpace(assemblyVersion) ? "" : assemblyVersion.Trim().TrimStart('v', 'V');
+            var adjVer = string.IsNullOrWhiteSpace(adjacentFileVersion) ? "" : adjacentFileVersion.Trim().TrimStart('v', 'V');
+            var ancVer = string.IsNullOrWhiteSpace(ancestorFileVersion) ? "" : ancestorFileVersion.Trim().TrimStart('v', 'V');
+
+            var asmValid = !string.IsNullOrEmpty(asmVer) && LauncherUpdateManager.CompareVersions(asmVer, "0.0.0").HasValue;
+            var adjValid = !string.IsNullOrEmpty(adjVer) && LauncherUpdateManager.CompareVersions(adjVer, "0.0.0").HasValue;
+            var ancValid = !string.IsNullOrEmpty(ancVer) && LauncherUpdateManager.CompareVersions(ancVer, "0.0.0").HasValue;
+
+            if (asmValid)
+            {
+                if (adjValid)
+                {
+                    var cmp = LauncherUpdateManager.CompareVersions(adjVer, asmVer);
+                    if (cmp.HasValue && cmp.Value > 0) return adjVer;
+                }
+                return asmVer;
+            }
+            if (adjValid) return adjVer;
+            if (ancValid) return ancVer;
+            if (!string.IsNullOrEmpty(asmVer)) return asmVer;
+            if (!string.IsNullOrEmpty(adjVer)) return adjVer;
+            return ancVer;
+        }
+
         void ShowVersion()
         {
             try
             {
+                var asmVer = ReadAssemblyInformationalVersion();
+                var adjVer = "";
+                var ancVer = "";
                 var roots = new List<string>();
                 try
                 {
@@ -659,23 +687,42 @@ namespace OptScalerNR.Launcher
                     var dir = start;
                     for (int depth = 0; depth < 5 && !string.IsNullOrEmpty(dir); depth++)
                     {
-                        var candidate = Path.Combine(dir, "VERSION");
-                        if (File.Exists(candidate))
+                        try
                         {
-                            var raw = File.ReadAllText(candidate).Trim();
-                            if (!string.IsNullOrEmpty(raw))
+                            var candidate = Path.Combine(dir, "VERSION");
+                            if (File.Exists(candidate))
                             {
-                                _productVersion = " " + raw;
-                                if (_versionText != null)
-                                    _versionText.Text = "RedOtter v" + raw.TrimStart('v', 'V');
-                                ((TextBlock)_window.FindName("VersionTag")).Text = raw.TrimStart('v', 'V');
-                                var sv = _window.FindName("SettingsVersionText") as TextBlock;
-                                if (sv != null) sv.Text = "v" + raw.TrimStart('v', 'V');
+                                var raw = File.ReadAllText(candidate).Trim();
+                                if (!string.IsNullOrEmpty(raw))
+                                {
+                                    if (depth == 0)
+                                    {
+                                        if (string.IsNullOrEmpty(adjVer)) adjVer = raw;
+                                    }
+                                    else
+                                    {
+                                        if (string.IsNullOrEmpty(ancVer)) ancVer = raw;
+                                        break;
+                                    }
+                                }
                             }
-                            return;
                         }
+                        catch { }
                         dir = Path.GetDirectoryName(dir.TrimEnd('\\', '/'));
                     }
+                    if (!string.IsNullOrEmpty(adjVer)) break;
+                }
+
+                var resolved = ResolveProductVersion(asmVer, adjVer, ancVer);
+                if (!string.IsNullOrEmpty(resolved))
+                {
+                    _productVersion = " " + resolved;
+                    if (_versionText != null)
+                        _versionText.Text = "RedOtter v" + resolved;
+                    var versionTag = _window.FindName("VersionTag") as TextBlock;
+                    if (versionTag != null) versionTag.Text = resolved;
+                    var sv = _window.FindName("SettingsVersionText") as TextBlock;
+                    if (sv != null) sv.Text = "v" + resolved;
                 }
             }
             catch { }
