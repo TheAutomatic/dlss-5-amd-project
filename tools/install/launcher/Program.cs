@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Markup;
@@ -32,10 +33,13 @@ namespace OptScalerNR.Launcher
         public static Stream OpenXaml(string name)
         {
             var asm = Assembly.GetExecutingAssembly();
-            var stream = asm.GetManifestResourceStream("OptScalerNR.Launcher." + name);
+            var resourceName = "OptScalerNR.Launcher." + name;
+            var stream = asm.GetManifestResourceStream(resourceName);
+            if (stream != null) return stream;
+            stream = asm.GetManifestResourceStream(resourceName + ".gz");
             if (stream == null)
                 throw new FileNotFoundException("Missing embedded XAML " + name);
-            return stream;
+            return new GZipStream(stream, CompressionMode.Decompress);
         }
 
         public static ImageSource LoadWindowIcon()
