@@ -32,6 +32,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "optipatcher", EmitDefaultValue = false)] public UpdateManifestBinaryItem OptiPatcher;
         [DataMember(Name = "launcherOverrides", EmitDefaultValue = false)] public UpdateManifestDataItem LauncherOverrides;
         [DataMember(Name = "presetsOverlay", EmitDefaultValue = false)] public UpdateManifestDataItem PresetsOverlay;
+        [DataMember(Name = "communityPresets", EmitDefaultValue = false)] internal CommunityPresetManifest CommunityPresets;
     }
 
     [DataContract]
@@ -219,6 +220,7 @@ namespace OptScalerNR.Launcher
 
     public sealed class UpdateStatusSnapshot
     {
+        internal CommunityPresetManifest CommunityPresets;
         public string CurrentVersion;
         public long CheckedAt;
         public string State; // idle, ok, offline, error
@@ -2733,7 +2735,8 @@ namespace OptScalerNR.Launcher
             {
                 Schema = 1,
                 Generated = doc.Generated ?? "",
-                Launcher = new UpdateManifestLauncher()
+                Launcher = new UpdateManifestLauncher(),
+                CommunityPresets = doc.CommunityPresets
             };
             if (doc.Launcher != null)
             {
@@ -2965,7 +2968,8 @@ namespace OptScalerNR.Launcher
                     CheckedAt = _state != null ? _state.CheckedAt : 0,
                     State = _state != null && !string.IsNullOrEmpty(_state.LastStatus) ? _state.LastStatus : "idle",
                     Error = _state != null ? (_state.LastError ?? "") : "",
-                    ConfiguredManifestUrl = _customManifestUrl ?? ""
+                    ConfiguredManifestUrl = _customManifestUrl ?? "",
+                    CommunityPresets = manifest == null ? null : manifest.CommunityPresets
                 };
 
                 var best = ResolveBestLauncherRelease(manifest, _state != null ? _state.FallbackStableTag : null, includePrerelease);
@@ -3389,6 +3393,29 @@ namespace OptScalerNR.Launcher
                 }
             }
             catch { }
+        }
+
+        internal Task<CommunityPresetManifest> ReadCommunityPresetManifestAsync(UpdateProxyConfig proxy, CancellationToken cancellationToken)
+        {
+            return Task.Run(delegate
+            {
+                if (IsNetworkDisabled()) throw new IOException("Network is disabled.");
+                string customManifest;
+                lock (_gate) customManifest = _customManifestUrl ?? "";
+                var isCustom = customManifest.Length != 0;
+                var response = FetchHttps(isCustom ? customManifest : ManifestUrl, "GET", MaxJsonBytes, 12000,
+                    "", "", proxy, isCustom, true, null, cancellationToken);
+                if (response.Body == null) throw new InvalidDataException("The update manifest returned no data.");
+                UpdateManifestDocument doc;
+                try { doc = JsonUtil.Read<UpdateManifestDocument>(Encoding.UTF8.GetString(response.Body)); }
+                catch (SerializationException ex) { throw new InvalidDataException("The update manifest returned invalid JSON.", ex); }
+                if (doc == null || doc.Schema != 1) throw new InvalidDataException("Unsupported manifest schema.");
+                lock (_gate)
+                {
+                    if (!string.Equals(_customManifestUrl ?? "", customManifest, StringComparison.OrdinalIgnoreCase)) return null;
+                    return doc.CommunityPresets;
+                }
+            }, cancellationToken);
         }
 
         public Task<UpdateStatusSnapshot> CheckAsync(bool force, bool includePrerelease, string mirror, string packageRoot, ProxyRecommendations recommendations, UpdateProxyConfig proxy)
