@@ -1015,6 +1015,32 @@ static class LauncherSmoke
                     Check(!(bool)hasWin32Method.Invoke(null, new object[] { partialBundled }), "HasBundledWin32Compat returns false for partial zip");
                     Check(!(bool)hasWin32Method.Invoke(null, new object[] { corruptPeBundled }), "HasBundledWin32Compat returns false when 32-bit slot holds PE64");
                     Check((bool)hasWin32Method.Invoke(null, new object[] { bundledZip64 }), "HasBundledWin32Compat returns true for complete bundled zip");
+                    var largePe32 = new byte[9 * 1024 * 1024];
+                    Buffer.BlockCopy(pe32, 0, largePe32, 0, pe32.Length);
+                    var largeBundledZip64 = BuildSmokeZip(
+                        new[]
+                        {
+                            "optiscaler/asi/dlssnr-amd.asi",
+                            "optiscaler/asi/nr_present_probe.exe",
+                            "dlssnr-amd/shaders/t.spv",
+                            "dlssnr-amd/aco/rdna4/d3d12_outer.nra",
+                            "dlssnr-amd/aco/rdna3/d3d12_outer.nra",
+                            "compat.json",
+                            "reshade/ReShade32.dll",
+                            "reshade/dlssnr_amd.addon32",
+                            "reshade/vk-override/implicit_layer/ReShade32.json",
+                            "dxvk/x86/d3d9.dll",
+                            "dxvk/x86/dxgi.dll",
+                            "vulkan/x86/vulkan-1.dll",
+                            "vulkan/x86/Vulkan-Loader-LICENSE.txt",
+                            "vulkan/x86/Vulkan-Loader-PATCHES.diff",
+                        },
+                        new[]
+                        {
+                            pe64, dummyDll, dummySpv, dummySpv, dummySpv, compatV2,
+                            pe32, largePe32, dummySpv, pe32, pe32, pe32, dummySpv, dummySpv,
+                        });
+                    Check((bool)hasWin32Method.Invoke(null, new object[] { largeBundledZip64 }), "HasBundledWin32Compat accepts >8 MiB PE32 addon32");
 
                     var bundledSha = (string)shaMethod.Invoke(null, new object[] { bundledZip64 });
                     Check((bool)stageDlssnrMethod.Invoke(v2Mgr, new object[] { bundledZip64, null, "0.9.2m1", bundledSha, "2026-12-22", "" }),

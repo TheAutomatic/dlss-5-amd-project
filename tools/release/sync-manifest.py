@@ -514,6 +514,9 @@ def sync_dlssnr(client: GitHubClient, cur: dict, tmp_dir: Path) -> tuple[dict, s
             continue
         asset = picked[slot]
         if not asset:
+            if slot in ("win32", "linux32"):
+                out.pop(url_key, None)
+                out.pop(sha_key, None)
             continue
         url = str(asset.get("browser_download_url") or "")
         api_digest = parse_api_digest(asset)

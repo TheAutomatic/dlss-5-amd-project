@@ -577,6 +577,24 @@ class TestSyncManifest(unittest.TestCase):
                 self.assertEqual(mf1["dlssnr"]["win32Url"], win32_url)
                 self.assertIn(win32_url, client.downloads)
 
+        # 4) Release drops i686.zip while win64 is 64-only: clear stale win32Url & win32Sha256
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            client = self._build_fixture(root)
+            mf0 = base_manifest()
+            mf0["dlssnr"]["win32Url"] = "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/old-i686.zip"
+            mf0["dlssnr"]["win32Sha256"] = "3" * 64
+            assets = client.json_map["https://api.github.com/repos/TheAutomatic/DLSSNR-AMD/releases?per_page=10"][0]["assets"]
+            client.json_map["https://api.github.com/repos/TheAutomatic/DLSSNR-AMD/releases?per_page=10"][0]["assets"] = [
+                a for a in assets if a["browser_download_url"] != win32_url
+            ]
+            mf1, changed, errs = sm.sync_manifest(mf0, client, root, component="dlssnr", today="2026-12-22")
+            self.assertEqual(errs, [])
+            self.assertEqual(changed, ["dlssnr"])
+            self.assertNotIn("win32Url", mf1["dlssnr"])
+            self.assertNotIn("win32Sha256", mf1["dlssnr"])
+            self.assertNotIn(win32_url, client.downloads)
+
 
 if __name__ == "__main__":
     unittest.main()

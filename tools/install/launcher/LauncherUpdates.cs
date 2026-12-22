@@ -3830,23 +3830,22 @@ namespace OptScalerNR.Launcher
                     var hasWin32 = !string.IsNullOrEmpty(spec.Win32Url) && (isDirect || !string.IsNullOrEmpty(spec.Win32Sha256));
                     return ApplyDlssnrWithFallback(isDirect && !string.IsNullOrEmpty(spec.Win64FallbackUrl), beforeCommit, commit =>
                     {
-                        if (hasWin32 && onStage != null) onStage("1/2 64 位主包", "1/2 64-bit main");
+                        if (hasWin32 && onStage != null) onStage("64 位主包", "64-bit main");
                         var zip64 = DownloadDlssnrAsset(spec.Win64Url, spec.Win64Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
                         if (hasWin32 && zip32 == null && !HasBundledWin32Compat(zip64))
                         {
-                            if (onStage != null) onStage("2/2 32 位兼容包", "2/2 32-bit compat");
+                            if (onStage != null) onStage("32 位兼容包", "32-bit compat");
                             zip32 = DownloadDlssnrAsset(spec.Win32Url, spec.Win32Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
                         }
                         return StageDlssnrZips(zip64, zip32, spec.Version, spec.Win64Sha256 != null && spec.Win64Sha256.Length > 0 ? spec.Win64Sha256 : Sha256Hex(zip64), spec.Updated ?? "", packageRoot, spec.Source ?? "", commit);
                     }, () =>
                     {
                         if (onStage != null)
-                            onStage(hasWin32 ? "1/2 64 位完整包（兜底）" : "64 位完整包（兜底）",
-                                    hasWin32 ? "1/2 64-bit full (fallback)" : "64-bit full (fallback)");
+                            onStage("64 位完整包（兜底）", "64-bit full (fallback)");
                         var full = DownloadDlssnrAsset(spec.Win64FallbackUrl, spec.Win64FallbackSha256, urlRef, "", cleanProxy, true, true, onProgress, cancellation);
                         if (hasWin32 && zip32 == null && !HasBundledWin32Compat(full))
                         {
-                            if (onStage != null) onStage("2/2 32 位兼容包", "2/2 32-bit compat");
+                            if (onStage != null) onStage("32 位兼容包", "32-bit compat");
                             zip32 = DownloadDlssnrAsset(spec.Win32Url, spec.Win32Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
                         }
                         return StageDlssnrZips(full, zip32, spec.Version, string.IsNullOrEmpty(spec.Win64FallbackSha256) ? Sha256Hex(full) : spec.Win64FallbackSha256, spec.Updated ?? "", packageRoot, spec.Source ?? "", beforeCommit);
@@ -4163,12 +4162,13 @@ namespace OptScalerNR.Launcher
                         map[rel] = entry;
                     }
 
+                    const int maxCompatPeBytes = 32 * 1024 * 1024;
                     foreach (var req in DlssnrWin32CompatPaths)
                     {
                         ZipArchiveEntry entry;
                         if (!map.TryGetValue(req, out entry)) return false;
                         if (!DlssnrWin32CompatPePaths.Contains(req)) continue;
-                        if (entry.Length < MinPeBytes || entry.Length > MaxBinaryBytes) return false;
+                        if (entry.Length < MinPeBytes || entry.Length > maxCompatPeBytes) return false;
                         var data = new byte[(int)entry.Length];
                         using (var s = entry.Open())
                         {
@@ -4181,7 +4181,7 @@ namespace OptScalerNR.Launcher
                             }
                             if (off != data.Length) return false;
                         }
-                        if (!IsValidPe(data, false, true, MaxBinaryBytes)) return false;
+                        if (!IsValidPe(data, false, true, maxCompatPeBytes)) return false;
                     }
                     return true;
                 }
