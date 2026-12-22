@@ -958,6 +958,76 @@ static class LauncherSmoke
                 Check(File.Exists(Path.Combine(stagedV2Dir, "dlssnr-amd", "aco", "rdna4", "d3d12_outer.nra")), "StageDlssnrZips schema-2 contains aco/rdna4/d3d12_outer.nra");
                 Check(File.Exists(Path.Combine(stagedV2Dir, "dlssnr-amd", "aco", "rdna3", "d3d12_outer.nra")), "StageDlssnrZips schema-2 contains aco/rdna3/d3d12_outer.nra");
                 Check(!File.Exists(Path.Combine(stagedV2Dir, "dlssnr-amd", "aco", "d3d12_outer.nra")), "StageDlssnrZips schema-2 activation leaves zero stale aco/d3d12_outer.nra");
+
+                var hasWin32Method = updType.GetMethod("HasBundledWin32Compat", BindingFlags.Static | BindingFlags.Public);
+                Check(hasWin32Method != null, "HasBundledWin32Compat exists");
+                if (hasWin32Method != null)
+                {
+                    var pe32 = new byte[4096];
+                    pe32[0] = 0x4D; pe32[1] = 0x5A;
+                    pe32[0x3C] = 0x80;
+                    pe32[0x80] = 0x50; pe32[0x81] = 0x45;
+                    pe32[0x84] = 0x4C; pe32[0x85] = 0x01;
+                    pe32[0x94] = 0x02; pe32[0x95] = 0x00;
+                    pe32[0x96] = 0x22; pe32[0x97] = 0x20;
+                    pe32[0x98] = 0x0B; pe32[0x99] = 0x01;
+                    var bundledZip64 = BuildSmokeZip(
+                        new[]
+                        {
+                            "optiscaler/asi/dlssnr-amd.asi",
+                            "optiscaler/asi/nr_present_probe.exe",
+                            "dlssnr-amd/shaders/t.spv",
+                            "dlssnr-amd/aco/rdna4/d3d12_outer.nra",
+                            "dlssnr-amd/aco/rdna3/d3d12_outer.nra",
+                            "compat.json",
+                            "reshade/ReShade32.dll",
+                            "reshade/dlssnr_amd.addon32",
+                            "reshade/vk-override/implicit_layer/ReShade32.json",
+                            "dxvk/x86/d3d9.dll",
+                            "dxvk/x86/dxgi.dll",
+                            "vulkan/x86/vulkan-1.dll",
+                            "vulkan/x86/Vulkan-Loader-LICENSE.txt",
+                            "vulkan/x86/Vulkan-Loader-PATCHES.diff",
+                        },
+                        new[]
+                        {
+                            pe64, dummyDll, dummySpv, dummySpv, dummySpv, compatV2,
+                            pe32, pe32, dummySpv, pe32, pe32, pe32, dummySpv, dummySpv,
+                        });
+                    var partialBundled = BuildSmokeZip(
+                        new[] { "optiscaler/asi/dlssnr-amd.asi", "reshade/ReShade32.dll", "reshade/dlssnr_amd.addon32" },
+                        new[] { pe64, pe32, pe32 });
+                    var corruptPeBundled = BuildSmokeZip(
+                        new[]
+                        {
+                            "optiscaler/asi/dlssnr-amd.asi",
+                            "reshade/ReShade32.dll",
+                            "reshade/dlssnr_amd.addon32",
+                            "reshade/vk-override/implicit_layer/ReShade32.json",
+                            "dxvk/x86/d3d9.dll",
+                            "dxvk/x86/dxgi.dll",
+                            "vulkan/x86/vulkan-1.dll",
+                            "vulkan/x86/Vulkan-Loader-LICENSE.txt",
+                            "vulkan/x86/Vulkan-Loader-PATCHES.diff",
+                        },
+                        new[] { pe64, pe32, pe64, dummySpv, pe32, pe32, pe32, dummySpv, dummySpv });
+                    Check(!(bool)hasWin32Method.Invoke(null, new object[] { zip64V2 }), "HasBundledWin32Compat returns false for 64-only zip");
+                    Check(!(bool)hasWin32Method.Invoke(null, new object[] { partialBundled }), "HasBundledWin32Compat returns false for partial zip");
+                    Check(!(bool)hasWin32Method.Invoke(null, new object[] { corruptPeBundled }), "HasBundledWin32Compat returns false when 32-bit slot holds PE64");
+                    Check((bool)hasWin32Method.Invoke(null, new object[] { bundledZip64 }), "HasBundledWin32Compat returns true for complete bundled zip");
+
+                    var bundledSha = (string)shaMethod.Invoke(null, new object[] { bundledZip64 });
+                    Check((bool)stageDlssnrMethod.Invoke(v2Mgr, new object[] { bundledZip64, null, "0.9.2m1", bundledSha, "2026-12-22", "" }),
+                        "StageDlssnrZips activates bundled 64+32 zip with zip32=null");
+                    var bundledPtr = resolveDlssnrMethod.Invoke(v2Mgr, null);
+                    var bundledDir = Path.Combine(tmpUpdRoot, "updates", "dlssnr", (string)Member(bundledPtr, "Dir"));
+                    Check(File.Exists(Path.Combine(bundledDir, "OptiScaler", "plugins", "dlssnr-amd.asi")) &&
+                          File.Exists(Path.Combine(bundledDir, "reshade", "ReShade32.dll")) &&
+                          File.Exists(Path.Combine(bundledDir, "reshade", "dlssnr_amd.addon32")) &&
+                          File.Exists(Path.Combine(bundledDir, "dxvk", "x86", "d3d9.dll")) &&
+                          File.Exists(Path.Combine(bundledDir, "vulkan", "x86", "vulkan-1.dll")),
+                        "StageDlssnrZips bundled zip preserves all 64-bit and 32-bit files");
+                }
             }
             finally
             {

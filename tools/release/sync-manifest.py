@@ -110,6 +110,36 @@ def is_valid_pe64(data: bytes) -> bool:
     return machine == 0x8664
 
 
+def is_valid_pe32(data: bytes) -> bool:
+    if len(data) < 0x100 or data[:2] != b"MZ":
+        return False
+    (pe_off,) = struct.unpack_from("<I", data, 0x3C)
+    if pe_off <= 0 or pe_off + 26 > len(data) or data[pe_off : pe_off + 4] != b"PE\x00\x00":
+        return False
+    (machine,) = struct.unpack_from("<H", data, pe_off + 4)
+    (opt_magic,) = struct.unpack_from("<H", data, pe_off + 24)
+    return machine == 0x014C and opt_magic == 0x010B
+
+
+DLSSNR_WIN32_COMPAT_FILES = (
+    "reshade/reshade32.dll",
+    "reshade/dlssnr_amd.addon32",
+    "reshade/vk-override/implicit_layer/reshade32.json",
+    "dxvk/x86/d3d9.dll",
+    "dxvk/x86/dxgi.dll",
+    "vulkan/x86/vulkan-1.dll",
+    "vulkan/x86/vulkan-loader-license.txt",
+    "vulkan/x86/vulkan-loader-patches.diff",
+)
+DLSSNR_WIN32_COMPAT_PE_FILES = frozenset({
+    "reshade/reshade32.dll",
+    "reshade/dlssnr_amd.addon32",
+    "dxvk/x86/d3d9.dll",
+    "dxvk/x86/dxgi.dll",
+    "vulkan/x86/vulkan-1.dll",
+})
+
+
 def validate_https_url(url: str) -> str:
     parsed = urllib.parse.urlparse(url)
     host = (parsed.hostname or "").lower()
@@ -287,7 +317,7 @@ def validate_openrr_zip(path: Path, expected_schema: int) -> None:
         zf.close()
 
 
-def validate_dlssnr_win64_zip(path: Path, expected_schema: int) -> None:
+def validate_dlssnr_win64_zip(path: Path, expected_schema: int) -> bool:
     by_lower, zf = _zip_entries(path)
     try:
         compat_schema = _read_compat_schema(by_lower, zf)
@@ -301,6 +331,14 @@ def validate_dlssnr_win64_zip(path: Path, expected_schema: int) -> None:
             has_rdna3 = any(k.endswith("dlssnr-amd/aco/rdna3/d3d12_outer.nra") for k in by_lower)
             if not (has_rdna4 and has_rdna3):
                 raise ValueError("dlssnr layoutSchema 2 win64 zip missing dlssnr-amd/aco/{rdna4,rdna3}/d3d12_outer.nra")
+        # Return True iff all 8 32-bit compat files are bundled with valid PE32 headers.
+        for rel in DLSSNR_WIN32_COMPAT_FILES:
+            key = next((k for k in by_lower if k == rel or k.endswith("/" + rel)), None)
+            if not key:
+                return False
+            if rel in DLSSNR_WIN32_COMPAT_PE_FILES and not is_valid_pe32(zf.read(by_lower[key])):
+                return False
+        return True
     finally:
         zf.close()
 
@@ -457,13 +495,23 @@ def sync_dlssnr(client: GitHubClient, cur: dict, tmp_dir: Path) -> tuple[dict, s
     out["releaseUrl"] = f"https://github.com/{owner}/{repo}/releases/tag/{tag}"
     out["minLauncherVersion"] = min_ver
 
+    win64_bundles_win32 = False
+
+    def _validate_win64(p: Path) -> None:
+        nonlocal win64_bundles_win32
+        win64_bundles_win32 = validate_dlssnr_win64_zip(p, expected_schema)
+
     slot_specs = [
-        ("win64", "win64Url", "win64Sha256", lambda p: validate_dlssnr_win64_zip(p, expected_schema)),
+        ("win64", "win64Url", "win64Sha256", _validate_win64),
         ("win32", "win32Url", "win32Sha256", None),
         ("linux64", "linux64Url", "linux64Sha256", validate_dlssnr_linux64_tar),
         ("linux32", "linux32Url", "linux32Sha256", None),
     ]
     for slot, url_key, sha_key, validator in slot_specs:
+        if slot == "win32" and win64_bundles_win32:
+            out.pop("win32Url", None)
+            out.pop("win32Sha256", None)
+            continue
         asset = picked[slot]
         if not asset:
             continue
@@ -474,10 +522,14 @@ def sync_dlssnr(client: GitHubClient, cur: dict, tmp_dir: Path) -> tuple[dict, s
             if api_digest and api_digest == cur_sha:
                 out[url_key] = url
                 out[sha_key] = api_digest
+                if slot == "win64":
+                    win64_bundles_win32 = not cur.get("win32Url")
                 continue
             if not api_digest and ver == cur.get("version") and out["updated"] == cur.get("updated"):
                 out[url_key] = url
                 out[sha_key] = cur_sha
+                if slot == "win64":
+                    win64_bundles_win32 = not cur.get("win32Url")
                 continue
         dl_url, sha = download_and_verify_asset(client, asset, assets, tmp_dir, validator)
         out[url_key] = dl_url

@@ -31,6 +31,17 @@ def make_pe64(tag: bytes = b"TEST") -> bytes:
     return bytes(buf)
 
 
+def make_pe32(tag: bytes = b"TE32") -> bytes:
+    buf = bytearray(4096)
+    buf[0:2] = b"MZ"
+    struct.pack_into("<I", buf, 0x3C, 0x80)
+    buf[0x80:0x84] = b"PE\x00\x00"
+    struct.pack_into("<H", buf, 0x84, 0x014C)
+    struct.pack_into("<H", buf, 0x98, 0x010B)
+    buf[-len(tag):] = tag
+    return bytes(buf)
+
+
 def make_zip(entries: dict[str, bytes]) -> bytes:
     bio = io.BytesIO()
     with zipfile.ZipFile(bio, "w") as zf:
@@ -487,6 +498,84 @@ class TestSyncManifest(unittest.TestCase):
             self.assertEqual(changed3, [])
             self.assertTrue(any("SHA-256 mismatch" in e for e in errs3))
             self.assertEqual(mf3["cameraFilters"], mf0["cameraFilters"])
+
+    def test_dlssnr_bundled_win32_compat(self):
+        base_entries = {
+            "optiscaler/asi/dlssnr-amd.asi": make_pe64(b"PE64"),
+            "dlssnr-amd/aco/rdna4/d3d12_outer.nra": b"R4",
+            "dlssnr-amd/aco/rdna3/d3d12_outer.nra": b"R3",
+            "dlssnr-amd/shaders/k.spv": b"SPV",
+            "compat.json": json.dumps({"component": "dlssnr", "layoutSchema": 2}).encode(),
+        }
+        win32_entries = {
+            "reshade/ReShade32.dll": make_pe32(b"RS32"),
+            "reshade/dlssnr_amd.addon32": make_pe32(b"AD32"),
+            "reshade/vk-override/implicit_layer/ReShade32.json": b"{}",
+            "dxvk/x86/d3d9.dll": make_pe32(b"D932"),
+            "dxvk/x86/dxgi.dll": make_pe32(b"DG32"),
+            "vulkan/x86/vulkan-1.dll": make_pe32(b"VK32"),
+            "vulkan/x86/Vulkan-Loader-LICENSE.txt": b"LIC",
+            "vulkan/x86/Vulkan-Loader-PATCHES.diff": b"DIFF",
+        }
+        win64_url = "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-win64-0.1.1m1.zip"
+        win32_url = "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Windows-0.1.1m1-preview-i686.zip"
+
+        # 1) Complete bundled 64+32 zip clears/omits win32Url & win32Sha256 and never downloads i686.zip
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            client = self._build_fixture(root)
+            mf0 = base_manifest()
+            mf0["dlssnr"]["win32Url"] = "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/old-i686.zip"
+            mf0["dlssnr"]["win32Sha256"] = "3" * 64
+            bundled = make_zip({**base_entries, **win32_entries})
+            client.bin_map[win64_url] = bundled
+            client.json_map["https://api.github.com/repos/TheAutomatic/DLSSNR-AMD/releases?per_page=10"][0]["assets"][0]["digest"] = (
+                "sha256:" + sha256_bytes(bundled)
+            )
+            mf1, changed, errs = sm.sync_manifest(mf0, client, root, component="dlssnr", today="2026-12-22")
+            self.assertEqual(errs, [])
+            self.assertEqual(changed, ["dlssnr"])
+            self.assertNotIn("win32Url", mf1["dlssnr"])
+            self.assertNotIn("win32Sha256", mf1["dlssnr"])
+            self.assertNotIn(win32_url, client.downloads)
+            # Second sync is a no-op and keeps win32Url omitted
+            client.downloads.clear()
+            mf2, changed2, errs2 = sm.sync_manifest(mf1, client, root, component="dlssnr", today="2026-12-23")
+            self.assertEqual(errs2, [])
+            self.assertEqual(changed2, [])
+            self.assertNotIn("win32Url", mf2["dlssnr"])
+            self.assertEqual(client.downloads, [])
+
+        # 2) Legacy 64-only zip still emits win32Url & win32Sha256
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            client = self._build_fixture(root)
+            mf0 = base_manifest()
+            mf1, changed, errs = sm.sync_manifest(mf0, client, root, component="dlssnr", today="2026-12-22")
+            self.assertEqual(errs, [])
+            self.assertEqual(changed, ["dlssnr"])
+            self.assertEqual(mf1["dlssnr"]["win32Url"], win32_url)
+            self.assertIn(win32_url, client.downloads)
+
+        # 3) Partial (missing dxvk/x86/d3d9.dll) and non-PE32 addon32 both fall back to win32Url
+        for label, entries in [
+            ("missing_d3d9", {**base_entries, **{k: v for k, v in win32_entries.items() if k != "dxvk/x86/d3d9.dll"}}),
+            ("pe64_in_addon32", {**base_entries, **win32_entries, "reshade/dlssnr_amd.addon32": make_pe64(b"BAD")}),
+        ]:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                client = self._build_fixture(root)
+                mf0 = base_manifest()
+                z = make_zip(entries)
+                client.bin_map[win64_url] = z
+                client.json_map["https://api.github.com/repos/TheAutomatic/DLSSNR-AMD/releases?per_page=10"][0]["assets"][0]["digest"] = (
+                    "sha256:" + sha256_bytes(z)
+                )
+                mf1, changed, errs = sm.sync_manifest(mf0, client, root, component="dlssnr", today="2026-12-22")
+                self.assertEqual(errs, [])
+                self.assertEqual(changed, ["dlssnr"])
+                self.assertEqual(mf1["dlssnr"]["win32Url"], win32_url)
+                self.assertIn(win32_url, client.downloads)
 
 
 if __name__ == "__main__":

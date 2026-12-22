@@ -3828,22 +3828,27 @@ namespace OptScalerNR.Launcher
                     var customOrigin = isDirect || isCustomManifest;
                     byte[] zip32 = null;
                     var hasWin32 = !string.IsNullOrEmpty(spec.Win32Url) && (isDirect || !string.IsNullOrEmpty(spec.Win32Sha256));
-                    if (hasWin32)
-                    {
-                        if (onStage != null) onStage("1/2 32 位兼容包", "1/2 32-bit compat");
-                        zip32 = DownloadDlssnrAsset(spec.Win32Url, spec.Win32Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
-                    }
                     return ApplyDlssnrWithFallback(isDirect && !string.IsNullOrEmpty(spec.Win64FallbackUrl), beforeCommit, commit =>
                     {
-                        if (hasWin32 && onStage != null) onStage("2/2 64 位主包", "2/2 64-bit main");
+                        if (hasWin32 && onStage != null) onStage("1/2 64 位主包", "1/2 64-bit main");
                         var zip64 = DownloadDlssnrAsset(spec.Win64Url, spec.Win64Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
+                        if (hasWin32 && zip32 == null && !HasBundledWin32Compat(zip64))
+                        {
+                            if (onStage != null) onStage("2/2 32 位兼容包", "2/2 32-bit compat");
+                            zip32 = DownloadDlssnrAsset(spec.Win32Url, spec.Win32Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
+                        }
                         return StageDlssnrZips(zip64, zip32, spec.Version, spec.Win64Sha256 != null && spec.Win64Sha256.Length > 0 ? spec.Win64Sha256 : Sha256Hex(zip64), spec.Updated ?? "", packageRoot, spec.Source ?? "", commit);
                     }, () =>
                     {
                         if (onStage != null)
-                            onStage(hasWin32 ? "2/2 64 位完整包（兜底）" : "64 位完整包（兜底）",
-                                    hasWin32 ? "2/2 64-bit full (fallback)" : "64-bit full (fallback)");
+                            onStage(hasWin32 ? "1/2 64 位完整包（兜底）" : "64 位完整包（兜底）",
+                                    hasWin32 ? "1/2 64-bit full (fallback)" : "64-bit full (fallback)");
                         var full = DownloadDlssnrAsset(spec.Win64FallbackUrl, spec.Win64FallbackSha256, urlRef, "", cleanProxy, true, true, onProgress, cancellation);
+                        if (hasWin32 && zip32 == null && !HasBundledWin32Compat(full))
+                        {
+                            if (onStage != null) onStage("2/2 32 位兼容包", "2/2 32-bit compat");
+                            zip32 = DownloadDlssnrAsset(spec.Win32Url, spec.Win32Sha256, urlRef, cleanMirror, cleanProxy, isDirect, customOrigin, onProgress, cancellation);
+                        }
                         return StageDlssnrZips(full, zip32, spec.Version, string.IsNullOrEmpty(spec.Win64FallbackSha256) ? Sha256Hex(full) : spec.Win64FallbackSha256, spec.Updated ?? "", packageRoot, spec.Source ?? "", beforeCommit);
                     });
                 }
@@ -4093,6 +4098,97 @@ namespace OptScalerNR.Launcher
                 if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
                 File.Copy(srcPath, dstPath, true);
                 return;
+            }
+        }
+
+        static readonly string[] DlssnrWin32CompatPaths = new[]
+        {
+            "reshade/ReShade32.dll",
+            "reshade/dlssnr_amd.addon32",
+            "reshade/vk-override/implicit_layer/ReShade32.json",
+            "dxvk/x86/d3d9.dll",
+            "dxvk/x86/dxgi.dll",
+            "vulkan/x86/vulkan-1.dll",
+            "vulkan/x86/Vulkan-Loader-LICENSE.txt",
+            "vulkan/x86/Vulkan-Loader-PATCHES.diff",
+        };
+
+        static readonly HashSet<string> DlssnrWin32CompatPePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "reshade/ReShade32.dll",
+            "reshade/dlssnr_amd.addon32",
+            "dxvk/x86/d3d9.dll",
+            "dxvk/x86/dxgi.dll",
+            "vulkan/x86/vulkan-1.dll",
+        };
+
+        public static bool HasBundledWin32Compat(byte[] zipBytes)
+        {
+            if (zipBytes == null || zipBytes.Length == 0) return false;
+            try
+            {
+                using (var ms = new MemoryStream(zipBytes, false))
+                using (var za = new ZipArchive(ms, ZipArchiveMode.Read, false))
+                {
+                    if (za.Entries.Count > MaxDlssnrEntries) return false;
+                    string stripPrefix = "";
+                    string onlyRoot = null;
+                    bool allUnderRoot = true;
+                    foreach (var entry in za.Entries)
+                    {
+                        var rel = CleanZipRelPath(entry.FullName);
+                        if (rel == null) continue;
+                        var slash = rel.IndexOf('/');
+                        var top = slash >= 0 ? rel.Substring(0, slash) : rel;
+                        if (onlyRoot == null) onlyRoot = top;
+                        else if (!string.Equals(onlyRoot, top, StringComparison.OrdinalIgnoreCase)) { allUnderRoot = false; break; }
+                        if (slash < 0 && !entry.FullName.EndsWith("/", StringComparison.Ordinal) && !entry.FullName.EndsWith("\\", StringComparison.Ordinal))
+                        {
+                            allUnderRoot = false;
+                            break;
+                        }
+                    }
+                    if (allUnderRoot && !string.IsNullOrEmpty(onlyRoot))
+                        stripPrefix = onlyRoot + "/";
+
+                    var map = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var entry in za.Entries)
+                    {
+                        if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
+                            continue;
+                        var rel = CleanZipRelPath(entry.FullName);
+                        if (rel == null) continue;
+                        if (stripPrefix.Length > 0 && rel.StartsWith(stripPrefix, StringComparison.OrdinalIgnoreCase))
+                            rel = rel.Substring(stripPrefix.Length);
+                        map[rel] = entry;
+                    }
+
+                    foreach (var req in DlssnrWin32CompatPaths)
+                    {
+                        ZipArchiveEntry entry;
+                        if (!map.TryGetValue(req, out entry)) return false;
+                        if (!DlssnrWin32CompatPePaths.Contains(req)) continue;
+                        if (entry.Length < MinPeBytes || entry.Length > MaxBinaryBytes) return false;
+                        var data = new byte[(int)entry.Length];
+                        using (var s = entry.Open())
+                        {
+                            var off = 0;
+                            while (off < data.Length)
+                            {
+                                var n = s.Read(data, off, data.Length - off);
+                                if (n <= 0) break;
+                                off += n;
+                            }
+                            if (off != data.Length) return false;
+                        }
+                        if (!IsValidPe(data, false, true, MaxBinaryBytes)) return false;
+                    }
+                    return true;
+                }
+            }
+            catch
+            {
+                return false;
             }
         }
 
