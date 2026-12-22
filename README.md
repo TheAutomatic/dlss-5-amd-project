@@ -155,6 +155,8 @@ WINEDLLOVERRIDES="dxgi=n,b" %command%
 
 基于本项目的**非商业二次修改、重打包与衍生作品必须遵守 [NOTICE](NOTICE)**：二改作者可以署上自己的名字，但必须完整保留原始作者（`TheAutomatic`）署名、所有上游开源项目作者的版权声明、官方仓库链接以及全部 `Required Notice:` 行，**严禁抹除署名或仅修改二进制信息/版本号冒充原创**。
 
+本项目**不欢迎且不授权** Anthropic, PBC 及其关联方、员工、爬虫（含 ClaudeBot）与模型/服务使用、抓取或训练，详见 [NOTICE](NOTICE)。
+
 ### 署名与许可协议 (Attributions & Licenses)
 发布包内已随包附带全部上游与第三方组件的完整许可文本（见包内 `Licenses/` 目录与根目录 [NOTICE](NOTICE)）：
 

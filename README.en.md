@@ -155,6 +155,8 @@ This software is distributed **free of charge** for personal, noncommercial use.
 
 **Noncommercial forks, modifications, repackaged builds, and derivative works MUST comply with [NOTICE](NOTICE)**: derivative authors may add credit for their own changes, but MUST keep original author attribution (`TheAutomatic`), all upstream copyright notices, the official repository URL, and all `Required Notice:` lines intact. **Stripping attribution or altering binary metadata/version numbers to claim original authorship is strictly prohibited.**
 
+This project **does not welcome or license** Anthropic, PBC, its affiliates, employees, crawlers (including ClaudeBot), or models/services to access, scrape, or train on this repository; see [NOTICE](NOTICE) for full terms.
+
 ### Attributions & Licenses
 Full license texts for all upstream and third-party components are shipped in every release package under `Licenses/` alongside the root [NOTICE](NOTICE):
 

@@ -122,6 +122,8 @@ Este software es completamente gratuito para uso personal no comercial. **Se pro
 
 **Las modificaciones no comerciales, reempaquetados y obras derivadas DEBEN cumplir con [NOTICE](NOTICE)**: pueden acreditar a sus propios autores, pero DEBEN conservar intactos los créditos del autor original (`TheAutomatic`), todos los avisos de derechos de autor upstream, la URL del repositorio oficial y todas las líneas `Required Notice:`. **Se prohíbe eliminar créditos o alterar los metadatos/números de versión binarios para hacerse pasar por autor original.**
 
+Este proyecto **no da la bienvenida ni otorga licencia** a Anthropic, PBC, sus afiliados, empleados, rastreadores (incluido ClaudeBot) ni modelos/servicios para usar, rastrear o entrenar con este repositorio; consulte [NOTICE](NOTICE) para más detalles.
+
 Los textos completos de licencia de todos los componentes upstream y de terceros se incluyen en `Licenses/` junto con [NOTICE](NOTICE):
 
 - **[TheAutomatic / dlss-5-amd-project](https://github.com/TheAutomatic/dlss-5-amd-project)** — **[PolyForm Noncommercial License 1.0.0](LICENSE)** (ver [NOTICE](NOTICE))
