@@ -21,6 +21,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name="reviewed")] public string Reviewed;
         [DataMember(Name="proxies")] public string[] Proxies;
         [DataMember(Name="openRrVulkanAutoExes", EmitDefaultValue=false)] public string[] OpenRrVulkanAutoExes;
+        [DataMember(Name="openRrFullSpoofExes", EmitDefaultValue=false)] public string[] OpenRrFullSpoofExes;
         [DataMember(Name="profiles")] public ProxyProfile[] Profiles;
     }
     [DataContract]
@@ -244,6 +245,9 @@ namespace OptScalerNR.Launcher
                     if (ovDoc.OpenRrVulkanAutoExes == null && EmbeddedOverrides != null &&
                         EmbeddedOverrides.OpenRrVulkanAutoExes != null && ovDoc.Revision == EmbeddedOverrides.Revision)
                         ovDoc.OpenRrVulkanAutoExes = EmbeddedOverrides.OpenRrVulkanAutoExes;
+                    if (ovDoc.OpenRrFullSpoofExes == null && EmbeddedOverrides != null &&
+                        EmbeddedOverrides.OpenRrFullSpoofExes != null && ovDoc.Revision == EmbeddedOverrides.Revision)
+                        ovDoc.OpenRrFullSpoofExes = EmbeddedOverrides.OpenRrFullSpoofExes;
                     _overrides = ovDoc;
                     _overridesCached = true;
                 }
@@ -347,6 +351,47 @@ namespace OptScalerNR.Launcher
                         !exe.Trim().EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Invalid OpenRR Vulkan exemption executable name.");
             }
+            if (doc.OpenRrFullSpoofExes != null) {
+                if (doc.OpenRrFullSpoofExes.Length > 256) throw new InvalidDataException("Too many OpenRR full spoof default entries.");
+                foreach (var exe in doc.OpenRrFullSpoofExes)
+                    if (string.IsNullOrWhiteSpace(exe) || exe.Length > 128 || exe.IndexOfAny(new[] {'/','\\'}) >= 0 ||
+                        !exe.Trim().EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Invalid OpenRR full spoof default executable name.");
+            }
+        }
+        public bool ShouldDefaultOpenRrFullSpoof(GameInfo game)
+        {
+            if (game == null) return false;
+            ProxyProfileDocument ov;
+            lock (_gate) { ov = _overrides; }
+            var list = (ov != null && ov.OpenRrFullSpoofExes != null)
+                ? ov.OpenRrFullSpoofExes
+                : (EmbeddedOverrides != null ? EmbeddedOverrides.OpenRrFullSpoofExes : null);
+            if (list == null || list.Length == 0) return false;
+            if (!string.IsNullOrEmpty(game.Exe)) {
+                string fileName = null;
+                try { fileName = Path.GetFileName(game.Exe); } catch { }
+                if (!string.IsNullOrEmpty(fileName)) {
+                    foreach (var exe in list) {
+                        if (!string.IsNullOrWhiteSpace(exe) &&
+                            string.Equals(fileName, exe.Trim(), StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                    return false;
+                }
+            }
+            var rootDir = game.RootDirectory;
+            if (!string.IsNullOrEmpty(rootDir)) {
+                try {
+                    if (Directory.Exists(rootDir)) {
+                        foreach (var exe in list) {
+                            if (!string.IsNullOrWhiteSpace(exe) && File.Exists(Path.Combine(rootDir, exe.Trim())))
+                                return true;
+                        }
+                    }
+                } catch { }
+            }
+            return false;
         }
         string _lastMatchKey;
         long _lastMatchRevision;

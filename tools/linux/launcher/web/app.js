@@ -544,7 +544,7 @@ function formFor(g) {
       openrr: defOpenRr,
       opensr: defOpenSr,
       cameraFilters: defCameraFilters,
-      openrrSpoof: c.openrrSpoof || st.openrrSpoof || 'auto',
+      openrrSpoof: (c.openrr && c.openrrSpoof) || (st.installed && st.openrr && st.openrrSpoof) || g.defaultOpenrrSpoof || 'auto',
       optipatcher: !!(p.optipatcher && (c.optipatcher !== undefined ? c.optipatcher : st.optipatcher)),
       presetId: (presets[0] && presets[0].id) || 'al-feibi-wuwa-hyperreal',
       dll: '', showDll: false,

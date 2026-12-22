@@ -463,6 +463,82 @@ function Save-LastGameDir([string]$Path) {
     } catch { }
 }
 
+# Shared per-game OpenRR override exe lists (from launcher-overrides.json; hot-update aware).
+function Get-LauncherOverrideExeList([string]$propertyName, [string[]]$fallback) {
+    $bundledDoc = $null
+    $bundledRev = [long]0
+    $cands = New-Object System.Collections.Generic.List[string]
+    if ($Root) { [void]$cands.Add((Join-Path $Root 'launcher-overrides.json')) }
+    if ($release) { [void]$cands.Add((Join-Path $release 'launcher-overrides.json')) }
+    if ($Root) { [void]$cands.Add((Join-Path $Root 'assets\compatibility\launcher-overrides.json')) }
+    foreach ($cand in $cands) {
+        if ($cand -and (Test-Path -LiteralPath $cand -PathType Leaf)) {
+            try {
+                $parsed = Get-Content -LiteralPath $cand -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($parsed) {
+                    $bundledDoc = $parsed
+                    if ($parsed.PSObject.Properties['revision']) { $bundledRev = [long]$parsed.revision }
+                    break
+                }
+            } catch { }
+        }
+    }
+    $chosenDoc = $bundledDoc
+    if ($env:LOCALAPPDATA) {
+        $cachedPath = Join-Path $env:LOCALAPPDATA 'OptScalerNR\Launcher\compatibility\launcher-overrides.json'
+        if (Test-Path -LiteralPath $cachedPath -PathType Leaf) {
+            try {
+                $cachedDoc = Get-Content -LiteralPath $cachedPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($cachedDoc -and $cachedDoc.PSObject.Properties[$propertyName] -and $null -ne $cachedDoc.$propertyName) {
+                    $cachedRev = if ($cachedDoc.PSObject.Properties['revision']) { [long]$cachedDoc.revision } else { [long]0 }
+                    if (-not $bundledDoc -or $cachedRev -ge $bundledRev) {
+                        $chosenDoc = $cachedDoc
+                    }
+                }
+            } catch { }
+        }
+    }
+    if ($chosenDoc -and $chosenDoc.PSObject.Properties[$propertyName] -and $null -ne $chosenDoc.$propertyName) {
+        $clean = New-Object System.Collections.Generic.List[string]
+        foreach ($item in @($chosenDoc.$propertyName)) {
+            $name = ([string]$item).Trim()
+            if ($name -and $name.IndexOfAny([char[]]@('/', '\')) -lt 0 -and $name.EndsWith('.exe', [StringComparison]::OrdinalIgnoreCase)) {
+                [void]$clean.Add($name)
+            }
+        }
+        return $clean.ToArray()
+    }
+    return $fallback
+}
+
+function Get-OpenRrVulkanAutoExes {
+    return Get-LauncherOverrideExeList 'openRrVulkanAutoExes' @('TheGreatCircle.exe', 'DOOMTheDarkAges.exe')
+}
+
+function Get-OpenRrFullSpoofExes {
+    return Get-LauncherOverrideExeList 'openRrFullSpoofExes' @('CrimsonDesert.exe')
+}
+
+function Find-OpenRrVulkanAutoExemptExe([string]$gameDir) {
+    if (-not $gameDir -or -not (Test-Path -LiteralPath $gameDir -PathType Container)) { return $null }
+    foreach ($exeName in @(Get-OpenRrVulkanAutoExes)) {
+        if ($exeName -and (Test-Path -LiteralPath (Join-Path $gameDir $exeName) -PathType Leaf)) {
+            return $exeName
+        }
+    }
+    return $null
+}
+
+function Find-OpenRrFullSpoofExe([string]$gameDir) {
+    if (-not $gameDir -or -not (Test-Path -LiteralPath $gameDir -PathType Container)) { return $null }
+    foreach ($exeName in @(Get-OpenRrFullSpoofExes)) {
+        if ($exeName -and (Test-Path -LiteralPath (Join-Path $gameDir $exeName) -PathType Leaf)) {
+            return $exeName
+        }
+    }
+    return $null
+}
+
 function Ask-GameFolder {
     # IFileDialog + FOS_PICKFOLDERS: address bar works. A parentless console
     # dialog often shows an empty nav pane unless it has an owner window.
@@ -681,7 +757,10 @@ foreach ($priorDir in $priorOpenRrPluginDirs) {
     }
     if (Test-Path -LiteralPath (Join-Path $priorDir 'opensr-amd.asi') -PathType Leaf) { $priorOpenSrInstalled = $true }
 }
-if (-not $hasOpenRrSpoofSelection -and $priorOpenRrSpoof) { $OpenRrSpoof = $priorOpenRrSpoof }
+if (-not $hasOpenRrSpoofSelection) {
+    if ($priorOpenRrSpoof) { $OpenRrSpoof = $priorOpenRrSpoof }
+    elseif (Find-OpenRrFullSpoofExe $game) { $OpenRrSpoof = 'full' }
+}
 Save-LastGameDir $game
 $proxies = @(
     'dxgi.dll','winmm.dll','d3d12.dll','version.dll',
@@ -2327,65 +2406,6 @@ function Set-IniSettings([string]$iniPath, [string]$sectionName, [System.Collect
         }
     }
     [System.IO.File]::WriteAllLines($iniPath, $lines, [System.Text.UTF8Encoding]::new($hasBom))
-}
-
-# Shared per-game OpenRR Vulkan=auto exemption list (from launcher-overrides.json; hot-update aware).
-function Get-OpenRrVulkanAutoExes {
-    $fallback = @('TheGreatCircle.exe', 'DOOMTheDarkAges.exe')
-    $bundledDoc = $null
-    $bundledRev = [long]0
-    $cands = New-Object System.Collections.Generic.List[string]
-    if ($Root) { [void]$cands.Add((Join-Path $Root 'launcher-overrides.json')) }
-    if ($release) { [void]$cands.Add((Join-Path $release 'launcher-overrides.json')) }
-    if ($Root) { [void]$cands.Add((Join-Path $Root 'assets\compatibility\launcher-overrides.json')) }
-    foreach ($cand in $cands) {
-        if ($cand -and (Test-Path -LiteralPath $cand -PathType Leaf)) {
-            try {
-                $parsed = Get-Content -LiteralPath $cand -Raw -Encoding UTF8 | ConvertFrom-Json
-                if ($parsed) {
-                    $bundledDoc = $parsed
-                    if ($parsed.PSObject.Properties['revision']) { $bundledRev = [long]$parsed.revision }
-                    break
-                }
-            } catch { }
-        }
-    }
-    $chosenDoc = $bundledDoc
-    if ($env:LOCALAPPDATA) {
-        $cachedPath = Join-Path $env:LOCALAPPDATA 'OptScalerNR\Launcher\compatibility\launcher-overrides.json'
-        if (Test-Path -LiteralPath $cachedPath -PathType Leaf) {
-            try {
-                $cachedDoc = Get-Content -LiteralPath $cachedPath -Raw -Encoding UTF8 | ConvertFrom-Json
-                if ($cachedDoc -and $cachedDoc.PSObject.Properties['openRrVulkanAutoExes'] -and $null -ne $cachedDoc.openRrVulkanAutoExes) {
-                    $cachedRev = if ($cachedDoc.PSObject.Properties['revision']) { [long]$cachedDoc.revision } else { [long]0 }
-                    if (-not $bundledDoc -or $cachedRev -ge $bundledRev) {
-                        $chosenDoc = $cachedDoc
-                    }
-                }
-            } catch { }
-        }
-    }
-    if ($chosenDoc -and $chosenDoc.PSObject.Properties['openRrVulkanAutoExes'] -and $null -ne $chosenDoc.openRrVulkanAutoExes) {
-        $clean = New-Object System.Collections.Generic.List[string]
-        foreach ($item in @($chosenDoc.openRrVulkanAutoExes)) {
-            $name = ([string]$item).Trim()
-            if ($name -and $name.IndexOfAny([char[]]@('/', '\')) -lt 0 -and $name.EndsWith('.exe', [StringComparison]::OrdinalIgnoreCase)) {
-                [void]$clean.Add($name)
-            }
-        }
-        return $clean.ToArray()
-    }
-    return $fallback
-}
-
-function Find-OpenRrVulkanAutoExemptExe([string]$gameDir) {
-    if (-not $gameDir -or -not (Test-Path -LiteralPath $gameDir -PathType Container)) { return $null }
-    foreach ($exeName in @(Get-OpenRrVulkanAutoExes)) {
-        if ($exeName -and (Test-Path -LiteralPath (Join-Path $gameDir $exeName) -PathType Leaf)) {
-            return $exeName
-        }
-    }
-    return $null
 }
 
 # OpenRR's policy choice is the user's authorization for these keys, including in a kept INI.

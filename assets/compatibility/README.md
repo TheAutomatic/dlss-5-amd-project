@@ -47,6 +47,18 @@ Wiki updates. Use it when this fork's packaging differs from upstream release as
 required instead of `dxgi.dll`). Matched games are labeled in the launcher UI as
 launcher-recommended (`启动器推荐` / `Launcher recommended`) rather than Wiki-recommended.
 
+Two executable-name lists in `launcher-overrides.json` also control OtterRR's default
+OptiScaler spoofing behavior across Windows, Linux, and CLI installers (and can be
+hot-updated alongside `profiles` via `assets/updates/manifest.json`):
+
+- `openRrVulkanAutoExes`: games exempted to `Vulkan=auto` under default OtterRR `auto`
+  spoofing so OptiScaler `CheckQuirks` can handle Vulkan spoofing (for example, idTech RT
+  titles such as `TheGreatCircle.exe` and `DOOMTheDarkAges.exe`).
+- `openRrFullSpoofExes`: games whose OtterRR **Force global GPU spoofing** toggle
+  (`openRrSpoof`) defaults to checked / `full` (`Dxgi=true`, `Vulkan=true`,
+  `VulkanExtensionSpoofing=true`) when the user has not explicitly saved or passed a
+  choice (for example, `CrimsonDesert.exe`). Users can still uncheck/override it per game.
+
 ## Live refresh
 
 Clicking "更新推荐资料" / "Refresh recommendations" fetches

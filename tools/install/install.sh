@@ -545,7 +545,47 @@ fi
 for prior_plugin in OptiScaler/plugins/OtterRR.asi OptiScaler/plugins/openrr-amd.asi OptiScaler/plugins/openrr.asi plugins/OtterRR.asi plugins/openrr-amd.asi plugins/openrr.asi; do
     if [[ -f "$game/$prior_plugin" ]]; then prior_openrr_installed=1; fi
 done
-if [[ $openrr_spoof_explicit == 0 && -n "$prior_openrr_spoof" ]]; then openrr_spoof=$prior_openrr_spoof; fi
+if [[ $openrr_spoof_explicit == 0 && -n "$prior_openrr_spoof" ]]; then
+    openrr_spoof=$prior_openrr_spoof
+elif [[ $openrr_spoof_explicit == 0 && -z "$prior_openrr_spoof" ]]; then
+    default_full_spoof_exe=$(python3 - "$game" "$here" <<'PY' 2>/dev/null || true
+import json, os, sys
+game_dir, here = sys.argv[1:3]
+candidates = [
+    os.path.join(here, "launcher-overrides.json"),
+    os.path.join(here, "assets", "compatibility", "launcher-overrides.json"),
+    os.path.normpath(os.path.join(here, "..", "..", "assets", "compatibility", "launcher-overrides.json")),
+]
+exes = ["CrimsonDesert.exe"]
+for path in candidates:
+    if not os.path.isfile(path):
+        continue
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        continue
+    if isinstance(doc, dict) and isinstance(doc.get("openRrFullSpoofExes"), list):
+        exes = [
+            item.strip() for item in doc["openRrFullSpoofExes"]
+            if isinstance(item, str) and item.strip() and "/" not in item and "\\" not in item and item.strip().lower().endswith(".exe")
+        ]
+        break
+wanted = {name.casefold() for name in exes}
+try:
+    with os.scandir(game_dir) as it:
+        for entry in it:
+            if entry.is_file() and entry.name.casefold() in wanted:
+                print(entry.name)
+                break
+except OSError:
+    pass
+PY
+)
+    if [[ -n "$default_full_spoof_exe" ]]; then
+        openrr_spoof="full"
+    fi
+fi
 if [[ "$want_openrr" == "on" && -z "$dlssd" ]]; then
     for existing_dlssd in "$game/OtterRR/nvngx_dlssd.dll" "$game/openrr-amd/nvngx_dlssd.dll"; do
         if [[ -f "$existing_dlssd" ]]; then

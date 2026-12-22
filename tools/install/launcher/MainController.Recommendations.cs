@@ -158,11 +158,17 @@ namespace OptScalerNR.Launcher
             _openRrSpoofByGame[_selectedGame.Id]=_decisions.OpenRrSpoof;
             SaveSettings();
         }
-        // Per-game GUI choice, default auto (respects OptiScaler CheckQuirks & OptiPatcher; Vulkan stays true). Always sent explicitly; the installer writes it as chosen.
+        // Per-game GUI choice. Defaults to auto (respects OptiScaler CheckQuirks & OptiPatcher; Vulkan stays true)
+        // unless launcher-overrides.json requests full spoofing by default (openRrFullSpoofExes).
+        // Explicit user choices in _openRrSpoofByGame always win and are sent explicitly to the installer.
         string GetOpenRrSpoof(GameInfo game)
         {
             string mode;
-            return game!=null&&!string.IsNullOrEmpty(game.Id)&&_openRrSpoofByGame.TryGetValue(game.Id,out mode)?mode:"auto";
+            if (game != null && !string.IsNullOrEmpty(game.Id) && _openRrSpoofByGame.TryGetValue(game.Id, out mode))
+                return mode;
+            if (game != null && _recommendations != null && _recommendations.ShouldDefaultOpenRrFullSpoof(game))
+                return "full";
+            return "auto";
         }
         void RememberProxyChoice()
         {

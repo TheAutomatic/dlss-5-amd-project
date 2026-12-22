@@ -2349,6 +2349,82 @@ class TestAddons(unittest.TestCase):
             self.assertEqual(library.ini_value(doom_ini_full, "Spoofing", "Vulkan"), "true")
             self.assertEqual(library.ini_value(doom_ini_full, "Spoofing", "VulkanExtensionSpoofing"), "true")
 
+    def test_openrr_full_spoof_default(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            exes = addons.load_openrr_full_spoof_exes()
+            self.assertIn("CrimsonDesert.exe", exes)
+
+            g_cd = root / "CrimsonDesert"
+            g_cd.mkdir()
+            (g_cd / "CrimsonDesert.exe").write_bytes(b"MZ")
+            self.assertEqual(addons.find_openrr_full_spoof_exe(g_cd), "CrimsonDesert.exe")
+
+            g_cd_lower = root / "CrimsonDesertLower"
+            g_cd_lower.mkdir()
+            (g_cd_lower / "crimsondesert.exe").write_bytes(b"MZ")
+            self.assertEqual(addons.find_openrr_full_spoof_exe(g_cd_lower), "crimsondesert.exe")
+
+            g_other = root / "Other"
+            g_other.mkdir()
+            (g_other / "Cyberpunk2077.exe").write_bytes(b"MZ")
+            self.assertIsNone(addons.find_openrr_full_spoof_exe(g_other))
+
+            # Fast-path via exe_name skips directory scanning.
+            self.assertEqual(
+                addons.find_openrr_full_spoof_exe(None, exe_name="crimsondesert.exe"),
+                "crimsondesert.exe",
+            )
+            self.assertIsNone(
+                addons.find_openrr_full_spoof_exe(g_cd, exe_name="Cyberpunk2077.exe"),
+            )
+
+            # Package-bundled launcher-overrides.json takes precedence (including explicit empty list).
+            pkg_root = root / "pkg"
+            pkg_root.mkdir()
+            (pkg_root / "launcher-overrides.json").write_text(
+                json.dumps({"schema": 1, "revision": 2026122301, "openRrFullSpoofExes": ["CustomSpoofGame.exe"]}),
+                encoding="utf-8",
+            )
+            (g_other / "CustomSpoofGame.exe").write_bytes(b"MZ")
+            self.assertEqual(addons.find_openrr_full_spoof_exe(g_other, pkg_root), "CustomSpoofGame.exe")
+            self.assertIsNone(addons.find_openrr_full_spoof_exe(g_cd, pkg_root))
+
+            (pkg_root / "launcher-overrides.json").write_text(
+                json.dumps({"schema": 1, "revision": 2026122302, "openRrFullSpoofExes": []}),
+                encoding="utf-8",
+            )
+            self.assertIsNone(addons.find_openrr_full_spoof_exe(g_other, pkg_root))
+            self.assertIsNone(addons.find_openrr_full_spoof_exe(g_cd, pkg_root))
+
+            # server.App.public_game exposes defaultOpenrrSpoof for the web UI.
+            app = App(Package(None), State(root / "state.json"), home=root)
+            self.assertEqual(
+                app.public_game({
+                    "id": "steam:1", "source": "steam", "name": "Crimson Desert",
+                    "folder": str(g_cd), "installDir": str(g_cd), "exe": "CrimsonDesert.exe",
+                    "status": {"installed": False, "openrr": False, "openrrSpoof": "auto"},
+                })["defaultOpenrrSpoof"],
+                "full",
+            )
+            self.assertEqual(
+                app.public_game({
+                    "id": "steam:2", "source": "steam", "name": "Cyberpunk 2077",
+                    "folder": str(g_other), "installDir": str(g_other), "exe": "Cyberpunk2077.exe",
+                    "status": {"installed": False, "openrr": False, "openrrSpoof": "auto"},
+                })["defaultOpenrrSpoof"],
+                "auto",
+            )
+            # Fallback to folder scan when exe is absent.
+            self.assertEqual(
+                app.public_game({
+                    "id": "steam:3", "source": "steam", "name": "Crimson Desert",
+                    "folder": str(g_cd), "installDir": str(g_cd),
+                    "status": {"installed": False, "openrr": False, "openrrSpoof": "auto"},
+                })["defaultOpenrrSpoof"],
+                "full",
+            )
+
     def test_has_native_dlssd_ignores_plugin_dirs(self):
         with tempfile.TemporaryDirectory() as td:
             game = Path(td) / "Game"

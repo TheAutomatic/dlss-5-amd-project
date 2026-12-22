@@ -1,9 +1,10 @@
 {
   "schema": 1,
-  "revision": 2026121401,
-  "reviewed": "2026-12-14",
+  "revision": 2026122301,
+  "reviewed": "2026-12-23",
   "proxies": ["dxgi.dll", "winmm.dll", "d3d12.dll", "winhttp.dll", "wininet.dll", "dbghelp.dll", "version.dll"],
   "openRrVulkanAutoExes": ["TheGreatCircle.exe", "DOOMTheDarkAges.exe"],
+  "openRrFullSpoofExes": ["CrimsonDesert.exe"],
   "profiles": [
     {
       "id": "wuthering-waves",

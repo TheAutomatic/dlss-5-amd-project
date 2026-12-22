@@ -153,6 +153,11 @@ class App:
         out["choices"] = snap["choices"].get(g["id"])
         out["bitsMismatch"] = bool(g.get("exeBits") and g["exeBits"] != self.pkg.bits)
         folder = Path(g["folder"]) if g.get("folder") else None
+        pkg_root = self.pkg.root if self.pkg.ok else None
+        exe_name = g.get("exe")
+        out["defaultOpenrrSpoof"] = "full" if (
+            (folder or exe_name) and addons.find_openrr_full_spoof_exe(folder, pkg_root, exe_name=exe_name)
+        ) else "auto"
         out["hasDlssnrIni"] = bool(folder and (folder / "dlssnr-amd.ini").is_file())
         out["presetCategory"] = presets.detect_category(g, overlay_path=self.updates.active_presets_overlay_path())
         out["dlssnrModels"] = [

@@ -387,6 +387,7 @@ namespace OptScalerNR.Launcher
                 _openRrImportButton.IsEnabled = PresentationIdle;
             }
             bool isRtxMc = IsRtxRemixMinecraftSelected();
+            bool defaultFullSpoof = !isRtxMc && _recommendations != null && _recommendations.ShouldDefaultOpenRrFullSpoof(_selectedGame);
             bool forceFullSpoof = !isRtxMc && GetOpenRrSpoof(_selectedGame) == "full";
             _decisions.OpenRrSpoof = forceFullSpoof ? "full" : "auto";
             if (_openRrAutoSpoofToggle != null)
@@ -397,7 +398,10 @@ namespace OptScalerNR.Launcher
                 _selectingOpenRrSpoof = true;
                 try { _openRrAutoSpoofToggle.IsChecked = forceFullSpoof; }
                 finally { _selectingOpenRrSpoof = false; }
-                _openRrAutoSpoofToggle.ToolTip = L(
+                var defaultFullPrefix = defaultFullSpoof
+                    ? L("此游戏已由兼容规则默认勾选强制全局伪装（可手动取消）。\n", "Pre-checked by compatibility rules for this game (you can uncheck it).\n")
+                    : "";
+                _openRrAutoSpoofToggle.ToolTip = defaultFullPrefix + L(
                     "默认关闭（推荐）：[Spoofing] Dxgi 设为 auto，Vulkan 默认 true（《夺宝奇兵》《DOOM：黑暗时代》等 idTech 光追游戏自动豁免为 Vulkan=auto，交由 OptiScaler CheckQuirks 处理），VulkanExtensionSpoofing=true。仅当某游戏默认下无法显示光线重建选项时再勾选强开 Dxgi=true + Vulkan=true。",
                     "Off by default (recommended): sets [Spoofing] Dxgi=auto, Vulkan=true (idTech RT titles such as TheGreatCircle.exe and DOOMTheDarkAges.exe auto-exempt to Vulkan=auto for OptiScaler CheckQuirks), and VulkanExtensionSpoofing=true. Check only if a game fails to expose Ray Reconstruction under auto (forces Dxgi=true + Vulkan=true).");
             }

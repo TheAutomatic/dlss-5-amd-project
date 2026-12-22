@@ -29,11 +29,11 @@
     "minLauncherVersion": "2.1.1-alpha4"
   },
   "launcherOverrides": {
-    "revision": 2026121401,
-    "updated": "2026-12-14",
+    "revision": 2026122301,
+    "updated": "2026-12-23",
     "count": 9,
     "url": "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/compatibility/launcher-overrides.json",
-    "sha256": "daf839f6e821d222fe69e3c02dd207e37c8e4e384f50c503bbab333f6fbc7589",
+    "sha256": "ae670496799b1c84f2cd0c64c789b168f5f57d1624501ded28dcffe8aa6a3236",
     "minLauncherVersion": "2.1.1-alpha4"
   },
   "presetsOverlay": {

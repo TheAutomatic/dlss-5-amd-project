@@ -173,6 +173,7 @@ static class LauncherSmoke
             }
             var type = asm.GetType("OptScalerNR.Launcher.MainController", true);
             CheckPreferences(type, args[1]);
+            CheckOpenRrFullSpoofOverrides(asm, args[1]);
             var classify = type.GetMethod("ClassifyGpu", BindingFlags.Static | BindingFlags.NonPublic);
             foreach (var sample in new[] {
                 new[] { "AMD Radeon RX 9070 XT", "Rdna4" }, new[] { "AMD Radeon RX 7900 XTX", "Rdna3" },
@@ -196,11 +197,15 @@ static class LauncherSmoke
             WaitForInspection();
 
             var list = (ListBox)Find("GameList");
+            CheckOpenRrFullSpoofController(asm);
             if (args.Length > 3 && args[3] == "community-links") {
                 Invoke("SetTheme", "light");
                 Invoke("SetLanguage", "zh");
                 ((Button)Find("SettingsTab")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(150);
                 Shot("community-links-light-zh", false);
+                return FinishSmoke();
+            }
+            if (args.Length > 3 && args[3] == "openrr-spoof") {
                 return FinishSmoke();
             }
             if (args.Length > 3 && args[3] == "community-presets") {
@@ -1984,6 +1989,91 @@ static class LauncherSmoke
         ((Button)Find("SettingsTab")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(150);
         Shot("community-links-light-zh", false);
         ((Button)Find("SettingsCloseButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
+    static void CheckOpenRrFullSpoofOverrides(Assembly asm, string settingsRoot)
+    {
+        var recType = asm.GetType("OptScalerNR.Launcher.ProxyRecommendations", true);
+        var gameType = asm.GetType("OptScalerNR.Launcher.GameInfo", true);
+        var tempDir = Path.Combine(Path.GetFullPath(settingsRoot), "openrr-spoof-smoke-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try {
+            var rec = Activator.CreateInstance(recType, new object[] { tempDir });
+            var shouldFull = recType.GetMethod("ShouldDefaultOpenRrFullSpoof", new[] { gameType });
+            var applyOv = recType.GetMethod("ApplyOverridesPayload", new[] { typeof(byte[]) });
+            var revProp = recType.GetProperty("EmbeddedOverrideRevision");
+            var baseRev = (long)revProp.GetValue(null, null);
+
+            Func<string, object> makeGame = delegate(string exe) {
+                var g = Activator.CreateInstance(gameType);
+                gameType.GetField("Id").SetValue(g, "smoke:" + exe);
+                gameType.GetField("Exe").SetValue(g, @"C:\Games\Test\" + exe);
+                return g;
+            };
+
+            Check((bool)shouldFull.Invoke(rec, new object[] { makeGame("CrimsonDesert.exe") }),
+                "CrimsonDesert.exe defaults to OpenRR full spoofing");
+            Check((bool)shouldFull.Invoke(rec, new object[] { makeGame("crimsondesert.exe") }),
+                "crimsondesert.exe matches case-insensitively");
+            Check(!(bool)shouldFull.Invoke(rec, new object[] { makeGame("Cyberpunk2077.exe") }),
+                "Cyberpunk2077.exe stays on OpenRR auto spoofing");
+
+            var customJson = "{\"schema\":1,\"revision\":" + (baseRev + 1) +
+                ",\"reviewed\":\"2026-12-23\",\"proxies\":[\"dxgi.dll\",\"winmm.dll\",\"d3d12.dll\",\"winhttp.dll\",\"wininet.dll\",\"dbghelp.dll\",\"version.dll\"],\"openRrFullSpoofExes\":[\"CustomSpoofGame.exe\"],\"profiles\":[]}";
+            var res = (string)applyOv.Invoke(rec, new object[] { System.Text.Encoding.UTF8.GetBytes(customJson) });
+            Check(res.StartsWith("updated:", StringComparison.Ordinal), "ApplyOverridesPayload accepts custom openRrFullSpoofExes: " + res);
+            Check((bool)shouldFull.Invoke(rec, new object[] { makeGame("CustomSpoofGame.exe") }),
+                "hot-updated openRrFullSpoofExes enables CustomSpoofGame.exe");
+            Check(!(bool)shouldFull.Invoke(rec, new object[] { makeGame("CrimsonDesert.exe") }),
+                "hot-updated openRrFullSpoofExes replaces embedded list");
+
+            var emptyJson = "{\"schema\":1,\"revision\":" + (baseRev + 2) +
+                ",\"reviewed\":\"2026-12-23\",\"proxies\":[\"dxgi.dll\",\"winmm.dll\",\"d3d12.dll\",\"winhttp.dll\",\"wininet.dll\",\"dbghelp.dll\",\"version.dll\"],\"openRrFullSpoofExes\":[],\"profiles\":[]}";
+            applyOv.Invoke(rec, new object[] { System.Text.Encoding.UTF8.GetBytes(emptyJson) });
+            Check(!(bool)shouldFull.Invoke(rec, new object[] { makeGame("CustomSpoofGame.exe") }),
+                "explicit empty openRrFullSpoofExes disables defaults");
+
+            foreach (var badExe in new[] { "../bad.exe", "not_an_exe" }) {
+                var badJson = "{\"schema\":1,\"revision\":" + (baseRev + 3) +
+                    ",\"reviewed\":\"2026-12-23\",\"proxies\":[\"dxgi.dll\",\"winmm.dll\",\"d3d12.dll\",\"winhttp.dll\",\"wininet.dll\",\"dbghelp.dll\",\"version.dll\"],\"openRrFullSpoofExes\":[\"" + badExe + "\"],\"profiles\":[]}";
+                bool threwInvalid = false;
+                try {
+                    applyOv.Invoke(rec, new object[] { System.Text.Encoding.UTF8.GetBytes(badJson) });
+                } catch (TargetInvocationException tie) {
+                    threwInvalid = tie.InnerException is InvalidDataException;
+                }
+                Check(threwInvalid, "invalid openRrFullSpoofExes entry throws InvalidDataException: " + badExe);
+            }
+        } finally {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    static void CheckOpenRrFullSpoofController(Assembly asm)
+    {
+        var gameType = asm.GetType("OptScalerNR.Launcher.GameInfo", true);
+        var getSpoof = _controller.GetType().GetMethod("GetOpenRrSpoof", BindingFlags.Instance | BindingFlags.NonPublic);
+        var map = (Dictionary<string, string>)Member(_controller, "_openRrSpoofByGame");
+        var gCd = Activator.CreateInstance(gameType);
+        gameType.GetField("Id").SetValue(gCd, "smoke-crimsondesert");
+        gameType.GetField("Exe").SetValue(gCd, @"C:\Games\CrimsonDesert\CrimsonDesert.exe");
+        var gOther = Activator.CreateInstance(gameType);
+        gameType.GetField("Id").SetValue(gOther, "smoke-cyberpunk");
+        gameType.GetField("Exe").SetValue(gOther, @"C:\Games\Cyberpunk\Cyberpunk2077.exe");
+        try {
+            map.Remove("smoke-crimsondesert");
+            map.Remove("smoke-cyberpunk");
+            Check((string)getSpoof.Invoke(_controller, new object[] { gCd }) == "full",
+                "GetOpenRrSpoof defaults to full for CrimsonDesert.exe");
+            Check((string)getSpoof.Invoke(_controller, new object[] { gOther }) == "auto",
+                "GetOpenRrSpoof defaults to auto for Cyberpunk2077.exe");
+            map["smoke-crimsondesert"] = "auto";
+            Check((string)getSpoof.Invoke(_controller, new object[] { gCd }) == "auto",
+                "GetOpenRrSpoof honors explicit user auto override for CrimsonDesert.exe");
+        } finally {
+            map.Remove("smoke-crimsondesert");
+            map.Remove("smoke-cyberpunk");
+        }
     }
 
     static void CheckCommunityPresets(Assembly asm)

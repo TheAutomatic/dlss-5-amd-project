@@ -30,10 +30,12 @@ from .package import Package
 MANIFEST = "dlssnr-amd-install.txt"
 BACKUP_DIR = "dlssnr-amd-backup"
 _DEFAULT_OPENRR_VULKAN_AUTO_EXES = ("TheGreatCircle.exe", "DOOMTheDarkAges.exe")
+_DEFAULT_OPENRR_FULL_SPOOF_EXES = ("CrimsonDesert.exe",)
+_OVERRIDE_JSON_CACHE: dict[str, tuple[int, int, dict]] = {}
 
 
-def load_openrr_vulkan_auto_exes(pkg_root: Optional[Path] = None) -> tuple[str, ...]:
-    """Read ``openRrVulkanAutoExes`` from shared ``launcher-overrides.json``, with built-in fallback."""
+def _load_override_exe_list(key: str, default: tuple[str, ...], pkg_root: Optional[Path] = None) -> tuple[str, ...]:
+    """Read an exe-name list from shared ``launcher-overrides.json``, with built-in fallback."""
     candidates: list[Path] = []
     if pkg_root is not None:
         candidates.append(Path(pkg_root) / "launcher-overrides.json")
@@ -44,36 +46,81 @@ def load_openrr_vulkan_auto_exes(pkg_root: Optional[Path] = None) -> tuple[str, 
     except IndexError:
         pass
     for path in candidates:
-        if not path.is_file():
-            continue
         try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            st = path.stat()
+        except OSError:
             continue
-        if isinstance(doc, dict) and isinstance(doc.get("openRrVulkanAutoExes"), list):
+        cache_key = str(path)
+        cached = _OVERRIDE_JSON_CACHE.get(cache_key)
+        if cached is not None and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+            doc = cached[2]
+        else:
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(doc, dict):
+                continue
+            _OVERRIDE_JSON_CACHE[cache_key] = (st.st_mtime_ns, st.st_size, doc)
+        if isinstance(doc.get(key), list):
             out = []
-            for item in doc["openRrVulkanAutoExes"]:
+            for item in doc[key]:
                 if isinstance(item, str):
                     name = item.strip()
                     if name and "/" not in name and "\\" not in name and name.lower().endswith(".exe"):
                         out.append(name)
             return tuple(out)
-    return _DEFAULT_OPENRR_VULKAN_AUTO_EXES
+    return default
 
 
-def find_openrr_vulkan_auto_exempt_exe(game_dir: Path, pkg_root: Optional[Path] = None) -> Optional[str]:
-    """Return the matched exe name if ``game_dir`` contains a Vulkan=auto exempt executable."""
-    exes = load_openrr_vulkan_auto_exes(pkg_root)
+def _find_override_exe(game_dir: Path, exes: tuple[str, ...]) -> Optional[str]:
     if not exes:
         return None
     wanted = {name.casefold() for name in exes}
     try:
-        for entry in os.scandir(game_dir):
-            if entry.is_file() and entry.name.casefold() in wanted:
-                return entry.name
+        with os.scandir(game_dir) as it:
+            for entry in it:
+                if entry.is_file() and entry.name.casefold() in wanted:
+                    return entry.name
     except OSError:
         return None
     return None
+
+
+def load_openrr_vulkan_auto_exes(pkg_root: Optional[Path] = None) -> tuple[str, ...]:
+    """Read ``openRrVulkanAutoExes`` from shared ``launcher-overrides.json``, with built-in fallback."""
+    return _load_override_exe_list("openRrVulkanAutoExes", _DEFAULT_OPENRR_VULKAN_AUTO_EXES, pkg_root)
+
+
+def find_openrr_vulkan_auto_exempt_exe(game_dir: Path, pkg_root: Optional[Path] = None) -> Optional[str]:
+    """Return the matched exe name if ``game_dir`` contains a Vulkan=auto exempt executable."""
+    return _find_override_exe(game_dir, load_openrr_vulkan_auto_exes(pkg_root))
+
+
+def load_openrr_full_spoof_exes(pkg_root: Optional[Path] = None) -> tuple[str, ...]:
+    """Read ``openRrFullSpoofExes`` from shared ``launcher-overrides.json``, with built-in fallback."""
+    return _load_override_exe_list("openRrFullSpoofExes", _DEFAULT_OPENRR_FULL_SPOOF_EXES, pkg_root)
+
+
+def find_openrr_full_spoof_exe(
+    game_dir: Optional[Path],
+    pkg_root: Optional[Path] = None,
+    exe_name: Optional[str] = None,
+) -> Optional[str]:
+    """Return the matched exe name if the game defaults to OpenRR full GPU spoofing.
+
+    When ``exe_name`` is supplied, match it directly without scanning ``game_dir``.
+    """
+    exes = load_openrr_full_spoof_exes(pkg_root)
+    if not exes:
+        return None
+    if exe_name:
+        wanted = {name.casefold() for name in exes}
+        leaf = os.path.basename(exe_name)
+        return leaf if leaf.casefold() in wanted else None
+    if game_dir is None:
+        return None
+    return _find_override_exe(game_dir, exes)
 
 
 def is_pe64_bytes(data: bytes) -> bool:
