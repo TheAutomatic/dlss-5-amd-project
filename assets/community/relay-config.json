@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "inboxRepo": "TheAutomatic/RedOtter-Community-Inbox",
+  "inboxBranch": "main",
+  "inboxSubmissionsDir": "submissions",
+  "relayEndpoint": "https://nr.klang.top",
+  "healthPath": "/health",
+  "mirrorIndexUrl": "",
+  "maxConsecutiveFailures": 3,
+  "consecutiveFailures": 0,
+  "maxNewPresetsPerSync": 50
+}

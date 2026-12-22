@@ -1,0 +1,613 @@
+#!/usr/bin/env python3
+"""Sync assets/community/presets.json from private GitHub inbox and run relay health watchdog (Python 3 stdlib only).
+
+Control-plane pipeline for RedOtter community presets:
+- Ingests preset submissions from a checked-out private GitHub inbox repo (`--inbox-dir`, e.g.
+  `TheAutomatic/RedOtter-Community-Inbox` -> `submissions/**/*.json`), completely decoupled from
+  the live relay endpoint so zero GitHub API rate limits apply and relay downtime never blocks archiving.
+- Validates every MZ4/MZ5 share code (CRC-16/CCITT-FALSE, payload structure, GameTag match, empty Note),
+  sanitizes display strings, enforces the tag catalog in `assets/community/tags.json`,
+  unifies exe grouping / canonical game display names via `assets/community/game-aliases.json`,
+  and strips moderated entries via `assets/community/blocklist.json`.
+- Records `versions` (`launcher`, `dlssnr`, optional `cameraFilters`) and reserves `kind` for future
+  CameraFilters / multi-plugin preset compatibility.
+- Independently probes `relayEndpoint + healthPath` (HTTPS port 443) and automatically trips/recovers
+  `manifest.json` (`communityPresets.relayEndpoint`).
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import datetime as dt
+import hashlib
+import json
+import re
+import sys
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any, Optional
+
+REPO_OWNER = "TheAutomatic"
+REPO_NAME = "dlss-5-amd-project"
+CANONICAL_INDEX_URL = (
+    f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}/v2.0/assets/community/presets.json"
+)
+CANONICAL_TAGS_URL = (
+    f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}/v2.0/assets/community/tags.json"
+)
+USER_AGENT = "RedOtter-CommunityPresetsSync/1.0"
+MAX_FILE_BYTES = 1 * 1024 * 1024
+MAX_CODE_CHARS = 65536
+HTTP_TIMEOUT_SEC = 15
+
+SUPPORTED_KINDS = frozenset({"dlssnr-mz5"})
+DEFAULT_ALLOWED_TAGS = frozenset({
+    "balanced",
+    "quality",
+    "performance",
+    "natural",
+    "vivid",
+    "warm",
+    "cool",
+    "cinematic",
+    "low-light",
+    "shadow-lift",
+    "high-contrast",
+    "dehaze",
+    "hdr",
+    "sharp",
+    "soft",
+    "realistic",
+    "anime",
+    "other",
+})
+MZ_PREFIX_RE = re.compile(r"^MZ([1-9]\d*):")
+HEX4_RE = re.compile(r"^[0-9A-Fa-f]{4}$")
+
+
+class ValidationError(ValueError):
+    """Raised when a preset submission fails schema or MZ5 validation."""
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"Redirect blocked: {msg}", headers, fp)
+
+
+def utc_now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def crc16_ccitt(payload: str) -> int:
+    crc = 0xFFFF
+    for b in payload.encode("utf-8"):
+        crc ^= b << 8
+        for _ in range(8):
+            if crc & 0x8000:
+                crc = ((crc << 1) ^ 0x1021) & 0xFFFF
+            else:
+                crc = (crc << 1) & 0xFFFF
+    return crc
+
+
+def unescape_field(value: str) -> str:
+    if not value:
+        return ""
+    return value.replace("~3B", ";").replace("~7C", "|").replace("~7E", "~")
+
+
+def sanitize_text(value: Any, max_len: int) -> str:
+    if not isinstance(value, str):
+        return ""
+    cleaned_chars = []
+    for ch in value:
+        cat = unicodedata.category(ch)
+        if cat in ("Cc", "Cf"):
+            if ch in ("\t", "\r", "\n"):
+                cleaned_chars.append(" ")
+            continue
+        cleaned_chars.append(ch)
+    normalized = re.sub(r"\s+", " ", "".join(cleaned_chars)).strip()
+    if len(normalized) > max_len:
+        normalized = normalized[:max_len].rstrip()
+    return normalized
+
+
+def normalize_game_tag(game: str) -> str:
+    text = sanitize_text(game, 80)
+    if not text:
+        return ""
+    text = text.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if text.lower().endswith(".exe"):
+        text = text[:-4]
+    return text
+
+
+def load_allowed_tags(tags_doc: Optional[dict[str, Any]]) -> tuple[frozenset[str], int]:
+    if not isinstance(tags_doc, dict) or not isinstance(tags_doc.get("groups"), list):
+        return DEFAULT_ALLOWED_TAGS, 3
+    ids: set[str] = set()
+    for group in tags_doc["groups"]:
+        if not isinstance(group, dict) or not isinstance(group.get("tags"), list):
+            continue
+        for item in group["tags"]:
+            if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"].strip():
+                ids.add(item["id"].strip().lower())
+    max_tags = int(tags_doc.get("maxTagsPerPreset", 3))
+    if max_tags < 1 or max_tags > 10:
+        max_tags = 3
+    return (frozenset(ids) if ids else DEFAULT_ALLOWED_TAGS), max_tags
+
+
+def sanitize_tags(raw: Any, allowed_tags: frozenset[str] = DEFAULT_ALLOWED_TAGS, max_tags: int = 3) -> list[str]:
+    if isinstance(raw, str):
+        items = [part.strip().lower() for part in re.split(r"[,;\s]+", raw) if part.strip()]
+    elif isinstance(raw, list):
+        items = [str(part).strip().lower() for part in raw if isinstance(part, str)]
+    else:
+        return []
+    result: list[str] = []
+    for tag in items:
+        if tag in allowed_tags and tag not in result:
+            result.append(tag)
+            if len(result) >= max_tags:
+                break
+    return result
+
+
+def sanitize_memory_gb(raw: Any) -> int:
+    if isinstance(raw, bool):
+        return 0
+    if isinstance(raw, (int, float)):
+        val = int(round(raw))
+    elif isinstance(raw, str):
+        m = re.search(r"\d+", raw)
+        val = int(m.group(0)) if m else 0
+    else:
+        return 0
+    return val if 0 < val <= 4096 else 0
+
+
+def sanitize_versions(raw: dict[str, Any]) -> tuple[str, dict[str, str]]:
+    """Extract normalized component versions (`launcher`, `dlssnr`, optional `cameraFilters`)."""
+    ver_obj = raw.get("versions") if isinstance(raw.get("versions"), dict) else {}
+    launcher = sanitize_text(ver_obj.get("launcher") or raw.get("launcherVersion", ""), 40)
+    dlssnr = sanitize_text(ver_obj.get("dlssnr") or raw.get("dlssnrVersion", ""), 40)
+    camera_filters = sanitize_text(ver_obj.get("cameraFilters") or raw.get("cameraFiltersVersion", ""), 40)
+    versions: dict[str, str] = {}
+    if launcher:
+        versions["launcher"] = launcher
+    if dlssnr:
+        versions["dlssnr"] = dlssnr
+    if camera_filters:
+        versions["cameraFilters"] = camera_filters
+    return launcher, versions
+
+
+def validate_https_endpoint(url: str, *, allow_empty: bool = True) -> str:
+    text = (url or "").strip().rstrip("/")
+    if not text:
+        if allow_empty:
+            return ""
+        raise ValidationError("Empty endpoint URL")
+    parsed = urllib.parse.urlparse(text)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValidationError(f"Endpoint must be a clean HTTPS URL: {url}")
+    if parsed.port not in (None, 443):
+        raise ValidationError(f"Relay endpoint must use standard HTTPS port 443: {url}")
+    if parsed.query or parsed.fragment:
+        raise ValidationError(f"Endpoint must not contain query or fragment: {url}")
+    return text
+
+
+def validate_share_code(code: str, expected_game: str) -> tuple[str, str]:
+    """Validate an MZ4/MZ5 share code and return (normalized_code, decoded_game_tag)."""
+    if not isinstance(code, str):
+        raise ValidationError("Share code must be a string")
+    text = code.strip()
+    if not text or len(text) > MAX_CODE_CHARS:
+        raise ValidationError("Share code is empty or exceeds maximum length")
+    m = MZ_PREFIX_RE.match(text)
+    if not m:
+        raise ValidationError("Missing MZ version prefix")
+    version = int(m.group(1))
+    if version not in (4, 5):
+        raise ValidationError(f"Unsupported MZ version: {version}")
+
+    end = text.rfind(";")
+    if end < 4 or len(text) != end + 5:
+        raise ValidationError("Invalid CRC trailer format")
+    crc_hex = text[end + 1 :]
+    if not HEX4_RE.match(crc_hex):
+        raise ValidationError("Invalid CRC hex digits")
+    payload = text[len(m.group(0)) : end]
+    if crc16_ccitt(payload) != int(crc_hex, 16):
+        raise ValidationError("Share code CRC mismatch")
+
+    parts = payload.split("|", 3)
+    if len(parts) != 4 or parts[0] != "1":
+        raise ValidationError("Invalid MZ payload schema version")
+    game_tag = unescape_field(parts[1])
+    note = unescape_field(parts[2])
+    if note:
+        raise ValidationError("Community preset share codes must not include embedded notes")
+    if not game_tag:
+        raise ValidationError("Share code is missing game tag")
+    if expected_game and game_tag.lower() != expected_game.lower():
+        raise ValidationError(f"Game tag mismatch: expected '{expected_game}', got '{game_tag}'")
+
+    try:
+        raw_bytes = base64.b64decode(parts[3], validate=True)
+        decoded_text = raw_bytes.decode("utf-8", errors="strict")
+    except Exception as exc:
+        raise ValidationError(f"Invalid base64/UTF-8 payload: {exc}") from exc
+
+    for line in decoded_text.split("\n"):
+        if not line:
+            continue
+        cols = line.split("\t")
+        if len(cols) != 4:
+            raise ValidationError("Malformed TSV entry in share code")
+        kind = cols[0]
+        if kind == "G":
+            if not cols[1] or not cols[2] or not cols[3]:
+                raise ValidationError("Empty global entry column")
+        elif kind == "L":
+            if not cols[1].isdigit() or int(cols[1]) <= 0 or not cols[2] or not cols[3]:
+                raise ValidationError("Invalid layer entry in share code")
+        else:
+            raise ValidationError(f"Unknown entry kind: {kind}")
+
+    return text, game_tag
+
+
+def code_sha256(code: str) -> str:
+    return hashlib.sha256(code.strip().encode("utf-8")).hexdigest()
+
+
+def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any]]) -> None:
+    """Apply canonical exe grouping & unified display name from game-aliases.json."""
+    if not isinstance(aliases_doc, dict) or not isinstance(aliases_doc.get("aliases"), dict):
+        return
+    lookup = {k.lower(): v for k, v in aliases_doc["aliases"].items() if isinstance(k, str) and isinstance(v, dict)}
+    raw_exe = normalize_game_tag(str(record.get("exe") or record.get("game") or ""))
+    if not raw_exe:
+        return
+    record["exe"] = raw_exe
+    rule = lookup.get(raw_exe.lower())
+    if not rule:
+        return
+    canonical = normalize_game_tag(str(rule.get("canonicalExe") or raw_exe))
+    if canonical:
+        record["game"] = canonical
+    display = sanitize_text(rule.get("displayName", ""), 120)
+    if display:
+        record["gameName"] = display
+    display_zh = sanitize_text(rule.get("displayNameZh", ""), 120)
+    display_en = sanitize_text(rule.get("displayNameEn", ""), 120)
+    if display_zh:
+        record["gameNameZh"] = display_zh
+    if display_en:
+        record["gameNameEn"] = display_en
+
+
+def normalize_candidate(
+    raw: dict[str, Any],
+    source: str,
+    *,
+    allowed_tags: frozenset[str] = DEFAULT_ALLOWED_TAGS,
+    max_tags: int = 3,
+) -> dict[str, Any]:
+    """Validate and normalize a preset submission from the private inbox."""
+    kind = sanitize_text(raw.get("kind") or "dlssnr-mz5", 32).lower()
+    if kind not in SUPPORTED_KINDS:
+        raise ValidationError(f"Unsupported preset kind: {kind}")
+
+    game = normalize_game_tag(raw.get("exe") or raw.get("game", ""))
+    code, decoded_game = validate_share_code(raw.get("code", ""), game)
+    exe = decoded_game
+    game_name = sanitize_text(raw.get("gameName", ""), 120) or exe
+    created_at = sanitize_text(raw.get("createdAt", ""), 40) or utc_now_iso()
+    launcher_version, versions = sanitize_versions(raw)
+    tags = sanitize_tags(raw.get("tags"), allowed_tags=allowed_tags, max_tags=max_tags)
+
+    hw_raw = raw.get("hardware") if isinstance(raw.get("hardware"), dict) else {}
+    hardware = {
+        "cpu": sanitize_text(hw_raw.get("cpu", ""), 120),
+        "gpu": sanitize_text(hw_raw.get("gpu", ""), 240),
+        "memoryGb": sanitize_memory_gb(hw_raw.get("memoryGb", 0)),
+    }
+    # Never trust untrusted external useCount from inbox submissions (prevents ranking spoofing).
+    use_count = 0
+
+    entry: dict[str, Any] = {
+        "kind": kind,
+        "exe": exe,
+        "game": exe,
+        "gameName": game_name,
+        "code": code,
+        "createdAt": created_at,
+        "hardware": hardware,
+        "tags": tags,
+        "launcherVersion": launcher_version,
+        "versions": versions,
+        "useCount": use_count,
+        "source": source,
+    }
+    if "relayId" in raw and isinstance(raw["relayId"], str) and raw["relayId"]:
+        entry["relayId"] = raw["relayId"]
+    return entry
+
+
+def load_inbox_candidates(
+    inbox_dir: Path,
+    submissions_subdir: str = "submissions",
+    *,
+    allowed_tags: frozenset[str] = DEFAULT_ALLOWED_TAGS,
+    max_tags: int = 3,
+) -> list[dict[str, Any]]:
+    """Read and validate submission JSON files from a checked-out private inbox directory."""
+    target = inbox_dir / submissions_subdir
+    if not target.is_dir():
+        return []
+    candidates: list[dict[str, Any]] = []
+    for path in sorted(target.rglob("*.json")):
+        try:
+            if path.stat().st_size > MAX_FILE_BYTES:
+                print(f"[skip] inbox file too large: {path.name}", file=sys.stderr)
+                continue
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            print(f"[skip] unreadable inbox file {path.name}: {exc}", file=sys.stderr)
+            continue
+
+        rel_id = path.relative_to(target).as_posix()
+        items = payload.get("presets") if isinstance(payload, dict) and isinstance(payload.get("presets"), list) else [payload]
+        for idx, item in enumerate(items):
+            if not isinstance(item, dict):
+                continue
+            raw = dict(item)
+            if not raw.get("relayId"):
+                raw["relayId"] = str(item.get("id") or (rel_id if len(items) == 1 else f"{rel_id}#{idx}"))
+            try:
+                candidates.append(normalize_candidate(raw, "inbox", allowed_tags=allowed_tags, max_tags=max_tags))
+            except ValidationError as exc:
+                print(f"[skip] inbox item {raw['relayId']}: {exc}", file=sys.stderr)
+    return candidates
+
+
+def probe_relay_health(relay_cfg: dict[str, Any]) -> Optional[bool]:
+    """Independently probe relayEndpoint + healthPath (HTTPS port 443, HTTP 2xx = healthy)."""
+    endpoint = validate_https_endpoint(relay_cfg.get("relayEndpoint", ""), allow_empty=True)
+    if not endpoint:
+        return None
+    health_path = "/" + str(relay_cfg.get("healthPath") or "/health").lstrip("/")
+    url = endpoint + health_path
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}, method="GET")
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    try:
+        with opener.open(req, timeout=HTTP_TIMEOUT_SEC) as resp:
+            return 200 <= resp.status < 300
+    except Exception as exc:
+        print(f"[relay] health probe failed ({url}): {exc}", file=sys.stderr)
+        return False
+
+
+def merge_presets(
+    existing_doc: dict[str, Any],
+    candidates: list[dict[str, Any]],
+    blocklist: dict[str, Any],
+    aliases_doc: Optional[dict[str, Any]] = None,
+    *,
+    max_new_per_sync: int = 50,
+) -> dict[str, Any]:
+    blocked_ids = set(str(x) for x in blocklist.get("blockedPresetIds", []))
+    blocked_hashes = set(str(x).lower() for x in blocklist.get("blockedCodeSha256", []))
+    blocked_relay_ids = set(str(x) for x in blocklist.get("blockedRelayIds", []))
+
+    existing_presets = existing_doc.get("presets", []) if isinstance(existing_doc, dict) else []
+    next_id = int(existing_doc.get("nextId", 1)) if isinstance(existing_doc, dict) else 1
+    by_key: dict[tuple[str, str], dict[str, Any]] = {}
+
+    for item in existing_presets:
+        if not isinstance(item, dict):
+            continue
+        pid = str(item.get("id", ""))
+        if not pid.isdigit() or int(pid) <= 0:
+            continue
+        next_id = max(next_id, int(pid) + 1)
+        h = code_sha256(str(item.get("code", "")))
+        if pid in blocked_ids or h in blocked_hashes:
+            continue
+        if isinstance(item.get("relayId"), str) and item["relayId"] in blocked_relay_ids:
+            continue
+        record = dict(item)
+        record.setdefault("kind", "dlssnr-mz5")
+        record.setdefault("exe", normalize_game_tag(str(record.get("game", ""))))
+        apply_game_alias(record, aliases_doc)
+        key = (str(record.get("exe", "")).lower(), h)
+        by_key[key] = record
+
+    added_count = 0
+    for cand in candidates:
+        h = code_sha256(cand["code"])
+        if h in blocked_hashes:
+            continue
+        if isinstance(cand.get("relayId"), str) and cand["relayId"] in blocked_relay_ids:
+            continue
+        key = (cand["exe"].lower(), h)
+        existing = by_key.get(key)
+        if existing is not None:
+            # Preserve archived useCount; never allow untrusted inbox entries to inflate it.
+            if cand.get("tags") and not existing.get("tags"):
+                existing["tags"] = cand["tags"]
+            if cand.get("versions"):
+                merged_ver = dict(existing.get("versions") or {})
+                for vk, vv in cand["versions"].items():
+                    if vv and not merged_ver.get(vk):
+                        merged_ver[vk] = vv
+                existing["versions"] = merged_ver
+                if merged_ver.get("launcher") and not existing.get("launcherVersion"):
+                    existing["launcherVersion"] = merged_ver["launcher"]
+            apply_game_alias(existing, aliases_doc)
+            continue
+        if max_new_per_sync > 0 and added_count >= max_new_per_sync:
+            raise ValidationError(
+                f"New preset surge detected: exceeded maxNewPresetsPerSync ({max_new_per_sync}); aborting sync for manual review."
+            )
+        pid = str(next_id)
+        next_id += 1
+        if pid in blocked_ids:
+            continue
+        record = {
+            "id": pid,
+            "kind": cand["kind"],
+            "exe": cand["exe"],
+            "game": cand["game"],
+            "gameName": cand["gameName"],
+            "code": cand["code"],
+            "createdAt": cand["createdAt"],
+            "hardware": cand["hardware"],
+            "tags": cand["tags"],
+            "launcherVersion": cand["launcherVersion"],
+            "versions": cand["versions"],
+            "useCount": 0,
+            "source": cand["source"],
+        }
+        if "relayId" in cand:
+            record["relayId"] = cand["relayId"]
+        apply_game_alias(record, aliases_doc)
+        by_key[key] = record
+        added_count += 1
+
+    ordered = sorted(
+        by_key.values(),
+        key=lambda x: (str(x.get("createdAt", "")), int(x["id"])),
+        reverse=True,
+    )
+    return {
+        "schema": 1,
+        "generated": utc_now_iso(),
+        "nextId": next_id,
+        "presets": ordered,
+    }
+
+
+def update_relay_circuit_breaker(
+    manifest: dict[str, Any],
+    relay_cfg: dict[str, Any],
+    relay_ok: Optional[bool],
+) -> None:
+    cp = manifest.setdefault("communityPresets", {})
+    cp.setdefault("schema", 1)
+    cp.setdefault("enabled", False)
+    cp["tagsUrl"] = CANONICAL_TAGS_URL
+    cp.setdefault("minLauncherVersion", "2.3.3")
+
+    configured_endpoint = validate_https_endpoint(relay_cfg.get("relayEndpoint", ""), allow_empty=True)
+    mirror_url = validate_https_endpoint(relay_cfg.get("mirrorIndexUrl", ""), allow_empty=True)
+    max_failures = max(1, int(relay_cfg.get("maxConsecutiveFailures", 3)))
+
+    if not configured_endpoint:
+        relay_cfg["consecutiveFailures"] = 0
+        cp["relayEndpoint"] = ""
+        cp["relayStatus"] = "disabled"
+        cp["indexUrls"] = [CANONICAL_INDEX_URL]
+        return
+
+    if relay_ok is None:
+        return
+
+    if relay_ok:
+        relay_cfg["consecutiveFailures"] = 0
+        cp["relayEndpoint"] = configured_endpoint
+        cp["relayStatus"] = "healthy"
+        urls = [CANONICAL_INDEX_URL]
+        if mirror_url and mirror_url != CANONICAL_INDEX_URL:
+            urls.insert(0, mirror_url)
+        cp["indexUrls"] = urls
+    else:
+        failures = int(relay_cfg.get("consecutiveFailures", 0)) + 1
+        relay_cfg["consecutiveFailures"] = failures
+        if failures >= max_failures:
+            cp["relayEndpoint"] = ""
+            cp["relayStatus"] = "degraded"
+            cp["indexUrls"] = [CANONICAL_INDEX_URL]
+
+
+def write_json_if_changed(path: Path, data: dict[str, Any], *, ignore_keys: tuple[str, ...] = ()) -> bool:
+    def strip_ignored(obj: Any) -> Any:
+        if isinstance(obj, dict):
+            return {k: v for k, v in obj.items() if k not in ignore_keys}
+        return obj
+
+    if path.exists():
+        old = json.loads(path.read_text(encoding="utf-8"))
+        if strip_ignored(old) == strip_ignored(data):
+            return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return True
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Sync RedOtter community presets SSOT from private inbox and probe relay health.")
+    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--inbox-dir", type=Path, default=None, help="Path to checked-out private inbox repo")
+    parser.add_argument("--dry-run", action="store_true", help="Validate and compute without writing files")
+    parser.add_argument("--skip-inbox", action="store_true", help="Skip reading submissions from inbox")
+    parser.add_argument("--skip-relay-probe", action="store_true", help="Skip independent relay health probe")
+    parser.add_argument("--allow-surge", action="store_true", help="Bypass maxNewPresetsPerSync surge protection")
+    args = parser.parse_args(argv)
+
+    root: Path = args.repo_root
+    presets_path = root / "assets" / "community" / "presets.json"
+    blocklist_path = root / "assets" / "community" / "blocklist.json"
+    aliases_path = root / "assets" / "community" / "game-aliases.json"
+    tags_path = root / "assets" / "community" / "tags.json"
+    relay_cfg_path = root / "assets" / "community" / "relay-config.json"
+    manifest_path = root / "assets" / "updates" / "manifest.json"
+
+    existing_doc = json.loads(presets_path.read_text(encoding="utf-8")) if presets_path.exists() else {}
+    blocklist = json.loads(blocklist_path.read_text(encoding="utf-8")) if blocklist_path.exists() else {}
+    aliases_doc = json.loads(aliases_path.read_text(encoding="utf-8")) if aliases_path.exists() else {}
+    tags_doc = json.loads(tags_path.read_text(encoding="utf-8")) if tags_path.exists() else {}
+    relay_cfg = json.loads(relay_cfg_path.read_text(encoding="utf-8")) if relay_cfg_path.exists() else {}
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    allowed_tags, max_tags = load_allowed_tags(tags_doc)
+
+    candidates: list[dict[str, Any]] = []
+    if not args.skip_inbox and args.inbox_dir is not None and args.inbox_dir.is_dir():
+        subdir = str(relay_cfg.get("inboxSubmissionsDir") or "submissions")
+        candidates.extend(
+            load_inbox_candidates(args.inbox_dir, subdir, allowed_tags=allowed_tags, max_tags=max_tags)
+        )
+
+    relay_ok: Optional[bool] = None
+    if not args.skip_relay_probe:
+        relay_ok = probe_relay_health(relay_cfg)
+
+    max_new = 0 if args.allow_surge else max(1, int(relay_cfg.get("maxNewPresetsPerSync", 50)))
+    merged = merge_presets(existing_doc, candidates, blocklist, aliases_doc, max_new_per_sync=max_new)
+    update_relay_circuit_breaker(manifest, relay_cfg, relay_ok)
+
+    if args.dry_run:
+        print(f"[dry-run] presets={len(merged['presets'])}, relayStatus={manifest['communityPresets'].get('relayStatus')}")
+        return 0
+
+    changed_presets = write_json_if_changed(presets_path, merged, ignore_keys=("generated",))
+    changed_relay = write_json_if_changed(relay_cfg_path, relay_cfg)
+    changed_manifest = write_json_if_changed(manifest_path, manifest)
+    print(
+        f"[sync] presets={len(merged['presets'])} (changed={changed_presets}), "
+        f"relay_cfg_changed={changed_relay}, manifest_changed={changed_manifest}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

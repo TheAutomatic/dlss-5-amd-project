@@ -44,6 +44,17 @@
     "sha256": "3f00c175894901c4628c179230a0d630266f1b3b3206c932582e31cb3b82b278",
     "minLauncherVersion": "2.1.1-alpha5"
   },
+  "communityPresets": {
+    "schema": 1,
+    "enabled": false,
+    "indexUrls": [
+      "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/community/presets.json"
+    ],
+    "tagsUrl": "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/community/tags.json",
+    "relayEndpoint": "https://nr.klang.top",
+    "relayStatus": "healthy",
+    "minLauncherVersion": "2.3.3"
+  },
   "dlssnr": {
     "version": "0.1.1sp7",
     "layoutSchema": 2,

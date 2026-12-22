@@ -1,0 +1,100 @@
+# Automated control plane for RedOtter community presets:
+# - Imports verified submissions from private inbox repo (`TheAutomatic/RedOtter-Community-Inbox`)
+#   via a read-only token (`secrets.COMMUNITY_INBOX_READ_TOKEN`)
+# - Validates MZ4/MZ5 codes, enforces `assets/community/tags.json` & `blocklist.json`,
+#   applies `assets/community/game-aliases.json` exe unification, and writes `assets/community/presets.json`
+# - Independently probes `relayEndpoint + healthPath` and auto-trips/recovers `manifest.json`
+
+name: sync-community-presets
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  repository_dispatch:
+    types: [community-inbox-updated]
+  push:
+    branches: [v2.0]
+    paths:
+      - 'assets/community/blocklist.json'
+      - 'assets/community/game-aliases.json'
+      - 'assets/community/tags.json'
+      - 'assets/community/relay-config.json'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate and preview without committing
+        type: boolean
+        default: false
+
+concurrency:
+  group: sync-community-presets
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout v2.0
+        uses: actions/checkout@v6
+        with:
+          ref: v2.0
+
+      - name: Check private inbox token
+        id: inbox_check
+        env:
+          INBOX_TOKEN: ${{ secrets.COMMUNITY_INBOX_READ_TOKEN }}
+        run: |
+          if [ -n "$INBOX_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout private community inbox (read-only)
+        if: steps.inbox_check.outputs.enabled == 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: TheAutomatic/RedOtter-Community-Inbox
+          path: _inbox
+          token: ${{ secrets.COMMUNITY_INBOX_READ_TOKEN }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Run unit tests
+        run: python3 -B -m unittest discover -s tools/community -p 'test_*.py' -v
+
+      - name: Sync community presets and probe relay health
+        run: |
+          set -euo pipefail
+          extra=()
+          if [ -d "_inbox" ]; then
+            extra+=(--inbox-dir _inbox)
+          fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            extra+=(--dry-run)
+          fi
+          python3 -B tools/community/sync_community_presets.py "${extra[@]}"
+
+      - name: Commit and push updates
+        if: inputs.dry_run != true
+        run: |
+          set -euo pipefail
+          if git diff --quiet assets/community/presets.json assets/community/relay-config.json assets/updates/manifest.json; then
+            echo "No community preset changes; skipping commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/community/presets.json assets/community/relay-config.json assets/updates/manifest.json
+          git commit -m "chore(community): sync community presets index"
+          git pull --rebase origin v2.0
+          git push origin HEAD:v2.0
