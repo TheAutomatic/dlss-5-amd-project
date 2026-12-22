@@ -45,6 +45,7 @@ $cs = @(
     'DialogTheme.cs', 'FolderGameScanner.cs', 'ProxyRecommendations.cs',
     'MainController.Library.cs', 'MainController.Recommendations.cs', 'MainController.Modes.cs', 'LauncherTheme.cs', 'MainController.Presentation.cs',
     'MainController.Profiles.cs', 'BuiltInAsiPresets.cs', 'MainController.ShareCode.cs', 'MainController.Hotkeys.cs', 'MainController.ModelImport.cs', 'MochizukiShareCode.cs', 'ModelDependencyLock.cs', 'MainController.Diagnostics.cs', 'MainController.LogPack.cs', 'RedRtDiagnostics.cs', 'RtLogTriage.cs', 'IniProfiles.cs', 'LocalArtwork.cs',
+    'MainController.CommunityPresets.cs', 'CommunityPresetClient.cs', 'CommunityPresetHardwareReader.cs',
     'MainController.UnlockerPlugin.cs', 'UnlockerPlugin.cs', 'LauncherUpdates.cs', 'MainController.Updates.cs'
 ) | ForEach-Object { Join-Path $src $_ }
 $versionFile = Join-Path $root 'VERSION'
@@ -115,9 +116,19 @@ $refs = @(
     (Join-Path $fw 'System.IO.Compression.FileSystem.dll')
 )
 $win32 = Join-Path $fw 'Microsoft.Build.Tasks.v4.0.dll'
+$mainXamlBytes = [IO.File]::ReadAllBytes((Join-Path $src 'MainWindow.xaml'))
+$packedMainXamlPath = Join-Path $obj 'MainWindow.xaml.gz'
+$packedMainXamlFile = [IO.File]::Create($packedMainXamlPath)
+try {
+    $packedMainXaml = [IO.Compression.GZipStream]::new($packedMainXamlFile, [IO.Compression.CompressionLevel]::Optimal, $true)
+    try { $packedMainXaml.Write($mainXamlBytes, 0, $mainXamlBytes.Length) }
+    finally { $packedMainXaml.Dispose() }
+} finally {
+    $packedMainXamlFile.Dispose()
+}
 $res = @(
     "/resource:`"$(Join-Path $src 'App.xaml')`",OptScalerNR.Launcher.App.xaml",
-    "/resource:`"$(Join-Path $src 'MainWindow.xaml')`",OptScalerNR.Launcher.MainWindow.xaml",
+    "/resource:`"$packedMainXamlPath`",OptScalerNR.Launcher.MainWindow.xaml.gz",
     "/resource:`"$(Join-Path $src 'DialogTheme.xaml')`",OptScalerNR.Launcher.DialogTheme.xaml",
     "/resource:`"$(Join-Path $src 'app.ico')`",OptScalerNR.Launcher.app.ico",
     "/resource:`"$(Join-Path $root 'assets/compatibility/proxy-profiles.json')`",OptScalerNR.Launcher.proxy-profiles.json",

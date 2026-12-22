@@ -73,6 +73,12 @@ Version `2.x` retires custom-patched `OptiScaler.dll` builds in favor of a decou
    - **[☐] Install OptiPatcher (Optional)**: Auto-selected via Wiki and built-in game coverage to unlock native DLSS options in 270+ games.
 5. **One-Click Install**: Click **"Install RedOtter"** (or **"Update RedOtter"**) at the top right to deploy.
 
+#### Windows Style Workshop
+
+When the official update manifest enables community presets, open **Style Workshop** under **Presets** inside the **mochizuki** card (separate from the built-in preset library). Presets appear newest first and are grouped by game. Preview the changes before applying a preset. The launcher backs up your settings before writing the new ones.
+
+For games with a `dlssnr-amd` configuration, **Share Current Settings** previews the game name, RedOtter and component versions, and hardware summary before submitting the game's MZ5 code over HTTPS. Choose up to three tags. Accepted submissions appear after the next successful index sync. Browsing and applying remain available when submissions are paused.
+
 ---
 
 ### Linux / SteamOS (Proton) Graphical Launcher (Experimental)

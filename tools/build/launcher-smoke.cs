@@ -203,6 +203,10 @@ static class LauncherSmoke
                 Shot("community-links-light-zh", false);
                 return FinishSmoke();
             }
+            if (args.Length > 3 && args[3] == "community-presets") {
+                CheckCommunityPresets(asm);
+                return FinishSmoke();
+            }
             if (args.Length > 3 && args[3] == "proxy-modes") {
                 CheckProxyModes(args[1]);
                 return FinishSmoke();
@@ -634,6 +638,7 @@ static class LauncherSmoke
             CheckGameBitness(args[1]);
             CheckHardwareSelection();
             CheckCommunityLinks();
+            CheckCommunityPresets(asm);
             CheckUeBootstrapperAndTriage(args[1]);
             CheckUpdatesCenter();
         }
@@ -1979,6 +1984,98 @@ static class LauncherSmoke
         ((Button)Find("SettingsTab")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(150);
         Shot("community-links-light-zh", false);
         ((Button)Find("SettingsCloseButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
+    static void CheckCommunityPresets(Assembly asm)
+    {
+        const BindingFlags staticMethods = BindingFlags.Static | BindingFlags.NonPublic;
+        var json = asm.GetType("OptScalerNR.Launcher.JsonUtil", true).GetMethod("Read");
+        var updateManager = asm.GetType("OptScalerNR.Launcher.LauncherUpdateManager", true);
+        Check((string)updateManager.GetField("ManifestUrl").GetRawConstantValue() ==
+            "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/updates/manifest.json",
+            "community presets use the official manifest by default");
+        var manifestType = asm.GetType("OptScalerNR.Launcher.UpdateManifestDocument", true);
+        var readManifest = json.MakeGenericMethod(manifestType);
+        var button = (Button)Find("CommunityPresetsButton");
+        Check(button.Visibility == Visibility.Collapsed, "community entry hidden without a manifest block");
+        var manifest = readManifest.Invoke(null, new object[] {
+            "{\"schema\":1,\"communityPresets\":{\"schema\":1,\"enabled\":true,\"minLauncherVersion\":\"2.3.3\",\"indexUrls\":[\"https://mirror.example/index.json\",\"https://example.org/index.json\"],\"relayEndpoint\":\"\"}}"
+        });
+        var config = Member(manifest, "CommunityPresets");
+        var configType = config.GetType();
+        var enabled = configType.GetMethod("IsEnabledFor", BindingFlags.Instance | BindingFlags.NonPublic);
+        Check((bool)enabled.Invoke(config, new object[] { "2.3.3" }) && !(bool)enabled.Invoke(config, new object[] { "2.3.3-alpha1" }),
+            "community manifest respects minimum launcher version");
+        Check(((string[])Member(config, "IndexUrls"))[0] == "https://mirror.example/index.json",
+            "community manifest preserves index fallback order");
+        configType.GetProperty("MinLauncherVersion").SetValue(config, "", null);
+        Call("UpdateCommunityPresetsButton", config);
+        Check(button.Visibility == Visibility.Visible, "community browsing available with an empty relay");
+        configType.GetProperty("Enabled").SetValue(config, false, null);
+        Call("UpdateCommunityPresetsButton", config);
+        Check(button.Visibility == Visibility.Collapsed, "community kill switch hides the entry");
+
+        var url = configType.GetMethod("HttpsUrl", staticMethods);
+        Check(url.Invoke(null, new object[] { "https://example.org/relay", true }) != null &&
+            url.Invoke(null, new object[] { "https://example.org:9999", true }) == null &&
+            url.Invoke(null, new object[] { "http://example.org", true }) == null &&
+            url.Invoke(null, new object[] { "https://user@example.org", true }) == null,
+            "community submission only accepts HTTPS 443 relay URLs without user info");
+
+        var presetType = asm.GetType("OptScalerNR.Launcher.CommunityPreset", true);
+        var presets = json.MakeGenericMethod(presetType.MakeArrayType()).Invoke(null, new object[] {
+            "[{\"id\":\"1\",\"game\":\"Game\",\"gameNameEn\":\"English\\u202e Name\",\"gameNameZh\":\"中文名\",\"code\":\"placeholder\",\"createdAt\":\"2026-12-15T00:00:00Z\",\"useCount\":3}," +
+            "{\"id\":\"2\",\"kind\":\"dlssnr-mz5\",\"exe\":\"Game.exe\",\"game\":\"Alias\",\"code\":\"placeholder\",\"createdAt\":\"2026-12-16T00:00:00Z\"}," +
+            "{\"id\":\"3\",\"kind\":\"camerafilters\",\"game\":\"Game\"}]"
+        });
+        var client = asm.GetType("OptScalerNR.Launcher.CommunityPresetClient", true);
+        var select = client.GetMethod("SelectPresets", staticMethods);
+        var newest = (Array)select.Invoke(null, new[] { presets, "Game" });
+        Check(newest.Length == 2 && (string)Member(newest.GetValue(0), "Id") == "2" &&
+            (string)Member(newest.GetValue(1), "Id") == "1",
+            "community matches exe or game, ignores future kinds and legacy counts, and lists newest first");
+        var displayName = presetType.GetMethod("DisplayName", BindingFlags.Instance | BindingFlags.NonPublic);
+        var named = newest.GetValue(1);
+        Check((string)displayName.Invoke(named, new object[] { false }) == "English Name" &&
+            (string)displayName.Invoke(named, new object[] { true }) == "中文名", "community display names use index locale and strip control characters");
+        var displayText = client.GetMethod("DisplayText", staticMethods);
+        Check((string)displayText.Invoke(null, new object[] { "GPU\r\nName", 7 }) == "GPU Nam", "community display text is single-line and bounded");
+
+        var catalogType = asm.GetType("OptScalerNR.Launcher.CommunityTagCatalog", true);
+        var defaults = catalogType.GetField("Default", staticMethods).GetValue(null);
+        var groups = (Array)Member(defaults, "Groups");
+        var label = catalogType.GetMethod("Label", BindingFlags.Instance | BindingFlags.NonPublic);
+        int tagCount = 0;
+        foreach (var group in groups) tagCount += ((Array)Member(group, "Tags")).Length;
+        Check(tagCount == 18 && (string)label.Invoke(defaults, new object[] { "other", false }) == "Other", "community offline catalog supplies 18 tags including other");
+        var dynamicCatalog = json.MakeGenericMethod(catalogType).Invoke(null, new object[] {
+            "{\"schema\":1,\"maxTagsPerPreset\":8,\"groups\":[{\"labelEn\":\"Custom group\",\"tags\":[{\"id\":\"new-tag\",\"labelEn\":\"New tag\"}]}]}"
+        });
+        catalogType.GetMethod("Normalize", staticMethods).Invoke(null, new[] { dynamicCatalog });
+        Check((int)Member(dynamicCatalog, "MaxTags") == 3 &&
+            (string)label.Invoke(dynamicCatalog, new object[] { "new-tag", false }) == "New tag", "community loads dynamic tags and enforces the three-tag limit");
+
+        var proxyType = asm.GetType("OptScalerNR.Launcher.UpdateProxyConfig", true);
+        var usesTunnel = client.GetMethod("UsesTunnelProxy", staticMethods);
+        Func<string, bool> isTunnel = mode => {
+            var p = Activator.CreateInstance(proxyType);
+            proxyType.GetField("Mode").SetValue(p, mode);
+            return (bool)usesTunnel.Invoke(null, new object[] { p });
+        };
+        Check(isTunnel("socks5") && isTunnel("socks4") && isTunnel("https") &&
+            !isTunnel("direct") && !isTunnel("http") && !isTunnel("system") &&
+            !(bool)usesTunnel.Invoke(null, new object[] { null }),
+            "community preset client routes https/socks4/socks5 through tunnel transport");
+
+        var isReqFail = client.GetMethod("IsRequestFailure", staticMethods);
+        Func<Exception, bool> reqFail = ex => (bool)isReqFail.Invoke(null, new object[] { ex });
+        Check(reqFail(new System.Net.Sockets.SocketException(10060)) &&
+            reqFail(new IOException("io")) &&
+            reqFail(new System.Net.WebException("web")) &&
+            reqFail(new TimeoutException("timeout")) &&
+            reqFail(new InvalidDataException("data")) &&
+            !reqFail(new InvalidOperationException("op")),
+            "community preset request failure classification includes socket errors");
     }
 
     static void CheckGameBitness(string settingsDirectory)

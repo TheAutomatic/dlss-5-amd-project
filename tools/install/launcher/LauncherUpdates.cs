@@ -32,6 +32,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "optipatcher", EmitDefaultValue = false)] public UpdateManifestBinaryItem OptiPatcher;
         [DataMember(Name = "launcherOverrides", EmitDefaultValue = false)] public UpdateManifestDataItem LauncherOverrides;
         [DataMember(Name = "presetsOverlay", EmitDefaultValue = false)] public UpdateManifestDataItem PresetsOverlay;
+        [DataMember(Name = "communityPresets", EmitDefaultValue = false)] internal CommunityPresetManifest CommunityPresets;
     }
 
     [DataContract]
@@ -219,6 +220,7 @@ namespace OptScalerNR.Launcher
 
     public sealed class UpdateStatusSnapshot
     {
+        internal CommunityPresetManifest CommunityPresets;
         public string CurrentVersion;
         public long CheckedAt;
         public string State; // idle, ok, offline, error
@@ -2412,7 +2414,7 @@ namespace OptScalerNR.Launcher
             }
         }
 
-        HttpFetchResult ExecuteTunnelHttpOnce(Uri targetUri, string method, int maxBytes, int socketTimeoutMs, string ifNoneMatch, UpdateProxyConfig proxy, DownloadWatchdog watchdog, Action<long, long> onProgress, CancellationToken cancellation)
+        HttpFetchResult ExecuteTunnelHttpOnce(Uri targetUri, string method, int maxBytes, int socketTimeoutMs, string ifNoneMatch, UpdateProxyConfig proxy, DownloadWatchdog watchdog, Action<long, long> onProgress, CancellationToken cancellation, byte[] requestBody = null, string contentType = null, string accept = null, string userAgent = null, bool readErrorBody = false, int errorMaxBytes = 4096)
         {
             var targetHost = targetUri.Host;
             var targetPort = targetUri.Port > 0 ? targetUri.Port : 443;
@@ -2502,16 +2504,27 @@ namespace OptScalerNR.Launcher
                     }
 
                     var sb = new StringBuilder();
+                    var ua = !string.IsNullOrEmpty(userAgent) ? userAgent.Replace("\r", "").Replace("\n", "") : "OptiScalerNR-Launcher-Windows";
                     sb.Append(method).Append(' ').Append(pathQ).Append(" HTTP/1.1\r\n");
                     sb.Append("Host: ").Append(FormatHostHeader(targetHost, targetPort)).Append("\r\n");
-                    sb.Append("User-Agent: OptiScalerNR-Launcher-Windows\r\n");
+                    sb.Append("User-Agent: ").Append(ua).Append("\r\n");
+                    if (!string.IsNullOrEmpty(accept))
+                        sb.Append("Accept: ").Append(accept.Replace("\r", "").Replace("\n", "")).Append("\r\n");
                     sb.Append("Accept-Encoding: identity\r\n");
                     sb.Append("Connection: close\r\n");
                     if (!string.IsNullOrEmpty(ifNoneMatch))
                         sb.Append("If-None-Match: ").Append(ifNoneMatch.Replace("\r", "").Replace("\n", "")).Append("\r\n");
+                    if (requestBody != null)
+                    {
+                        var ct = !string.IsNullOrEmpty(contentType) ? contentType.Replace("\r", "").Replace("\n", "") : "application/json; charset=utf-8";
+                        sb.Append("Content-Type: ").Append(ct).Append("\r\n");
+                        sb.Append("Content-Length: ").Append(requestBody.Length.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
+                    }
                     sb.Append("\r\n");
                     var reqBytes = Encoding.ASCII.GetBytes(sb.ToString());
                     innerSsl.Write(reqBytes, 0, reqBytes.Length);
+                    if (requestBody != null && requestBody.Length > 0)
+                        innerSsl.Write(requestBody, 0, requestBody.Length);
                     innerSsl.Flush();
 
                     if (!watchdog.HasDeadline) tcp.ReceiveTimeout = 0;
@@ -2524,8 +2537,24 @@ namespace OptScalerNR.Launcher
                     string etag;
                     headers.TryGetValue("ETag", out etag);
                     byte[] body = null;
-                    if (!string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase) && status == 200)
-                        body = ReadHttpBody(innerSsl, headers, leftover, maxBytes, watchdog, onProgress);
+                    if (!string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (readErrorBody)
+                        {
+                            if (status >= 200 && status < 300)
+                                body = ReadHttpBody(innerSsl, headers, leftover, maxBytes, watchdog, onProgress);
+                            else
+                            {
+                                try { body = ReadHttpBody(innerSsl, headers, leftover, errorMaxBytes, watchdog, null); }
+                                catch (IOException) { }
+                                catch (InvalidDataException) { }
+                            }
+                        }
+                        else if (status == 200)
+                        {
+                            body = ReadHttpBody(innerSsl, headers, leftover, maxBytes, watchdog, onProgress);
+                        }
+                    }
                     watchdog.Record(0);
                     return new HttpFetchResult { StatusCode = status, Body = body, ETag = etag ?? "", Location = loc ?? "" };
                 }
@@ -2547,6 +2576,20 @@ namespace OptScalerNR.Launcher
                 try { tcp.Close(); } catch { }
                 lock (_gate) _activeTunnels.Remove(tcp);
             }
+        }
+
+        internal HttpFetchResult SendHttpsJsonOverTunnel(Uri targetUri, byte[] requestBody, int maxBytes, int errorMaxBytes, int timeoutMs, UpdateProxyConfig proxy, string userAgent, CancellationToken cancellation)
+        {
+            if (_disposed) throw new ObjectDisposedException("LauncherUpdateManager");
+            if (targetUri == null || !string.Equals(targetUri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Refusing non-HTTPS URL.");
+            var cleanProxy = proxy != null ? SanitizeProxy(proxy.Mode, proxy.Host, proxy.Port) : new UpdateProxyConfig { Mode = "system", Host = "", Port = 0 };
+            var totalBudgetMs = Math.Max(1000, timeoutMs);
+            var socketTimeoutMs = Math.Min(totalBudgetMs, 30000);
+            var watchdog = new DownloadWatchdog(totalBudgetMs, cancellation);
+            var method = requestBody == null ? "GET" : "POST";
+            return ExecuteTunnelHttpOnce(targetUri, method, maxBytes, socketTimeoutMs, "", cleanProxy, watchdog, null, cancellation,
+                requestBody, requestBody == null ? null : "application/json; charset=utf-8", "application/json", userAgent, true, errorMaxBytes);
         }
 
         internal HttpFetchResult FetchWikiText(string url, int maxBytes, int timeoutMs, string ifNoneMatch, UpdateProxyConfig proxy)
@@ -2733,7 +2776,8 @@ namespace OptScalerNR.Launcher
             {
                 Schema = 1,
                 Generated = doc.Generated ?? "",
-                Launcher = new UpdateManifestLauncher()
+                Launcher = new UpdateManifestLauncher(),
+                CommunityPresets = doc.CommunityPresets
             };
             if (doc.Launcher != null)
             {
@@ -2965,7 +3009,8 @@ namespace OptScalerNR.Launcher
                     CheckedAt = _state != null ? _state.CheckedAt : 0,
                     State = _state != null && !string.IsNullOrEmpty(_state.LastStatus) ? _state.LastStatus : "idle",
                     Error = _state != null ? (_state.LastError ?? "") : "",
-                    ConfiguredManifestUrl = _customManifestUrl ?? ""
+                    ConfiguredManifestUrl = _customManifestUrl ?? "",
+                    CommunityPresets = manifest == null ? null : manifest.CommunityPresets
                 };
 
                 var best = ResolveBestLauncherRelease(manifest, _state != null ? _state.FallbackStableTag : null, includePrerelease);
@@ -3389,6 +3434,29 @@ namespace OptScalerNR.Launcher
                 }
             }
             catch { }
+        }
+
+        internal Task<CommunityPresetManifest> ReadCommunityPresetManifestAsync(UpdateProxyConfig proxy, CancellationToken cancellationToken)
+        {
+            return Task.Run(delegate
+            {
+                if (IsNetworkDisabled()) throw new IOException("Network is disabled.");
+                string customManifest;
+                lock (_gate) customManifest = _customManifestUrl ?? "";
+                var isCustom = customManifest.Length != 0;
+                var response = FetchHttps(isCustom ? customManifest : ManifestUrl, "GET", MaxJsonBytes, 12000,
+                    "", "", proxy, isCustom, true, null, cancellationToken);
+                if (response.Body == null) throw new InvalidDataException("The update manifest returned no data.");
+                UpdateManifestDocument doc;
+                try { doc = JsonUtil.Read<UpdateManifestDocument>(Encoding.UTF8.GetString(response.Body)); }
+                catch (SerializationException ex) { throw new InvalidDataException("The update manifest returned invalid JSON.", ex); }
+                if (doc == null || doc.Schema != 1) throw new InvalidDataException("Unsupported manifest schema.");
+                lock (_gate)
+                {
+                    if (!string.Equals(_customManifestUrl ?? "", customManifest, StringComparison.OrdinalIgnoreCase)) return null;
+                    return doc.CommunityPresets;
+                }
+            }, cancellationToken);
         }
 
         public Task<UpdateStatusSnapshot> CheckAsync(bool force, bool includePrerelease, string mirror, string packageRoot, ProxyRecommendations recommendations, UpdateProxyConfig proxy)

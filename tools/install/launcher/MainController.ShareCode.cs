@@ -15,6 +15,8 @@ namespace OptScalerNR.Launcher
 
         void InitShareCode()
         {
+            var communityButton = _window.FindName("CommunityPresetsButton") as Button;
+            if (communityButton != null) communityButton.Click += delegate { ShowCommunityPresets(); };
             _mochiShareCodeButton = _window.FindName("MochiShareCodeButton") as Button;
             if (_mochiShareCodeButton != null) _mochiShareCodeButton.Click += delegate { OpenPresetLibraryDialog(); };
             _styleOutButton = _window.FindName("StyleOutButton") as Button;
@@ -277,21 +279,23 @@ namespace OptScalerNR.Launcher
                 L("（不会自动替换网络；安装或生成后再套用）", " (the network is not changed here; install or generate it first)");
         }
 
-        void ShowShareCode(bool import)
+        bool ShowShareCode(bool import, string presetCode = null, Window owner = null)
         {
             var game = CaptureIniGame();
-            if (!CanUseIniGame(game)) return;
+            if (!CanUseIniGame(game)) return false;
             string executable = _selectedGame.Exe;
             string path = DlssnrLocalData.ResolveActiveDlssnrIni(game.Directory, executable);
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) { SetIniStatus("noini", ""); return; }
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) { SetIniStatus("noini", ""); return false; }
+            bool applied = false;
             try {
-                var dialog = DialogTheme.Create(_window, L("画面风格分享", "Visual style sharing"), 620);
+                var dialog = DialogTheme.Create(owner ?? _window, L("画面风格分享", "Visual style sharing"), 620);
                 var panel = new StackPanel { Margin = new Thickness(22) };
                 var modeRow = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
                 var exportRadio = new RadioButton { Content = L("导出（发出我的画面）", "Export (share my look)"), GroupName = "ShareCodeMode", Margin = new Thickness(0, 0, 14, 0) };
                 var importRadio = new RadioButton { Content = L("导入（换上别人的画面）", "Import (wear someone's look)"), GroupName = "ShareCodeMode" };
                 modeRow.Children.Add(exportRadio); modeRow.Children.Add(importRadio);
                 panel.Children.Add(modeRow);
+                if (presetCode != null) modeRow.Visibility = Visibility.Collapsed;
                 var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
                 panel.Children.Add(hint);
                 var input = new TextBox
@@ -393,7 +397,9 @@ namespace OptScalerNR.Launcher
                            "Your tuned look becomes the share code below (visual parameters only, nothing else changes). Send it to friends or chat; they paste, parse and wear your exact look.")
                         : L("粘贴别人分享的码（直接粘贴整段分享文本也行，会自动找出里面的码），解析预览后套用。",
                            "Paste a shared code (pasting the whole share text works too, the code inside is found automatically), parse, then apply.");
-                    input.IsReadOnly = isExport;
+                    if (presetCode != null)
+                        hint.Text = L("预览社区预设的参数差异，确认后应用到当前游戏。", "Review this preset's changes before applying it to the selected game.");
+                    input.IsReadOnly = isExport || presetCode != null;
                     summary.Text = "";
                     RenderShareDetails(allHost, allToggle, allScroll, diffHost, diffHeader, diffBorder, null, !isExport, path, false);
                     if (isExport) {
@@ -465,10 +471,16 @@ namespace OptScalerNR.Launcher
                             L("这段画面来自「" + validatedGame + "」，和当前游戏不是同一个，还要换上吗？",
                               "This look was made for '" + validatedGame + "', not this game. Apply anyway?"),
                             L("游戏不一样", "Different game"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-                    if (ApplyShareCode(game, validated)) dialog.Close();
+                    if (ApplyShareCode(game, validated))
+                    {
+                        applied = true;
+                        dialog.Close();
+                    }
                 };
                 buttons.Children.Add(close); buttons.Children.Add(action); buttons.Children.Add(apply);
-                DialogTheme.Primary(dialog, action); DialogTheme.SetContent(dialog, panel, buttons);
+                if (presetCode != null) action.Visibility = Visibility.Collapsed;
+                DialogTheme.Primary(dialog, presetCode == null ? action : apply);
+                DialogTheme.SetContent(dialog, panel, buttons);
 
                 exportRadio.IsChecked = !import; importRadio.IsChecked = import;
                 renderMode();
@@ -476,7 +488,9 @@ namespace OptScalerNR.Launcher
                 // Import mode: prefill only when the clipboard already holds a recognizable code —
                 // never dump unrelated clipboard text into the box. Runs AFTER renderMode(),
                 // whose import branch clears the input (and would wipe the prefill).
-                if (import) {
+                if (presetCode != null) {
+                    input.Text = presetCode;
+                } else if (import) {
                     try {
                         if (Clipboard.ContainsText()) {
                             var code = ExtractCode(Clipboard.GetText());
@@ -488,6 +502,7 @@ namespace OptScalerNR.Launcher
                 dialog.Loaded += delegate { if (!isExport) input.Focus(); };
                 dialog.ShowDialog();
             } catch (Exception ex) { SetIniStatus("share-error", ShareError(ex)); }
+            return applied;
         }
 
         // Theme brush lookup for controls built in code (avoids the white system-default chrome)

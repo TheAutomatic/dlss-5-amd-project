@@ -116,6 +116,7 @@ namespace OptScalerNR.Launcher
         bool _applyingLanguage;
         bool _saveInitialLanguage;
         string _productVersion = "";
+        readonly string _runningLauncherVersion;
         string _recentGameId;
         string _eventStage;
         bool _isScanOnStartup = true;
@@ -183,6 +184,10 @@ namespace OptScalerNR.Launcher
             var settingsIcon = window.FindName("SettingsBrandIcon") as Image;
             if (settingsIcon != null)
                 settingsIcon.Source = brandIcon;
+            var asmVer = ReadAssemblyInformationalVersion();
+            _runningLauncherVersion = !string.IsNullOrEmpty(asmVer)
+                ? asmVer
+                : typeof(MainController).Assembly.GetName().Version.ToString();
 
             _minBtn = (Button)window.FindName("MinBtn");
             _maxBtn = (Button)window.FindName("MaxBtn");
@@ -810,6 +815,7 @@ namespace OptScalerNR.Launcher
                 if (_scanOnStartup != null) _scanOnStartup.Content = isZh ? "启动时自动扫描游戏库" : "Scan game library on startup";
 
                 SetLabel("LocalGamesHeading", "游戏库", "Library");
+                UpdateCommunityPresetsButtonLabel();
                 SetLabel("ProxyHeading", "注入代理", "Injection proxy");
                 SetLabel("BackendsHeading", "画质插件", "Quality plugins");
                 SetLabel("MochiCheck", "mochizuki " + CurrentBundledVersion("dlssnr"), "mochizuki " + CurrentBundledVersion("dlssnr"));
