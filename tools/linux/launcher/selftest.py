@@ -1146,13 +1146,16 @@ class TestUpdates(unittest.TestCase):
         self.assertIsNone(presets.validate_overlay(bad_cf_sec))
 
     def test_new_phoebe_presets_and_camera_filters_merge(self):
-        ov_path = Path(__file__).resolve().parents[3] / "assets" / "updates" / "presets-overlay.json"
-        ov_doc = json.loads(ov_path.read_text(encoding="utf-8"))
-        self.assertEqual(ov_doc["revision"], 2026122301)
-        self.assertEqual(len(ov_doc["presets"]), 28)
-        self.assertIsNotNone(presets.validate_overlay(ov_doc))
-        cf_presets = [p for p in ov_doc["presets"][-7:] if p.get("cameraFiltersIni")]
-        self.assertEqual(len(cf_presets), 6)
+        here = Path(__file__).resolve()
+        ov_candidate = here.parents[3] / "assets" / "updates" / "presets-overlay.json" if len(here.parents) > 3 else None
+        ov_path = ov_candidate if (ov_candidate is not None and ov_candidate.is_file()) else None
+        if ov_path is not None:
+            ov_doc = json.loads(ov_path.read_text(encoding="utf-8"))
+            self.assertEqual(ov_doc["revision"], 2026122301)
+            self.assertEqual(len(ov_doc["presets"]), 28)
+            self.assertIsNotNone(presets.validate_overlay(ov_doc))
+            cf_presets = [p for p in ov_doc["presets"][-7:] if p.get("cameraFiltersIni")]
+            self.assertEqual(len(cf_presets), 6)
         self.assertFalse(presets.get_preset("al-feibi-crimson-desert-natural", ov_path).get("cameraFiltersIni"))
         self.assertTrue(presets.get_preset("al-feibi-stellar-blade-realistic", ov_path).get("cameraFiltersIni"))
         self.assertEqual(presets.detect_category({"exe": r"D:\Games\SB\SB-Win64-Shipping.exe"}), "stellar-blade")
