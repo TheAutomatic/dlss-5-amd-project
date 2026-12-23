@@ -44,7 +44,7 @@ $cs = @(
     'AssemblyInfo.cs', 'Program.cs', 'MainWindow.cs', 'Protocol.cs', 'WorkerClient.cs', 'GamePaths.cs',
     'DialogTheme.cs', 'FolderGameScanner.cs', 'ProxyRecommendations.cs',
     'MainController.Library.cs', 'MainController.Recommendations.cs', 'MainController.Modes.cs', 'LauncherTheme.cs', 'MainController.Presentation.cs',
-    'MainController.Profiles.cs', 'BuiltInAsiPresets.cs', 'MainController.ShareCode.cs', 'MainController.Hotkeys.cs', 'MainController.ModelImport.cs', 'MochizukiShareCode.cs', 'ModelDependencyLock.cs', 'MainController.Diagnostics.cs', 'MainController.LogPack.cs', 'RedRtDiagnostics.cs', 'RtLogTriage.cs', 'IniProfiles.cs', 'LocalArtwork.cs',
+    'MainController.Profiles.cs', 'BuiltInAsiPresets.cs', 'PresetBrowserChrome.cs', 'MainController.ShareCode.cs', 'MainController.Hotkeys.cs', 'MainController.ModelImport.cs', 'MochizukiShareCode.cs', 'ModelDependencyLock.cs', 'MainController.Diagnostics.cs', 'MainController.LogPack.cs', 'RedRtDiagnostics.cs', 'RtLogTriage.cs', 'IniProfiles.cs', 'LocalArtwork.cs',
     'MainController.CommunityPresets.cs', 'CommunityPresetClient.cs', 'CommunityPresetHardwareReader.cs',
     'MainController.UnlockerPlugin.cs', 'UnlockerPlugin.cs', 'LauncherUpdates.cs', 'MainController.Updates.cs'
 ) | ForEach-Object { Join-Path $src $_ }
@@ -126,13 +126,23 @@ try {
 } finally {
     $packedMainXamlFile.Dispose()
 }
+$packedPresetsPath = Join-Path $obj 'filter-presets.json.gz'
+$presetsBytes = [IO.File]::ReadAllBytes((Join-Path $root 'tools/linux/launcher/web/filter-presets.json'))
+$packedPresetsFile = [IO.File]::Create($packedPresetsPath)
+try {
+    $packedPresets = [IO.Compression.GZipStream]::new($packedPresetsFile, [IO.Compression.CompressionLevel]::Optimal, $true)
+    try { $packedPresets.Write($presetsBytes, 0, $presetsBytes.Length) }
+    finally { $packedPresets.Dispose() }
+} finally {
+    $packedPresetsFile.Dispose()
+}
 $res = @(
     "/resource:`"$(Join-Path $src 'App.xaml')`",OptScalerNR.Launcher.App.xaml",
     "/resource:`"$packedMainXamlPath`",OptScalerNR.Launcher.MainWindow.xaml.gz",
     "/resource:`"$(Join-Path $src 'DialogTheme.xaml')`",OptScalerNR.Launcher.DialogTheme.xaml",
     "/resource:`"$(Join-Path $src 'app.ico')`",OptScalerNR.Launcher.app.ico",
     "/resource:`"$(Join-Path $root 'assets/compatibility/proxy-profiles.json')`",OptScalerNR.Launcher.proxy-profiles.json",
-    "/resource:`"$(Join-Path $root 'tools/linux/launcher/web/filter-presets.json')`",OptScalerNR.Launcher.filter-presets.json",
+    "/resource:`"$packedPresetsPath`",OptScalerNR.Launcher.filter-presets.json.gz",
     "/resource:`"$overrideCatalogPath`",OptScalerNR.Launcher.launcher-overrides.json"
 )
 $argFile = Join-Path $obj 'csc.rsp'

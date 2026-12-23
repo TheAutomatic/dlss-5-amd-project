@@ -1,7 +1,17 @@
 {
   "schema": 1,
-  "blockedPresetIds": [],
+  "blockedPresetIds": [
+    "1",
+    "2"
+  ],
   "blockedCodeSha256": [],
   "blockedIssueNumbers": [],
-  "blockedRelayIds": []
+  "blockedRelayIds": [
+    "46560bbf-68d0-5418-9db8-40725e44e81a",
+    "c20ebe25-6f1f-5fbe-9f30-ab58c30df343",
+    "7fee3858-8922-5a7e-80bd-2a33fa7647b1",
+    "e9be26ab-9fa6-5e5b-a745-7c292757fe4c",
+    "e467c8de-9690-54f5-a0dd-ee549a78765f",
+    "a0c2a77d-c4d9-5239-bf44-06d44ce35bc1"
+  ]
 }

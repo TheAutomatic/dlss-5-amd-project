@@ -55,14 +55,14 @@ const STR = {
     o_model_d: 'All four networks are installed and switchable in game (Ctrl+F11). This sets the one the game starts with.',
     m_CC_SMALL_FP8: 'Small Standard — CC_SMALL_FP8', m_CC_SMALL_FP8_OPTIMIZED: 'Small Optimized — CC_SMALL_FP8_OPTIMIZED (Recommended)',
     m_CC_SILVER_AARDWOLD: 'Silver Standard — CC_SILVER_AARDWOLD', m_CC_SILVER_AARDWOLD_OPTIMIZED: 'Silver Optimized — CC_SILVER_AARDWOLD_OPTIMIZED (Recommended)',
-    sec_presets: 'Built-in presets (dlssnr-amd.ini)',
-    preset_row_t: 'Built-in Preset Library (Al菲比)',
+    sec_presets: 'Curated presets (dlssnr-amd.ini)',
+    preset_row_t: 'Curated Presets (Al菲比)',
     preset_row_d: 'Browse {n} curated presets by game category (unified Optimized Ultra Performance tier; auto-fallback on RX 7000).',
     preset_need_ini: 'Install Mochizuki NR first to generate dlssnr-amd.ini before applying; you can still browse or export INI.',
-    preset_lib_btn: 'Preset Library ({n})…',
-    preset_lib_btn_m: 'Preset Library ({n} · {cat})…',
-    preset_apply: 'Apply to game', preset_export: 'Export INI…',
-    preset_dlg_t: 'Built-in Preset Library',
+    preset_lib_btn: 'Curated Presets ({n})…',
+    preset_lib_btn_m: 'Curated Presets ({n} · {cat})…',
+    preset_apply: 'Apply to game', preset_export: 'Export INI…', preset_export_zip: 'Export ZIP…',
+    preset_dlg_t: 'Curated Presets',
     preset_universal: 'Universal Parameters',
     preset_universal_notice: 'Community-contributed presets are for quick-start reference only. Visual results vary across games and do not represent final image quality.',
     preset_tier: 'Performance tier',
@@ -78,7 +78,11 @@ const STR = {
     preset_ok_btn: 'Apply to game',
     preset_applied: 'Preset applied',
     preset_applied_d: 'Applied "{title}". Restart the game to take effect. Original backup: {backup}',
+    preset_applied_cf: 'Applied "{title}" (+ CameraFilters.ini). Restart the game to take effect. Original backup: {backup}',
+    preset_cf_badge: '+ CameraFilters',
+    preset_cf_missing: 'This preset is tuned with CameraFilters. Enable CameraFilters on the main page and reinstall for full effect.',
     preset_exported: 'Exported dlssnr-amd.ini',
+    preset_exported_zip: 'Exported preset bundle (.zip)',
     e_no_dlssnr_ini: 'dlssnr-amd.ini was not found in this game folder. Install Mochizuki NR first.',
     e_bad_preset: 'Unknown built-in preset.',
     o_style: 'Processing style', o_style_d: 'How the picture is prepared for NR and put back. The network itself is the same.',
@@ -158,7 +162,7 @@ const STR = {
     upd_op_only64: 'x86_64 only',
     upd_op_bundled: 'Bundled · {sha}', upd_op_override: 'Hot-updated ({date}) · {sha}',
     upd_op_avail: 'Update · {ver}',
-    upd_pr_title: 'Preset Library (Al菲比)',
+    upd_pr_title: 'Curated Presets (Al菲比)',
     upd_pr_meta: '{n} presets · rev {rev}', upd_pr_override: 'Hot-updated · {n} presets · rev {rev}',
     upd_pr_avail: 'Update · rev {rev}',
     upd_btn: 'Update', upd_btn_idle: 'Check', upd_updating: 'Updating…', upd_reset: 'Reset', upd_cancelled: 'Update download cancelled.',
@@ -239,14 +243,14 @@ const STR = {
     o_model: '启动网络', o_model_d: '四个网络都会安装，游戏中可随时切换（Ctrl+F11）。此处仅设置游戏启动时使用的网络。',
     m_CC_SMALL_FP8: 'Small 原版 — CC_SMALL_FP8', m_CC_SMALL_FP8_OPTIMIZED: 'Small 优化版 — CC_SMALL_FP8_OPTIMIZED（推荐）',
     m_CC_SILVER_AARDWOLD: 'Silver 原版 — CC_SILVER_AARDWOLD', m_CC_SILVER_AARDWOLD_OPTIMIZED: 'Silver 优化版 — CC_SILVER_AARDWOLD_OPTIMIZED（推荐）',
-    sec_presets: '内置画面预设（dlssnr-amd.ini）',
-    preset_row_t: '内置预设库（Al菲比）',
+    sec_presets: '推荐画面预设（dlssnr-amd.ini）',
+    preset_row_t: '推荐预设（Al菲比）',
     preset_row_d: '按游戏分类浏览并一键应用 {n} 套精选预设（统一优化版超级性能档，RX 7000 自动安全回退）。',
     preset_need_ini: '尚未生成 dlssnr-amd.ini，请先安装 Mochizuki NR 后再应用；现在也可打开浏览或导出 INI。',
-    preset_lib_btn: '预设库 ({n})…',
-    preset_lib_btn_m: '预设库 ({n} · 含{cat}特调)…',
-    preset_apply: '应用到当前游戏', preset_export: '导出为 INI…',
-    preset_dlg_t: '内置预设库',
+    preset_lib_btn: '推荐预设 ({n})…',
+    preset_lib_btn_m: '推荐预设 ({n} · 含{cat}特调)…',
+    preset_apply: '应用到当前游戏', preset_export: '导出为 INI…', preset_export_zip: '导出预设包 (.zip)…',
+    preset_dlg_t: '推荐预设',
     preset_universal: '通用参数',
     preset_universal_notice: '预设参数为热心社区作者提供，仅作快速上手参考，因各游戏画面差异较大，不代表画质水准',
     preset_tier: '性能档位',
@@ -260,9 +264,13 @@ const STR = {
     preset_missing_d: '游戏 dlssnr-amd/ 中未找到 {files}（应用预设不会自动替换网络；请先安装或提取对应模型）。',
     preset_keep_note: '应用后将保留你原有的快捷键与语言设置，并自动备份当前 dlssnr-amd.ini（重启游戏后生效）。',
     preset_ok_btn: '应用到当前游戏',
-    preset_applied: '已应用内置预设',
+    preset_applied: '已应用推荐预设',
     preset_applied_d: '已应用「{title}」，重启游戏后生效。原文件备份：{backup}',
+    preset_applied_cf: '已应用「{title}」（含 CameraFilters.ini），重启游戏后生效。原文件备份：{backup}',
+    preset_cf_badge: '+ 滤镜',
+    preset_cf_missing: '此预设配合 CameraFilters 滤镜插件调校；应用后会同步写入 CameraFilters.ini，请在主界面勾选 CameraFilters 并重新安装后生效。',
     preset_exported: '已导出 dlssnr-amd.ini',
+    preset_exported_zip: '已导出预设包 (.zip)',
     e_no_dlssnr_ini: '当前游戏文件夹中没有 dlssnr-amd.ini，请先安装 Mochizuki NR。',
     e_bad_preset: '未知的内置预设。',
     o_style: '处理风格', o_style_d: 'NR 前后的画面处理方式，NR 网络本身相同。',
@@ -340,7 +348,7 @@ const STR = {
     upd_op_only64: '仅 x86_64',
     upd_op_bundled: '内置 · {sha}', upd_op_override: '已热更新 ({date}) · {sha}',
     upd_op_avail: '可更新 · {ver}',
-    upd_pr_title: '内置预设库 (Al菲比)',
+    upd_pr_title: '推荐预设 (Al菲比)',
     upd_pr_meta: '{n} 套预设 · rev {rev}', upd_pr_override: '已热更新 · {n} 套预设 · rev {rev}',
     upd_pr_avail: '新预设 · rev {rev}',
     upd_btn: '更新', upd_btn_idle: '检查', upd_updating: '更新中…', upd_reset: '还原', upd_cancelled: '已取消更新下载。',
@@ -1050,7 +1058,7 @@ function presetLibraryHtml(d) {
     const itScene = isZh ? item.badgeZh : item.badgeEn;
     return `<button class="plib-item${sel ? ' sel' : ''}${item.id === UNIVERSAL_PRESET_CARD ? ' universal' : ''}" data-act="plib-pick" data-id="${esc(item.id)}">
       <div class="plib-item-t">${esc(itTitle)}</div>
-      <div class="plib-tags">${itModel ? `<span class="plib-tag">${esc(itModel)}</span>` : ''}${itScene ? `<span class="plib-tag scene">${esc(itScene)}</span>` : ''}</div>
+      <div class="plib-tags">${itModel ? `<span class="plib-tag">${esc(itModel)}</span>` : ''}${itScene ? `<span class="plib-tag scene">${esc(itScene)}</span>` : ''}${item.hasCameraFilters ? `<span class="plib-tag cf">${esc(t('preset_cf_badge'))}</span>` : ''}</div>
     </button>`;
   }).join('');
   const variants = universal ? presetsList().filter((p) => p.tierZh) : [];
@@ -1091,7 +1099,8 @@ function presetLibraryHtml(d) {
           ${notice ? infobar('warn', '', esc(notice)) : ''}
           <div class="preset-title">${esc(title)}</div>
           ${chooser}
-          ${pr ? `<div class="preset-meta">${esc(t('preset_author', { author: pr.author }))} · ${esc(summary)}</div>` : ''}
+          ${pr ? `<div class="preset-meta">${esc(t('preset_author', { author: pr.author }))} · ${esc(summary)}${pr.hasCameraFilters ? ` <span class="plib-tag cf">${esc(t('preset_cf_badge'))}</span>` : ''}</div>` : ''}
+          ${pr && pr.hasCameraFilters && !(g && g.status && g.status.cameraFilters) ? infobar('info', '', esc(t('preset_cf_missing'))) : ''}
           ${missing.length ? infobar('warn', t('preset_missing_t'), esc(t('preset_missing_d', { files: missing.join(', ') }))) : ''}
           ${tips ? `<div class="preset-tips">${esc(tips)}</div>` : ''}
           ${g && !g.hasDlssnrIni ? infobar('info', '', esc(t('preset_need_ini'))) : ''}
@@ -1100,7 +1109,7 @@ function presetLibraryHtml(d) {
       </div>
     </div>
     <div class="dialog-foot">
-      <button class="btn" data-act="plib-export" ${pr ? '' : 'disabled'}>${esc(t('preset_export'))}</button>
+      <button class="btn" data-act="plib-export" ${pr ? '' : 'disabled'}>${esc(t(pr && pr.hasCameraFilters ? 'preset_export_zip' : 'preset_export'))}</button>
       <button class="btn" data-act="dlg-cancel">${esc(t('close'))}</button>
       <button class="btn primary" data-act="dlg-ok" ${canApply ? '' : 'disabled'}>${esc(t('preset_ok_btn'))}</button>
     </div>`;
@@ -2038,7 +2047,9 @@ const ACT = {
           if (idx >= 0) S.games[idx] = r.game;
         }
         const title = S.lang === 'zh' ? pr.titleZh : pr.titleEn;
-        S.flash[g.id] = { ok: true, title: t('preset_applied'), text: t('preset_applied_d', { title, backup: r.backup || '' }) };
+        const msgKey = r.cameraFiltersApplied ? 'preset_applied_cf' : 'preset_applied_d';
+        const extra = r.cameraFiltersMissingPlugin ? ' ' + t('preset_cf_missing') : '';
+        S.flash[g.id] = { ok: true, title: t('preset_applied'), text: t(msgKey, { title, backup: r.backup || '' }) + extra };
         renderLibrary(); renderDetail();
         toast(t('preset_applied'));
       } catch (e) { toast(errText(e), true); }
@@ -2074,10 +2085,10 @@ const ACT = {
       const a = document.createElement('a');
       const objUrl = URL.createObjectURL(blob);
       a.href = objUrl;
-      a.download = 'dlssnr-amd.ini';
+      a.download = pr.hasCameraFilters ? (pr.id + '.zip') : 'dlssnr-amd.ini';
       document.body.appendChild(a);
       try { a.click(); } finally { a.remove(); setTimeout(() => URL.revokeObjectURL(objUrl), 2000); }
-      toast(t('preset_exported'));
+      toast(t(pr.hasCameraFilters ? 'preset_exported_zip' : 'preset_exported'));
     } catch (e) { toast(errText(e), true); }
   },
   async 'open-folder'() { const g = selected(); try { await api('/api/open', { id: g.id }); } catch (e) { toast(errText(e), true); } },

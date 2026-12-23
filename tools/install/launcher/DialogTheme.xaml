@@ -160,6 +160,21 @@
     <Setter Property="Template" Value="{StaticResource MaterialButtonTemplate}"/>
   </Style>
 
+  <!-- Cobalt secondary CTA for Style Workshop (community presets); keeps white text high-contrast across themes. -->
+  <Style x:Key="WorkshopAccentButton" TargetType="Button">
+    <Setter Property="Background" Value="#2563EB"/>
+    <Setter Property="Foreground" Value="#FFFFFF"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Height" Value="30"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template" Value="{StaticResource MaterialButtonTemplate}"/>
+  </Style>
+
   <!-- Standard (secondary) button: neutral fill + hairline border. -->
   <Style x:Key="GhostButton" TargetType="Button">
     <Setter Property="Background" Value="{DynamicResource ThemeControl}"/>

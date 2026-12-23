@@ -10,17 +10,16 @@ namespace OptScalerNR.Launcher
     public sealed partial class MainController
     {
         Button _mochiShareCodeButton;
-        Button _styleOutButton;
         Button _styleInButton;
 
         void InitShareCode()
         {
             var communityButton = _window.FindName("CommunityPresetsButton") as Button;
             if (communityButton != null) communityButton.Click += delegate { ShowCommunityPresets(); };
+            var communityCardButton = _window.FindName("CommunityPresetsCardButton") as Button;
+            if (communityCardButton != null) communityCardButton.Click += delegate { ShowCommunityPresets(); };
             _mochiShareCodeButton = _window.FindName("MochiShareCodeButton") as Button;
             if (_mochiShareCodeButton != null) _mochiShareCodeButton.Click += delegate { OpenPresetLibraryDialog(); };
-            _styleOutButton = _window.FindName("StyleOutButton") as Button;
-            if (_styleOutButton != null) _styleOutButton.Click += delegate { ShowShareCode(false); };
             _styleInButton = _window.FindName("StyleInButton") as Button;
             if (_styleInButton != null) _styleInButton.Click += delegate { ShowShareCode(true); };
 
@@ -32,18 +31,13 @@ namespace OptScalerNR.Launcher
             var sub = _window.FindName("StyleShareSub") as TextBlock;
             if (title != null) title.Text = L("画面风格分享", "Visual style sharing");
             if (sub != null)
-                sub.Text = L("把你调好的画面风格变成一段分享码发给朋友，或粘贴别人的码换上同款画面",
-                             "Turn your tuned look into a share code, or paste someone else's to wear it");
-            if (_styleOutButton != null)
-            {
-                _styleOutButton.Content = L("晒出我的画面", "Share My Look");
-                _styleOutButton.ToolTip = L("生成你当前画面风格的分享码（默认打开发出）", "Generate a share code for your current look (opens export)");
-                _styleOutButton.IsEnabled = enabled;
-            }
+                sub.Text = L("一键套用推荐预设或社区调色作品，也可通过分享码与朋友互传画面参数",
+                             "Apply curated or community visual presets, or exchange share codes with friends");
             if (_styleInButton != null)
             {
-                _styleInButton.Content = L("换上同款画面", "Use a Shared Look");
-                _styleInButton.ToolTip = L("粘贴别人的分享码，换上同款画面（默认打开导入）", "Paste a share code and wear that look (opens import)");
+                _styleInButton.Content = L("分享码", "Share Code");
+                _styleInButton.ToolTip = L("导出当前画风分享码，或导入别人的分享码",
+                                           "Export your current look as a share code or import someone else's");
                 _styleInButton.IsEnabled = enabled;
             }
         }
@@ -94,8 +88,10 @@ namespace OptScalerNR.Launcher
             switch (code.Reason) {
                 case "old": return L("旧版风格码不适用于 ASI 版本，请在当前版本重新导出。",
                                       "Old style codes do not apply to the ASI version. Export again with this version.");
-                case "prefix": return L("没认出画面分享码。确认复制了完整的分享内容（里面会有一段 MZ5 开头的字符）。",
-                                        "No share code found. Make sure you copied the full share text (including the MZ5 part).");
+                case "prefix": return L("没认出画面分享码。确认复制了完整的分享内容（里面会有一段 MZ5 或 MZ6 开头的字符）。",
+                                        "No share code found. Make sure you copied the full share text (including the MZ5 or MZ6 part).");
+                case "empty": return L("当前选中的范围内没有可导出的有效参数。",
+                                       "No exportable visual parameters were found in the selected scope.");
                 case "crc": return L("内容好像没复制全，少了一截。把整段分享内容重新复制一遍试试？",
                                      "Looks like part of the text was cut off. Try copying the whole thing again.");
                 case "index": return L("这段分享码来自更新的版本，更新启动器后再试。", "This share code needs a newer launcher. Update first.");
@@ -128,6 +124,8 @@ namespace OptScalerNR.Launcher
                 string cat = ShareCategory(key, chinese);
                 return (chinese ? "图层 " : "Layer ") + layer + (cat.Length > 0 ? " · " + cat : "");
             }
+            if (string.Equals(section, "CameraFilters", StringComparison.OrdinalIgnoreCase))
+                return chinese ? "CameraFilters 滤镜" : "CameraFilters";
             if (string.Equals(section, "Network", StringComparison.OrdinalIgnoreCase))
                 return chinese ? "网络" : "Network";
             if (string.Equals(section, "Preprocess", StringComparison.OrdinalIgnoreCase))
@@ -198,7 +196,8 @@ namespace OptScalerNR.Launcher
 
         void RenderShareDetails(StackPanel allHost, Button allToggle, ScrollViewer allScroll,
                                 StackPanel diffHost, TextBlock diffHeader, Border diffBorder,
-                                MochizukiShareCode.DecodedCode code, bool import, string path, bool chinese)
+                                MochizukiShareCode.DecodedCode code, bool import, string path, string cfPath,
+                                bool includeNr, bool includeCf, bool chinese)
         {
             allScroll.Visibility = Visibility.Collapsed;
             diffBorder.Visibility = Visibility.Collapsed;
@@ -210,8 +209,12 @@ namespace OptScalerNR.Launcher
                 allToggle.IsEnabled = false;
                 return;
             }
+            bool doNr = includeNr && code.HasDlssnr;
+            bool doCf = includeCf && code.HasCameraFilters;
+            bool hasNrTarget = doNr && !string.IsNullOrEmpty(path) && File.Exists(path);
+            bool hasCfTarget = doCf && !string.IsNullOrEmpty(cfPath);
             var changed = new List<MochizukiShareCode.Entry>();
-            if (import && File.Exists(path)) {
+            if (import && hasNrTarget) {
                 try { changed = MochizukiShareCode.ChangedEntries(File.ReadAllBytes(path), code); } catch { }
             }
             var resets = new List<MochizukiShareCode.Entry>();
@@ -219,13 +222,20 @@ namespace OptScalerNR.Launcher
             foreach (var entry in changed) {
                 if (entry.Reset) resets.Add(entry); else direct.Add(entry);
             }
-            var allEntries = new List<MochizukiShareCode.Entry>(code.Entries);
+            if (import && hasCfTarget) {
+                byte[] existingCf = null;
+                try { if (File.Exists(cfPath)) existingCf = File.ReadAllBytes(cfPath); } catch { }
+                try { direct.AddRange(MochizukiShareCode.ChangedCameraFiltersEntries(existingCf, code)); } catch { }
+            }
+            var allEntries = new List<MochizukiShareCode.Entry>();
+            if (doNr) allEntries.AddRange(code.Entries);
+            if (doCf) allEntries.AddRange(code.CameraFiltersEntries);
             allEntries.AddRange(resets);
             allToggle.Tag = allEntries.Count;
             allToggle.IsEnabled = allEntries.Count > 0;
             allToggle.Content = (chinese ? "全部参数（" : "All settings (") + allEntries.Count + (chinese ? "） ▸" : ") ▸");
             RenderShareEntries(allHost, allEntries, chinese);
-            if (!import || !File.Exists(path)) return;
+            if (!import || (!hasNrTarget && !hasCfTarget)) return;
             if (direct.Count == 0 && resets.Count == 0) {
                 diffHost.Children.Clear();
                 diffHeader.Text = L("与当前配置一致", "No changes from the current config");
@@ -285,7 +295,11 @@ namespace OptScalerNR.Launcher
             if (!CanUseIniGame(game)) return false;
             string executable = _selectedGame.Exe;
             string path = DlssnrLocalData.ResolveActiveDlssnrIni(game.Directory, executable);
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) { SetIniStatus("noini", ""); return false; }
+            string cfPath = Path.Combine(game.Directory, "CameraFilters.ini");
+            bool hasDlssnrIni = !string.IsNullOrEmpty(path) && File.Exists(path);
+            bool hasCfIni = File.Exists(cfPath);
+            bool hasCfPlugin = File.Exists(Path.Combine(game.Directory, "OptiScaler", "plugins", "CameraFilters.asi"));
+            if (!hasDlssnrIni && !hasCfIni && !hasCfPlugin) { SetIniStatus("noini", ""); return false; }
             bool applied = false;
             try {
                 var dialog = DialogTheme.Create(owner ?? _window, L("画面风格分享", "Visual style sharing"), 620);
@@ -298,6 +312,19 @@ namespace OptScalerNR.Launcher
                 if (presetCode != null) modeRow.Visibility = Visibility.Collapsed;
                 var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
                 panel.Children.Add(hint);
+                var scopeRow = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
+                scopeRow.Children.Add(new TextBlock {
+                    Text = L("分享范围：", "Scope: "),
+                    Foreground = TryFindResourceString("ThemeMuted"),
+                    FontSize = 11.5,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 8, 0)
+                });
+                var scopeAll = new RadioButton { Content = L("全部 (NR + 滤镜)", "All (NR + CF)"), GroupName = "ShareExportScope", Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+                var scopeNr = new RadioButton { Content = L("仅 DLSSNR", "DLSSNR only"), GroupName = "ShareExportScope", Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+                var scopeCf = new RadioButton { Content = L("仅 CameraFilters", "CameraFilters only"), GroupName = "ShareExportScope", VerticalAlignment = VerticalAlignment.Center };
+                scopeRow.Children.Add(scopeAll); scopeRow.Children.Add(scopeNr); scopeRow.Children.Add(scopeCf);
+                panel.Children.Add(scopeRow);
                 var input = new TextBox
                 {
                     TextWrapping = TextWrapping.Wrap, Height = 78, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -307,12 +334,19 @@ namespace OptScalerNR.Launcher
                     Padding = new Thickness(6, 4, 6, 4)
                 };
                 panel.Children.Add(input);
+                var applyScopeRow = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+                var applyNrCheck = new CheckBox { Content = L("应用 DLSSNR-AMD 参数", "Apply DLSSNR-AMD"), IsChecked = true, Margin = new Thickness(0, 0, 14, 0) };
+                var applyCfCheck = new CheckBox { Content = L("应用 CameraFilters 滤镜", "Apply CameraFilters"), IsChecked = true };
+                applyScopeRow.Children.Add(applyNrCheck); applyScopeRow.Children.Add(applyCfCheck);
+                panel.Children.Add(applyScopeRow);
                 var includeGame = new CheckBox { Content = L("附带游戏名（朋友导入时会显示这段画面来自哪个游戏）", "Include game title (shown to whoever imports it)"), IsChecked = true, Margin = new Thickness(0, 10, 0, 0) };
                 panel.Children.Add(includeGame);
                 var sourceRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
                 var pickIni = new Button { Content = L("从 ASI INI 读取…", "Read ASI INI…"), MinWidth = 110, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(10, 3, 10, 3) };
                 var sourceHint = new TextBlock { Foreground = TryFindResourceString("ThemeMuted"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 330 };
-                sourceHint.Text = L("默认：当前游戏的 dlssnr-amd.ini（ASI 配置）", "Default: the current game's dlssnr-amd.ini (ASI config)");
+                sourceHint.Text = hasDlssnrIni
+                    ? L("默认：当前游戏的 dlssnr-amd.ini（ASI 配置）", "Default: the current game's dlssnr-amd.ini (ASI config)")
+                    : L("当前游戏暂无 dlssnr-amd.ini，可手动选择", "No dlssnr-amd.ini found; pick one manually");
                 sourceRow.Children.Add(pickIni); sourceRow.Children.Add(sourceHint);
                 panel.Children.Add(sourceRow);
                 var noteHint = new TextBlock { Text = L("备注（可选，随分享码一起发过去）：", "Note (optional, travels with the code):"), Foreground = TryFindResourceString("ThemeMuted"), FontSize = 11, Margin = new Thickness(0, 8, 0, 2) };
@@ -366,8 +400,21 @@ namespace OptScalerNR.Launcher
                 panel.Children.Add(allToggle);
                 panel.Children.Add(allScroll);
                 byte[] exportedIni = null;
-                string exportSourcePath = path;
+                byte[] cfIniBytes = null;
+                bool nrReadFailed = false, cfReadFailed = false;
+                if (hasDlssnrIni) {
+                    try { exportedIni = File.ReadAllBytes(path); } catch (IOException) { nrReadFailed = true; }
+                }
+                if (hasCfIni) {
+                    try { cfIniBytes = File.ReadAllBytes(cfPath); } catch (IOException) { cfReadFailed = true; }
+                }
+                bool scopeInitialized = false;
+                bool updatingScope = false;
+                bool updatingApplyChecks = false;
+                string lastParsedCode = null;
+                bool lastShowDiffLine = false;
                 bool isExport = !import;
+                MochizukiShareCode.DecodedCode validatedDecoded = null;
                 Action renderMode = null;
                 RoutedEventHandler switchMode = delegate {
                     var nowExport = exportRadio.IsChecked == true;
@@ -382,16 +429,95 @@ namespace OptScalerNR.Launcher
                 var action = new Button { MinWidth = 100, Margin = new Thickness(6) };
                 var apply = new Button { MinWidth = 110, Margin = new Thickness(6), IsEnabled = false, Visibility = Visibility.Collapsed };
                 string validated = null, validatedGame = "";
+
+                Action updateApplyEnabled = delegate {
+                    if (isExport || validatedDecoded == null) { apply.IsEnabled = false; return; }
+                    bool canNr = validatedDecoded.HasDlssnr && hasDlssnrIni;
+                    bool canCf = validatedDecoded.HasCameraFilters;
+                    if (validatedDecoded.HasDlssnr && validatedDecoded.HasCameraFilters)
+                        apply.IsEnabled = (canNr && applyNrCheck.IsChecked == true) || (canCf && applyCfCheck.IsChecked == true);
+                    else if (validatedDecoded.HasDlssnr)
+                        apply.IsEnabled = canNr;
+                    else
+                        apply.IsEnabled = canCf;
+                };
+                Action<MochizukiShareCode.DecodedCode, string, bool> previewImport = delegate (MochizukiShareCode.DecodedCode values, string code, bool showDiffLine) {
+                    bool zh = L("zh", "en") == "zh";
+                    bool isNewCode = !string.Equals(lastParsedCode, code, StringComparison.Ordinal);
+                    lastParsedCode = code;
+                    lastShowDiffLine = showDiffLine;
+                    if (values.HasDlssnr && values.HasCameraFilters) {
+                        applyScopeRow.Visibility = Visibility.Visible;
+                        if (isNewCode) {
+                            updatingApplyChecks = true;
+                            applyNrCheck.IsEnabled = hasDlssnrIni;
+                            applyNrCheck.IsChecked = hasDlssnrIni;
+                            applyCfCheck.IsEnabled = true;
+                            applyCfCheck.IsChecked = true;
+                            updatingApplyChecks = false;
+                        } else {
+                            applyNrCheck.IsEnabled = hasDlssnrIni;
+                            if (!hasDlssnrIni && applyNrCheck.IsChecked == true) {
+                                updatingApplyChecks = true;
+                                applyNrCheck.IsChecked = false;
+                                updatingApplyChecks = false;
+                            }
+                        }
+                    } else {
+                        applyScopeRow.Visibility = Visibility.Collapsed;
+                    }
+                    bool inclNr = values.HasDlssnr && (!values.HasCameraFilters || applyNrCheck.IsChecked == true) && hasDlssnrIni;
+                    bool inclCf = values.HasCameraFilters && (!values.HasDlssnr || applyCfCheck.IsChecked == true);
+                    string noteLine = values.Note.Length > 0
+                        ? (showDiffLine ? L("备注：", "Note: ") + values.Note + "\n" : L("（备注：" + values.Note + "）\n", " (note: " + values.Note + ")\n"))
+                        : "";
+                    string bodyText = noteLine + MochizukiShareCode.Summary(values, zh);
+                    if (showDiffLine) {
+                        int difference = 0;
+                        if (inclNr) {
+                            try { difference += MochizukiShareCode.ChangedEntries(File.ReadAllBytes(path), values).Count; } catch { }
+                        }
+                        if (inclCf) {
+                            byte[] curCf = null;
+                            try { if (File.Exists(cfPath)) curCf = File.ReadAllBytes(cfPath); } catch { }
+                            difference += MochizukiShareCode.ChangedCameraFiltersEntries(curCf, values).Count;
+                        }
+                        bodyText += L("\n将更改 ", "\nWill change ") + difference + L(" 项画面设置", " visual settings");
+                        if (inclNr)
+                            bodyText += L("（DLSSNR 其余风格参数恢复默认；CameraFilters 保留未包含键）。", " (other DLSSNR visual keys reset to default; CameraFilters keeps untouched keys).");
+                        else if (inclCf)
+                            bodyText += L("（保留未包含的本机键与 [Games]）。", " (untouched local keys and [Games] are preserved).");
+                        else
+                            bodyText += L("。", ".");
+                    }
+                    if (inclNr)
+                        bodyText += MissingModelWarning(game.Directory, values);
+                    else if (values.HasDlssnr && !hasDlssnrIni)
+                        bodyText += values.HasCameraFilters
+                            ? L("\n提示：当前游戏尚未生成 dlssnr-amd.ini，本次仅应用 CameraFilters 滤镜。", "\nNote: dlssnr-amd.ini is not present; only CameraFilters will be applied.")
+                            : L("\n提示：当前游戏尚未生成 dlssnr-amd.ini，无法应用 DLSSNR 参数。", "\nNote: dlssnr-amd.ini is not present, so DLSSNR parameters cannot be applied.");
+                    if (inclCf && !hasCfPlugin)
+                        bodyText += L("\n提示：当前游戏尚未安装 CameraFilters.asi，写入的 CameraFilters.ini 将在安装后生效。", "\nNote: CameraFilters.asi is not installed yet; CameraFilters.ini will take effect once installed.");
+                    summary.Text = bodyText;
+                    RenderShareDetails(allHost, allToggle, allScroll, diffHost, diffHeader, diffBorder, values, true, path, cfPath, inclNr || (values.HasDlssnr && !values.HasCameraFilters), inclCf || (values.HasCameraFilters && !values.HasDlssnr), zh);
+                    validated = code; validatedGame = values.GameTag; validatedDecoded = values;
+                    updateApplyEnabled();
+                };
+
                 renderMode = delegate {
+                    bool zh = L("zh", "en") == "zh";
                     action.Content = isExport ? L("复制分享码", "Copy code") : L("解析", "Parse");
                     action.Style = (isExport ? dialog.FindResource("DialogPrimary") : dialog.FindResource("GhostButton")) as Style;
+                    action.IsEnabled = true;
                     apply.Content = L("立即换上这套画面", "Apply this look");
                     apply.Style = dialog.FindResource("DialogPrimary") as Style;
                     apply.Visibility = isExport ? Visibility.Collapsed : Visibility.Visible;
-                    apply.IsEnabled = false; validated = null; validatedGame = "";
+                    apply.IsEnabled = false; validated = null; validatedGame = ""; validatedDecoded = null;
+                    lastParsedCode = null; lastShowDiffLine = false;
+                    applyScopeRow.Visibility = Visibility.Collapsed;
                     includeGame.Visibility = isExport ? Visibility.Visible : Visibility.Collapsed;
-                    sourceRow.Visibility = noteHint.Visibility = noteBox.Visibility =
-                        isExport ? Visibility.Visible : Visibility.Collapsed;
+                    noteHint.Visibility = noteBox.Visibility = isExport ? Visibility.Visible : Visibility.Collapsed;
+                    scopeRow.Visibility = isExport ? Visibility.Visible : Visibility.Collapsed;
                     hint.Text = isExport
                         ? L("你调好的画面风格会变成下面这段分享码（只含画面参数，不动其他设置）。复制后发给朋友或发到群里，TA 粘贴解析后就能用上一模一样的画面。",
                            "Your tuned look becomes the share code below (visual parameters only, nothing else changes). Send it to friends or chat; they paste, parse and wear your exact look.")
@@ -401,34 +527,98 @@ namespace OptScalerNR.Launcher
                         hint.Text = L("预览社区预设的参数差异，确认后应用到当前游戏。", "Review this preset's changes before applying it to the selected game.");
                     input.IsReadOnly = isExport || presetCode != null;
                     summary.Text = "";
-                    RenderShareDetails(allHost, allToggle, allScroll, diffHost, diffHeader, diffBorder, null, !isExport, path, false);
+                    RenderShareDetails(allHost, allToggle, allScroll, diffHost, diffHeader, diffBorder, null, !isExport, path, cfPath, true, true, false);
                     if (isExport) {
-                        if (exportedIni == null) exportedIni = File.ReadAllBytes(exportSourcePath);
-                        input.Text = MochizukiShareCode.Encode(exportedIni, includeGame.IsChecked == true ? executable : null,
-                                                               noteDirty ? MochizukiShareCode.SanitizeNote(noteBox.Text) : null);
-                        var decoded = MochizukiShareCode.Decode(input.Text);
-                        summary.Text = MochizukiShareCode.Summary(decoded, L("zh", "en") == "zh");
-                        RenderShareDetails(allHost, allToggle, allScroll, diffHost, diffHeader, diffBorder, decoded, false, path, L("zh", "en") == "zh");
-                        if (MochizukiShareCode.NonDefaultCount(decoded) == 0)
-                            summary.Text += L("\n当前全部为默认值：分享码有效，导入方应用后将恢复同样的默认画面。",
-                                               "\nEverything is at defaults: the code is valid; importing it restores the same defaults.");
+                        bool hasNrSrc = exportedIni != null;
+                        bool hasCfSrc = cfIniBytes != null;
+                        updatingScope = true;
+                        scopeAll.IsEnabled = hasNrSrc && hasCfSrc;
+                        scopeNr.IsEnabled = hasNrSrc;
+                        scopeCf.IsEnabled = hasCfSrc;
+                        if (!scopeInitialized) {
+                            scopeInitialized = true;
+                            if (hasNrSrc && hasCfSrc && MochizukiShareCode.IsCameraFiltersEnabled(cfIniBytes))
+                                scopeAll.IsChecked = true;
+                            else if (hasNrSrc)
+                                scopeNr.IsChecked = true;
+                            else if (hasCfSrc)
+                                scopeCf.IsChecked = true;
+                            else
+                                scopeNr.IsChecked = true;
+                        } else if ((scopeAll.IsChecked == true && !scopeAll.IsEnabled) ||
+                                   (scopeNr.IsChecked == true && !scopeNr.IsEnabled) ||
+                                   (scopeCf.IsChecked == true && !scopeCf.IsEnabled)) {
+                            if (scopeAll.IsEnabled) scopeAll.IsChecked = true;
+                            else if (scopeNr.IsEnabled) scopeNr.IsChecked = true;
+                            else if (scopeCf.IsEnabled) scopeCf.IsChecked = true;
+                        }
+                        updatingScope = false;
+                        bool useNr = (scopeAll.IsChecked == true || scopeNr.IsChecked == true) && hasNrSrc;
+                        bool useCf = (scopeAll.IsChecked == true || scopeCf.IsChecked == true) && hasCfSrc;
+                        sourceRow.Visibility = scopeCf.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+                        if (!useNr && !useCf) {
+                            input.Text = "";
+                            action.IsEnabled = false;
+                            if (nrReadFailed || cfReadFailed)
+                                summary.Text = L("配置文件正被占用或无法读取，请关闭占用程序后重试。", "Config file is locked or unreadable. Close the process using it and retry.");
+                            else
+                                summary.Text = L("当前游戏尚未生成可导出的 dlssnr-amd.ini 或 CameraFilters.ini。", "No exportable dlssnr-amd.ini or CameraFilters.ini found for this game.");
+                            return;
+                        }
+                        try {
+                            string encoded = MochizukiShareCode.Encode(
+                                useNr ? exportedIni : null,
+                                useCf ? cfIniBytes : null,
+                                includeGame.IsChecked == true ? executable : null,
+                                noteDirty ? MochizukiShareCode.SanitizeNote(noteBox.Text) : null);
+                            var decoded = MochizukiShareCode.Decode(encoded);
+                            if (useNr && useCf && (!decoded.HasDlssnr || !decoded.HasCameraFilters || decoded.Entries.Count == 0)) {
+                                input.Text = "";
+                                action.IsEnabled = false;
+                                summary.Text = !decoded.HasCameraFilters
+                                    ? L("CameraFilters.ini 中没有可导出的视觉参数，请改选「仅 DLSSNR」。", "CameraFilters.ini has no exportable visual parameters. Switch to \"DLSSNR only\".")
+                                    : L("dlssnr-amd.ini 中没有可导出的视觉参数，请改选「仅 CameraFilters」。", "dlssnr-amd.ini has no exportable visual parameters. Switch to \"CameraFilters only\".");
+                                return;
+                            }
+                            input.Text = encoded;
+                            summary.Text = MochizukiShareCode.Summary(decoded, zh);
+                            RenderShareDetails(allHost, allToggle, allScroll, diffHost, diffHeader, diffBorder, decoded, false, path, cfPath, useNr, useCf, zh);
+                            if (MochizukiShareCode.TotalEntryCount(decoded) == 0)
+                                summary.Text += L("\n当前全部为默认值：分享码有效，导入方应用后将恢复同样的默认画面。",
+                                                   "\nEverything is at defaults: the code is valid; importing it restores the same defaults.");
+                        } catch (Exception ex) {
+                            input.Text = "";
+                            action.IsEnabled = false;
+                            summary.Text = ShareError(ex);
+                        }
                     } else {
+                        sourceRow.Visibility = Visibility.Collapsed;
                         input.Text = "";
                     }
                 };
+                RoutedEventHandler scopeChanged = delegate {
+                    if (updatingScope || !isExport || renderMode == null) return;
+                    renderMode();
+                };
+                scopeAll.Checked += scopeChanged; scopeNr.Checked += scopeChanged; scopeCf.Checked += scopeChanged;
+                RoutedEventHandler applyCheckChanged = delegate {
+                    if (updatingApplyChecks || isExport || validatedDecoded == null || validated == null) { updateApplyEnabled(); return; }
+                    previewImport(validatedDecoded, validated, lastShowDiffLine);
+                };
+                applyNrCheck.Checked += applyCheckChanged;
+                applyNrCheck.Unchecked += applyCheckChanged;
+                applyCfCheck.Checked += applyCheckChanged;
+                applyCfCheck.Unchecked += applyCheckChanged;
                 input.TextChanged += delegate {
                     if (!isExport) {
-                        validated = null; validatedGame = ""; apply.IsEnabled = false; summary.Text = "";
+                        validated = null; validatedGame = ""; validatedDecoded = null; apply.IsEnabled = false; summary.Text = "";
+                        applyScopeRow.Visibility = Visibility.Collapsed;
                         var code = ExtractCode(input.Text);
                         if (code == null) return;
                         try {
                             var values = MochizukiShareCode.Decode(code);
-                            string noteLine = values.Note.Length > 0 ? L("（备注：" + values.Note + "）\n", " (note: " + values.Note + ")\n") : "";
-                            summary.Text = noteLine + MochizukiShareCode.Summary(values, L("zh", "en") == "zh") +
-                                MissingModelWarning(game.Directory, values);
-                            RenderShareDetails(allHost, allToggle, allScroll, diffHost, diffHeader, diffBorder, values, true, path, L("zh", "en") == "zh");
-                            validated = code; validatedGame = values.GameTag; apply.IsEnabled = true;
-                        } catch (Exception ex) { summary.Text = ShareError(ex); RenderShareDetails(allHost, allToggle, allScroll, diffHost, diffHeader, diffBorder, null, !isExport, path, false); }
+                            previewImport(values, code, false);
+                        } catch (Exception ex) { lastParsedCode = null; summary.Text = ShareError(ex); RenderShareDetails(allHost, allToggle, allScroll, diffHost, diffHeader, diffBorder, null, !isExport, path, cfPath, true, true, false); }
                     }
                 };
                 includeGame.Checked += delegate { if (isExport && renderMode != null) renderMode(); };
@@ -444,7 +634,6 @@ namespace OptScalerNR.Launcher
                     {
                         try {
                             exportedIni = File.ReadAllBytes(dlg.FileName);
-                            exportSourcePath = dlg.FileName;
                             sourceHint.Text = System.IO.Path.GetFileName(dlg.FileName);
                             if (isExport && renderMode != null) renderMode();
                         } catch (Exception ex) { SetIniStatus("share-error", ShareError(ex)); }
@@ -452,26 +641,23 @@ namespace OptScalerNR.Launcher
                 };
                 action.Click += delegate {
                     try {
-                        if (isExport) { Clipboard.SetText(input.Text); return; }
+                        if (isExport) { if (!string.IsNullOrEmpty(input.Text)) Clipboard.SetText(input.Text); return; }
                         if (!CanUseIniGame(game)) return;
                         var code = ExtractCode(input.Text);
                         var values = MochizukiShareCode.Decode(code);
-                        int difference = MochizukiShareCode.DifferenceCount(File.ReadAllBytes(path), code);
-                        summary.Text = (values.Note.Length > 0 ? L("备注：", "Note: ") + values.Note + "\n" : "") +
-                                       MochizukiShareCode.Summary(values, L("zh", "en") == "zh") + L("\n将更改 ", "\nWill change ") + difference + L(" 项画面设置（其余风格参数恢复默认）。", " settings (remaining visual parameters reset to defaults).") +
-                                       MissingModelWarning(game.Directory, values);
-                        RenderShareDetails(allHost, allToggle, allScroll, diffHost, diffHeader, diffBorder, values, true, path, L("zh", "en") == "zh");
-                        validated = code; validatedGame = values.GameTag; apply.IsEnabled = true;
-                    } catch (Exception ex) { validated = null; apply.IsEnabled = false; summary.Text = ShareError(ex); }
+                        previewImport(values, code, true);
+                    } catch (Exception ex) { lastParsedCode = null; validated = null; validatedDecoded = null; apply.IsEnabled = false; applyScopeRow.Visibility = Visibility.Collapsed; summary.Text = ShareError(ex); }
                 };
                 apply.Click += delegate {
-                    if (validated == null || !CanUseIniGame(game)) return;
+                    if (validated == null || validatedDecoded == null || !CanUseIniGame(game)) return;
                     if (validatedGame.Length > 0 && !MochizukiShareCode.GameTagMatches(validatedGame, executable) &&
                         DialogTheme.Show(dialog,
                             L("这段画面来自「" + validatedGame + "」，和当前游戏不是同一个，还要换上吗？",
                               "This look was made for '" + validatedGame + "', not this game. Apply anyway?"),
                             L("游戏不一样", "Different game"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-                    if (ApplyShareCode(game, validated))
+                    bool doNr = validatedDecoded.HasDlssnr && hasDlssnrIni && (!validatedDecoded.HasCameraFilters || applyNrCheck.IsChecked == true);
+                    bool doCf = validatedDecoded.HasCameraFilters && (!validatedDecoded.HasDlssnr || applyCfCheck.IsChecked == true);
+                    if (ApplyShareCode(game, validated, doNr, doCf))
                     {
                         applied = true;
                         dialog.Close();
@@ -512,26 +698,35 @@ namespace OptScalerNR.Launcher
             return v as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.Transparent;
         }
 
-        bool ApplyShareCode(IniGameIdentity game, string code)
+        bool ApplyShareCode(IniGameIdentity game, string code, bool applyDlssnr = true, bool applyCameraFilters = true)
         {
             if (!CanUseIniGame(game)) return false;
-            bool locked = false, busy = false; string temporary = null;
+            bool locked = false, busy = false;
             try {
+                var decoded = MochizukiShareCode.Decode(code);
+                bool doNr = applyDlssnr && decoded.HasDlssnr;
+                bool doCf = applyCameraFilters && decoded.HasCameraFilters;
+                if (!doNr && !doCf) return false;
                 string path = DlssnrLocalData.ResolveActiveDlssnrIni(game.Directory, _selectedGame != null ? _selectedGame.Exe : null);
-                if (string.IsNullOrEmpty(path) || !File.Exists(path)) { SetIniStatus("noini", ""); return false; }
+                if (doNr && (string.IsNullOrEmpty(path) || !File.Exists(path))) { SetIniStatus("noini", ""); return false; }
                 locked = TryLockTarget(game.Directory);
                 if (!locked) { SetIniStatus("locked", ""); return false; }
                 SetBusy(true, "share-code"); busy = true; RefreshProfileActions();
-                byte[] bytes = MochizukiShareCode.Apply(File.ReadAllBytes(path), code);
-                temporary = path + ".stage-" + Guid.NewGuid().ToString("N");
-                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
-                string backup = path + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + "-" + Guid.NewGuid().ToString("N").Substring(0, 8);
-                File.Replace(temporary, path, backup);
-                RefreshMochiHotkeyHint();
-                SetIniStatus("share-imported", Path.GetFileName(backup)); return true;
+                byte[] nrUpdated = doNr ? MochizukiShareCode.Apply(File.ReadAllBytes(path), code) : null;
+                string cfPresetIni = doCf ? MochizukiShareCode.BuildCameraFiltersIniText(decoded) : null;
+                string nrBak, cfBak;
+                ApplyVisualFilesAtomic(doNr ? path : null, nrUpdated, doCf ? game.Directory : null, cfPresetIni, out nrBak, out cfBak);
+                var details = new List<string>(2);
+                if (doNr) {
+                    RefreshMochiHotkeyHint();
+                    if (!string.IsNullOrEmpty(nrBak)) details.Add(Path.GetFileName(nrBak));
+                }
+                if (doCf) {
+                    details.Add(!string.IsNullOrEmpty(cfBak) ? "CameraFilters.ini (" + Path.GetFileName(cfBak) + ")" : "CameraFilters.ini");
+                }
+                SetIniStatus("share-imported", string.Join(" + ", details.ToArray())); return true;
             } catch (Exception ex) { SetIniStatus("share-error", ShareError(ex)); return false; }
             finally {
-                if (temporary != null && File.Exists(temporary)) { try { File.Delete(temporary); } catch { } }
                 if (locked) ReleaseLock();
                 if (busy) { SetBusy(false, ""); UpdatePrimaryButtonState(); }
                 RefreshProfileActions();

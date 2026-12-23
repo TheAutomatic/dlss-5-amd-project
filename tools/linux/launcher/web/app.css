@@ -522,6 +522,8 @@ html[data-theme="dark"] .dialog-foot { background: #202020; }
 .plib-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .plib-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--hair); background: var(--console); color: var(--muted); }
 .plib-item.sel .plib-tag.scene { border-color: var(--accent); color: var(--accent); }
+.plib-tag.cf { border-color: rgba(37, 99, 235, 0.45); background: rgba(37, 99, 235, 0.10); color: #2563eb; }
+:root[data-theme="dark"] .plib-tag.cf { border-color: rgba(96, 165, 250, 0.45); background: rgba(96, 165, 250, 0.14); color: #60a5fa; }
 .plib-item.universal.sel .plib-tag.scene { background: var(--gold-tag-bg); border-color: var(--gold-tag-border); color: var(--gold-tag-fg); }
 .plib-detail { overflow-y: auto; border: 1px solid var(--hair); border-radius: var(--radius-sm); background: var(--card-solid); padding: 14px 16px; }
 .plib-chooser { display: grid; gap: 6px; margin: 10px 0; }

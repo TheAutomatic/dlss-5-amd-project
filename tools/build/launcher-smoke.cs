@@ -2188,16 +2188,22 @@ static class LauncherSmoke
         var presets = json.MakeGenericMethod(presetType.MakeArrayType()).Invoke(null, new object[] {
             "[{\"id\":\"1\",\"game\":\"Game\",\"gameNameEn\":\"English\\u202e Name\",\"gameNameZh\":\"中文名\",\"code\":\"placeholder\",\"createdAt\":\"2026-12-15T00:00:00Z\",\"useCount\":3}," +
             "{\"id\":\"2\",\"kind\":\"dlssnr-mz5\",\"exe\":\"Game.exe\",\"game\":\"Alias\",\"code\":\"placeholder\",\"createdAt\":\"2026-12-16T00:00:00Z\"}," +
-            "{\"id\":\"3\",\"kind\":\"camerafilters\",\"game\":\"Game\"}]"
+            "{\"id\":\"3\",\"kind\":\"camerafilters\",\"game\":\"Game\"}," +
+            "{\"id\":\"4\",\"kind\":\"dlssnr-cf-mz6\",\"exe\":\"Game.exe\",\"game\":\"Alias\",\"code\":\"placeholder\",\"createdAt\":\"2026-12-17T00:00:00Z\"}," +
+            "{\"id\":\"5\",\"kind\":\"camerafilters-mz6\",\"exe\":\"Game.exe\",\"game\":\"Alias\",\"code\":\"placeholder\",\"createdAt\":\"2026-12-18T00:00:00Z\"}," +
+            "{\"id\":\"6\",\"kind\":\"dlssnr-mz6\",\"exe\":\"Game.exe\",\"game\":\"Alias\",\"code\":\"placeholder\",\"createdAt\":\"2026-12-19T00:00:00Z\"}]"
         });
         var client = asm.GetType("OptScalerNR.Launcher.CommunityPresetClient", true);
         var select = client.GetMethod("SelectPresets", staticMethods);
         var newest = (Array)select.Invoke(null, new[] { presets, "Game" });
-        Check(newest.Length == 2 && (string)Member(newest.GetValue(0), "Id") == "2" &&
-            (string)Member(newest.GetValue(1), "Id") == "1",
-            "community matches exe or game, ignores future kinds and legacy counts, and lists newest first");
+        Check(newest.Length == 5 && (string)Member(newest.GetValue(0), "Id") == "6" &&
+            (string)Member(newest.GetValue(1), "Id") == "5" &&
+            (string)Member(newest.GetValue(2), "Id") == "4" &&
+            (string)Member(newest.GetValue(3), "Id") == "2" &&
+            (string)Member(newest.GetValue(4), "Id") == "1",
+            "community matches exe or game, accepts MZ5/MZ6 kinds, ignores unknown kinds and legacy counts, and lists newest first");
         var displayName = presetType.GetMethod("DisplayName", BindingFlags.Instance | BindingFlags.NonPublic);
-        var named = newest.GetValue(1);
+        var named = newest.GetValue(4);
         Check((string)displayName.Invoke(named, new object[] { false }) == "English Name" &&
             (string)displayName.Invoke(named, new object[] { true }) == "中文名", "community display names use index locale and strip control characters");
         var displayText = client.GetMethod("DisplayText", staticMethods);
@@ -2399,15 +2405,14 @@ static class LauncherSmoke
         Check(!(bool)Call("SaveAsiProfile", "Missing"), "missing dlssnr INI blocks profile save");
         Check(((TextBlock)Find("IniProfileStatus")).Text.Contains("dlssnr-amd.ini"), "missing ASI profile reports noasi");
         var mochiPresetBtn = (Button)Find("MochiShareCodeButton");
-        var styleOutBtn = (Button)Find("StyleOutButton");
         var styleInBtn = (Button)Find("StyleInButton");
-        Check(mochiPresetBtn.IsVisible && mochiPresetBtn.IsEnabled && PanelLabelText(mochiPresetBtn.Content) == "预设库",
-            "MochiShareCodeButton displays 预设库 and stays enabled without dlssnr-amd.ini (zh)");
-        Check(styleOutBtn.IsVisible && styleInBtn.IsVisible && !styleOutBtn.IsEnabled && !styleInBtn.IsEnabled,
-            "StyleOutButton and StyleInButton are disabled without dlssnr-amd.ini");
+        Check(mochiPresetBtn.IsVisible && mochiPresetBtn.IsEnabled && PanelLabelText(mochiPresetBtn.Content) == "推荐预设",
+            "MochiShareCodeButton displays 推荐预设 and stays enabled without dlssnr-amd.ini (zh)");
+        Check(styleInBtn.IsVisible && !styleInBtn.IsEnabled,
+            "StyleInButton is disabled without dlssnr-amd.ini");
         Invoke("SetLanguage", "en");
-        Check(PanelLabelText(mochiPresetBtn.Content) == "Presets" && mochiPresetBtn.IsEnabled,
-            "MochiShareCodeButton displays Presets and stays enabled without dlssnr-amd.ini (en)");
+        Check(PanelLabelText(mochiPresetBtn.Content) == "Curated" && mochiPresetBtn.IsEnabled,
+            "MochiShareCodeButton displays Curated and stays enabled without dlssnr-amd.ini (en)");
         Invoke("SetLanguage", "zh");
         File.WriteAllText(opti, "[OptiScaler]\r\nName=legacy\r\n[Plugins]\r\nLoadAsiPlugins=true\r\n");
         Check((bool)Call("SaveIniProfile", "Existing OptiScaler profile"), "existing OptiScaler profile store remains usable");
@@ -2438,7 +2443,7 @@ static class LauncherSmoke
         Check((string)Member(asiStore, "RootDirectory") != (string)Member(optiStore, "RootDirectory"), "profile stores have independent folders");
         var builtInType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.BuiltInAsiPresets", true);
         var builtInPresets = (Array)builtInType.GetField("All").GetValue(null);
-        Check(builtInPresets.Length == 36, "fifteen original presets, eighteen universal variants, a cutscene preset and two Silver Palace presets registered");
+        Check(builtInPresets.Length == 43, "fifteen original presets, eighteen universal variants, three previous game presets and seven new game presets registered");
         var shareType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.MochizukiShareCode", true);
         var decodeMethod = shareType.GetMethod("Decode", new[] { typeof(string) });
         var applyMethod = shareType.GetMethod("Apply", new[] { typeof(byte[]), typeof(string) });
@@ -2483,8 +2488,8 @@ static class LauncherSmoke
         Check((string)detectCat.Invoke(null, new object[] { "", "", "", "白银之城" }) == "silver-palace", "DetectCategory matches Silver Palace by localized title");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\SilverPalace\Game.exe", "", "" }) == "silver-palace", "DetectCategory matches Silver Palace by path");
         var presetLibBtn = (Button)Find("PresetLibraryButton");
-        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("19"), "PresetLibraryButton visible with 19 preset cards");
-        Check(styleOutBtn.IsEnabled && styleInBtn.IsEnabled, "StyleOutButton and StyleInButton become enabled once dlssnr-amd.ini exists");
+        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("26"), "PresetLibraryButton visible with 26 preset cards");
+        Check(styleInBtn.IsEnabled, "StyleInButton becomes enabled once dlssnr-amd.ini exists");
         Check(((ComboBox)Find("IniProfileCombo")).Items.Count == 2 && ((ComboBox)Find("AsiProfileCombo")).Items.Count == 2, "both profile dropdowns stay pure (current + user profiles)");
         var changed = "[NR]\r\nEnabled=false\r\n";
         File.WriteAllText(asi, changed);

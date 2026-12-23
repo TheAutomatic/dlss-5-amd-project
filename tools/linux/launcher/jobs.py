@@ -6,6 +6,7 @@ tagged by stream, so the UI can show a live console and surface the actual error
 """
 from __future__ import annotations
 
+import contextlib
 import itertools
 import os
 import re
@@ -136,13 +137,26 @@ class JobRunner:
 
     def __init__(self):
         self._lock = threading.Lock()
+        self._sync_busy = False
         self.jobs = {}
         self.current = None
         self.listeners = []  # callables(job) notified on job end
 
     def busy(self) -> bool:
         with self._lock:
-            return self.current is not None and self.current.state == "running"
+            return self._sync_busy or (self.current is not None and self.current.state == "running")
+
+    @contextlib.contextmanager
+    def exclusive(self):
+        with self._lock:
+            if self._sync_busy or (self.current is not None and self.current.state == "running"):
+                raise RuntimeError("busy")
+            self._sync_busy = True
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._sync_busy = False
 
     def get(self, job_id) -> Job | None:
         try:
@@ -157,7 +171,7 @@ class JobRunner:
     def start(self, kind: str, cmd: list | None, meta: dict, cwd: str | None = None, on_done=None,
               post_step=None, runner=None) -> Job:
         with self._lock:
-            if self.current is not None and self.current.state == "running":
+            if self._sync_busy or (self.current is not None and self.current.state == "running"):
                 raise RuntimeError("busy")
             job = Job(kind, cmd or [], meta)
             self.jobs[job.id] = job

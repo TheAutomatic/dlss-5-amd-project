@@ -194,6 +194,9 @@ namespace OptScalerNR.Launcher
     internal sealed class CommunityPresetClient
     {
         internal const string PresetKind = "dlssnr-mz5";
+        internal const string PresetKindDlssnrMz6 = "dlssnr-mz6";
+        internal const string PresetKindCombined = "dlssnr-cf-mz6";
+        internal const string PresetKindCameraFilters = "camerafilters-mz6";
         const int RequestTimeoutMs = 15000;
         const int MaxRequestBytes = 72 * 1024;
         const int MaxResponseBytes = 4 * 1024 * 1024;
@@ -292,13 +295,23 @@ namespace OptScalerNR.Launcher
             return CommunityTagCatalog.Default;
         }
 
-        internal async Task<string> PublishAsync(string game, string gameName, string code,
+        internal Task<string> PublishAsync(string game, string gameName, string code,
+            CommunityPresetHardware hardware, string[] tags, CommunityPresetVersions versions, CancellationToken cancellationToken)
+        {
+            return PublishAsync(PresetKind, game, gameName, code, hardware, tags, versions, cancellationToken);
+        }
+
+        internal async Task<string> PublishAsync(string kind, string game, string gameName, string code,
             CommunityPresetHardware hardware, string[] tags, CommunityPresetVersions versions, CancellationToken cancellationToken)
         {
             var relay = CommunityPresetManifest.HttpsUrl(_manifest.RelayEndpoint, true);
             if (relay == null) throw new InvalidOperationException("The preset relay is unavailable.");
+            var normalizedKind = string.IsNullOrWhiteSpace(kind) ? PresetKind : kind.Trim();
+            if (normalizedKind != PresetKind && normalizedKind != PresetKindDlssnrMz6 &&
+                normalizedKind != PresetKindCombined && normalizedKind != PresetKindCameraFilters)
+                throw new InvalidDataException("Unsupported community preset kind.");
             var submission = new PresetSubmission {
-                Kind = PresetKind, Exe = game, Game = game, GameName = gameName, Code = code, Hardware = hardware,
+                Kind = normalizedKind, Exe = game, Game = game, GameName = gameName, Code = code, Hardware = hardware,
                 Tags = tags, LauncherVersion = versions.Launcher, Versions = versions
             };
             var uri = new Uri(relay.AbsoluteUri.TrimEnd('/') + "/api/presets");
@@ -340,11 +353,25 @@ namespace OptScalerNR.Launcher
         static bool IsSupportedPreset(CommunityPreset preset)
         {
             long number;
-            return preset != null && (string.IsNullOrEmpty(preset.Kind) || preset.Kind == PresetKind) &&
+            return preset != null &&
+                (string.IsNullOrEmpty(preset.Kind) || preset.Kind == PresetKind ||
+                 preset.Kind == PresetKindDlssnrMz6 || preset.Kind == PresetKindCombined ||
+                 preset.Kind == PresetKindCameraFilters) &&
                 long.TryParse(preset.Id, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number > 0 &&
                 preset.Id == number.ToString(CultureInfo.InvariantCulture) &&
                 (!string.IsNullOrWhiteSpace(preset.Exe) || !string.IsNullOrWhiteSpace(preset.Game)) &&
                 !string.IsNullOrWhiteSpace(preset.Code);
+        }
+
+        internal static bool MatchesKindAndCode(string kind, MochizukiShareCode.DecodedCode decoded)
+        {
+            if (decoded == null) return false;
+            var k = string.IsNullOrEmpty(kind) ? PresetKind : kind;
+            if (k == PresetKind) return decoded.Version <= 5 && !decoded.HasCameraFilters;
+            if (k == PresetKindDlssnrMz6) return decoded.Version == 6 && decoded.HasDlssnr && !decoded.HasCameraFilters;
+            if (k == PresetKindCombined) return decoded.Version == 6 && decoded.HasDlssnr && decoded.HasCameraFilters;
+            if (k == PresetKindCameraFilters) return decoded.Version == 6 && !decoded.HasDlssnr && decoded.HasCameraFilters;
+            return false;
         }
 
         internal static bool MatchesGameTag(string name, string gameTag)

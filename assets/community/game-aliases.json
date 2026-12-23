@@ -1,4 +1,323 @@
 {
   "schema": 1,
-  "aliases": {}
+  "aliases": {
+    "ZenlessZoneZero": {
+      "canonicalExe": "ZenlessZoneZero",
+      "displayName": "Zenless Zone Zero",
+      "displayNameZh": "绝区零",
+      "displayNameEn": "Zenless Zone Zero"
+    },
+    "SB-Win64-Shipping": {
+      "canonicalExe": "SB-Win64-Shipping",
+      "displayName": "Stellar Blade",
+      "displayNameZh": "剑星",
+      "displayNameEn": "Stellar Blade"
+    },
+    "PBZ": {
+      "canonicalExe": "PBZ",
+      "displayName": "Phantom Blade Zero",
+      "displayNameZh": "影之刃零",
+      "displayNameEn": "Phantom Blade Zero"
+    },
+    "PBZ-Win64-Shipping": {
+      "canonicalExe": "PBZ",
+      "displayName": "Phantom Blade Zero",
+      "displayNameZh": "影之刃零",
+      "displayNameEn": "Phantom Blade Zero"
+    },
+    "DevilMayCry5": {
+      "canonicalExe": "DevilMayCry5",
+      "displayName": "Devil May Cry 5",
+      "displayNameZh": "鬼泣 5",
+      "displayNameEn": "Devil May Cry 5"
+    },
+    "SWGR-Win64-Shipping": {
+      "canonicalExe": "SWGR-Win64-Shipping",
+      "displayName": "STAR WARS: Galactic Racer",
+      "displayNameZh": "星球大战：银河竞速",
+      "displayNameEn": "STAR WARS: Galactic Racer"
+    },
+    "CrimsonDesert": {
+      "canonicalExe": "CrimsonDesert",
+      "displayName": "Crimson Desert",
+      "displayNameZh": "红色沙漠",
+      "displayNameEn": "Crimson Desert"
+    },
+    "Cyberpunk2077": {
+      "canonicalExe": "Cyberpunk2077",
+      "displayName": "Cyberpunk 2077",
+      "displayNameZh": "赛博朋克 2077",
+      "displayNameEn": "Cyberpunk 2077"
+    },
+    "HT-Win64-Shipping": {
+      "canonicalExe": "HT-Win64-Shipping",
+      "displayName": "Neverness to Everness",
+      "displayNameZh": "异环",
+      "displayNameEn": "Neverness to Everness"
+    },
+    "ForzaHorizon6": {
+      "canonicalExe": "ForzaHorizon6",
+      "displayName": "Forza Horizon 6",
+      "displayNameZh": "极限竞速：地平线 6",
+      "displayNameEn": "Forza Horizon 6"
+    },
+    "ForzaHorizon6_loader": {
+      "canonicalExe": "ForzaHorizon6",
+      "displayName": "Forza Horizon 6",
+      "displayNameZh": "极限竞速：地平线 6",
+      "displayNameEn": "Forza Horizon 6"
+    },
+    "ForzaHorizon5": {
+      "canonicalExe": "ForzaHorizon5",
+      "displayName": "Forza Horizon 5",
+      "displayNameZh": "极限竞速：地平线 5",
+      "displayNameEn": "Forza Horizon 5"
+    },
+    "yysls": {
+      "canonicalExe": "wwm",
+      "displayName": "Where Winds Meet",
+      "displayNameZh": "燕云十六声",
+      "displayNameEn": "Where Winds Meet"
+    },
+    "wwm": {
+      "canonicalExe": "wwm",
+      "displayName": "Where Winds Meet",
+      "displayNameZh": "燕云十六声",
+      "displayNameEn": "Where Winds Meet"
+    },
+    "FallenDoll-Win64-Shipping": {
+      "canonicalExe": "FallenDoll-Win64-Shipping",
+      "displayName": "Fallen Doll",
+      "displayNameZh": "堕落玩偶",
+      "displayNameEn": "Fallen Doll"
+    },
+    "FallenDoll": {
+      "canonicalExe": "FallenDoll-Win64-Shipping",
+      "displayName": "Fallen Doll",
+      "displayNameZh": "堕落玩偶",
+      "displayNameEn": "Fallen Doll"
+    },
+    "FallenDollLauncher": {
+      "canonicalExe": "FallenDoll-Win64-Shipping",
+      "displayName": "Fallen Doll",
+      "displayNameZh": "堕落玩偶",
+      "displayNameEn": "Fallen Doll"
+    },
+    "witcher3": {
+      "canonicalExe": "witcher3",
+      "displayName": "The Witcher 3: Wild Hunt",
+      "displayNameZh": "巫师 3：狂猎",
+      "displayNameEn": "The Witcher 3: Wild Hunt"
+    },
+    "b1-Win64-Shipping": {
+      "canonicalExe": "b1-Win64-Shipping",
+      "displayName": "Black Myth: Wukong",
+      "displayNameZh": "黑神话：悟空",
+      "displayNameEn": "Black Myth: Wukong"
+    },
+    "AlanWake2": {
+      "canonicalExe": "AlanWake2",
+      "displayName": "Alan Wake 2",
+      "displayNameZh": "心灵杀手 2",
+      "displayNameEn": "Alan Wake 2"
+    },
+    "RDR2": {
+      "canonicalExe": "RDR2",
+      "displayName": "Red Dead Redemption 2",
+      "displayNameZh": "荒野大镖客：救赎 2",
+      "displayNameEn": "Red Dead Redemption 2"
+    },
+    "eldenring": {
+      "canonicalExe": "eldenring",
+      "displayName": "ELDEN RING",
+      "displayNameZh": "艾尔登法环",
+      "displayNameEn": "ELDEN RING"
+    },
+    "MonsterHunterWilds": {
+      "canonicalExe": "MonsterHunterWilds",
+      "displayName": "Monster Hunter Wilds",
+      "displayNameZh": "怪物猎人：荒野",
+      "displayNameEn": "Monster Hunter Wilds"
+    },
+    "Starfield": {
+      "canonicalExe": "Starfield",
+      "displayName": "Starfield",
+      "displayNameZh": "星空",
+      "displayNameEn": "Starfield"
+    },
+    "re4": {
+      "canonicalExe": "re4",
+      "displayName": "Resident Evil 4",
+      "displayNameZh": "生化危机 4 重制版",
+      "displayNameEn": "Resident Evil 4"
+    },
+    "re2": {
+      "canonicalExe": "re2",
+      "displayName": "Resident Evil 2",
+      "displayNameZh": "生化危机 2 重制版",
+      "displayNameEn": "Resident Evil 2"
+    },
+    "re3": {
+      "canonicalExe": "re3",
+      "displayName": "Resident Evil 3",
+      "displayNameZh": "生化危机 3 重制版",
+      "displayNameEn": "Resident Evil 3"
+    },
+    "re8": {
+      "canonicalExe": "re8",
+      "displayName": "Resident Evil Village",
+      "displayNameZh": "生化危机 8：村庄",
+      "displayNameEn": "Resident Evil Village"
+    },
+    "SHProto-Win64-Shipping": {
+      "canonicalExe": "SHProto-Win64-Shipping",
+      "displayName": "SILENT HILL 2",
+      "displayNameZh": "寂静岭 2 重制版",
+      "displayNameEn": "SILENT HILL 2"
+    },
+    "ff7rebirth_": {
+      "canonicalExe": "ff7rebirth_",
+      "displayName": "FINAL FANTASY VII REBIRTH",
+      "displayNameZh": "最终幻想 VII：重生",
+      "displayNameEn": "FINAL FANTASY VII REBIRTH"
+    },
+    "GoWR": {
+      "canonicalExe": "GoWR",
+      "displayName": "God of War Ragnarök",
+      "displayNameZh": "战神：诸神黄昏",
+      "displayNameEn": "God of War Ragnarök"
+    },
+    "Spider-Man": {
+      "canonicalExe": "Spider-Man",
+      "displayName": "Marvel's Spider-Man Remastered",
+      "displayNameZh": "漫威蜘蛛侠：重制版",
+      "displayNameEn": "Marvel's Spider-Man Remastered"
+    },
+    "Spider-Man2": {
+      "canonicalExe": "Spider-Man2",
+      "displayName": "Marvel's Spider-Man 2",
+      "displayNameZh": "漫威蜘蛛侠 2",
+      "displayNameEn": "Marvel's Spider-Man 2"
+    },
+    "HorizonForbiddenWest": {
+      "canonicalExe": "HorizonForbiddenWest",
+      "displayName": "Horizon Forbidden West",
+      "displayNameZh": "地平线：西之绝境",
+      "displayNameEn": "Horizon Forbidden West"
+    },
+    "GhostOfTsushima": {
+      "canonicalExe": "GhostOfTsushima",
+      "displayName": "Ghost of Tsushima",
+      "displayNameZh": "对马岛之魂",
+      "displayNameEn": "Ghost of Tsushima"
+    },
+    "bg3": {
+      "canonicalExe": "bg3",
+      "displayName": "Baldur's Gate 3",
+      "displayNameZh": "博德之门 3",
+      "displayNameEn": "Baldur's Gate 3"
+    },
+    "bg3_dx11": {
+      "canonicalExe": "bg3",
+      "displayName": "Baldur's Gate 3",
+      "displayNameZh": "博德之门 3",
+      "displayNameEn": "Baldur's Gate 3"
+    },
+    "TheGreatCircle": {
+      "canonicalExe": "TheGreatCircle",
+      "displayName": "Indiana Jones and the Great Circle",
+      "displayNameZh": "夺宝奇兵：古老之圈",
+      "displayNameEn": "Indiana Jones and the Great Circle"
+    },
+    "DOOMTheDarkAges": {
+      "canonicalExe": "DOOMTheDarkAges",
+      "displayName": "DOOM: The Dark Ages",
+      "displayNameZh": "毁灭战士：黑暗时代",
+      "displayNameEn": "DOOM: The Dark Ages"
+    },
+    "Control_DX12": {
+      "canonicalExe": "Control_DX12",
+      "displayName": "Control",
+      "displayNameZh": "控制",
+      "displayNameEn": "Control"
+    },
+    "MetroExodus": {
+      "canonicalExe": "MetroExodus",
+      "displayName": "Metro Exodus",
+      "displayNameZh": "地铁：离去",
+      "displayNameEn": "Metro Exodus"
+    },
+    "ACShadows": {
+      "canonicalExe": "ACShadows",
+      "displayName": "Assassin's Creed Shadows",
+      "displayNameZh": "刺客信条：影",
+      "displayNameEn": "Assassin's Creed Shadows"
+    },
+    "KCD2": {
+      "canonicalExe": "KCD2",
+      "displayName": "Kingdom Come: Deliverance II",
+      "displayNameZh": "天国：拯救 2",
+      "displayNameEn": "Kingdom Come: Deliverance II"
+    },
+    "SandFall-Win64-Shipping": {
+      "canonicalExe": "SandFall-Win64-Shipping",
+      "displayName": "Clair Obscur: Expedition 33",
+      "displayNameZh": "光与影：33 号远征队",
+      "displayNameEn": "Clair Obscur: Expedition 33"
+    },
+    "SandFall-WinGDK-Shipping": {
+      "canonicalExe": "SandFall-Win64-Shipping",
+      "displayName": "Clair Obscur: Expedition 33",
+      "displayNameZh": "光与影：33 号远征队",
+      "displayNameEn": "Clair Obscur: Expedition 33"
+    },
+    "Expedition33-Win64-Shipping": {
+      "canonicalExe": "SandFall-Win64-Shipping",
+      "displayName": "Clair Obscur: Expedition 33",
+      "displayNameZh": "光与影：33 号远征队",
+      "displayNameEn": "Clair Obscur: Expedition 33"
+    },
+    "Wuchang-Win64-Shipping": {
+      "canonicalExe": "Wuchang-Win64-Shipping",
+      "displayName": "WUCHANG: Fallen Feathers",
+      "displayNameZh": "明末：渊虚之羽",
+      "displayNameEn": "WUCHANG: Fallen Feathers"
+    },
+    "DeltaForceClient-Win64-Shipping": {
+      "canonicalExe": "DeltaForceClient-Win64-Shipping",
+      "displayName": "Delta Force",
+      "displayNameZh": "三角洲行动",
+      "displayNameEn": "Delta Force"
+    },
+    "GenshinImpact": {
+      "canonicalExe": "GenshinImpact",
+      "displayName": "Genshin Impact",
+      "displayNameZh": "原神",
+      "displayNameEn": "Genshin Impact"
+    },
+    "YuanShen": {
+      "canonicalExe": "GenshinImpact",
+      "displayName": "Genshin Impact",
+      "displayNameZh": "原神",
+      "displayNameEn": "Genshin Impact"
+    },
+    "StarRail": {
+      "canonicalExe": "StarRail",
+      "displayName": "Honkai: Star Rail",
+      "displayNameZh": "崩坏：星穹铁道",
+      "displayNameEn": "Honkai: Star Rail"
+    },
+    "HonkaiStarRail": {
+      "canonicalExe": "StarRail",
+      "displayName": "Honkai: Star Rail",
+      "displayNameZh": "崩坏：星穹铁道",
+      "displayNameEn": "Honkai: Star Rail"
+    },
+    "Endfield": {
+      "canonicalExe": "Endfield",
+      "displayName": "Arknights: Endfield",
+      "displayNameZh": "明日方舟：终末地",
+      "displayNameEn": "Arknights: Endfield"
+    }
+  }
 }

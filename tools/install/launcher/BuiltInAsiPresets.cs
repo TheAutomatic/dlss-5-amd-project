@@ -41,9 +41,11 @@ namespace OptScalerNR.Launcher
         public readonly string IniSource;
         public readonly string TierZh;
         public readonly string TierEn;
+        public readonly string CameraFiltersIni;
         string _shareCode;
 
         public string Tag { get { return BuiltInAsiPresets.TagPrefix + Id; } }
+        public bool HasCameraFilters { get { return !string.IsNullOrWhiteSpace(CameraFiltersIni); } }
 
         public BuiltInAsiPreset(
             string id, string category, string author,
@@ -53,7 +55,8 @@ namespace OptScalerNR.Launcher
             string subtitleZh, string subtitleEn,
             string gameNoticeZh, string gameNoticeEn,
             string tipsZh, string tipsEn,
-            string iniSource, string tierZh = null, string tierEn = null)
+            string iniSource, string tierZh = null, string tierEn = null,
+            string cameraFiltersIni = null)
         {
             Id = id;
             Category = category ?? "universal";
@@ -73,6 +76,7 @@ namespace OptScalerNR.Launcher
             IniSource = iniSource;
             TierZh = tierZh;
             TierEn = tierEn;
+            CameraFiltersIni = string.IsNullOrWhiteSpace(cameraFiltersIni) ? null : cameraFiltersIni;
         }
 
         public string DropdownLabel(bool chinese)
@@ -104,7 +108,9 @@ namespace OptScalerNR.Launcher
             new PresetCategory("fallendoll", "堕落玩偶", "Fallen Doll"),
             new PresetCategory("witcher3", "巫师 3", "The Witcher 3"),
             new PresetCategory("pbz", "影之刃零", "Phantom Blade Zero"),
-            new PresetCategory("silver-palace", "白银之城", "Silver Palace")
+            new PresetCategory("silver-palace", "白银之城", "Silver Palace"),
+            new PresetCategory("stellar-blade", "剑星", "Stellar Blade"),
+            new PresetCategory("crimson-desert", "红色沙漠", "Crimson Desert")
         };
 
         // O(1) lookup tables for exact Steam AppIDs and game-exclusive EXE names (CN + Global).
@@ -121,7 +127,9 @@ namespace OptScalerNR.Launcher
             { "1685960", "fallendoll" },
             { "1810920", "fallendoll" },
             { "292030", "witcher3" },
-            { "4115450", "pbz" }
+            { "4115450", "pbz" },
+            { "3489700", "stellar-blade" },
+            { "3321460", "crimson-desert" }
         };
 
         static readonly Dictionary<string, string> ExeToCategory = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -137,7 +145,9 @@ namespace OptScalerNR.Launcher
             { "fallendolllauncher.exe", "fallendoll" },
             { "witcher3.exe", "witcher3" },
             { "pbz.exe", "pbz" },
-            { "pbz-win64-shipping.exe", "pbz" }
+            { "pbz-win64-shipping.exe", "pbz" },
+            { "sb-win64-shipping.exe", "stellar-blade" },
+            { "crimsondesert.exe", "crimson-desert" }
         };
 
         // Compact literal fallback tokens scanned only when AppID and unique EXE both miss.
@@ -184,7 +194,15 @@ namespace OptScalerNR.Launcher
             new KeyValuePair<string, string>("巫師 3", "witcher3"),
             new KeyValuePair<string, string>("phantom blade zero", "pbz"),
             new KeyValuePair<string, string>("phantombladezero", "pbz"),
-            new KeyValuePair<string, string>("影之刃零", "pbz")
+            new KeyValuePair<string, string>("影之刃零", "pbz"),
+            new KeyValuePair<string, string>("stellar blade", "stellar-blade"),
+            new KeyValuePair<string, string>("stellarblade", "stellar-blade"),
+            new KeyValuePair<string, string>("剑星", "stellar-blade"),
+            new KeyValuePair<string, string>("劍星", "stellar-blade"),
+            new KeyValuePair<string, string>("crimson desert", "crimson-desert"),
+            new KeyValuePair<string, string>("crimsondesert", "crimson-desert"),
+            new KeyValuePair<string, string>("红色沙漠", "crimson-desert"),
+            new KeyValuePair<string, string>("紅色沙漠", "crimson-desert")
         };
 
         static readonly BuiltInAsiPreset[] OriginalPresets = new BuiltInAsiPreset[]
@@ -1894,31 +1912,75 @@ namespace OptScalerNR.Launcher
             [DataMember(Name = "badgeEn")] public string BadgeEn;
             [DataMember(Name = "gameNoticeZh")] public string GameNoticeZh;
             [DataMember(Name = "gameNoticeEn")] public string GameNoticeEn;
+            [DataMember(Name = "tipsZh", EmitDefaultValue = false)] public string TipsZh;
+            [DataMember(Name = "tipsEn", EmitDefaultValue = false)] public string TipsEn;
+            [DataMember(Name = "modelTagZh", EmitDefaultValue = false)] public string ModelTagZh;
+            [DataMember(Name = "modelTagEn", EmitDefaultValue = false)] public string ModelTagEn;
             [DataMember(Name = "iniSource")] public string IniSource;
+            [DataMember(Name = "cameraFiltersIni", EmitDefaultValue = false)] public string CameraFiltersIni;
         }
 
         static BuiltInAsiPreset[] LoadBuiltIns()
         {
             var presets = new List<BuiltInAsiPreset>(OriginalPresets);
-            using (var stream = typeof(BuiltInAsiPresets).Assembly.GetManifestResourceStream("OptScalerNR.Launcher.filter-presets.json"))
+            var asm = typeof(BuiltInAsiPresets).Assembly;
+            FilterPresetSource[] sources;
+            var serializer = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(FilterPresetSource[]));
+            using (var raw = asm.GetManifestResourceStream("OptScalerNR.Launcher.filter-presets.json"))
             {
-                var sources = (FilterPresetSource[])new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(FilterPresetSource[])).ReadObject(stream);
-                foreach (var source in sources)
+                if (raw != null)
                 {
-                    presets.Add(new BuiltInAsiPreset(source.Id, source.Category, "Al菲比",
-                        source.BadgeZh ?? "通用", source.BadgeEn ?? "General",
-                        "Small", "Small", source.TitleZh, source.TitleEn, "", "",
-                        source.GameNoticeZh, source.GameNoticeEn,
-                        "", "", source.IniSource, source.TierZh, source.TierEn));
+                    sources = (FilterPresetSource[])serializer.ReadObject(raw);
                 }
+                else
+                {
+                    using (var gzStream = asm.GetManifestResourceStream("OptScalerNR.Launcher.filter-presets.json.gz"))
+                    {
+                        if (gzStream == null)
+                            throw new FileNotFoundException("Missing embedded filter-presets.json");
+                        using (var decompressed = new System.IO.Compression.GZipStream(gzStream, System.IO.Compression.CompressionMode.Decompress))
+                        {
+                            sources = (FilterPresetSource[])serializer.ReadObject(decompressed);
+                        }
+                    }
+                }
+            }
+            foreach (var source in sources)
+            {
+                var modelTagZh = string.IsNullOrWhiteSpace(source.ModelTagZh) ? "Small" : source.ModelTagZh;
+                var modelTagEn = string.IsNullOrWhiteSpace(source.ModelTagEn) ? "Small" : source.ModelTagEn;
+                presets.Add(new BuiltInAsiPreset(source.Id, source.Category, "Al菲比",
+                    source.BadgeZh ?? "通用", source.BadgeEn ?? "General",
+                    modelTagZh, modelTagEn, source.TitleZh, source.TitleEn, "", "",
+                    source.GameNoticeZh, source.GameNoticeEn,
+                    source.TipsZh ?? "", source.TipsEn ?? "", source.IniSource, source.TierZh, source.TierEn,
+                    source.CameraFiltersIni));
             }
             return presets.ToArray();
         }
 
-        public const int BaseRevision = 2026121403;
+        public const int BaseRevision = 2026122301;
         const int MaxOverlayBytes = 512 * 1024;
         static readonly Regex OverlayIdRegex = new Regex("^[a-z0-9_-]{1,48}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
         static readonly Regex IniKeyRegex = new Regex("^[A-Za-z0-9_ .-]{1,64}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        static readonly Regex CameraFiltersKeyRegex = new Regex("^[A-Za-z0-9_.-]{1,64}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        public static readonly HashSet<string> DisallowedCameraFiltersPresetKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Language", "CjkFontPath", "AutoApplyPreset", "LutPath",
+            "ShaderDump", "ShaderHotReload", "PerfLog",
+            "GpuTiming", "HdrHistogram", "DebugView", "HudDebug"
+        };
+        static readonly Regex IniSectionHeaderRegex = new Regex(@"^\s*\[([^\]]+)\]\s*(?:[;#].*)?$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        static readonly Regex CameraFiltersValueNumericRegex = new Regex(@"^[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        static bool IsSafeCameraFiltersValue(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length > 32) return false;
+            if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(value, "false", StringComparison.OrdinalIgnoreCase)) return true;
+            if (!CameraFiltersValueNumericRegex.IsMatch(value)) return false;
+            decimal parsed;
+            return decimal.TryParse(value, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out parsed);
+        }
         static readonly HashSet<string> AllowedIniSections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "Network", "CC_SMALL_FP8_OPTIMIZED", "CC_SILVER_AARDWOLD_OPTIMIZED",
@@ -1969,6 +2031,7 @@ namespace OptScalerNR.Launcher
             [DataMember(Name = "tipsZh")] public string TipsZh;
             [DataMember(Name = "tipsEn")] public string TipsEn;
             [DataMember(Name = "iniSource")] public string IniSource;
+            [DataMember(Name = "cameraFiltersIni", EmitDefaultValue = false)] public string CameraFiltersIni;
             [DataMember(Name = "requiredModels")] public string[] RequiredModels;
         }
 
@@ -2094,6 +2157,182 @@ namespace OptScalerNR.Launcher
             }
         }
 
+        static bool IsSafeCameraFiltersIni(string ini)
+        {
+            if (string.IsNullOrEmpty(ini)) return true;
+            if (string.IsNullOrWhiteSpace(ini) || ini.Length > 16384) return false;
+            for (var i = 0; i < ini.Length; i++)
+            {
+                var ch = ini[i];
+                if (ch < 0x20 && ch != '\r' && ch != '\n' && ch != '\t') return false;
+            }
+            var lines = ini.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            var inSection = false;
+            var kvCount = 0;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i].Trim();
+                if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
+                var secMatch = IniSectionHeaderRegex.Match(line);
+                if (secMatch.Success)
+                {
+                    var sec = secMatch.Groups[1].Value.Trim();
+                    if (!string.Equals(sec, "CameraFilters", StringComparison.OrdinalIgnoreCase)) return false;
+                    inSection = true;
+                    continue;
+                }
+                if (!inSection) return false;
+                var eq = line.IndexOf('=');
+                if (eq <= 0) return false;
+                var key = line.Substring(0, eq).Trim();
+                var val = line.Substring(eq + 1).Trim();
+                if (!CameraFiltersKeyRegex.IsMatch(key)) return false;
+                if (DisallowedCameraFiltersPresetKeys.Contains(key)) return false;
+                if (!IsSafeCameraFiltersValue(val)) return false;
+                kvCount++;
+            }
+            return kvCount > 0;
+        }
+
+        static string DecodeIniBytesAuto(byte[] bytes)
+        {
+            if (bytes == null || bytes.Length == 0) return "";
+            try
+            {
+                if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+                    return new UnicodeEncoding(false, false, true).GetString(bytes, 2, bytes.Length - 2);
+                if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+                    return new UnicodeEncoding(true, false, true).GetString(bytes, 2, bytes.Length - 2);
+                if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+                    return new UTF8Encoding(false, true).GetString(bytes, 3, bytes.Length - 3);
+                return new UTF8Encoding(false, true).GetString(bytes);
+            }
+            catch (DecoderFallbackException)
+            {
+                throw new IniProfileException("invalid");
+            }
+        }
+
+        public static byte[] MergeCameraFiltersIniBytes(byte[] existingBytes, string presetCameraFiltersIni)
+        {
+            var presetPairs = new List<KeyValuePair<string, string>>();
+            var presetLookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var inPresetSec = false;
+            var presetLines = (presetCameraFiltersIni ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            for (var i = 0; i < presetLines.Length; i++)
+            {
+                var line = presetLines[i].Trim();
+                if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
+                var secMatch = IniSectionHeaderRegex.Match(line);
+                if (secMatch.Success)
+                {
+                    inPresetSec = string.Equals(secMatch.Groups[1].Value.Trim(), "CameraFilters", StringComparison.OrdinalIgnoreCase);
+                    continue;
+                }
+                if (!inPresetSec) continue;
+                var eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                var key = line.Substring(0, eq).Trim();
+                var val = line.Substring(eq + 1).Trim();
+                if (DisallowedCameraFiltersPresetKeys.Contains(key)) continue;
+                if (!IsSafeCameraFiltersValue(val)) continue;
+                if (!presetLookup.ContainsKey(key)) presetPairs.Add(new KeyValuePair<string, string>(key, val));
+                presetLookup[key] = val;
+            }
+
+            var outLines = new List<string>();
+            var existing = DecodeIniBytesAuto(existingBytes);
+            var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(existing))
+            {
+                outLines.Add("[CameraFilters]");
+                for (var i = 0; i < presetPairs.Count; i++)
+                    outLines.Add(presetPairs[i].Key + "=" + presetLookup[presetPairs[i].Key]);
+            }
+            else
+            {
+                var normalizedExisting = existing.Replace("\r\n", "\n").Replace('\r', '\n');
+                if (normalizedExisting.EndsWith("\n", StringComparison.Ordinal))
+                    normalizedExisting = normalizedExisting.Substring(0, normalizedExisting.Length - 1);
+                var srcLines = normalizedExisting.Split('\n');
+                var hasSection = false;
+                var inSection = false;
+                var insertAt = -1;
+                for (var i = 0; i < srcLines.Length; i++)
+                {
+                    var raw = srcLines[i];
+                    var trimmed = raw.Trim();
+                    var secMatch = trimmed.Length > 0 ? IniSectionHeaderRegex.Match(trimmed) : Match.Empty;
+                    if (secMatch.Success)
+                    {
+                        var sec = secMatch.Groups[1].Value.Trim();
+                        if (inSection && insertAt < 0) insertAt = outLines.Count;
+                        inSection = string.Equals(sec, "CameraFilters", StringComparison.OrdinalIgnoreCase);
+                        if (inSection) hasSection = true;
+                        outLines.Add(raw);
+                        continue;
+                    }
+                    if (inSection && trimmed.Length > 0 && trimmed[0] != ';' && trimmed[0] != '#')
+                    {
+                        var eq = raw.IndexOf('=');
+                        if (eq > 0)
+                        {
+                            var key = raw.Substring(0, eq).Trim();
+                            string newVal;
+                            if (!DisallowedCameraFiltersPresetKeys.Contains(key) && presetLookup.TryGetValue(key, out newVal))
+                            {
+                                outLines.Add(key + "=" + newVal);
+                                written.Add(key);
+                                continue;
+                            }
+                        }
+                    }
+                    outLines.Add(raw);
+                }
+                if (!hasSection)
+                {
+                    var header = new List<string> { "[CameraFilters]" };
+                    for (var i = 0; i < presetPairs.Count; i++)
+                        header.Add(presetPairs[i].Key + "=" + presetLookup[presetPairs[i].Key]);
+                    if (outLines.Count > 0 && outLines[outLines.Count - 1].Length != 0) header.Add("");
+                    header.AddRange(outLines);
+                    outLines = header;
+                }
+                else
+                {
+                    var pending = new List<string>();
+                    for (var i = 0; i < presetPairs.Count; i++)
+                    {
+                        if (!written.Contains(presetPairs[i].Key))
+                            pending.Add(presetPairs[i].Key + "=" + presetLookup[presetPairs[i].Key]);
+                    }
+                    if (pending.Count > 0)
+                    {
+                        if (insertAt < 0)
+                        {
+                            while (outLines.Count > 0 && outLines[outLines.Count - 1].Trim().Length == 0)
+                                outLines.RemoveAt(outLines.Count - 1);
+                            outLines.AddRange(pending);
+                        }
+                        else
+                        {
+                            var back = insertAt;
+                            while (back > 0 && outLines[back - 1].Trim().Length == 0) back--;
+                            outLines.InsertRange(back, pending);
+                        }
+                    }
+                }
+            }
+            var joined = string.Join("\r\n", outLines.ToArray()) + "\r\n";
+            var enc = new UnicodeEncoding(false, true);
+            var preamble = enc.GetPreamble();
+            var body = enc.GetBytes(joined);
+            var result = new byte[preamble.Length + body.Length];
+            Buffer.BlockCopy(preamble, 0, result, 0, preamble.Length);
+            Buffer.BlockCopy(body, 0, result, preamble.Length, body.Length);
+            return result;
+        }
+
         public static PresetsOverlayDocument ValidateOverlayBytes(byte[] rawBytes)
         {
             if (rawBytes == null || rawBytes.Length == 0 || rawBytes.Length > MaxOverlayBytes)
@@ -2148,6 +2387,8 @@ namespace OptScalerNR.Launcher
                         }
                     }
                     if (!IsSafeIniSource(p.IniSource))
+                        return null;
+                    if (!IsSafeCameraFiltersIni(p.CameraFiltersIni))
                         return null;
                 }
             }
@@ -2241,7 +2482,8 @@ namespace OptScalerNR.Launcher
                             p.TipsEn ?? "",
                             p.IniSource,
                             original == null ? null : original.TierZh,
-                            original == null ? null : original.TierEn
+                            original == null ? null : original.TierEn,
+                            p.CameraFiltersIni
                         );
                         if (!presetMap.ContainsKey(built.Id))
                         {

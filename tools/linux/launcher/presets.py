@@ -8,6 +8,7 @@ retires stale higher layers, and creates an atomic backup before replacing the I
 from __future__ import annotations
 
 import datetime
+from decimal import Decimal, InvalidOperation
 import json
 import os
 import re
@@ -47,6 +48,9 @@ _RENODX_KEYS = {
     "NRNormGovernor", "NRNormCutAware", "NRNormAttackStops", "NRNormReleaseStops",
     "NRNormSlewStops", "NRPresentGuides", "NRDepthMode", "NRMVecScaleX", "NRMVecScaleY",
     "NROutputRect", "NRPresentFrames", "NRPresentFgSource", "NRSpatialCompression",
+    "NRSpatialCenterX", "NRSpatialCenterY", "NRSpatialWorkX", "NRSpatialWorkY",
+    "NRSpatialOffsetX", "NRSpatialOffsetY", "NRSpatialShiftX", "NRSpatialShiftY",
+    "NRSpatialUpsample",
 }
 
 _WILSJO_KEYS = {
@@ -78,6 +82,7 @@ _GLOBAL_FIELDS = {
     ("network", "resize history"),
     ("network", "history precision"),
     ("network", "style grade"),
+    ("network", "style grade acceleration"),
     ("network", "optimizedlayers"),
     ("cc_silver_aardwold_optimized", "layers"),
     ("cc_small_fp8_optimized", "layers"),
@@ -109,6 +114,8 @@ CATEGORIES = (
     {"id": 'witcher3', "labelZh": '巫师 3', "labelEn": 'The Witcher 3'},
     {"id": 'pbz', "labelZh": '影之刃零', "labelEn": 'Phantom Blade Zero'},
     {"id": 'silver-palace', "labelZh": '白银之城', "labelEn": 'Silver Palace'},
+    {"id": 'stellar-blade', "labelZh": '剑星', "labelEn": 'Stellar Blade'},
+    {"id": 'crimson-desert', "labelZh": '红色沙漠', "labelEn": 'Crimson Desert'},
 )
 
 _APPID_TO_CATEGORY = {
@@ -122,6 +129,8 @@ _APPID_TO_CATEGORY = {
     "1810920": "fallendoll",
     "292030": "witcher3",
     "4115450": "pbz",
+    "3489700": "stellar-blade",
+    "3321460": "crimson-desert",
 }
 
 # Game-exclusive EXE names (CN + Global). Generic UE names like client-win64-shipping.exe are excluded.
@@ -138,6 +147,8 @@ _EXE_TO_CATEGORY = {
     "witcher3.exe": "witcher3",
     "pbz.exe": "pbz",
     "pbz-win64-shipping.exe": "pbz",
+    "sb-win64-shipping.exe": "stellar-blade",
+    "crimsondesert.exe": "crimson-desert",
 }
 
 _PATH_AND_TITLE_TOKENS = (
@@ -183,6 +194,14 @@ _PATH_AND_TITLE_TOKENS = (
     ("phantom blade zero", "pbz"),
     ("phantombladezero", "pbz"),
     ("影之刃零", "pbz"),
+    ("stellar blade", "stellar-blade"),
+    ("stellarblade", "stellar-blade"),
+    ("剑星", "stellar-blade"),
+    ("劍星", "stellar-blade"),
+    ("crimson desert", "crimson-desert"),
+    ("crimsondesert", "crimson-desert"),
+    ("红色沙漠", "crimson-desert"),
+    ("紅色沙漠", "crimson-desert"),
 )
 
 PRESETS = (
@@ -1981,10 +2000,81 @@ PRESETS = (
     },
 )
 
+def _layer_number(section_name: str) -> Optional[int]:
+    if len(section_name) < 6 or not section_name[:5].casefold() == "layer":
+        return None
+    rest = section_name[5:]
+    if not rest.isascii() or not rest.isdigit():
+        return None
+    num = int(rest)
+    return num if num > 0 else None
+
+
+def _extract_ini_models(ini_source: str) -> tuple[str, list[str]]:
+    global_model = ""
+    layers_enabled = False
+    layer_models: dict[int, str] = {}
+    layer_enabled: dict[int, bool] = {}
+    sec = None
+    lno = None
+    for raw in (ini_source or "").splitlines():
+        s = raw.strip()
+        if not s or s[0] in ";#":
+            continue
+        hm = _HEADER_RE.match(s)
+        if hm:
+            sec_raw = hm.group(1).strip()
+            sec = sec_raw.casefold()
+            lno = _layer_number(sec_raw)
+            if lno is not None:
+                layer_models.pop(lno, None)
+                layer_enabled.pop(lno, None)
+            continue
+        am = _ASSIGN_RE.match(s)
+        if not am:
+            continue
+        key = am.group(2).strip().casefold()
+        val = am.group(4).strip()
+        if lno is not None:
+            if key == "network":
+                layer_models[lno] = "CC_SMALL_FP8_OPTIMIZED" if val.upper() == "CC_SMALL_FP8_EXPERIMENTAL" else val
+            elif key == "enabled":
+                layer_enabled[lno] = val.lower() not in ("0", "false", "no", "off")
+        elif sec == "network" and key == "model":
+            global_model = "CC_SMALL_FP8_OPTIMIZED" if val.upper() == "CC_SMALL_FP8_EXPERIMENTAL" else val
+        elif sec == "nrcontrol" and key == "layers":
+            layers_enabled = val.lower() in ("1", "true", "yes", "on")
+
+    models: list[str] = []
+    if global_model:
+        fname = global_model + ".bin"
+        if fname in _ALLOWED_REQUIRED_MODELS and fname not in models:
+            models.append(fname)
+    active_primary = ""
+    if layer_models:
+        active_layers = sorted(
+            n for n in layer_models
+            if (layers_enabled or n == min(layer_models)) and layer_enabled.get(n, True)
+        )
+        for n in active_layers:
+            m = layer_models[n]
+            if not active_primary and m:
+                active_primary = m
+            fname = m + ".bin"
+            if fname in _ALLOWED_REQUIRED_MODELS and fname not in models:
+                models.append(fname)
+    primary = active_primary or global_model or "CC_SMALL_FP8_OPTIMIZED"
+    if not models:
+        fallback = primary + ".bin"
+        models = [fallback if fallback in _ALLOWED_REQUIRED_MODELS else "CC_SMALL_FP8_OPTIMIZED.bin"]
+    return primary, models
+
+
 def _load_filter_presets() -> tuple[dict, ...]:
     sources = json.loads(Path(__file__).with_name("web").joinpath("filter-presets.json").read_text(encoding="utf-8"))
     entries = []
     for source in sources:
+        model, req_models = _extract_ini_models(source.get("iniSource", ""))
         entries.append({
             "author": "Al菲比",
             "badgeZh": "通用",
@@ -1993,21 +2083,17 @@ def _load_filter_presets() -> tuple[dict, ...]:
             "modelTagEn": "Small",
             "subtitleZh": "",
             "subtitleEn": "",
-            "summaryZh": "CC_SMALL_FP8_OPTIMIZED",
-            "summaryEn": "CC_SMALL_FP8_OPTIMIZED",
+            "summaryZh": model,
+            "summaryEn": model,
             "gameNoticeZh": "",
             "gameNoticeEn": "",
             "tipsZh": "",
             "tipsEn": "",
-            "requiredModels": ("CC_SMALL_FP8_OPTIMIZED.bin",),
+            "requiredModels": tuple(req_models),
             **source,
         })
     return tuple(entries)
 
-
-PRESETS += _load_filter_presets()
-_BY_ID = {p["id"]: p for p in PRESETS}
-BASE_REVISION = 2026121403
 
 _ALLOWED_REQUIRED_MODELS = frozenset({
     "CC_SMALL_FP8_OPTIMIZED.bin",
@@ -2015,6 +2101,27 @@ _ALLOWED_REQUIRED_MODELS = frozenset({
     "CC_SMALL_FP8.bin",
     "CC_SILVER_AARDWOLD.bin",
 })
+PRESETS += _load_filter_presets()
+_BY_ID = {p["id"]: p for p in PRESETS}
+BASE_REVISION = 2026122301
+
+_CF_KEY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$", re.ASCII)
+_CF_NUM_RE = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$", re.ASCII)
+_DOTNET_DECIMAL_MAX = Decimal("79228162514264337593543950335")
+_DISALLOWED_CF_PRESET_KEYS = frozenset({
+    "language",
+    "cjkfontpath",
+    "autoapplypreset",
+    "lutpath",
+    "shaderdump",
+    "shaderhotreload",
+    "perflog",
+    "gputiming",
+    "hdrhistogram",
+    "debugview",
+    "huddebug",
+})
+
 _PRESET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
 _CATEGORY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 _ALLOWED_INI_SECTIONS = frozenset({
@@ -2047,6 +2154,147 @@ def _validate_ini_source(src: str) -> bool:
         if not seen_section or not _ASSIGN_RE.match(s):
             return False
     return seen_section
+
+
+def _is_safe_cf_value(value: str) -> bool:
+    if not value or len(value) > 32:
+        return False
+    if value.lower() in ("true", "false"):
+        return True
+    if not _CF_NUM_RE.match(value):
+        return False
+    try:
+        num = Decimal(value)
+    except InvalidOperation:
+        return False
+    return num.is_finite() and num.copy_abs() <= _DOTNET_DECIMAL_MAX
+
+
+def _validate_camera_filters_ini(src: Optional[str]) -> bool:
+    if not src:
+        return True
+    if not isinstance(src, str) or not src.strip() or len(src.encode("utf-8", errors="ignore")) > 16384:
+        return False
+    if "\x00" in src:
+        return False
+    in_section = False
+    kv_count = 0
+    for raw in src.splitlines():
+        if any(ord(ch) < 0x20 and ch not in ("\t",) for ch in raw):
+            return False
+        s = raw.strip()
+        if not s or s[0] in ";#":
+            continue
+        hm = _HEADER_RE.match(s)
+        if hm:
+            if hm.group(1).strip().casefold() != "camerafilters":
+                return False
+            in_section = True
+            continue
+        if not in_section:
+            return False
+        am = _ASSIGN_RE.match(s)
+        if not am:
+            return False
+        key = am.group(2).strip()
+        val = am.group(4).strip()
+        if not _CF_KEY_RE.match(key) or key.casefold() in _DISALLOWED_CF_PRESET_KEYS:
+            return False
+        if not _is_safe_cf_value(val):
+            return False
+        kv_count += 1
+    return kv_count > 0
+
+
+def _decode_ini_bytes_auto(raw: bytes) -> str:
+    if not raw:
+        return ""
+    try:
+        if raw.startswith(b"\xff\xfe"):
+            return raw[2:].decode("utf-16-le", errors="strict")
+        if raw.startswith(b"\xfe\xff"):
+            return raw[2:].decode("utf-16-be", errors="strict")
+        if raw.startswith(b"\xef\xbb\xbf"):
+            return raw[3:].decode("utf-8", errors="strict")
+        return raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Invalid or unsupported encoding in CameraFilters.ini") from exc
+
+
+def apply_camera_filters_bytes(existing: Optional[bytes], preset_cf_ini: str) -> bytes:
+    """Merge preset ``[CameraFilters]`` keys while preserving user keys and other sections; output UTF-16 LE BOM CRLF."""
+    pairs: list[tuple[str, str]] = []
+    lookup: dict[str, str] = {}
+    in_sec = False
+    for raw in (preset_cf_ini or "").splitlines():
+        s = raw.strip()
+        if not s or s[0] in ";#":
+            continue
+        hm = _HEADER_RE.match(s)
+        if hm:
+            in_sec = hm.group(1).strip().casefold() == "camerafilters"
+            continue
+        if not in_sec:
+            continue
+        am = _ASSIGN_RE.match(s)
+        if not am:
+            continue
+        key = am.group(2).strip()
+        val = am.group(4).strip()
+        kl = key.casefold()
+        if kl in _DISALLOWED_CF_PRESET_KEYS or not _is_safe_cf_value(val):
+            continue
+        if kl not in lookup:
+            pairs.append((key, kl))
+        lookup[kl] = val
+
+    existing_text = _decode_ini_bytes_auto(existing or b"")
+    if not existing_text:
+        out = ["[CameraFilters]"] + [f"{k}={lookup[kl]}" for k, kl in pairs]
+    else:
+        out = []
+        written: set[str] = set()
+        has_section = False
+        in_section = False
+        insert_at: Optional[int] = None
+        for raw in existing_text.replace("\r\n", "\n").replace("\r", "\n").splitlines():
+            trimmed = raw.strip()
+            hm = _HEADER_RE.match(trimmed) if trimmed else None
+            if hm:
+                if in_section and insert_at is None:
+                    insert_at = len(out)
+                in_section = hm.group(1).strip().casefold() == "camerafilters"
+                if in_section:
+                    has_section = True
+                out.append(raw)
+                continue
+            if in_section and trimmed and trimmed[0] not in ";#" and "=" in raw:
+                key = raw.split("=", 1)[0].strip()
+                kl = key.casefold()
+                if kl not in _DISALLOWED_CF_PRESET_KEYS and kl in lookup:
+                    out.append(f"{key}={lookup[kl]}")
+                    written.add(kl)
+                    continue
+            out.append(raw)
+        if not has_section:
+            header = ["[CameraFilters]"] + [f"{k}={lookup[kl]}" for k, kl in pairs]
+            if out and out[-1]:
+                header.append("")
+            out = header + out
+        else:
+            pending = [f"{k}={lookup[kl]}" for k, kl in pairs if kl not in written]
+            if pending:
+                if insert_at is None:
+                    while out and not out[-1].strip():
+                        out.pop()
+                    out.extend(pending)
+                else:
+                    back = insert_at
+                    while back > 0 and not out[back - 1].strip():
+                        back -= 1
+                    out[back:back] = pending
+
+    return ("\r\n".join(out) + "\r\n").encode("utf-16")
 
 
 def validate_overlay(doc: dict) -> Optional[dict]:
@@ -2127,11 +2375,16 @@ def validate_overlay(doc: dict) -> Optional[dict]:
         ini_src = p.get("iniSource")
         if not _validate_ini_source(ini_src):
             return None
+        cf_ini = p.get("cameraFiltersIni")
+        if cf_ini is not None and not isinstance(cf_ini, str):
+            return None
+        if cf_ini and not _validate_camera_filters_ini(cf_ini):
+            return None
         tzh = str(p.get("titleZh") or "").strip()
         ten = str(p.get("titleEn") or "").strip()
         if not tzh or not ten:
             return None
-        merged_presets.append({
+        merged_entry = {
             "id": pid,
             "category": cat,
             "author": str(p.get("author") or "Al菲比").strip()[:48],
@@ -2151,7 +2404,10 @@ def validate_overlay(doc: dict) -> Optional[dict]:
             "tipsEn": str(p.get("tipsEn") or "").strip()[:1500],
             "requiredModels": tuple(req_models),
             "iniSource": ini_src,
-        })
+        }
+        if cf_ini and cf_ini.strip():
+            merged_entry["cameraFiltersIni"] = cf_ini
+        merged_presets.append(merged_entry)
 
     return {
         "revision": rev,
@@ -2271,6 +2527,7 @@ def public_preset(preset: dict) -> dict:
         "requiredModels": list(preset["requiredModels"]),
         "tierZh": preset.get("tierZh"),
         "tierEn": preset.get("tierEn"),
+        "hasCameraFilters": bool((preset.get("cameraFiltersIni") or "").strip()),
     }
 
 
@@ -2289,16 +2546,6 @@ def public_categories(overlay_path: Optional[Path] = None) -> list[dict]:
                 out.append(dict(c))
                 seen.add(c["id"])
     return out
-
-
-def _layer_number(section_name: str) -> Optional[int]:
-    if len(section_name) < 6 or not section_name[:5].casefold() == "layer":
-        return None
-    rest = section_name[5:]
-    if not rest.isdigit():
-        return None
-    num = int(rest)
-    return num if num > 0 else None
 
 
 def _parse_preset_source(ini_source: str):
@@ -2326,13 +2573,35 @@ def _parse_preset_source(ini_source: str):
         key, value = am.group(2).strip(), am.group(4).strip()
         if layer_no is not None:
             if key.casefold() in _LAYER_FIELDS:
+                if key.casefold() == "network" and value.upper() == "CC_SMALL_FP8_EXPERIMENTAL":
+                    value = "CC_SMALL_FP8_OPTIMIZED"
                 layers[layer_no].append((key, value))
         else:
             sec_low = section.casefold()
+            if sec_low == "network" and key.casefold() == "model" and value.upper() == "CC_SMALL_FP8_EXPERIMENTAL":
+                value = "CC_SMALL_FP8_OPTIMIZED"
             if (sec_low, key.casefold()) in _GLOBAL_FIELDS:
                 if sec_low not in by_section:
                     by_section[sec_low] = (section, [])
                 by_section[sec_low][1].append((key, value))
+    # Migrate legacy [Network] OptimizedLayers -> [CC_SILVER_AARDWOLD_OPTIMIZED] Layers
+    if "network" in by_section:
+        sec_name, items = by_section["network"]
+        opt_val = None
+        kept = []
+        for k, v in items:
+            if k.casefold() == "optimizedlayers":
+                opt_val = v
+            else:
+                kept.append((k, v))
+        by_section["network"] = (sec_name, kept)
+        if opt_val is not None:
+            silver_sec = "cc_silver_aardwold_optimized"
+            has_silver_layers = silver_sec in by_section and any(k.casefold() == "layers" for k, _ in by_section[silver_sec][1])
+            if not has_silver_layers:
+                if silver_sec not in by_section:
+                    by_section[silver_sec] = ("CC_SILVER_AARDWOLD_OPTIMIZED", [])
+                by_section[silver_sec][1].append(("Layers", opt_val))
     return by_section, layers
 
 
@@ -2436,7 +2705,7 @@ def missing_models(game_dir: Path, preset: dict) -> list[str]:
 
 
 def apply_preset_to_game(game_dir: Path, preset_id: str, overlay_path: Optional[Path] = None) -> dict:
-    """Atomically back up and update ``<game_dir>/dlssnr-amd.ini`` with a built-in preset."""
+    """Atomically back up and update ``<game_dir>/dlssnr-amd.ini`` (and optional ``CameraFilters.ini``) with rollback."""
     preset = get_preset(preset_id, overlay_path=overlay_path)
     if preset is None:
         raise ValueError("unknown preset: %s" % preset_id)
@@ -2444,43 +2713,101 @@ def apply_preset_to_game(game_dir: Path, preset_id: str, overlay_path: Optional[
     target = game / "dlssnr-amd.ini"
     if not target.is_file() or target.is_symlink():
         raise FileNotFoundError("dlssnr-amd.ini not found in %s" % game)
+
+    # Phase 1: preflight and prepare ALL target bytes before writing anything.
     original = target.read_bytes()
     updated = apply_preset_bytes(original, preset)
+
+    cf_ini = (preset.get("cameraFiltersIni") or "").strip()
+    cf_target: Optional[Path] = None
+    cf_existing: Optional[bytes] = None
+    cf_updated: Optional[bytes] = None
+    if cf_ini:
+        cf_target = game / "CameraFilters.ini"
+        if cf_target.is_symlink() or cf_target.is_dir():
+            raise ValueError("Refusing to write symlink or directory CameraFilters.ini")
+        if cf_target.is_file():
+            cf_existing = cf_target.read_bytes()
+        cf_updated = apply_camera_filters_bytes(cf_existing, cf_ini)
+
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
     backup_name = "dlssnr-amd.ini.bak-%s-%s" % (stamp, secrets.token_hex(4))
     backup_path = game / backup_name
+    cf_backup_name: Optional[str] = None
+    cf_backup_path: Optional[Path] = None
 
-    # Write backup first, then stage and atomically replace dlssnr-amd.ini.
-    fd_bak, tmp_bak = tempfile.mkstemp(dir=str(game), prefix=".dlssnr-bak-")
+    def _write_temp(prefix: str, data: bytes) -> str:
+        fd, path = tempfile.mkstemp(dir=str(game), prefix=prefix)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            return path
+        except Exception:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+            raise
+
+    tmp_bak: Optional[str] = None
+    tmp_cb: Optional[str] = None
+    tmp_nr: Optional[str] = None
+    tmp_cf: Optional[str] = None
+    rb_tmp: Optional[str] = None
+    nr_committed = False
     try:
-        with os.fdopen(fd_bak, "wb") as f:
-            f.write(original)
-            f.flush()
-            os.fsync(f.fileno())
+        # Phase 2: write backups and stage BOTH target temp files before replacing either target.
+        tmp_bak = _write_temp(".dlssnr-bak-", original)
+        tmp_nr = _write_temp(".dlssnr-stage-", updated)
+        if cf_existing is not None:
+            cf_backup_name = "CameraFilters.ini.bak-%s-%s" % (stamp, secrets.token_hex(4))
+            cf_backup_path = game / cf_backup_name
+            tmp_cb = _write_temp(".cf-bak-", cf_existing)
+        if cf_updated is not None:
+            tmp_cf = _write_temp(".cf-stage-", cf_updated)
+
         os.replace(tmp_bak, backup_path)
-    except Exception:
-        try:
-            os.unlink(tmp_bak)
-        except OSError:
-            pass
-        raise
+        tmp_bak = None
+        if tmp_cb is not None and cf_backup_path is not None:
+            os.replace(tmp_cb, cf_backup_path)
+            tmp_cb = None
 
-    fd, tmp = tempfile.mkstemp(dir=str(game), prefix=".dlssnr-stage-")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(updated)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, target)
-    except Exception:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+        # Phase 3: commit NR, then CF; roll back NR if CF replacement fails.
+        os.replace(tmp_nr, target)
+        tmp_nr = None
+        nr_committed = True
+        if tmp_cf is not None and cf_target is not None:
+            try:
+                os.replace(tmp_cf, cf_target)
+                tmp_cf = None
+            except Exception as cf_exc:
+                if nr_committed:
+                    try:
+                        rb_tmp = _write_temp(".dlssnr-rollback-", original)
+                        os.replace(rb_tmp, target)
+                        rb_tmp = None
+                    except Exception as rb_exc:
+                        raise IOError(
+                            f"CameraFilters.ini update failed and dlssnr-amd.ini rollback failed (backup: {backup_name})"
+                        ) from rb_exc
+                raise cf_exc
+    finally:
+        for leftover in (tmp_bak, tmp_cb, tmp_nr, tmp_cf, rb_tmp):
+            if leftover:
+                try:
+                    os.unlink(leftover)
+                except OSError:
+                    pass
 
+    cf_applied = cf_updated is not None
+    cf_missing_plugin = cf_applied and not (game / "OptiScaler" / "plugins" / "CameraFilters.asi").is_file()
     return {
         "backup": backup_name,
+        "cameraFiltersBackup": cf_backup_name,
         "preset": public_preset(preset),
         "missingModels": missing_models(game, preset),
+        "cameraFiltersApplied": cf_applied,
+        "cameraFiltersMissingPlugin": cf_missing_plugin,
     }

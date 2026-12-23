@@ -1470,7 +1470,7 @@ namespace OptScalerNR.Launcher
             SetLabel("UpdatesCameraFiltersTitle", "CameraFilters", "CameraFilters");
             SetLabel("UpdatesRtxMcTitle", "RTX Remix Minecraft", "RTX Remix Minecraft");
             SetLabel("UpdatesRedRtTitle", "RedRT 光追层（RTX Remix 专用）", "RedRT RT Layer (RTX Remix)");
-            SetLabel("UpdatesPresetsTitle", "内置预设库 (Al菲比)", "Preset Library (Al菲比)");
+            SetLabel("UpdatesPresetsTitle", "推荐预设 (Al菲比)", "Curated Presets (Al菲比)");
             SetLabel("UpdatesOverridesTitle", "游戏代理与兼容规则", "Game Proxy & Compat Rules");
             SetLabel("UpdatesOptiPatcherTitle", "OptiPatcher", "OptiPatcher");
             SetLabel("UpdatesAlertsLabel", "更新提醒项目", "Update alerts");

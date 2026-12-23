@@ -1077,10 +1077,9 @@
                       <WrapPanel>
                         <Button x:Name="PresetLibraryButton" Style="{DynamicResource PrimaryButton}" Height="30" Padding="12,0" Margin="0,0,8,0" FontSize="12"
                                 local:DialogTheme.Icon="M 8 2 L 9.8 5.8 L 14 6.4 L 11 9.3 L 11.7 13.5 L 8 11.5 L 4.3 13.5 L 5 9.3 L 2 6.4 L 6.2 5.8 Z"/>
-                        <Button x:Name="StyleOutButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,8,0"
-                                local:DialogTheme.Icon="M 8 10 V 2.5 M 5 5.5 L 8 2.5 L 11 5.5 M 3 8.5 V 13.5 H 13 V 8.5"/>
-                        <Button x:Name="StyleInButton" Style="{DynamicResource CardAction}" Height="30" FontWeight="SemiBold"
-                                local:DialogTheme.Icon="M 8 2.5 V 10 M 5 7 L 8 10 L 11 7 M 3 8.5 V 13.5 H 13 V 8.5"/>
+                        <Button x:Name="CommunityPresetsCardButton" Style="{DynamicResource WorkshopAccentButton}" Height="30" Padding="12,0" Margin="0,0,8,0" FontSize="12" Visibility="Collapsed"/>
+                        <Button x:Name="StyleInButton" Style="{DynamicResource GhostButton}" Height="30" Padding="12,0" FontWeight="SemiBold"
+                                local:DialogTheme.Icon="M 3 5.5 H 12.5 M 9.5 2.5 L 12.5 5.5 L 9.5 8.5 M 13 10.5 H 3.5 M 6.5 7.5 L 3.5 10.5 L 6.5 13.5"/>
                       </WrapPanel>
                     </StackPanel>
                   </Border>

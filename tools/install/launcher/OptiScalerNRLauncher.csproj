@@ -27,6 +27,7 @@
     <Compile Include="MainController.Presentation.cs"/>
     <Compile Include="MainController.Profiles.cs"/>
     <Compile Include="BuiltInAsiPresets.cs"/>
+    <Compile Include="PresetBrowserChrome.cs"/>
     <Compile Include="MainController.UnlockerPlugin.cs"/>
     <Compile Include="UnlockerPlugin.cs"/>
     <Compile Include="MainController.ShareCode.cs"/>

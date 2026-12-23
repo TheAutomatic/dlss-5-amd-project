@@ -164,7 +164,11 @@ namespace OptScalerNR.Launcher
             var hasGame = available && game != null;
             var hasIni = hasGame && File.Exists(Path.Combine(game.Directory, "OptiScaler.ini"));
             var activeAsiIni = game != null ? DlssnrLocalData.ResolveActiveDlssnrIni(game.Directory, _selectedGame != null ? _selectedGame.Exe : null) : null;
-            RefreshShareCode(game != null && !IniBusy() && activeAsiIni != null && File.Exists(activeAsiIni));
+            var hasShareSource = game != null && (
+                (activeAsiIni != null && File.Exists(activeAsiIni)) ||
+                File.Exists(Path.Combine(game.Directory, "CameraFilters.ini")) ||
+                File.Exists(Path.Combine(game.Directory, "OptiScaler", "plugins", "CameraFilters.asi")));
+            RefreshShareCode(hasShareSource && !IniBusy());
             RefreshMochiHotkeys(!IniBusy());
             RefreshModelImportBar();
             var selected = hasGame && !string.IsNullOrEmpty(_iniSelectedProfile);
@@ -349,10 +353,10 @@ namespace OptScalerNR.Launcher
         {
             if (_mochiShareCodeButton != null)
             {
-                _mochiShareCodeButton.Content = SparkleLabel(L("预设库", "Presets"));
+                _mochiShareCodeButton.Content = SparkleLabel(L("推荐预设", "Curated"));
                 _mochiShareCodeButton.ToolTip = L(
-                    "按游戏分类浏览并一键应用内置预设（Al菲比 调校，保留原有快捷键与语言）",
-                    "Browse and apply built-in presets by game category (tuned by Al菲比; preserves hotkeys and language)");
+                    "按游戏分类浏览并一键应用推荐预设（Al菲比 调校，保留原有快捷键与语言）",
+                    "Browse and apply curated presets by game category (tuned by Al菲比; preserves hotkeys and language)");
                 _mochiShareCodeButton.IsEnabled = available;
             }
             if (_presetLibraryButton == null) return;
@@ -365,18 +369,18 @@ namespace OptScalerNR.Launcher
                 var catZh = matchedCat.LabelZh ?? "";
                 var sep = catZh.Length > 0 && catZh[catZh.Length - 1] < 128 ? " " : "";
                 _presetLibraryButton.Content = zh
-                    ? "预设库 (" + total + " · 含" + catZh + sep + "特调)…"
-                    : "Preset Library (" + total + " · " + matchedCat.LabelEn + ")…";
+                    ? "推荐预设 (" + total + " · 含" + catZh + sep + "特调)…"
+                    : "Curated Presets (" + total + " · " + matchedCat.LabelEn + ")…";
             }
             else
             {
                 _presetLibraryButton.Content = zh
-                    ? "预设库 (" + total + ")…"
-                    : "Preset Library (" + total + ")…";
+                    ? "推荐预设 (" + total + ")…"
+                    : "Curated Presets (" + total + ")…";
             }
             _presetLibraryButton.ToolTip = L(
-                "按游戏分类浏览并一键应用内置预设（Al菲比 调校，保留原有快捷键与语言）",
-                "Browse and apply built-in presets by game category (tuned by Al菲比; preserves hotkeys and language)");
+                "按游戏分类浏览并一键应用推荐预设（Al菲比 调校，保留原有快捷键与语言）",
+                "Browse and apply curated presets by game category (tuned by Al菲比; preserves hotkeys and language)");
             _presetLibraryButton.IsEnabled = available;
         }
         void RefreshAsiProfiles()
@@ -423,8 +427,14 @@ namespace OptScalerNR.Launcher
             var activeCategory = string.IsNullOrEmpty(matchedCategory) ? "all" : matchedCategory;
 
             var allPresets = BuiltInAsiPresets.GetAll();
-            var tiers = allPresets.Where(p => p.TierZh != null).GroupBy(p => zh ? p.TierZh : p.TierEn).ToArray();
+            var universalVariants = allPresets.Where(p => p.TierZh != null).ToArray();
+            var tiers = universalVariants.GroupBy(p => zh ? p.TierZh : p.TierEn).ToArray();
             var universalCard = tiers.Length == 0 ? null : tiers[0].First();
+            var universalSearchBlob = string.Join(" ", universalVariants.SelectMany(v => new[] {
+                v.TierZh, v.TierEn, v.TitleZh, v.TitleEn,
+                v.BadgeZh, v.BadgeEn, v.ModelTagZh, v.ModelTagEn,
+                v.Author, v.TipsZh, v.TipsEn
+            }).Where(s => !string.IsNullOrEmpty(s)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
             var nonTier = allPresets.Where(p => p.TierZh == null);
             var presets = universalCard != null
                 ? new[] { universalCard }.Concat(nonTier).ToArray()
@@ -445,7 +455,7 @@ namespace OptScalerNR.Launcher
                 }
             }
 
-            var dialog = DialogTheme.Create(_window, L("内置预设库", "Built-in Preset Library"), 760);
+            var dialog = DialogTheme.Create(_window, L("推荐预设", "Curated Presets"), 760);
             var root = new StackPanel { Margin = new Thickness(20) };
 
             root.Children.Add(new TextBlock {
@@ -457,6 +467,13 @@ namespace OptScalerNR.Launcher
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 10)
             });
+
+            var filterBar = PresetBrowserChrome.CreateFilterBar(
+                TryFindResourceString,
+                L("搜索游戏、预设名或标签…", "Search game, preset, or tag…"),
+                L("选择预设分类或游戏", "Select preset category or game"),
+                L("搜索推荐预设", "Search curated presets"));
+            root.Children.Add(filterBar.Root);
 
             var catPanel = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
             root.Children.Add(catPanel);
@@ -518,11 +535,15 @@ namespace OptScalerNR.Launcher
             Action renderList = null;
             Action renderCategories = null;
             BuiltInAsiPreset selectedVariant = null;
+            BuiltInAsiPreset renderedDetailCard = null;
             Func<BuiltInAsiPreset> selectedPayload = () => selectedCard == universalCard ? selectedVariant : selectedCard;
 
             Action renderPresetDetail = delegate {
                 detailPanel.Children.Clear();
                 var selectedPreset = selectedPayload();
+                exportBtn.Content = (selectedPreset != null && selectedPreset.HasCameraFilters)
+                    ? L("导出预设包 (.zip)…", "Export ZIP…")
+                    : L("导出为 INI…", "Export INI…");
                 exportBtn.IsEnabled = selectedPreset != null;
                 applyBtn.IsEnabled = hasIni && selectedPreset != null;
                 if (selectedPreset == null) return;
@@ -549,13 +570,52 @@ namespace OptScalerNR.Launcher
                     detailPanel.Children.Add(noticeBorder);
                 }
 
-                detailPanel.Children.Add(new TextBlock {
+                var titleRow = new WrapPanel { Orientation = Orientation.Horizontal };
+                titleRow.Children.Add(new TextBlock {
                     Text = zh ? selectedPreset.TitleZh : selectedPreset.TitleEn,
                     FontSize = 15,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = TryFindResourceString("ThemeInk"),
-                    TextWrapping = TextWrapping.Wrap
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 8, 0)
                 });
+                if (selectedPreset.HasCameraFilters)
+                {
+                    var cfBadgeBg = new SolidColorBrush(LauncherTheme.IsDark ? Color.FromArgb(0x28, 0x60, 0xA5, 0xFA) : Color.FromArgb(0x1C, 0x25, 0x63, 0xEB)); cfBadgeBg.Freeze();
+                    var cfBadgeBorder = new SolidColorBrush(LauncherTheme.IsDark ? Color.FromArgb(0x70, 0x60, 0xA5, 0xFA) : Color.FromArgb(0x66, 0x25, 0x63, 0xEB)); cfBadgeBorder.Freeze();
+                    var cfBadgeFg = new SolidColorBrush(LauncherTheme.IsDark ? Color.FromRgb(0x60, 0xA5, 0xFA) : Color.FromRgb(0x25, 0x63, 0xEB)); cfBadgeFg.Freeze();
+                    titleRow.Children.Add(new Border {
+                        Background = cfBadgeBg,
+                        BorderBrush = cfBadgeBorder,
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(4),
+                        Padding = new Thickness(6, 1, 6, 1),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Child = new TextBlock { Text = L("+ 滤镜", "+ CameraFilters"), FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = cfBadgeFg }
+                    });
+                }
+                detailPanel.Children.Add(titleRow);
+
+                if (selectedPreset.HasCameraFilters && game != null &&
+                    !File.Exists(Path.Combine(game.Directory, "OptiScaler", "plugins", "CameraFilters.asi")))
+                {
+                    var cfWarnBorder = new Border {
+                        Background = TryFindResourceString("ThemeLayer"),
+                        BorderBrush = new SolidColorBrush(LauncherTheme.IsDark ? Color.FromArgb(0x70, 0x60, 0xA5, 0xFA) : Color.FromArgb(0x66, 0x25, 0x63, 0xEB)),
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(8),
+                        Padding = new Thickness(10, 7, 10, 7),
+                        Margin = new Thickness(0, 6, 0, 6)
+                    };
+                    cfWarnBorder.Child = new TextBlock {
+                        Text = L("此预设配合 CameraFilters 滤镜插件调校；当前游戏尚未安装滤镜插件，应用后会先写入 CameraFilters.ini，请在主界面勾选 CameraFilters 并重新安装后生效。",
+                                 "This preset is tuned with CameraFilters. The plugin is not installed in this game yet; applying will write CameraFilters.ini now, and you can enable CameraFilters and reinstall on the main page for full effect."),
+                        Foreground = TryFindResourceString("ThemeInk"),
+                        FontSize = 11.5,
+                        TextWrapping = TextWrapping.Wrap
+                    };
+                    detailPanel.Children.Add(cfWarnBorder);
+                }
 
                 var summaryText = FormatPresetMeta(selectedPreset, null, zh);
                 try {
@@ -618,9 +678,12 @@ namespace OptScalerNR.Launcher
 
                 if (!hasIni)
                 {
+                    var exportLabel = selectedPreset.HasCameraFilters
+                        ? L("导出预设包 (.zip)…", "Export ZIP…")
+                        : L("导出为 INI…", "Export INI…");
                     detailPanel.Children.Add(new TextBlock {
-                        Text = L("当前游戏尚未生成 dlssnr-amd.ini，请先安装 Mochizuki NR 后再应用；您也可以直接点击下方「导出为 INI…」。",
-                                 "This game does not have dlssnr-amd.ini yet. Install Mochizuki NR first to apply, or click \"Export INI…\" below."),
+                        Text = L("当前游戏尚未生成 dlssnr-amd.ini，请先安装 Mochizuki NR 后再应用；您也可以直接点击下方「" + exportLabel + "」。",
+                                 "This game does not have dlssnr-amd.ini yet. Install Mochizuki NR first to apply, or click \"" + exportLabel + "\" below."),
                         FontSize = 11.5,
                         Foreground = TryFindResourceString("ThemeWarning"),
                         TextWrapping = TextWrapping.Wrap,
@@ -638,6 +701,13 @@ namespace OptScalerNR.Launcher
             };
 
             renderDetail = delegate {
+                if (selectedCard == universalCard && universalCard != null &&
+                    renderedDetailCard == universalCard && chooserPanel.Children.Count > 0)
+                {
+                    renderPresetDetail();
+                    return;
+                }
+                renderedDetailCard = selectedCard;
                 chooserPanel.Children.Clear();
                 selectedVariant = null;
                 if (selectedCard == universalCard && universalCard != null)
@@ -738,13 +808,48 @@ namespace OptScalerNR.Launcher
 
             renderList = delegate {
                 listPanel.Children.Clear();
+                var query = filterBar.Query;
                 var filtered = new List<BuiltInAsiPreset>();
                 for (var i = 0; i < presets.Length; i++)
                 {
-                    if (activeCategory == "all" || string.Equals(presets[i].Category, activeCategory, StringComparison.OrdinalIgnoreCase))
-                        filtered.Add(presets[i]);
+                    var cand = presets[i];
+                    if (activeCategory != "all" && !string.Equals(cand.Category, activeCategory, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var catInfo = BuiltInAsiPresets.FindCategory(cand.Category);
+                    bool isUni = cand == universalCard;
+                    if (!PresetBrowserChrome.MatchesQuery(query,
+                        isUni ? universalTitle : cand.TitleZh,
+                        isUni ? "Universal Parameters" : cand.TitleEn,
+                        cand.TitleZh, cand.TitleEn,
+                        catInfo != null ? catInfo.LabelZh : cand.Category,
+                        catInfo != null ? catInfo.LabelEn : cand.Category,
+                        cand.BadgeZh, cand.BadgeEn,
+                        cand.ModelTagZh, cand.ModelTagEn,
+                        cand.Author, cand.TipsZh, cand.TipsEn,
+                        isUni ? ("通用 universal " + universalSearchBlob) : "",
+                        cand.HasCameraFilters ? "CameraFilters CF 滤镜" : ""))
+                        continue;
+                    filtered.Add(cand);
                 }
-                if (filtered.Count == 0) return;
+                if (filtered.Count == 0)
+                {
+                    selectedCard = null;
+                    renderedDetailCard = null;
+                    selectedVariant = null;
+                    listPanel.Children.Add(new TextBlock {
+                        Text = L("暂无匹配的推荐预设", "No matching curated presets"),
+                        FontSize = 12,
+                        Foreground = TryFindResourceString("ThemeMuted"),
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        Margin = new Thickness(8, 24, 8, 0)
+                    });
+                    chooserPanel.Children.Clear();
+                    detailPanel.Children.Clear();
+                    exportBtn.Content = L("导出为 INI…", "Export INI…");
+                    exportBtn.IsEnabled = false;
+                    applyBtn.IsEnabled = false;
+                    return;
+                }
                 if (selectedCard == null || !filtered.Contains(selectedCard))
                     selectedCard = filtered[0];
 
@@ -784,7 +889,22 @@ namespace OptScalerNR.Launcher
                             BorderThickness = new Thickness(1),
                             CornerRadius = new CornerRadius(4),
                             Padding = new Thickness(5, 1, 5, 1),
+                            Margin = new Thickness(0, 0, 5, 0),
                             Child = new TextBlock { Text = sceneLabel, FontSize = 10.5, Foreground = isUniversal ? (isSel ? goldTagFg : TryFindResourceString("ThemeMuted")) : (isSel ? TryFindResourceString("ThemeAccentText") : TryFindResourceString("ThemeMuted")) }
+                        });
+                    }
+                    if (captured.HasCameraFilters)
+                    {
+                        var cfBg = new SolidColorBrush(dark ? Color.FromArgb(0x28, 0x60, 0xA5, 0xFA) : Color.FromArgb(0x1C, 0x25, 0x63, 0xEB)); cfBg.Freeze();
+                        var cfBorder = new SolidColorBrush(dark ? Color.FromArgb(0x70, 0x60, 0xA5, 0xFA) : Color.FromArgb(0x66, 0x25, 0x63, 0xEB)); cfBorder.Freeze();
+                        var cfFg = new SolidColorBrush(dark ? Color.FromRgb(0x60, 0xA5, 0xFA) : Color.FromRgb(0x25, 0x63, 0xEB)); cfFg.Freeze();
+                        meta.Children.Add(new Border {
+                            Background = cfBg,
+                            BorderBrush = cfBorder,
+                            BorderThickness = new Thickness(1),
+                            CornerRadius = new CornerRadius(4),
+                            Padding = new Thickness(5, 1, 5, 1),
+                            Child = new TextBlock { Text = L("+ 滤镜", "+ CF"), FontSize = 10.5, Foreground = cfFg }
                         });
                     }
                     itemContent.Children.Add(meta);
@@ -811,44 +931,99 @@ namespace OptScalerNR.Launcher
             };
 
             renderCategories = delegate {
-                catPanel.Children.Clear();
+                var catItems = new List<PresetBrowserCategory>();
                 foreach (var cat in BuiltInAsiPresets.GetCategories())
                 {
-                    var capturedCat = cat;
                     var count = 0;
                     for (var i = 0; i < presets.Length; i++)
-                        if (capturedCat.Id == "all" || string.Equals(presets[i].Category, capturedCat.Id, StringComparison.OrdinalIgnoreCase))
+                        if (cat.Id == "all" || string.Equals(presets[i].Category, cat.Id, StringComparison.OrdinalIgnoreCase))
                             count++;
-                    var isActive = string.Equals(activeCategory, capturedCat.Id, StringComparison.OrdinalIgnoreCase);
-                    var isMatched = !string.IsNullOrEmpty(matchedCategory) && string.Equals(matchedCategory, capturedCat.Id, StringComparison.OrdinalIgnoreCase);
-                    var isUniversalCat = string.Equals(capturedCat.Id, "universal", StringComparison.OrdinalIgnoreCase);
-                    var label = (zh ? capturedCat.LabelZh : capturedCat.LabelEn) + " (" + count + ")" + (isMatched ? " ★" : "");
-                    var btn = new Button {
-                        Tag = capturedCat.Id,
-                        Content = isUniversalCat ? SparkleLabel(label, isActive) : (object)label,
-                        Height = 28,
-                        Padding = new Thickness(10, 0, 10, 0),
-                        Margin = new Thickness(0, 0, 6, 6),
-                        FontSize = 12,
-                        FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
-                        Background = TryFindResourceString(isActive ? "ThemeAccent" : "ThemeControl"),
-                        Foreground = TryFindResourceString(isActive ? "ThemeOnAccent" : "ThemeInk"),
-                        BorderBrush = TryFindResourceString(isActive ? "ThemeAccent" : "ThemeBorder"),
-                        BorderThickness = new Thickness(1)
-                    };
-                    btn.Click += delegate {
-                        activeCategory = capturedCat.Id;
+                    bool isMatched = !string.IsNullOrEmpty(matchedCategory) && string.Equals(matchedCategory, cat.Id, StringComparison.OrdinalIgnoreCase);
+                    bool isUniversalCat = string.Equals(cat.Id, "universal", StringComparison.OrdinalIgnoreCase);
+                    catItems.Add(new PresetBrowserCategory {
+                        Key = cat.Id,
+                        Label = zh ? cat.LabelZh : cat.LabelEn,
+                        Count = count,
+                        IsCurrentGame = isMatched,
+                        IsPinned = isUniversalCat,
+                        UseSparkle = isUniversalCat
+                    });
+                }
+                var ordered = PresetBrowserChrome.OrderCategories(catItems);
+                filterBar.SetCategories(ordered, activeCategory, zh);
+                PresetBrowserChrome.RenderQuickPills(
+                    catPanel,
+                    ordered,
+                    activeCategory,
+                    6,
+                    delegate (PresetBrowserCategory c, bool isActive)
+                    {
+                        var text = c.Label + " (" + c.Count + ")" + (c.IsCurrentGame ? " ★" : "");
+                        return c.UseSparkle ? SparkleLabel(text, isActive) : (object)text;
+                    },
+                    isActive => TryFindResourceString(isActive ? "ThemeAccent" : "ThemeControl"),
+                    isActive => TryFindResourceString(isActive ? "ThemeOnAccent" : "ThemeInk"),
+                    isActive => TryFindResourceString(isActive ? "ThemeAccent" : "ThemeBorder"),
+                    delegate (string key)
+                    {
+                        activeCategory = key;
                         renderCategories();
                         renderList();
                         renderDetail();
-                    };
-                    catPanel.Children.Add(btn);
-                }
+                    });
+            };
+            filterBar.Changed = delegate {
+                activeCategory = filterBar.SelectedCategory;
+                renderCategories();
+                renderList();
+                renderDetail();
             };
 
             exportBtn.Click += delegate {
                 var selectedPreset = selectedPayload();
                 if (selectedPreset == null) return;
+                if (selectedPreset.HasCameraFilters)
+                {
+                    var zipPicker = new SaveFileDialog {
+                        Title = L("导出推荐预设包 (.zip)", "Export curated preset bundle (.zip)"),
+                        FileName = selectedPreset.Id + ".zip",
+                        Filter = "ZIP (*.zip)|*.zip",
+                        OverwritePrompt = true,
+                        RestoreDirectory = true
+                    };
+                    if (zipPicker.ShowDialog(dialog) != true) return;
+                    string tempZip = null;
+                    try
+                    {
+                        var dest = zipPicker.FileName;
+                        if (File.Exists(dest) && (File.GetAttributes(dest) & FileAttributes.ReparsePoint) != 0)
+                            throw new IniProfileException("invalid");
+                        if (Directory.Exists(dest))
+                            throw new IniProfileException("invalid");
+                        byte[] nrBytes = (hasIni && File.Exists(targetPath))
+                            ? MochizukiShareCode.Apply(File.ReadAllBytes(targetPath), selectedPreset.GetShareCode())
+                            : System.Text.Encoding.UTF8.GetBytes(selectedPreset.IniSource);
+                        // Always export pure preset CameraFilters.ini (never merge local [Games] / paths / language).
+                        byte[] cfBytes = BuiltInAsiPresets.MergeCameraFiltersIniBytes(null, selectedPreset.CameraFiltersIni);
+                        tempZip = dest + ".stage-" + Guid.NewGuid().ToString("N");
+                        using (var fs = new FileStream(tempZip, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                        using (var archive = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create, false))
+                        {
+                            var nrEntry = archive.CreateEntry("dlssnr-amd.ini", System.IO.Compression.CompressionLevel.Optimal);
+                            using (var es = nrEntry.Open()) { es.Write(nrBytes, 0, nrBytes.Length); }
+                            var cfEntry = archive.CreateEntry("CameraFilters.ini", System.IO.Compression.CompressionLevel.Optimal);
+                            using (var es = cfEntry.Open()) { es.Write(cfBytes, 0, cfBytes.Length); }
+                            fs.Flush(true);
+                        }
+                        if (File.Exists(dest)) File.Replace(tempZip, dest, null);
+                        else File.Move(tempZip, dest);
+                        tempZip = null;
+                        SetIniStatus("asi-exported", Path.GetFileName(dest));
+                    }
+                    catch (Exception ex) { IniFailure(ex); }
+                    finally { if (tempZip != null && File.Exists(tempZip)) { try { File.Delete(tempZip); } catch { } } }
+                    return;
+                }
                 var picker = new SaveFileDialog {
                     Title = L("导出内置预设为 dlssnr-amd.ini", "Export built-in preset as dlssnr-amd.ini"),
                     FileName = "dlssnr-amd.ini",
@@ -859,6 +1034,8 @@ namespace OptScalerNR.Launcher
                 if (picker.ShowDialog(dialog) != true) return;
                 try
                 {
+                    if (File.Exists(picker.FileName) && (File.GetAttributes(picker.FileName) & FileAttributes.ReparsePoint) != 0)
+                        throw new IniProfileException("invalid");
                     byte[] bytes;
                     if (hasIni && File.Exists(targetPath))
                         bytes = MochizukiShareCode.Apply(File.ReadAllBytes(targetPath), selectedPreset.GetShareCode());
@@ -934,22 +1111,127 @@ namespace OptScalerNR.Launcher
                 parts.Add(string.Join(" + ", layerInfo.ToArray()));
             return string.Join("  ·  ", parts.ToArray());
         }
+        static string ApplyVisualFilesAtomic(string nrTarget, byte[] nrUpdated, string gameDir, string cfPresetIni, out string nrBackup, out string cfBackup)
+        {
+            nrBackup = null;
+            cfBackup = null;
+            bool doNr = nrTarget != null && nrUpdated != null;
+            bool doCf = !string.IsNullOrWhiteSpace(gameDir) && !string.IsNullOrWhiteSpace(cfPresetIni);
+            if (!doNr && !doCf) return "";
+
+            string cfTarget = null;
+            bool cfExists = false;
+            byte[] cfUpdated = null;
+
+            // Phase 1: preflight and prepare ALL target bytes before writing anything.
+            if (doNr)
+            {
+                if (Directory.Exists(nrTarget) || !File.Exists(nrTarget)) throw new IniProfileException("invalid");
+                if ((File.GetAttributes(nrTarget) & FileAttributes.ReparsePoint) != 0) throw new IniProfileException("invalid");
+            }
+            if (doCf)
+            {
+                cfTarget = Path.Combine(gameDir, "CameraFilters.ini");
+                if (Directory.Exists(cfTarget)) throw new IniProfileException("invalid");
+                cfExists = File.Exists(cfTarget);
+                byte[] existingCf = null;
+                if (cfExists)
+                {
+                    if ((File.GetAttributes(cfTarget) & FileAttributes.ReparsePoint) != 0) throw new IniProfileException("invalid");
+                    existingCf = File.ReadAllBytes(cfTarget);
+                }
+                cfUpdated = BuiltInAsiPresets.MergeCameraFiltersIniBytes(existingCf, cfPresetIni);
+            }
+
+            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            string nrTemp = null, cfTemp = null;
+            bool nrCommitted = false;
+            try
+            {
+                // Phase 2: stage BOTH temp files with fsync before committing either.
+                if (doNr)
+                {
+                    nrTemp = nrTarget + ".stage-" + Guid.NewGuid().ToString("N");
+                    using (var stream = new FileStream(nrTemp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        stream.Write(nrUpdated, 0, nrUpdated.Length);
+                        stream.Flush(true);
+                    }
+                    nrBackup = nrTarget + ".bak-" + stamp;
+                }
+                if (doCf)
+                {
+                    cfTemp = cfTarget + ".stage-" + Guid.NewGuid().ToString("N");
+                    using (var stream = new FileStream(cfTemp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        stream.Write(cfUpdated, 0, cfUpdated.Length);
+                        stream.Flush(true);
+                    }
+                    if (cfExists) cfBackup = cfTarget + ".bak-" + stamp;
+                }
+
+                // Phase 3: commit NR, then CF; roll back NR if CF fails.
+                if (doNr)
+                {
+                    File.Replace(nrTemp, nrTarget, nrBackup);
+                    nrTemp = null;
+                    nrCommitted = true;
+                }
+                if (doCf)
+                {
+                    try
+                    {
+                        if (cfExists) File.Replace(cfTemp, cfTarget, cfBackup);
+                        else File.Move(cfTemp, cfTarget);
+                        cfTemp = null;
+                    }
+                    catch (Exception cfEx)
+                    {
+                        if (nrCommitted && !string.IsNullOrEmpty(nrBackup) && File.Exists(nrBackup))
+                        {
+                            string rbTemp = nrTarget + ".rollback-" + Guid.NewGuid().ToString("N");
+                            try
+                            {
+                                var bakBytes = File.ReadAllBytes(nrBackup);
+                                using (var rs = new FileStream(rbTemp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                                {
+                                    rs.Write(bakBytes, 0, bakBytes.Length);
+                                    rs.Flush(true);
+                                }
+                                File.Replace(rbTemp, nrTarget, null);
+                                rbTemp = null;
+                            }
+                            catch (Exception rbEx)
+                            {
+                                throw new IOException("CameraFilters.ini update failed and dlssnr-amd.ini rollback also failed. Backup: " + Path.GetFileName(nrBackup), rbEx);
+                            }
+                            finally
+                            {
+                                if (rbTemp != null && File.Exists(rbTemp)) { try { File.Delete(rbTemp); } catch { } }
+                            }
+                        }
+                        throw cfEx;
+                    }
+                }
+                return nrBackup ?? cfBackup ?? "";
+            }
+            finally
+            {
+                if (nrTemp != null && File.Exists(nrTemp)) { try { File.Delete(nrTemp); } catch { } }
+                if (cfTemp != null && File.Exists(cfTemp)) { try { File.Delete(cfTemp); } catch { } }
+            }
+        }
+        static string ApplyBuiltInCameraFiltersIni(string gameDir, string presetCameraFiltersIni)
+        {
+            string nrBak, cfBak;
+            return ApplyVisualFilesAtomic(null, null, gameDir, presetCameraFiltersIni, out nrBak, out cfBak);
+        }
         static string ApplyBuiltInAsiPresetBytes(string target, BuiltInAsiPreset preset)
         {
-            if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) throw new IniProfileException("invalid");
+            string nrBak, cfBak;
             var bytes = MochizukiShareCode.Apply(File.ReadAllBytes(target), preset.GetShareCode());
-            var temporary = target + ".stage-" + Guid.NewGuid().ToString("N");
-            var backup = target + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 8);
-            try {
-                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                    stream.Write(bytes, 0, bytes.Length);
-                    stream.Flush(true);
-                }
-                File.Replace(temporary, target, backup);
-                return backup;
-            } finally {
-                if (File.Exists(temporary)) { try { File.Delete(temporary); } catch { } }
-            }
+            ApplyVisualFilesAtomic(target, bytes, null, null, out nrBak, out cfBak);
+            return nrBak;
         }
         void AsiProfileAction(string operation)
         {
@@ -1012,9 +1294,19 @@ namespace OptScalerNR.Launcher
                         if (!locked) { SetIniStatus("locked", ""); return false; }
                         SetBusy(true, "asi-profile"); busy = true; RefreshProfileActions();
                         if (builtIn != null) {
-                            var presetBackup = ApplyBuiltInAsiPresetBytes(target, builtIn);
+                            if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) throw new IniProfileException("invalid");
+                            var nrUpdated = MochizukiShareCode.Apply(File.ReadAllBytes(target), builtIn.GetShareCode());
+                            string nrBak, cfBak;
+                            ApplyVisualFilesAtomic(target, nrUpdated, builtIn.HasCameraFilters ? game.Directory : null, builtIn.HasCameraFilters ? builtIn.CameraFiltersIni : null, out nrBak, out cfBak);
+                            var appliedLabel = L(builtIn.TitleZh, builtIn.TitleEn);
+                            var backupParts = new List<string>(2);
+                            if (!string.IsNullOrEmpty(nrBak)) backupParts.Add(Path.GetFileName(nrBak));
+                            if (builtIn.HasCameraFilters) {
+                                appliedLabel += " + CameraFilters.ini";
+                                if (!string.IsNullOrEmpty(cfBak)) backupParts.Add(Path.GetFileName(cfBak));
+                            }
                             RefreshMochiHotkeyHint();
-                            SetIniStatus("preset-applied", L(builtIn.TitleZh, builtIn.TitleEn) + " · " + Path.GetFileName(presetBackup));
+                            SetIniStatus("preset-applied", appliedLabel + " · " + string.Join(" + ", backupParts.ToArray()));
                             return true;
                         }
                         var backup = _asiProfiles.Apply(Path.GetDirectoryName(target), source);
@@ -1286,7 +1578,7 @@ namespace OptScalerNR.Launcher
                 case "exists": text = L("已有同名配置，请使用其他名称。", "That profile name already exists. Choose another name."); break;
                 case "pending": text = L("已保存选择；点击“应用”后修改游戏 INI。", "Selection saved; click Apply to change the game INI."); break;
                 case "preset-pending": text = L("已选择内置预设：", "Selected built-in preset: ") + _iniStatusDetail + L("；点击“应用”查看提示并写入游戏 INI。", "; click Apply to review notes and write to the game INI."); break;
-                case "preset-applied": text = L("已应用内置预设，重启游戏后生效：", "Built-in preset applied; restart the game: ") + _iniStatusDetail; break;
+                case "preset-applied": text = L("已应用推荐预设，重启游戏后生效：", "Curated preset applied; restart the game: ") + _iniStatusDetail; break;
                 case "saved": text = L("已保存方案：", "Saved profile: ") + _iniStatusDetail; break;
                 case "imported": text = L("已导入：", "Imported: ") + _iniStatusDetail + L("。点击“应用”切换。", ". Click Apply to switch."); break;
                 case "renamed": text = L("已重命名：", "Renamed: ") + _iniStatusDetail; break;

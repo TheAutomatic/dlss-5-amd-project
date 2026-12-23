@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime as dt
+from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 import re
@@ -43,7 +44,37 @@ MAX_FILE_BYTES = 1 * 1024 * 1024
 MAX_CODE_CHARS = 65536
 HTTP_TIMEOUT_SEC = 15
 
-SUPPORTED_KINDS = frozenset({"dlssnr-mz5"})
+SUPPORTED_KINDS = frozenset({"dlssnr-mz5", "dlssnr-mz6", "dlssnr-cf-mz6", "camerafilters-mz6"})
+MZ6_ONLY_NR_KEYS = frozenset({
+    "style grade acceleration",
+    "nrspatialcenterx",
+    "nrspatialcentery",
+    "nrspatialworkx",
+    "nrspatialworky",
+    "nrspatialoffsetx",
+    "nrspatialoffsety",
+    "nrspatialshiftx",
+    "nrspatialshifty",
+    "nrspatialupsample",
+})
+CF_KEY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$", re.ASCII)
+CF_NUM_RE = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$", re.ASCII)
+LAYER_NUM_RE = re.compile(r"^[1-9][0-9]{0,5}$", re.ASCII)
+DOTNET_DECIMAL_MAX = Decimal("79228162514264337593543950335")
+DISALLOWED_CF_KEYS = frozenset({
+    "language",
+    "cjkfontpath",
+    "autoapplypreset",
+    "lutpath",
+    "shaderdump",
+    "shaderhotreload",
+    "perflog",
+    "gputiming",
+    "hdrhistogram",
+    "debugview",
+    "huddebug",
+})
+MAX_CF_ENTRIES = 512
 DEFAULT_ALLOWED_TAGS = frozenset({
     "balanced",
     "quality",
@@ -64,7 +95,7 @@ DEFAULT_ALLOWED_TAGS = frozenset({
     "anime",
     "other",
 })
-MZ_PREFIX_RE = re.compile(r"^MZ([1-9]\d*):")
+MZ_PREFIX_RE = re.compile(r"^MZ([456]):", re.ASCII)
 HEX4_RE = re.compile(r"^[0-9A-Fa-f]{4}$")
 
 
@@ -203,8 +234,8 @@ def validate_https_endpoint(url: str, *, allow_empty: bool = True) -> str:
     return text
 
 
-def validate_share_code(code: str, expected_game: str) -> tuple[str, str]:
-    """Validate an MZ4/MZ5 share code and return (normalized_code, decoded_game_tag)."""
+def validate_share_code(code: str, expected_game: str, expected_kind: str = "dlssnr-mz5") -> tuple[str, str]:
+    """Validate an MZ4/MZ5/MZ6 share code and return (normalized_code, decoded_game_tag)."""
     if not isinstance(code, str):
         raise ValidationError("Share code must be a string")
     text = code.strip()
@@ -214,11 +245,11 @@ def validate_share_code(code: str, expected_game: str) -> tuple[str, str]:
     if not m:
         raise ValidationError("Missing MZ version prefix")
     version = int(m.group(1))
-    if version not in (4, 5):
+    if version not in (4, 5, 6):
         raise ValidationError(f"Unsupported MZ version: {version}")
 
     end = text.rfind(";")
-    if end < 4 or len(text) != end + 5:
+    if end < len(m.group(0)) or len(text) != end + 5:
         raise ValidationError("Invalid CRC trailer format")
     crc_hex = text[end + 1 :]
     if not HEX4_RE.match(crc_hex):
@@ -245,21 +276,89 @@ def validate_share_code(code: str, expected_game: str) -> tuple[str, str]:
     except Exception as exc:
         raise ValidationError(f"Invalid base64/UTF-8 payload: {exc}") from exc
 
+    nr_count = 0
+    cf_count = 0
+    seen_globals: set[tuple[str, str]] = set()
+    seen_layers: set[tuple[int, str]] = set()
+    seen_cf_keys: set[str] = set()
     for line in decoded_text.split("\n"):
         if not line:
             continue
         cols = line.split("\t")
         if len(cols) != 4:
             raise ValidationError("Malformed TSV entry in share code")
-        kind = cols[0]
-        if kind == "G":
+        for col in cols:
+            if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in col):
+                raise ValidationError("Control character forbidden in share code field")
+        row_kind = cols[0]
+        if row_kind == "G":
             if not cols[1] or not cols[2] or not cols[3]:
                 raise ValidationError("Empty global entry column")
-        elif kind == "L":
-            if not cols[1].isdigit() or int(cols[1]) <= 0 or not cols[2] or not cols[3]:
+            key_lower = cols[2].lower()
+            if version < 6 and key_lower in MZ6_ONLY_NR_KEYS:
+                raise ValidationError(f"Key '{cols[2]}' requires MZ6")
+            g_id = (cols[1].lower(), key_lower)
+            if g_id in seen_globals:
+                raise ValidationError(f"Duplicate global key: {cols[1]}.{cols[2]}")
+            seen_globals.add(g_id)
+            nr_count += 1
+        elif row_kind == "L":
+            if not LAYER_NUM_RE.match(cols[1]) or not cols[2] or not cols[3]:
                 raise ValidationError("Invalid layer entry in share code")
+            layer_no = int(cols[1])
+            key_lower = cols[2].lower()
+            if version < 6 and key_lower in MZ6_ONLY_NR_KEYS:
+                raise ValidationError(f"Key '{cols[2]}' requires MZ6")
+            l_id = (layer_no, key_lower)
+            if l_id in seen_layers:
+                raise ValidationError(f"Duplicate layer key: Layer{layer_no}.{cols[2]}")
+            seen_layers.add(l_id)
+            nr_count += 1
+        elif row_kind == "C":
+            if version < 6:
+                raise ValidationError("CameraFilters rows require MZ6")
+            if cols[1].lower() != "camerafilters":
+                raise ValidationError(f"Invalid CameraFilters section: {cols[1]}")
+            key = cols[2]
+            if not CF_KEY_RE.match(key) or key.lower() in DISALLOWED_CF_KEYS:
+                raise ValidationError(f"Disallowed CameraFilters key: {key}")
+            val = cols[3]
+            if not val or len(val) > 32:
+                raise ValidationError(f"Invalid CameraFilters value for {key}")
+            if val.lower() not in ("true", "false"):
+                if not CF_NUM_RE.match(val):
+                    raise ValidationError(f"Invalid CameraFilters value for {key}")
+                try:
+                    num = Decimal(val)
+                except InvalidOperation as exc:
+                    raise ValidationError(f"Invalid CameraFilters decimal for {key}") from exc
+                if not num.is_finite() or num.copy_abs() > DOTNET_DECIMAL_MAX:
+                    raise ValidationError(f"Out-of-range CameraFilters value for {key}")
+            key_lower = key.lower()
+            if key_lower in seen_cf_keys:
+                raise ValidationError(f"Duplicate CameraFilters key: {key}")
+            seen_cf_keys.add(key_lower)
+            cf_count += 1
+            if cf_count > MAX_CF_ENTRIES:
+                raise ValidationError("Too many CameraFilters entries")
         else:
-            raise ValidationError(f"Unknown entry kind: {kind}")
+            raise ValidationError(f"Unknown entry kind: {row_kind}")
+
+    norm_kind = (expected_kind or "dlssnr-mz5").strip().lower()
+    if norm_kind == "dlssnr-mz5":
+        if version not in (4, 5) or cf_count != 0:
+            raise ValidationError("dlssnr-mz5 must use MZ4/MZ5 without CameraFilters rows")
+    elif norm_kind == "dlssnr-mz6":
+        if version != 6 or nr_count == 0 or cf_count != 0:
+            raise ValidationError("dlssnr-mz6 must use MZ6 with DLSSNR rows only")
+    elif norm_kind == "dlssnr-cf-mz6":
+        if version != 6 or nr_count == 0 or cf_count == 0:
+            raise ValidationError("dlssnr-cf-mz6 must use MZ6 with both DLSSNR and CameraFilters rows")
+    elif norm_kind == "camerafilters-mz6":
+        if version != 6 or nr_count != 0 or cf_count == 0:
+            raise ValidationError("camerafilters-mz6 must use MZ6 with CameraFilters rows only")
+    else:
+        raise ValidationError(f"Unsupported preset kind: {norm_kind}")
 
     return text, game_tag
 
@@ -307,7 +406,7 @@ def normalize_candidate(
         raise ValidationError(f"Unsupported preset kind: {kind}")
 
     game = normalize_game_tag(raw.get("exe") or raw.get("game", ""))
-    code, decoded_game = validate_share_code(raw.get("code", ""), game)
+    code, decoded_game = validate_share_code(raw.get("code", ""), game, expected_kind=kind)
     exe = decoded_game
     game_name = sanitize_text(raw.get("gameName", ""), 120) or exe
     created_at = sanitize_text(raw.get("createdAt", ""), 40) or utc_now_iso()
@@ -458,10 +557,10 @@ def merge_presets(
             raise ValidationError(
                 f"New preset surge detected: exceeded maxNewPresetsPerSync ({max_new_per_sync}); aborting sync for manual review."
             )
+        while str(next_id) in blocked_ids:
+            next_id += 1
         pid = str(next_id)
         next_id += 1
-        if pid in blocked_ids:
-            continue
         record = {
             "id": pid,
             "kind": cand["kind"],

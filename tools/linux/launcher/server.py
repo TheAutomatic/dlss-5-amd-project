@@ -918,8 +918,6 @@ class Handler(BaseHTTPRequestHandler):
         return self.app.start_simple("logs", b)
 
     def api_preset_apply(self, q, b):
-        if self.app.jobs.busy():
-            raise ApiError(409, "busy", "Another operation is still running.")
         g = self.app.game(str(b.get("id") or ""))
         preset_id = str(b.get("presetId") or "").strip()
         ov_path = self.app.updates.active_presets_overlay_path()
@@ -928,15 +926,27 @@ class Handler(BaseHTTPRequestHandler):
         folder = Path(g["folder"])
         if not folder.is_dir():
             raise ApiError(400, "folder_missing", "The game folder does not exist: %s" % folder)
-        if not (folder / "dlssnr-amd.ini").is_file() or (folder / "dlssnr-amd.ini").is_symlink():
-            raise ApiError(400, "no_dlssnr_ini", "dlssnr-amd.ini was not found in %s." % folder)
-        res = presets.apply_preset_to_game(folder, preset_id, overlay_path=ov_path)
+        try:
+            with self.app.operation():
+                with self.app.jobs.exclusive():
+                    if not (folder / "dlssnr-amd.ini").is_file() or (folder / "dlssnr-amd.ini").is_symlink():
+                        raise ApiError(400, "no_dlssnr_ini", "dlssnr-amd.ini was not found in %s." % folder)
+                    res = presets.apply_preset_to_game(folder, preset_id, overlay_path=ov_path)
+        except RuntimeError as exc:
+            if str(exc) == "busy":
+                raise ApiError(409, "busy", "Another operation is still running.") from exc
+            raise
+        except ValueError as exc:
+            raise ApiError(400, "invalid_ini", str(exc)) from exc
         self.app.refresh_game(g["id"])
         return {
             "ok": True,
             "backup": res["backup"],
+            "cameraFiltersBackup": res.get("cameraFiltersBackup"),
             "preset": res["preset"],
             "missingModels": res["missingModels"],
+            "cameraFiltersApplied": res.get("cameraFiltersApplied", False),
+            "cameraFiltersMissingPlugin": res.get("cameraFiltersMissingPlugin", False),
             "game": self.app.public_game(self.app.game(g["id"])),
         }
 
@@ -960,6 +970,17 @@ class Handler(BaseHTTPRequestHandler):
                     base_bytes = cand.read_bytes()
                     break
         data = presets.apply_preset_bytes(base_bytes, preset) if base_bytes is not None else preset["iniSource"].encode("utf-8")
+        cf_ini = (preset.get("cameraFiltersIni") or "").strip()
+        if cf_ini:
+            import io, zipfile
+            buf = io.BytesIO()
+            cf_bytes = presets.apply_camera_filters_bytes(None, cf_ini)
+            with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("dlssnr-amd.ini", data)
+                zf.writestr("CameraFilters.ini", cf_bytes)
+            safe_name = preset["id"] + ".zip"
+            self._send(200, buf.getvalue(), "application/zip", {"Content-Disposition": 'attachment; filename="%s"' % safe_name})
+            return
         self._send(200, data, "text/plain; charset=utf-8", {"Content-Disposition": 'attachment; filename="dlssnr-amd.ini"'})
         return None
 
