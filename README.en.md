@@ -57,7 +57,7 @@ Version `2.x` retires custom-patched `OptiScaler.dll` builds in favor of a decou
 
 ### Windows GUI Launcher Installation (Recommended)
 
-1. **Download & Extract**: Download `OptiScaler-NR-Windows-<version>.zip` from the [Releases page](https://github.com/TheAutomatic/dlss-5-amd-project/releases) and extract all files.
+1. **Download & Extract**: Download `RedOtter-Windows-<version>.zip` from the [Releases page](https://github.com/TheAutomatic/dlss-5-amd-project/releases) and extract all files.
 2. **Open Launcher**: Double-click **`RedOtter.exe`** in the extracted folder to open the **`RedOtter`** launcher.
 3. **Select Game & Deployment Mode**:
    - Pick a game from the left-hand library list (or click **`+`** at the top right to manually add a game `.exe` or an RTX Remix Minecraft instance; for Unreal Engine games, pick `<Game>\Binaries\Win64\*-Shipping.exe`);
@@ -87,11 +87,11 @@ Download a Linux package from the [Releases page](https://github.com/TheAutomati
 
 | Package | For | Install routes |
 | --- | --- | --- |
-| `OptiScaler-NR-Linux-x86_64-<version>.tar.gz` | 64-bit games | OptiScaler (DLSSNR-AMD + OtterRR + CameraFilters + OptiPatcher) + three ReShade Feeder routes + experimental RTX Remix MC |
-| `OptiScaler-NR-Linux-i686-<version>.tar.gz` | 32-bit games | ReShade Feeder routes only (OptiScaler and OtterRR are 64-bit only) |
+| `RedOtter-Linux-x86_64-<version>.tar.gz` | 64-bit games | OptiScaler (DLSSNR-AMD + OtterRR + CameraFilters + OptiPatcher) + three ReShade Feeder routes + experimental RTX Remix MC |
+| `RedOtter-Linux-i686-<version>.tar.gz` | 32-bit games | ReShade Feeder routes only (OptiScaler and OtterRR are 64-bit only) |
 
 ```bash
-tar -xzf OptiScaler-NR-Linux-x86_64-<version>.tar.gz && cd OptiScaler-NR-Linux-x86_64-<version>
+tar -xzf RedOtter-Linux-x86_64-<version>.tar.gz && cd RedOtter-Linux-x86_64-<version>
 ./OptiScalerNR-Launcher.sh                 # graphical launcher (python3 >= 3.8; scans Steam / Heroic / Lutris)
 ./OptiScalerNR-Launcher.sh --install-desktop   # add an app-menu entry
 bash uninstall.sh "/path/to/game/folder"   # uninstall (--all = every game the launcher installed into)

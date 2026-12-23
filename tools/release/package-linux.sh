@@ -8,8 +8,8 @@
 # extract them, merge the language pack into dlssnr-amd/lang/, overlay OpenRR (x86_64, without
 # Windows-only aco/) and OptiPatcher (x86_64), plus the launcher, uninstall.sh, licences and package
 # metadata, refuse proprietary files, and write
-#   <out>/OptiScaler-NR-Linux-<arch>-<version>.tar.gz (+ .sha256)
-# with a single top-level folder OptiScaler-NR-Linux-<arch>-<version>/.
+#   <out>/RedOtter-Linux-<arch>-<version>.tar.gz (+ .sha256)
+# with a single top-level folder RedOtter-Linux-<arch>-<version>/.
 #
 # Upstream install.sh is shipped unmodified: it is the authoritative installer, the launcher drives it.
 # Defaults: version from ./VERSION, both architectures, out = dist/, cache = cache/linux/, jobs = nproc.
@@ -387,7 +387,7 @@ fi
 # 2. Build each architecture in an isolated staging dir (x86_64 scheduled first).
 build_arch() {
     local a=$1 arch_jobs=$2
-    local name="OptiScaler-NR-Linux-$a-$version"
+    local name="RedOtter-Linux-$a-$version"
     local stage_root="$work/stage-$a"
     local stage="$stage_root/$name"
     local tgz upstream_install_sha tarball

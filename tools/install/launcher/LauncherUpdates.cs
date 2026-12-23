@@ -313,10 +313,18 @@ namespace OptScalerNR.Launcher
     {
         public const string RepoOwner = "TheAutomatic";
         public const string RepoName = "dlss-5-amd-project";
+        public const string FutureRepoName = "RedOtter";
         public const string ManifestBranch = "v2.0";
         public const string ManifestUrl = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/" + ManifestBranch + "/assets/updates/manifest.json";
+        public const string AltManifestUrl = "https://raw.githubusercontent.com/" + RepoOwner + "/" + FutureRepoName + "/" + ManifestBranch + "/assets/updates/manifest.json";
         public const string ReleasesLatestUrl = "https://github.com/" + RepoOwner + "/" + RepoName + "/releases/latest";
         public const string ReleasesPageUrl = "https://github.com/" + RepoOwner + "/" + RepoName + "/releases";
+        static readonly string[] AllowedLauncherRepoNames = new[] { RepoName, FutureRepoName };
+        static readonly string[] AllowedLauncherArchiveSuffixes = new[]
+        {
+            "/OptiScalerNR-Launcher-Update-Windows.zip",
+            "/RedOtter-Launcher-Update-Windows.zip"
+        };
         public const string DlssnrGitLabPresetUrl = "https://gitlab.com/mochizuki0323/DLSSNR-AMD";
         public const string CameraFiltersUpstreamUrl = "https://github.com/D-PhoebeFOX/CameraFilters";
         public const string CameraFiltersForkUrl = "https://github.com/TheAutomatic/CameraFilters";
@@ -1361,6 +1369,40 @@ namespace OptScalerNR.Launcher
             return true;
         }
 
+        static bool HasAllowedLauncherRepoPrefix(string url, string hostPrefix, string suffix)
+        {
+            foreach (var repo in AllowedLauncherRepoNames)
+            {
+                if (url.StartsWith(hostPrefix + RepoOwner + "/" + repo + suffix, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        static bool IsAllowedLauncherTagUrl(string url, string tag)
+        {
+            if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(tag)) return false;
+            var t = tag.Trim();
+            if (!SafeTagRegex.IsMatch(t)) return false;
+            if (!t.StartsWith("v", StringComparison.OrdinalIgnoreCase)) t = "v" + t;
+            foreach (var repo in AllowedLauncherRepoNames)
+            {
+                if (string.Equals(url, "https://github.com/" + RepoOwner + "/" + repo + "/releases/tag/" + t, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        static bool HasAllowedLauncherArchiveSuffix(string url)
+        {
+            foreach (var suffix in AllowedLauncherArchiveSuffixes)
+            {
+                if (url.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         static bool IsAllowedManifestTargetUrl(string kind, string url)
         {
             return IsAllowedManifestTargetUrl(kind, url, null);
@@ -1381,53 +1423,57 @@ namespace OptScalerNR.Launcher
                     return false;
                 return TrustedForgeHosts.Contains(targetUri.Host) || string.Equals(targetUri.Host, mfUri.Host, StringComparison.OrdinalIgnoreCase);
             }
+            if (kind == "launcher")
+            {
+                return HasAllowedLauncherRepoPrefix(url, "https://github.com/", "/releases/");
+            }
             if (kind == "optipatcher")
             {
                 return url.StartsWith("https://github.com/optiscaler/OptiPatcher/releases/", StringComparison.OrdinalIgnoreCase)
-                    || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/", StringComparison.OrdinalIgnoreCase);
+                    || HasAllowedLauncherRepoPrefix(url, "https://github.com/", "/releases/");
             }
             if (kind == "openrr")
             {
                 return url.StartsWith("https://github.com/" + RepoOwner + "/OtterRR/releases/download/", StringComparison.OrdinalIgnoreCase)
                     || url.StartsWith("https://github.com/" + RepoOwner + "/OpenRR-ASI/releases/download/", StringComparison.OrdinalIgnoreCase)
-                    || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
+                    || HasAllowedLauncherRepoPrefix(url, "https://github.com/", "/releases/download/");
             }
             if (kind == "opensr")
             {
                 return url.StartsWith("https://github.com/" + RepoOwner + "/OpenSR/releases/download/", StringComparison.OrdinalIgnoreCase)
-                    || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
+                    || HasAllowedLauncherRepoPrefix(url, "https://github.com/", "/releases/download/");
             }
             if (kind == "cameraFilters")
             {
                 return url.StartsWith("https://github.com/" + RepoOwner + "/CameraFilters/releases/download/", StringComparison.OrdinalIgnoreCase)
                     || url.StartsWith("https://github.com/D-PhoebeFOX/CameraFilters/releases/download/", StringComparison.OrdinalIgnoreCase)
-                    || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
+                    || HasAllowedLauncherRepoPrefix(url, "https://github.com/", "/releases/download/");
             }
             if (kind == "dlssnr")
             {
                 return url.StartsWith("https://github.com/" + RepoOwner + "/DLSSNR-AMD/releases/download/", StringComparison.OrdinalIgnoreCase)
-                    || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
+                    || HasAllowedLauncherRepoPrefix(url, "https://github.com/", "/releases/download/");
             }
             if (kind == "rtxRemixMc")
             {
                 return url.StartsWith("https://github.com/" + RepoOwner + "/rtx-remix-minecraft-amd-patch/releases/download/", StringComparison.OrdinalIgnoreCase)
-                    || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
+                    || HasAllowedLauncherRepoPrefix(url, "https://github.com/", "/releases/download/");
             }
             if (kind == "redrt")
             {
                 return url.StartsWith("https://github.com/" + RepoOwner + "/rdna4-rt-layer/releases/download/", StringComparison.OrdinalIgnoreCase)
                     || url.StartsWith("https://github.com/" + RepoOwner + "/RedRT/releases/download/", StringComparison.OrdinalIgnoreCase)
-                    || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase);
+                    || HasAllowedLauncherRepoPrefix(url, "https://github.com/", "/releases/download/");
             }
             if (kind == "launcherArchive")
             {
-                return url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/download/", StringComparison.OrdinalIgnoreCase)
-                    && url.EndsWith("/OptiScalerNR-Launcher-Update-Windows.zip", StringComparison.OrdinalIgnoreCase);
+                return HasAllowedLauncherRepoPrefix(url, "https://github.com/", "/releases/download/")
+                    && HasAllowedLauncherArchiveSuffix(url);
             }
             if (kind == "launcherOverrides" || kind == "presetsOverlay")
             {
-                return url.StartsWith("https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/", StringComparison.OrdinalIgnoreCase)
-                    || url.StartsWith("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/", StringComparison.OrdinalIgnoreCase);
+                return HasAllowedLauncherRepoPrefix(url, "https://raw.githubusercontent.com/", "/")
+                    || HasAllowedLauncherRepoPrefix(url, "https://github.com/", "/releases/");
             }
             return false;
         }
@@ -2750,17 +2796,53 @@ namespace OptScalerNR.Launcher
             throw new InvalidOperationException("Too many redirects.");
         }
 
+        static string ExtractLauncherTagFromLocation(string location)
+        {
+            if (string.IsNullOrEmpty(location)) return null;
+            foreach (var repo in AllowedLauncherRepoNames)
+            {
+                var marker = "/" + RepoOwner + "/" + repo + "/releases/tag/";
+                var idx = location.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+                if (idx < 0) continue;
+                var tail = location.Substring(idx + marker.Length);
+                var q = tail.IndexOfAny(new[] { '?', '#', '/' });
+                if (q >= 0) tail = tail.Substring(0, q);
+                return SafeTagRegex.IsMatch(tail) ? tail : null;
+            }
+            return null;
+        }
+
+        static bool IsAllowedLauncherLatestRedirect(string resolvedUrl)
+        {
+            if (string.IsNullOrEmpty(resolvedUrl)) return false;
+            foreach (var repo in AllowedLauncherRepoNames)
+            {
+                if (string.Equals(resolvedUrl, "https://github.com/" + RepoOwner + "/" + repo + "/releases/latest", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         string FetchReleasesLatestTag(string cleanMirror, int timeoutMs, UpdateProxyConfig proxy)
         {
-            var res = FetchHttps(ReleasesLatestUrl, "HEAD", 0, timeoutMs, cleanMirror, "", proxy);
-            if (string.IsNullOrEmpty(res.Location)) return null;
-            var marker = "/" + RepoOwner + "/" + RepoName + "/releases/tag/";
-            var idx = res.Location.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-            if (idx < 0) return null;
-            var tail = res.Location.Substring(idx + marker.Length);
-            var q = tail.IndexOfAny(new[] { '?', '#', '/' });
-            if (q >= 0) tail = tail.Substring(0, q);
-            return SafeTagRegex.IsMatch(tail) ? tail : null;
+            var curUrl = ReleasesLatestUrl;
+            for (var hop = 0; hop < 3; hop++)
+            {
+                var res = FetchHttps(curUrl, "HEAD", 0, timeoutMs, cleanMirror, "", proxy);
+                if (string.IsNullOrEmpty(res.Location)) return null;
+                var tag = ExtractLauncherTagFromLocation(res.Location);
+                if (!string.IsNullOrEmpty(tag)) return tag;
+                Uri nextUri;
+                if (!Uri.TryCreate(new Uri(curUrl), res.Location, out nextUri)) return null;
+                var nextUrl = nextUri.AbsoluteUri;
+                if (IsAllowedLauncherLatestRedirect(nextUrl) && !string.Equals(nextUrl, curUrl, StringComparison.OrdinalIgnoreCase))
+                {
+                    curUrl = nextUrl;
+                    continue;
+                }
+                return null;
+            }
+            return null;
         }
 
         UpdateManifestDocument ValidateManifest(UpdateManifestDocument doc)
@@ -2932,8 +3014,14 @@ namespace OptScalerNR.Launcher
             var tag = string.IsNullOrWhiteSpace(r.Tag) ? ("v" + ver) : r.Tag.Trim();
             var isCustom = !string.IsNullOrWhiteSpace(manifestSourceUrl);
             var url = CanonicalReleaseUrl(tag);
-            if (isCustom && !string.IsNullOrWhiteSpace(r.Url) && IsAllowedManifestTargetUrl("launcher", r.Url, manifestSourceUrl))
-                url = r.Url.Trim();
+            if (!string.IsNullOrWhiteSpace(r.Url))
+            {
+                var trimmedUrl = r.Url.Trim();
+                if (isCustom && IsAllowedManifestTargetUrl("launcher", trimmedUrl, manifestSourceUrl))
+                    url = trimmedUrl;
+                else if (!isCustom && IsAllowedLauncherTagUrl(trimmedUrl, tag))
+                    url = trimmedUrl;
+            }
             var outRel = new UpdateManifestRelease
             {
                 Version = ver,
@@ -3436,6 +3524,35 @@ namespace OptScalerNR.Launcher
             catch { }
         }
 
+        static bool IsManifestNotFoundError(Exception ex)
+        {
+            if (ex == null || string.IsNullOrEmpty(ex.Message)) return false;
+            return string.Equals(ex.Message, "HTTP 404", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ex.Message, "HTTP 410", StringComparison.OrdinalIgnoreCase);
+        }
+
+        HttpFetchResult FetchManifestResponse(string customManifest, string etag, UpdateProxyConfig proxy, CancellationToken cancellationToken)
+        {
+            var isCustom = !string.IsNullOrEmpty(customManifest);
+            if (isCustom)
+            {
+                return FetchHttps(customManifest, "GET", MaxJsonBytes, 12000,
+                    "", etag, proxy, true, true, null, cancellationToken);
+            }
+            try
+            {
+                return FetchHttps(ManifestUrl, "GET", MaxJsonBytes, 12000,
+                    "", etag, proxy, false, true, null, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                if (!IsManifestNotFoundError(ex) || string.Equals(ManifestUrl, AltManifestUrl, StringComparison.OrdinalIgnoreCase))
+                    throw;
+                return FetchHttps(AltManifestUrl, "GET", MaxJsonBytes, 12000,
+                    "", "", proxy, false, true, null, cancellationToken);
+            }
+        }
+
         internal Task<CommunityPresetManifest> ReadCommunityPresetManifestAsync(UpdateProxyConfig proxy, CancellationToken cancellationToken)
         {
             return Task.Run(delegate
@@ -3443,9 +3560,7 @@ namespace OptScalerNR.Launcher
                 if (IsNetworkDisabled()) throw new IOException("Network is disabled.");
                 string customManifest;
                 lock (_gate) customManifest = _customManifestUrl ?? "";
-                var isCustom = customManifest.Length != 0;
-                var response = FetchHttps(isCustom ? customManifest : ManifestUrl, "GET", MaxJsonBytes, 12000,
-                    "", "", proxy, isCustom, true, null, cancellationToken);
+                var response = FetchManifestResponse(customManifest, "", proxy, cancellationToken);
                 if (response.Body == null) throw new InvalidDataException("The update manifest returned no data.");
                 UpdateManifestDocument doc;
                 try { doc = JsonUtil.Read<UpdateManifestDocument>(Encoding.UTF8.GetString(response.Body)); }
@@ -3498,10 +3613,9 @@ namespace OptScalerNR.Launcher
                     string newEtag = etagValidForVersion ? (_state.ManifestEtag ?? "") : "";
                     string err = "";
                     var isCustomManifest = !string.IsNullOrEmpty(customManifest);
-                    var fetchManifestUrl = isCustomManifest ? customManifest : ManifestUrl;
                     try
                     {
-                        var res = FetchHttps(fetchManifestUrl, "GET", MaxJsonBytes, 12000, "", newEtag, cleanProxy, isCustomManifest, true);
+                        var res = FetchManifestResponse(customManifest, newEtag, cleanProxy, CancellationToken.None);
                         if (res.StatusCode == 304 && _state.Manifest != null)
                         {
                             manifest = _state.Manifest;

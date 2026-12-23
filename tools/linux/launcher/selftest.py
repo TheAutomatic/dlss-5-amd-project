@@ -2000,6 +2000,80 @@ class TestUpdates(unittest.TestCase):
             self.assertIsNone(mgr.active_dlssnr_override())
             pkg.meta["upstreamVersion"] = "0.1.0m9"
 
+            # Dual-repo (dlss-5-amd-project + RedOtter) and dual-archive transition allowlist
+            self.assertTrue(updates._is_allowed_manifest_target_url(
+                "launcherArchive",
+                "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.5/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+            ))
+            self.assertTrue(updates._is_allowed_manifest_target_url(
+                "launcherArchive",
+                "https://github.com/TheAutomatic/RedOtter/releases/download/v2.4.0/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+            ))
+            self.assertTrue(updates._is_allowed_manifest_target_url(
+                "launcherArchive",
+                "https://github.com/TheAutomatic/RedOtter/releases/download/v2.4.0/RedOtter-Launcher-Update-Linux.tar.gz",
+            ))
+            self.assertFalse(updates._is_allowed_manifest_target_url(
+                "launcherArchive",
+                "https://github.com/TheAutomatic/OtherRepo/releases/download/v2.4.0/RedOtter-Launcher-Update-Linux.tar.gz",
+            ))
+            self.assertFalse(updates._is_allowed_manifest_target_url(
+                "launcherArchive",
+                "https://github.com/evil/RedOtter/releases/download/v2.4.0/RedOtter-Launcher-Update-Linux.tar.gz",
+            ))
+            self.assertFalse(updates._is_allowed_manifest_target_url(
+                "launcherArchive",
+                "https://github.com/TheAutomatic/RedOtter/releases/download/v2.4.0/Other.tar.gz",
+            ))
+            self.assertTrue(updates._is_allowed_manifest_target_url(
+                "launcherOverrides",
+                "https://raw.githubusercontent.com/TheAutomatic/RedOtter/v2.0/assets/compatibility/launcher-overrides.json",
+            ))
+            self.assertTrue(updates._is_allowed_manifest_target_url(
+                "presetsOverlay",
+                "https://raw.githubusercontent.com/TheAutomatic/RedOtter/v2.0/assets/updates/presets-overlay.json",
+            ))
+            self.assertTrue(updates._is_allowed_manifest_target_url(
+                "launcher",
+                "https://github.com/TheAutomatic/RedOtter/releases/tag/v2.4.0",
+            ))
+            self.assertFalse(updates._is_allowed_manifest_target_url(
+                "launcherOverrides",
+                "https://raw.githubusercontent.com/evil/RedOtter/v2.0/assets/compatibility/launcher-overrides.json",
+            ))
+            self.assertEqual(
+                updates._extract_launcher_tag_from_location("https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.5"),
+                "v2.3.5",
+            )
+            self.assertEqual(
+                updates._extract_launcher_tag_from_location("https://github.com/TheAutomatic/RedOtter/releases/tag/v2.4.0"),
+                "v2.4.0",
+            )
+            self.assertIsNone(
+                updates._extract_launcher_tag_from_location("https://github.com/evil/RedOtter/releases/tag/v2.4.0")
+            )
+            self.assertTrue(updates._is_allowed_launcher_latest_redirect("https://github.com/TheAutomatic/RedOtter/releases/latest"))
+            self.assertFalse(updates._is_allowed_launcher_latest_redirect("https://github.com/evil/RedOtter/releases/latest"))
+
+            # Official manifest accepts RedOtter release tag URL and new archive name
+            renamed_doc = mgr._validate_manifest({
+                "schema": 1,
+                "launcher": {
+                    "stable": {
+                        "version": "2.4.0",
+                        "tag": "v2.4.0",
+                        "url": "https://github.com/TheAutomatic/RedOtter/releases/tag/v2.4.0",
+                        "linuxUpdateUrl": "https://github.com/TheAutomatic/RedOtter/releases/download/v2.4.0/RedOtter-Launcher-Update-Linux.tar.gz",
+                        "linuxUpdateSha256": "c" * 64,
+                    }
+                },
+            })
+            self.assertEqual(renamed_doc["launcher"]["stable"]["url"], "https://github.com/TheAutomatic/RedOtter/releases/tag/v2.4.0")
+            self.assertEqual(
+                renamed_doc["launcher"]["stable"]["linuxUpdateUrl"],
+                "https://github.com/TheAutomatic/RedOtter/releases/download/v2.4.0/RedOtter-Launcher-Update-Linux.tar.gz",
+            )
+
             # Custom manifest disables in-app launcher self-update even if linuxUpdateUrl is present
             mgr.set_sources("https://community.example.org/manifest.json", {"dlssnr": "gitlab"})
             custom_doc = mgr._validate_manifest({

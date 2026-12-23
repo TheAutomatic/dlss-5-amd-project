@@ -23,7 +23,7 @@ if (-not $Version) {
     $Version = if (Test-Path -LiteralPath $vf) { ([IO.File]::ReadAllText($vf)).Trim() } else { '2.0.0' }
 }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$name = "OptiScaler-NR-Windows-$Version-local-$stamp"
+$name = "RedOtter-Windows-$Version-local-$stamp"
 & (Join-Path $PSScriptRoot 'PACKAGE_RELEASE.ps1') `
     -LocalTest `
     -Version $Version `

@@ -17,7 +17,7 @@ AMD Radeon 水獭图形工具箱 / Graphics Toolkit for AMD Radeon GPUs
 
 **使用**
 
-1. 解压到任意位置（例如 `~/Games/OptiScaler-NR`），运行 `./OptiScalerNR-Launcher.sh`。需要 `python3`（3.8+）。
+1. 解压到任意位置（例如 `~/Games/RedOtter`），运行 `./OptiScalerNR-Launcher.sh`。需要 `python3`（3.8+）。
    启动器会以应用窗口打开（优先 Chromium / Chrome / Edge / Brave，否则用默认浏览器），只监听 127.0.0.1，关闭窗口后自动退出。
 2. 左侧选择游戏（自动扫描 Steam、Heroic、Lutris，也可点 `+` 手动添加），选择安装路线、ASI 插件（NR / OtterRR / OptiPatcher）、启动网络与处理风格。
 3. 首次安装 NR 需要选择 NVIDIA 的 `nvngx_dlssnr.dll`（推荐 310.9.16，或 310.8.0）或包含它的 zip；模型会被提取并保存在本包中，之后无需再选。使用 OtterRR 光线重建时，可导入或自备 `nvngx_dlssd.dll`（310.9.1.0 或 310.9.16.0），同样会缓存在本包中。
@@ -40,7 +40,7 @@ This package = TheAutomatic / DLSSNR-AMD for Linux (derived from Mochizuki's ups
 
 **Usage**
 
-1. Extract anywhere (e.g. `~/Games/OptiScaler-NR`) and run `./OptiScalerNR-Launcher.sh`. Needs `python3` (3.8+).
+1. Extract anywhere (e.g. `~/Games/RedOtter`) and run `./OptiScalerNR-Launcher.sh`. Needs `python3` (3.8+).
    It opens as an app window (Chromium / Chrome / Edge / Brave if present, else your default browser), listens on
    127.0.0.1 only and exits when the window is closed. `--no-browser` prints the address instead.
 2. Pick a game on the left (Steam, Heroic and Lutris are scanned; `+` adds any folder), then choose the route, ASI plugins (NR / OtterRR / OptiPatcher), starting network and processing style.

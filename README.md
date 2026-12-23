@@ -57,7 +57,7 @@
 
 ### Windows 图形化启动器安装（推荐）
 
-1. **下载解压**：从 [Release 页](https://github.com/TheAutomatic/dlss-5-amd-project/releases) 下载 `OptiScaler-NR-Windows-<版本>.zip` 并完整解压。
+1. **下载解压**：从 [Release 页](https://github.com/TheAutomatic/dlss-5-amd-project/releases) 下载 `RedOtter-Windows-<版本>.zip` 并完整解压。
 2. **启动安装器**：双击运行解压目录下的 **`RedOtter.exe`**，自动打开 **`RedOtter` 图形化启动器**。
 3. **选择游戏与部署模式**：
    - 在左侧游戏库中选择目标游戏（也可点击右上角 **`+`** 手动添加游戏渲染 `.exe` 或 RTX Remix MC 实例；注意虚幻引擎游戏通常位于 `<Game>\Binaries\Win64\*-Shipping.exe`）；
@@ -87,11 +87,11 @@
 
 | 包 | 适用 | 安装路线 |
 | --- | --- | --- |
-| `OptiScaler-NR-Linux-x86_64-<版本>.tar.gz` | 64 位游戏 | OptiScaler（含 DLSSNR-AMD + OtterRR + CameraFilters + OptiPatcher）+ 三条 ReShade Feeder 路线 + 实验性 RTX Remix MC |
-| `OptiScaler-NR-Linux-i686-<版本>.tar.gz` | 32 位游戏 | 仅 ReShade Feeder 路线（OptiScaler 与 OtterRR 只有 64 位） |
+| `RedOtter-Linux-x86_64-<版本>.tar.gz` | 64 位游戏 | OptiScaler（含 DLSSNR-AMD + OtterRR + CameraFilters + OptiPatcher）+ 三条 ReShade Feeder 路线 + 实验性 RTX Remix MC |
+| `RedOtter-Linux-i686-<版本>.tar.gz` | 32 位游戏 | 仅 ReShade Feeder 路线（OptiScaler 与 OtterRR 只有 64 位） |
 
 ```bash
-tar -xzf OptiScaler-NR-Linux-x86_64-<版本>.tar.gz && cd OptiScaler-NR-Linux-x86_64-<版本>
+tar -xzf RedOtter-Linux-x86_64-<版本>.tar.gz && cd RedOtter-Linux-x86_64-<版本>
 ./OptiScalerNR-Launcher.sh                 # 图形启动器（需要 python3 ≥ 3.8；自动扫描 Steam / Heroic / Lutris）
 ./OptiScalerNR-Launcher.sh --install-desktop   # 添加到应用菜单
 bash uninstall.sh "/path/to/game/folder"   # 卸载（--all 卸载启动器记录的全部游戏）

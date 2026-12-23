@@ -1328,6 +1328,31 @@ static class LauncherSmoke
                     "Full release missing from the manifest falls back to the download page");
                 if (promoMgr is IDisposable) ((IDisposable)promoMgr).Dispose();
 
+                // Verify dual-repo (dlss-5-amd-project + RedOtter) and dual-archive transition allowlist
+                var isAllowedUrl2 = updType.GetMethod("IsAllowedManifestTargetUrl", BindingFlags.Static | BindingFlags.NonPublic, null, new[] { typeof(string), typeof(string) }, null);
+                var extractTagMethod = updType.GetMethod("ExtractLauncherTagFromLocation", BindingFlags.Static | BindingFlags.NonPublic);
+                var isLatestRedirMethod = updType.GetMethod("IsAllowedLauncherLatestRedirect", BindingFlags.Static | BindingFlags.NonPublic);
+                Check(isAllowedUrl2 != null && extractTagMethod != null && isLatestRedirMethod != null,
+                    "Dual-repo allowlist & redirect helpers exist on LauncherUpdateManager");
+                Check((bool)isAllowedUrl2.Invoke(null, new object[] { "launcherArchive", "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.5/OptiScalerNR-Launcher-Update-Windows.zip" }) &&
+                      (bool)isAllowedUrl2.Invoke(null, new object[] { "launcherArchive", "https://github.com/TheAutomatic/RedOtter/releases/download/v2.4.0/OptiScalerNR-Launcher-Update-Windows.zip" }) &&
+                      (bool)isAllowedUrl2.Invoke(null, new object[] { "launcherArchive", "https://github.com/TheAutomatic/RedOtter/releases/download/v2.4.0/RedOtter-Launcher-Update-Windows.zip" }) &&
+                      !(bool)isAllowedUrl2.Invoke(null, new object[] { "launcherArchive", "https://github.com/TheAutomatic/OtherRepo/releases/download/v2.4.0/RedOtter-Launcher-Update-Windows.zip" }) &&
+                      !(bool)isAllowedUrl2.Invoke(null, new object[] { "launcherArchive", "https://github.com/evil/RedOtter/releases/download/v2.4.0/RedOtter-Launcher-Update-Windows.zip" }) &&
+                      !(bool)isAllowedUrl2.Invoke(null, new object[] { "launcherArchive", "https://github.com/TheAutomatic/RedOtter/releases/download/v2.4.0/Other.zip" }),
+                    "launcherArchive allowlist accepts both dlss-5-amd-project/RedOtter repos and legacy/new update archive names while rejecting spoofs");
+                Check((bool)isAllowedUrl2.Invoke(null, new object[] { "launcherOverrides", "https://raw.githubusercontent.com/TheAutomatic/RedOtter/v2.0/assets/compatibility/launcher-overrides.json" }) &&
+                      (bool)isAllowedUrl2.Invoke(null, new object[] { "presetsOverlay", "https://raw.githubusercontent.com/TheAutomatic/RedOtter/v2.0/assets/updates/presets-overlay.json" }) &&
+                      (bool)isAllowedUrl2.Invoke(null, new object[] { "launcher", "https://github.com/TheAutomatic/RedOtter/releases/tag/v2.4.0" }) &&
+                      !(bool)isAllowedUrl2.Invoke(null, new object[] { "launcherOverrides", "https://raw.githubusercontent.com/evil/RedOtter/v2.0/assets/compatibility/launcher-overrides.json" }),
+                    "launcher/launcherOverrides/presetsOverlay allowlist accepts RedOtter repo URLs and rejects third-party forks");
+                Check((string)extractTagMethod.Invoke(null, new object[] { "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.5" }) == "v2.3.5" &&
+                      (string)extractTagMethod.Invoke(null, new object[] { "https://github.com/TheAutomatic/RedOtter/releases/tag/v2.4.0" }) == "v2.4.0" &&
+                      extractTagMethod.Invoke(null, new object[] { "https://github.com/evil/RedOtter/releases/tag/v2.4.0" }) == null &&
+                      (bool)isLatestRedirMethod.Invoke(null, new object[] { "https://github.com/TheAutomatic/RedOtter/releases/latest" }) &&
+                      !(bool)isLatestRedirMethod.Invoke(null, new object[] { "https://github.com/evil/RedOtter/releases/latest" }),
+                    "HEAD /releases/latest parser supports both dlss-5-amd-project and RedOtter repo paths");
+
                 // Verify source cache retention across restart & ETag clear on source switch back to Default
                 File.WriteAllText(Path.Combine(bvUpdates, "updates-state.json"),
                     "{\"directMetadata\":true,\"checkedAt\":1796350000,\"lastStatus\":\"ok\",\"manifestEtag\":\"W/\\\"official-1\\\"\",\"sourceDlssnr\":\"gitlab\",\"manifest\":{\"schema\":1}}");

@@ -183,7 +183,7 @@ if (-not $Version) {
     }
     if (-not $Version) { $Version = '2.0.0' }
 }
-if (-not $Name) { $Name = "OptiScaler-NR-Windows-$Version" }
+if (-not $Name) { $Name = "RedOtter-Windows-$Version" }
 
 $stage = Join-Path $root (Join-Path $OutDir $Name)
 $zip   = Join-Path $root (Join-Path $OutDir ($Name + '.zip'))

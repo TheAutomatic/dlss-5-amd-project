@@ -44,11 +44,18 @@ from . import presets as presets_mod
 
 REPO_OWNER = "TheAutomatic"
 REPO_NAME = "dlss-5-amd-project"
+FUTURE_REPO_NAME = "RedOtter"
+ALLOWED_LAUNCHER_REPOS = (REPO_NAME, FUTURE_REPO_NAME)
 REPO_BRANCH = "v2.0"
 
 MANIFEST_URL = f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}/{REPO_BRANCH}/assets/updates/manifest.json"
+ALT_MANIFEST_URL = f"https://raw.githubusercontent.com/{REPO_OWNER}/{FUTURE_REPO_NAME}/{REPO_BRANCH}/assets/updates/manifest.json"
 RELEASES_LATEST_URL = f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/latest"
 RELEASES_TAG_PREFIX = f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/tag/"
+ALLOWED_LAUNCHER_ARCHIVE_SUFFIXES = (
+    "/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+    "/RedOtter-Launcher-Update-Linux.tar.gz",
+)
 
 COOLDOWN_SECONDS = 6 * 3600
 MAX_JSON_BYTES = 512 * 1024
@@ -510,6 +517,28 @@ def _select_camera_filters_asset(assets: list) -> Optional[dict]:
     return preferred or named or (sole_zip if zip_count == 1 else None)
 
 
+def _has_allowed_launcher_repo_prefix(url: str, host_prefix: str, suffix: str) -> bool:
+    low = url.lower()
+    owner_low = REPO_OWNER.lower()
+    hp_low = host_prefix.lower()
+    suf_low = suffix.lower()
+    return any(low.startswith(f"{hp_low}{owner_low}/{repo.lower()}{suf_low}") for repo in ALLOWED_LAUNCHER_REPOS)
+
+
+def _is_allowed_launcher_tag_url(url: str, tag: str) -> bool:
+    if not url or not tag or not isinstance(url, str) or not isinstance(tag, str):
+        return False
+    t = tag.strip()
+    if not _TAG_RE.match(t):
+        return False
+    norm = t if t.startswith("v") else "v" + t
+    low = url.strip().lower()
+    return any(
+        low == f"https://github.com/{REPO_OWNER}/{repo}/releases/tag/{norm}".lower()
+        for repo in ALLOWED_LAUNCHER_REPOS
+    )
+
+
 def _is_allowed_manifest_target_url(target: str, url: str, manifest_source_url: str = "") -> bool:
     if not isinstance(url, str) or not url.startswith("https://"):
         return False
@@ -528,48 +557,55 @@ def _is_allowed_manifest_target_url(target: str, url: str, manifest_source_url: 
             return False
         return host in _TRUSTED_FORGE_HOSTS or host == (mf.hostname or "").lower()
     if target == "launcher":
-        return url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/")
+        return _has_allowed_launcher_repo_prefix(url, "https://github.com/", "/releases/")
     if target == "launcherArchive":
+        low = url.lower()
         return (
-            url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
-            and url.endswith("/OptiScalerNR-Launcher-Update-Linux.tar.gz")
+            _has_allowed_launcher_repo_prefix(url, "https://github.com/", "/releases/download/")
+            and any(low.endswith(suf.lower()) for suf in ALLOWED_LAUNCHER_ARCHIVE_SUFFIXES)
         )
     if target == "optipatcher":
         return (
             url.startswith("https://github.com/optiscaler/OptiPatcher/releases/")
-            or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/")
+            or _has_allowed_launcher_repo_prefix(url, "https://github.com/", "/releases/")
         )
     if target == "openrr":
         return (
             url.startswith(f"https://github.com/{REPO_OWNER}/OtterRR/releases/download/")
             or url.startswith(f"https://github.com/{REPO_OWNER}/OpenRR-ASI/releases/download/")
-            or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
+            or _has_allowed_launcher_repo_prefix(url, "https://github.com/", "/releases/download/")
         )
     if target == "opensr":
         return (
             url.startswith(f"https://github.com/{REPO_OWNER}/OpenSR/releases/download/")
-            or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
+            or _has_allowed_launcher_repo_prefix(url, "https://github.com/", "/releases/download/")
         )
     if target == "cameraFilters":
         return (
             url.startswith(f"https://github.com/{REPO_OWNER}/CameraFilters/releases/download/")
             or url.startswith("https://github.com/D-PhoebeFOX/CameraFilters/releases/download/")
-            or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
+            or _has_allowed_launcher_repo_prefix(url, "https://github.com/", "/releases/download/")
         )
     if target == "dlssnr":
         return (
             url.startswith(f"https://github.com/{REPO_OWNER}/DLSSNR-AMD/releases/download/")
-            or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
+            or _has_allowed_launcher_repo_prefix(url, "https://github.com/", "/releases/download/")
         )
     if target == "rtxRemixMc":
         return (
             url.startswith(f"https://github.com/{REPO_OWNER}/rtx-remix-minecraft-amd-patch/releases/download/")
-            or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
+            or _has_allowed_launcher_repo_prefix(url, "https://github.com/", "/releases/download/")
+        )
+    if target == "redrt":
+        return (
+            url.startswith(f"https://github.com/{REPO_OWNER}/rdna4-rt-layer/releases/download/")
+            or url.startswith(f"https://github.com/{REPO_OWNER}/RedRT/releases/download/")
+            or _has_allowed_launcher_repo_prefix(url, "https://github.com/", "/releases/download/")
         )
     if target in ("launcherOverrides", "presetsOverlay"):
         return (
-            url.startswith(f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}/")
-            or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/")
+            _has_allowed_launcher_repo_prefix(url, "https://raw.githubusercontent.com/", "/")
+            or _has_allowed_launcher_repo_prefix(url, "https://github.com/", "/releases/")
         )
     return False
 
@@ -1313,27 +1349,54 @@ def _http_get_bytes(
     raise ValueError("Too many redirects.")
 
 
+def _extract_launcher_tag_from_location(loc: str) -> Optional[str]:
+    if not loc or not isinstance(loc, str):
+        return None
+    low = loc.lower()
+    for repo in ALLOWED_LAUNCHER_REPOS:
+        marker = f"/{REPO_OWNER}/{repo}/releases/tag/".lower()
+        idx = low.find(marker)
+        if idx < 0:
+            continue
+        tag = loc[idx + len(marker):].split("?", 1)[0].split("#", 1)[0].strip("/")
+        return tag if _TAG_RE.match(tag) else None
+    return None
+
+
+def _is_allowed_launcher_latest_redirect(url: str) -> bool:
+    low = (url or "").lower()
+    return any(
+        low == f"https://github.com/{REPO_OWNER}/{repo}/releases/latest".lower()
+        for repo in ALLOWED_LAUNCHER_REPOS
+    )
+
+
 def _head_releases_latest_tag(timeout: float = 10.0, mirror: str = "", proxy: Optional[dict] = None) -> Optional[str]:
     """Zero-rate-limit stable release check via ``HEAD /releases/latest`` 302 Location."""
     clean_mirror = sanitize_mirror(mirror)
     clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
     mirror_host = (urllib.parse.urlsplit(clean_mirror).hostname or "").lower() if clean_mirror else ""
-    url = rewrite_github_url(RELEASES_LATEST_URL, clean_mirror)
+    cur_origin_url = RELEASES_LATEST_URL
     watchdog = _DownloadWatchdog(timeout)
     with watchdog.monitor():
-        status, headers, _ = _open_https_once(
-            url, "HEAD", {"User-Agent": "OptiScalerNR-Launcher-Linux"}, 0, timeout, mirror_host, clean_proxy,
-            watchdog=watchdog,
-        )
-    if status not in (301, 302, 303, 307, 308):
-        return None
-    loc = headers.get("Location") or headers.get("location") or ""
-    marker = f"/{REPO_OWNER}/{REPO_NAME}/releases/tag/"
-    idx = loc.find(marker)
-    if idx < 0:
-        return None
-    tag = loc[idx + len(marker):].split("?", 1)[0].split("#", 1)[0].strip("/")
-    return tag if _TAG_RE.match(tag) else None
+        for _ in range(3):
+            url = rewrite_github_url(cur_origin_url, clean_mirror)
+            status, headers, _ = _open_https_once(
+                url, "HEAD", {"User-Agent": "OptiScalerNR-Launcher-Linux"}, 0, timeout, mirror_host, clean_proxy,
+                watchdog=watchdog,
+            )
+            if status not in (301, 302, 303, 307, 308):
+                return None
+            loc = headers.get("Location") or headers.get("location") or ""
+            tag = _extract_launcher_tag_from_location(loc)
+            if tag:
+                return tag
+            next_url = urllib.parse.urljoin(cur_origin_url, loc)
+            if _is_allowed_launcher_latest_redirect(next_url) and next_url.lower() != cur_origin_url.lower():
+                cur_origin_url = next_url
+                continue
+            return None
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -1992,10 +2055,15 @@ class UpdateManager:
                 if isinstance(item, dict) and parse_version(item.get("version")):
                     tag = str(item.get("tag") or ("v" + str(item["version"]).lstrip("v")))
                     raw_url = str(item.get("url") or "")
+                    resolved_url = canonical_release_url(tag)
+                    if is_custom and _is_allowed_manifest_target_url("launcher", raw_url, manifest_source_url):
+                        resolved_url = raw_url.strip()
+                    elif not is_custom and _is_allowed_launcher_tag_url(raw_url, tag):
+                        resolved_url = raw_url.strip()
                     entry = {
                         "version": str(item["version"]).lstrip("v"),
                         "tag": tag,
-                        "url": raw_url if (is_custom and _is_allowed_manifest_target_url("launcher", raw_url, manifest_source_url)) else canonical_release_url(tag),
+                        "url": resolved_url,
                         "summaryZh": str(item.get("summaryZh") or "")[:240],
                         "summaryEn": str(item.get("summaryEn") or "")[:240],
                     }
@@ -2664,10 +2732,22 @@ class UpdateManager:
         fetch_manifest_url = custom_manifest or MANIFEST_URL
 
         try:
-            st, raw, hdrs = _http_get_bytes(
-                fetch_manifest_url, MAX_JSON_BYTES, timeout=12.0, etag=etag_used,
-                proxy=clean_proxy, allow_custom_origin=is_custom_manifest, same_host_only=True,
-            )
+            try:
+                st, raw, hdrs = _http_get_bytes(
+                    fetch_manifest_url, MAX_JSON_BYTES, timeout=12.0, etag=etag_used,
+                    proxy=clean_proxy, allow_custom_origin=is_custom_manifest, same_host_only=True,
+                )
+            except Exception as primary_err:
+                if (
+                    is_custom_manifest
+                    or str(primary_err) not in ("HTTP 404", "HTTP 410")
+                    or ALT_MANIFEST_URL.lower() == fetch_manifest_url.lower()
+                ):
+                    raise
+                st, raw, hdrs = _http_get_bytes(
+                    ALT_MANIFEST_URL, MAX_JSON_BYTES, timeout=12.0, etag="",
+                    proxy=clean_proxy, allow_custom_origin=False, same_host_only=True,
+                )
             if st == 304 and self._state.get("manifest"):
                 manifest = self._state["manifest"]
             elif st == 200 and raw is not None:
