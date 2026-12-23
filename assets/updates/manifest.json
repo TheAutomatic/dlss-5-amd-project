@@ -3,22 +3,22 @@
   "generated": "2026-12-23",
   "launcher": {
     "stable": {
-      "version": "2.3.4",
-      "tag": "v2.3.4",
-      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.4",
-      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.4/OptiScalerNR-Launcher-Update-Windows.zip",
-      "winUpdateSha256": "5c4972e857ffd0446ebc5f3041f3fea45a049ccffc4786435952ee0e5af0a56f",
-      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.4/OptiScalerNR-Launcher-Update-Linux.tar.gz",
-      "linuxUpdateSha256": "ffb95aa7ecd2576ae325638de8b84485f145977120d8ed32582fac2428e9d682"
+      "version": "2.3.5",
+      "tag": "v2.3.5",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.5",
+      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.5/OptiScalerNR-Launcher-Update-Windows.zip",
+      "winUpdateSha256": "b358d74ab0b54ed4d6e5a82dd8cd92c531e279714661527f76120786d6832051",
+      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.5/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+      "linuxUpdateSha256": "a1b6459be343b5e86385f5a5056ece0b55def1f936bc3817db72a355bb2705ef"
     },
     "prerelease": {
-      "version": "2.3.4",
-      "tag": "v2.3.4",
-      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.4",
-      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.4/OptiScalerNR-Launcher-Update-Windows.zip",
-      "winUpdateSha256": "5c4972e857ffd0446ebc5f3041f3fea45a049ccffc4786435952ee0e5af0a56f",
-      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.4/OptiScalerNR-Launcher-Update-Linux.tar.gz",
-      "linuxUpdateSha256": "ffb95aa7ecd2576ae325638de8b84485f145977120d8ed32582fac2428e9d682"
+      "version": "2.3.5",
+      "tag": "v2.3.5",
+      "url": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.3.5",
+      "winUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.5/OptiScalerNR-Launcher-Update-Windows.zip",
+      "winUpdateSha256": "b358d74ab0b54ed4d6e5a82dd8cd92c531e279714661527f76120786d6832051",
+      "linuxUpdateUrl": "https://github.com/TheAutomatic/dlss-5-amd-project/releases/download/v2.3.5/OptiScalerNR-Launcher-Update-Linux.tar.gz",
+      "linuxUpdateSha256": "a1b6459be343b5e86385f5a5056ece0b55def1f936bc3817db72a355bb2705ef"
     }
   },
   "optipatcher": {
