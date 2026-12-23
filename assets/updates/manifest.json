@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-22",
+  "generated": "2026-12-23",
   "launcher": {
     "stable": {
       "version": "2.3.4",
@@ -69,12 +69,12 @@
     "minLauncherVersion": "2.3.1-alpha1"
   },
   "openrr": {
-    "version": "2.0.1",
+    "version": "2.0.2",
     "layoutSchema": 2,
-    "updated": "2026-12-14",
-    "url": "https://github.com/TheAutomatic/OtterRR/releases/download/v2.0.1/OtterRR-v2.0.1.zip",
-    "sha256": "d6981b1cbc07afd0d144e3160dc0e5ebbb1745365d89b4138c04888c672da6d7",
-    "releaseUrl": "https://github.com/TheAutomatic/OtterRR/releases/tag/v2.0.1",
+    "updated": "2026-12-23",
+    "url": "https://github.com/TheAutomatic/OtterRR/releases/download/v2.0.2/OtterRR-v2.0.2.zip",
+    "sha256": "7cb787b19fdcd09902da3ee0c551ceed399549c7214106dfb1cd164e733ccf38",
+    "releaseUrl": "https://github.com/TheAutomatic/OtterRR/releases/tag/v2.0.2",
     "minLauncherVersion": "2.3.1-alpha1"
   },
   "opensr": {
@@ -115,7 +115,7 @@
   },
   "components": {
     "dlssnr": "0.1.1sp8",
-    "openrr": "2.0.1",
+    "openrr": "2.0.2",
     "opensr": "0.1.2plus1",
     "cameraFilters": "4.1.2",
     "optiscaler": "v10.0.0-pre1_20261217_ce7aba6e",
