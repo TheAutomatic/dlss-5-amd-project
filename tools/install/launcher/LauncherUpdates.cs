@@ -200,6 +200,20 @@ namespace OptScalerNR.Launcher
     }
 
     [DataContract]
+    sealed class PackageSignaturesDocument
+    {
+        [DataMember(Name = "binaries")] public PackageSignatureEntry[] Binaries = null;
+    }
+
+    [DataContract]
+    sealed class PackageSignatureEntry
+    {
+        [DataMember(Name = "file")] public string File = null;
+        [DataMember(Name = "inputSha256")] public string InputSha256 = null;
+        [DataMember(Name = "signedSha256")] public string SignedSha256 = null;
+    }
+
+    [DataContract]
     public sealed class ActiveComponentPointer
     {
         [DataMember(Name = "dir", EmitDefaultValue = false)] public string Dir;
@@ -2094,6 +2108,48 @@ namespace OptScalerNR.Launcher
             return null;
         }
 
+        // Bundled OptiPatcher.asi may be Authenticode self-signed during packaging, which changes its on-disk
+        // SHA-256 relative to the upstream unsigned rolling file. Consult SIGNATURES.json only when the file
+        // is the bundled copy (never a cached override) and its on-disk digest matches signedSha256.
+        static string ResolveEffectiveOptiPatcherSha256(string packageRoot, string activeOpPath, bool isCachedOverride)
+        {
+            var diskSha = Sha256File(activeOpPath);
+            if (isCachedOverride || string.IsNullOrEmpty(diskSha) || string.IsNullOrEmpty(packageRoot))
+                return diskSha;
+            try
+            {
+                var sigPath = Path.Combine(packageRoot, "SIGNATURES.json");
+                if (!File.Exists(sigPath) || IsReparsePoint(sigPath)) return diskSha;
+                var fi = new FileInfo(sigPath);
+                if (fi.Length <= 0 || fi.Length > MaxJsonBytes) return diskSha;
+                var rootFull = Path.GetFullPath(packageRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                var opFull = Path.GetFullPath(activeOpPath);
+                if (!opFull.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) return diskSha;
+                var relPath = opFull.Substring(rootFull.Length).Replace('\\', '/');
+                var doc = JsonUtil.Read<PackageSignaturesDocument>(File.ReadAllText(sigPath, Encoding.UTF8));
+                if (doc != null && doc.Binaries != null)
+                {
+                    for (var i = 0; i < doc.Binaries.Length; i++)
+                    {
+                        var entry = doc.Binaries[i];
+                        if (entry == null || string.IsNullOrWhiteSpace(entry.File)) continue;
+                        var entryRel = entry.File.Trim().Replace('\\', '/').TrimStart('/');
+                        if (!string.Equals(entryRel, relPath, StringComparison.OrdinalIgnoreCase)) continue;
+                        var signedSha = (entry.SignedSha256 ?? "").Trim().ToLowerInvariant();
+                        var inputSha = (entry.InputSha256 ?? "").Trim().ToLowerInvariant();
+                        if (Sha256Regex.IsMatch(signedSha) &&
+                            Sha256Regex.IsMatch(inputSha) &&
+                            string.Equals(signedSha, diskSha, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return inputSha;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return diskSha;
+        }
+
         public string ResolveActiveOptiPatcherPath(string packageRoot)
         {
             if (!File.Exists(_optiPatcherPath) || IsReparsePoint(_optiPatcherPath)) return null;
@@ -3234,7 +3290,7 @@ namespace OptScalerNR.Launcher
                 // OptiPatcher
                 var cachedOp = ResolveActiveOptiPatcherPath(packageRoot);
                 var activeOp = cachedOp ?? ResolveBundledOptiPatcherPath(packageRoot);
-                var activeOpSha = Sha256File(activeOp);
+                var activeOpSha = ResolveEffectiveOptiPatcherSha256(packageRoot, activeOp, !string.IsNullOrEmpty(cachedOp));
                 var remoteOp = manifest != null ? manifest.OptiPatcher : null;
                 snap.OptiPatcherHasOverride = !string.IsNullOrEmpty(cachedOp);
                 snap.OptiPatcherLocalSha = activeOpSha.Length >= 12 ? activeOpSha.Substring(0, 12) : activeOpSha;
@@ -3843,7 +3899,7 @@ namespace OptScalerNR.Launcher
                         throw new InvalidOperationException("Invalid OptiPatcher manifest entry.");
                     var cachedOp = ResolveActiveOptiPatcherPath(packageRoot);
                     var activeOp = cachedOp ?? ResolveBundledOptiPatcherPath(packageRoot);
-                    var activeOpSha = Sha256File(activeOp);
+                    var activeOpSha = ResolveEffectiveOptiPatcherSha256(packageRoot, activeOp, !string.IsNullOrEmpty(cachedOp));
                     if (!string.IsNullOrEmpty(activeOpSha) && string.Equals(activeOpSha, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         return false;
                     var cachedOpMetaUpdated = "";

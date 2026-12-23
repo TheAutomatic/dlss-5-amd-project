@@ -1353,6 +1353,53 @@ static class LauncherSmoke
                       !(bool)isLatestRedirMethod.Invoke(null, new object[] { "https://github.com/evil/RedOtter/releases/latest" }),
                     "HEAD /releases/latest parser supports both dlss-5-amd-project and RedOtter repo paths");
 
+                // Verify bundled signed OptiPatcher.asi uses SIGNATURES.json inputSha256 only when on-disk hash matches signedSha256
+                var effOpMethod = updType.GetMethod("ResolveEffectiveOptiPatcherSha256", BindingFlags.Static | BindingFlags.NonPublic);
+                Check(effOpMethod != null, "ResolveEffectiveOptiPatcherSha256 exists on LauncherUpdateManager");
+                var sigPkgDir = Path.Combine(tmpBvRoot, "op-sig-pkg");
+                var sigPluginsDir = Path.Combine(sigPkgDir, "OptiScaler", "plugins");
+                Directory.CreateDirectory(sigPluginsDir);
+                var sigAsiPath = Path.Combine(sigPluginsDir, "OptiPatcher.asi");
+                var signedOpBytes = System.Text.Encoding.ASCII.GetBytes("fake-signed-optipatcher-payload-v1");
+                File.WriteAllBytes(sigAsiPath, signedOpBytes);
+                var signedOpSha = (string)shaMethod.Invoke(null, new object[] { signedOpBytes });
+                var inputOpSha = new string('d', 64);
+                var newerOpSha = new string('e', 64);
+                File.WriteAllText(Path.Combine(sigPkgDir, "SIGNATURES.json"),
+                    "{\"schema\":1,\"binaries\":[{\"file\":\"OptiScaler/plugins/OptiPatcher.asi\"," +
+                    "\"inputSha256\":\"" + inputOpSha.ToUpperInvariant() + "\"," +
+                    "\"signedSha256\":\"" + signedOpSha.ToUpperInvariant() + "\"}]}");
+                Check((string)effOpMethod.Invoke(null, new object[] { sigPkgDir, sigAsiPath, false }) == inputOpSha,
+                    "ResolveEffectiveOptiPatcherSha256 returns SIGNATURES.json inputSha256 for matching bundled file");
+                Check((string)effOpMethod.Invoke(null, new object[] { sigPkgDir, sigAsiPath, true }) == signedOpSha,
+                    "ResolveEffectiveOptiPatcherSha256 ignores SIGNATURES.json for cached overrides");
+                var opSigCfg = Path.Combine(tmpBvRoot, "op-sig-cfg");
+                Directory.CreateDirectory(Path.Combine(opSigCfg, "updates"));
+                File.WriteAllText(Path.Combine(opSigCfg, "updates", "updates-state.json"),
+                    "{\"directMetadata\":true,\"checkedAt\":1796350000,\"lastStatus\":\"ok\",\"manifest\":{\"schema\":1," +
+                    "\"optipatcher\":{\"version\":\"v0.42-rolling\",\"updated\":\"2026-12-14\"," +
+                    "\"url\":\"https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi\"," +
+                    "\"sha256\":\"" + inputOpSha + "\",\"source\":\"github-rolling\"}}}");
+                var opSigMgr = Activator.CreateInstance(updType, new object[] { opSigCfg, "2.3.5" });
+                var opSnapMatch = getSnapMethod.Invoke(opSigMgr, new object[] { false, sigPkgDir, null });
+                Check(!(bool)Member(opSnapMatch, "OptiPatcherUpdateAvailable") &&
+                      (string)Member(opSnapMatch, "OptiPatcherLocalSha") == inputOpSha.Substring(0, 12),
+                    "GetSnapshot reports signed bundled OptiPatcher.asi up to date when SIGNATURES.json inputSha256 matches manifest");
+                var opStateObj = stateField.GetValue(opSigMgr);
+                var opMfObj = opStateObj.GetType().GetField("Manifest").GetValue(opStateObj);
+                var opItemObj = opMfObj.GetType().GetField("OptiPatcher").GetValue(opMfObj);
+                opItemObj.GetType().GetField("Sha256").SetValue(opItemObj, newerOpSha);
+                var opSnapNew = getSnapMethod.Invoke(opSigMgr, new object[] { false, sigPkgDir, null });
+                Check((bool)Member(opSnapNew, "OptiPatcherUpdateAvailable"),
+                    "GetSnapshot reports OptiPatcher update available when manifest SHA-256 differs from SIGNATURES.json inputSha256");
+                if (opSigMgr is IDisposable) ((IDisposable)opSigMgr).Dispose();
+                var tamperedOpBytes = System.Text.Encoding.ASCII.GetBytes("tampered-optipatcher-payload-v2");
+                File.WriteAllBytes(sigAsiPath, tamperedOpBytes);
+                var tamperedOpSha = (string)shaMethod.Invoke(null, new object[] { tamperedOpBytes });
+                Check(tamperedOpSha != signedOpSha &&
+                      (string)effOpMethod.Invoke(null, new object[] { sigPkgDir, sigAsiPath, false }) == tamperedOpSha,
+                    "ResolveEffectiveOptiPatcherSha256 rejects stale SIGNATURES.json when on-disk hash mismatches signedSha256");
+
                 // Verify source cache retention across restart & ETag clear on source switch back to Default
                 File.WriteAllText(Path.Combine(bvUpdates, "updates-state.json"),
                     "{\"directMetadata\":true,\"checkedAt\":1796350000,\"lastStatus\":\"ok\",\"manifestEtag\":\"W/\\\"official-1\\\"\",\"sourceDlssnr\":\"gitlab\",\"manifest\":{\"schema\":1}}");
