@@ -46,7 +46,7 @@
   },
   "communityPresets": {
     "schema": 1,
-    "enabled": false,
+    "enabled": true,
     "indexUrls": [
       "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/community/presets.json"
     ],
