@@ -248,10 +248,10 @@ class CommunityPresetsSyncTests(unittest.TestCase):
             ("ForzaHorizon6_loader", "极限竞速：地平线 6", "Forza Horizon 6", "ForzaHorizon6"),
             ("FallenDoll", "堕落玩偶", "Fallen Doll", "FallenDoll-Win64-Shipping"),
             ("FallenDollLauncher", "堕落玩偶", "Fallen Doll", "FallenDoll-Win64-Shipping"),
-            ("SandFall-Win64-Shipping", "光与影：33 号远征队", "Clair Obscur: Expedition 33", "SandFall-Win64-Shipping"),
-            ("SandFall-WinGDK-Shipping", "光与影：33 号远征队", "Clair Obscur: Expedition 33", "SandFall-Win64-Shipping"),
+            ("SandFall-Win64-Shipping", "光与影：33号远征队", "Clair Obscur: Expedition 33", "SandFall-Win64-Shipping"),
+            ("SandFall-WinGDK-Shipping", "光与影：33号远征队", "Clair Obscur: Expedition 33", "SandFall-Win64-Shipping"),
             ("DevilMayCry5", "鬼泣 5", "Devil May Cry 5", "DevilMayCry5"),
-            ("SWGR-Win64-Shipping", "星球大战：银河竞速", "STAR WARS: Galactic Racer", "SWGR-Win64-Shipping"),
+            ("SWGR-Win64-Shipping", "星球大战：银河赛车手", "STAR WARS: Galactic Racer", "SWGR-Win64-Shipping"),
             ("yysls", "燕云十六声", "Where Winds Meet", "wwm"),
             ("YuanShen", "原神", "Genshin Impact", "GenshinImpact"),
         ):

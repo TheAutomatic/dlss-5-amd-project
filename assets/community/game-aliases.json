@@ -34,7 +34,7 @@
     "SWGR-Win64-Shipping": {
       "canonicalExe": "SWGR-Win64-Shipping",
       "displayName": "STAR WARS: Galactic Racer",
-      "displayNameZh": "星球大战：银河竞速",
+      "displayNameZh": "星球大战：银河赛车手",
       "displayNameEn": "STAR WARS: Galactic Racer"
     },
     "CrimsonDesert": {
@@ -178,7 +178,7 @@
     "ff7rebirth_": {
       "canonicalExe": "ff7rebirth_",
       "displayName": "FINAL FANTASY VII REBIRTH",
-      "displayNameZh": "最终幻想 VII：重生",
+      "displayNameZh": "最终幻想 7：重生",
       "displayNameEn": "FINAL FANTASY VII REBIRTH"
     },
     "GoWR": {
@@ -262,19 +262,19 @@
     "SandFall-Win64-Shipping": {
       "canonicalExe": "SandFall-Win64-Shipping",
       "displayName": "Clair Obscur: Expedition 33",
-      "displayNameZh": "光与影：33 号远征队",
+      "displayNameZh": "光与影：33号远征队",
       "displayNameEn": "Clair Obscur: Expedition 33"
     },
     "SandFall-WinGDK-Shipping": {
       "canonicalExe": "SandFall-Win64-Shipping",
       "displayName": "Clair Obscur: Expedition 33",
-      "displayNameZh": "光与影：33 号远征队",
+      "displayNameZh": "光与影：33号远征队",
       "displayNameEn": "Clair Obscur: Expedition 33"
     },
     "Expedition33-Win64-Shipping": {
       "canonicalExe": "SandFall-Win64-Shipping",
       "displayName": "Clair Obscur: Expedition 33",
-      "displayNameZh": "光与影：33 号远征队",
+      "displayNameZh": "光与影：33号远征队",
       "displayNameEn": "Clair Obscur: Expedition 33"
     },
     "Wuchang-Win64-Shipping": {
