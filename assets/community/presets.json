@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-23T23:46:24Z",
+  "generated": "2026-12-24T14:22:30Z",
   "nextId": 10,
   "presets": [
     {
@@ -171,7 +171,7 @@
       "useCount": 0,
       "source": "inbox",
       "relayId": "577059f0-b4d5-56ec-9045-8c364657b9cc",
-      "gameNameZh": "星球大战：银河竞速",
+      "gameNameZh": "星球大战：银河赛车手",
       "gameNameEn": "STAR WARS: Galactic Racer"
     }
   ]
