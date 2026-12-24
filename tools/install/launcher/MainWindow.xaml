@@ -579,6 +579,8 @@
           </Popup>
         </Grid>
         <ComboBox x:Name="FilterCombo" DockPanel.Dock="Top" Style="{StaticResource LibraryFilter}" ItemContainerStyle="{StaticResource LibraryFilterItem}" Margin="14,0,14,8" Height="30" FontSize="12"/>
+        <Button x:Name="HiddenGamesButton" DockPanel.Dock="Bottom" Style="{DynamicResource SubtleButton}" HorizontalContentAlignment="Left" Height="32" Padding="12,0" Margin="10,0,10,10" FontSize="12" Visibility="Collapsed"
+                local:DialogTheme.Icon="M 2 8 C 3.8 5 5.8 3.75 8 3.75 C 10.2 3.75 12.2 5 14 8 C 12.2 11 10.2 12.25 8 12.25 C 5.8 12.25 3.8 11 2 8 Z M 8 6 A 2 2 0 1 0 8 10 A 2 2 0 1 0 8 6 Z"/>
         <ListBox x:Name="GameList" Background="Transparent" BorderThickness="0" Margin="8,0,6,8" Padding="0,0,4,0"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <!-- Keep the sidebar surface when installation disables game selection. -->

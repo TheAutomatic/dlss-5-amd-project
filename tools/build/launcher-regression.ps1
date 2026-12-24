@@ -43,6 +43,36 @@ try {
             Game "xbox:$package" $path $content
         }
     )
+    # Xbox Cyberpunk 2077 layout: MicrosoftGame.Config names cpLauncher.exe while OtterRR/dlssnr-amd helpers exist.
+    $cpContent = Join-Path $work 'XboxGames\Cyberpunk 2077\Content'
+    $cpExe = Join-Path $cpContent 'cpLauncher.exe'
+    Put $cpExe ('x' * 4096)
+    Put (Join-Path $cpContent 'gamelaunchhelper.exe') ('g' * 256)
+    Put (Join-Path $cpContent 'nvngx_dlss.dll') 'dlss'
+    Put (Join-Path $cpContent 'OtterRR\tools\otterrr-cap-check.exe') ('o' * 8192)
+    Put (Join-Path $cpContent 'dlssnr-amd\nr_present_probe.exe') ('p' * 8192)
+    Put (Join-Path $cpContent 'mods\tool.exe') ('t' * 8192)
+    Put (Join-Path $cpContent 'MicrosoftGame.Config') '<Game><ExecutableList><Executable Name="cpLauncher.exe" TargetDeviceFamily="PC"/></ExecutableList></Game>'
+    $cpHits = @(Get-OptScalerXboxExes $cpContent)
+    Assert ($cpHits.Count -eq 1 -and $cpHits[0].path -eq $cpExe) "Xbox Cyberpunk 2077 picked wrong target: $($cpHits | ConvertTo-Json -Compress)"
+    # Xbox UE layout: MicrosoftGame.Config points at a root stub launcher without upscaler DLLs, while WinGDK-Shipping.exe lives deeper.
+    $ueContent = Join-Path $work 'XboxGames\UeSample\Content'
+    $ueStub = Join-Path $ueContent 'GameLauncher.exe'
+    $ueShip = Join-Path $ueContent 'Proj\Binaries\WinGDK\Proj-WinGDK-Shipping.exe'
+    Put $ueStub ('s' * 1024)
+    Put $ueShip ('w' * 2048)
+    Put (Join-Path $ueContent 'MicrosoftGame.Config') '<Game><ExecutableList><Executable Name="GameLauncher.exe" TargetDeviceFamily="PC"/></ExecutableList></Game>'
+    $ueHits = @(Get-OptScalerXboxExes $ueContent)
+    Assert ($ueHits.Count -eq 1 -and $ueHits[0].path -eq $ueShip) "Xbox UE layout did not prefer WinGDK-Shipping.exe: $($ueHits | ConvertTo-Json -Compress)"
+    # Xbox non-upscaler launcher tie-breaker: manifest *launcher.exe must never beat a real exe on equal rank.
+    $tieContent = Join-Path $work 'XboxGames\LauncherTie\Content'
+    $tieLauncher = Join-Path $tieContent 'SkyrimSELauncher.exe'
+    $tieGame = Join-Path $tieContent 'SkyrimSE.exe'
+    Put $tieLauncher ('l' * 4096)
+    Put $tieGame ('g' * 4096)
+    Put (Join-Path $tieContent 'MicrosoftGame.Config') '<Game><ExecutableList><Executable Name="SkyrimSELauncher.exe" TargetDeviceFamily="PC"/></ExecutableList></Game>'
+    $tieHits = @(Get-OptScalerXboxExes $tieContent)
+    Assert ($tieHits.Count -eq 1 -and $tieHits[0].path -eq $tieGame) "Xbox launcher tie-breaker picked launcher over game exe: $($tieHits | ConvertTo-Json -Compress)"
     $win = Join-Path $work 'WindowsApps\One\Game.exe'
     Put $win 'protected fixture'
     Assert ($null -eq $paths::Normalize($win)) 'WindowsApps accepted by launcher'
@@ -230,6 +260,55 @@ try {
     $list.Clear()
     $null = $merge.Invoke($ctrl, (,$both))
     Assert ($list.Count -eq 1 -and $list[0].Id -eq $both[1].Id) 'Legacy hide leaked across drives'
+    # Stale cached OtterRR\tools\otterrr-cap-check.exe must self-heal both Exe and Root
+    # for both explicit ExeOverride=$false and legacy ExeOverride=$null entries.
+    $isAux = $type.GetMethod('IsAuxiliaryExe', $static)
+    $badCpExe = Join-Path $cpContent 'OtterRR\tools\otterrr-cap-check.exe'
+    Assert ($isAux.Invoke($null, @($badCpExe))) 'IsAuxiliaryExe did not flag OtterRR\tools\otterrr-cap-check.exe'
+    foreach ($ov in @($false, $null)) {
+        $staleCp = Game 'xbox:c:\xboxgames\cyberpunk 2077' $badCpExe (Join-Path $cpContent 'OtterRR\tools') 'XBOX'
+        $staleCp.ExeOverride = $ov
+        $list.Clear()
+        $list.Add($staleCp)
+        $freshCp = Game 'xbox:c:\xboxgames\cyberpunk 2077' $cpExe '' 'XBOX'
+        $null = $merge.Invoke($ctrl, (,([OptScalerNR.Launcher.GameInfo[]]@($freshCp))))
+        Assert ($list.Count -eq 1 -and $list[0].Exe -eq $cpExe -and $list[0].Root -eq $cpContent) "MergeScannedGames failed to heal Exe/Root for ExeOverride=${ov}: exe=$($list[0].Exe) root=$($list[0].Root)"
+    }
+    # A hidden entry pointing at a RedOtter-owned artifact must not block a newly scanned real game exe,
+    # while a user-hidden real game exe stays hidden.
+    $hidden.Clear()
+    $hidden.Add('xbox:c:\xboxgames\cyberpunk 2077', $badCpExe)
+    $hidden.Add('xbox:Shared', 'C:\XboxGames\Shared\Content\Old.exe')
+    $list.Clear()
+    $freshCpFull = Game 'xbox:c:\xboxgames\cyberpunk 2077' $cpExe $cpContent 'XBOX'
+    $sharedGame = Game 'xbox:C:\XboxGames\Shared' 'C:\XboxGames\Shared\Content\Game.exe' 'C:\XboxGames\Shared\Content' 'XBOX'
+    $null = $merge.Invoke($ctrl, (,([OptScalerNR.Launcher.GameInfo[]]@($freshCpFull, $sharedGame))))
+    Assert ($list.Count -eq 1 -and $list[0].Exe -eq $cpExe) "MergeScannedGames allowed stale OtterRR hidden entry to hide cpLauncher.exe or failed to hide real game exe: count=$($list.Count)"
+    # UnhideGame clears the block without immediately re-adding the game, so a later scan finds it.
+    $hiddenNames = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $type.GetField('_hiddenGameNames', $instance).SetValue($ctrl, $hiddenNames)
+    $hidden.Clear(); $hiddenNames.Clear(); $list.Clear()
+    $hidden.Add('xbox:c:\xboxgames\cyberpunk 2077', $cpExe)
+    $hiddenNames.Add('xbox:c:\xboxgames\cyberpunk 2077', 'Cyberpunk 2077')
+    $unhide = $type.GetMethod('UnhideGame', $instance)
+    Assert ($unhide.Invoke($ctrl, @('xbox:c:\xboxgames\cyberpunk 2077'))) 'UnhideGame returned false'
+    Assert ($list.Count -eq 0 -and -not $hidden.ContainsKey('xbox:c:\xboxgames\cyberpunk 2077') -and -not $hiddenNames.ContainsKey('xbox:c:\xboxgames\cyberpunk 2077')) 'UnhideGame should remove block without adding to _allGames'
+    $null = $merge.Invoke($ctrl, (,([OptScalerNR.Launcher.GameInfo[]]@($freshCpFull))))
+    Assert ($list.Count -eq 1 -and $list[0].Exe -eq $cpExe) 'MergeScannedGames did not re-add game after UnhideGame'
+    # TryRestoreHiddenEntry restores a valid hidden game without spawning UI/workers, rejects WindowsApps,
+    # and malformed paths never throw in IsOwnedArtifactPath / IsAuxiliaryExe.
+    $isOwned = $type.GetMethod('IsOwnedArtifactPath', $static)
+    Assert (-not $isOwned.Invoke($null, @('C:\Bad<Path>\foo*.exe'))) 'IsOwnedArtifactPath threw or misclassified malformed path'
+    Assert (-not $isAux.Invoke($null, @('C:\Bad<Path>\foo*.exe'))) 'IsAuxiliaryExe threw or misclassified malformed path'
+    $hidden.Clear(); $hiddenNames.Clear(); $list.Clear()
+    $hidden.Add('xbox:c:\xboxgames\cyberpunk 2077', $cpExe)
+    $hiddenNames.Add('xbox:c:\xboxgames\cyberpunk 2077', 'Cyberpunk 2077')
+    $hidden.Add('xbox:winapps', $win)
+    $tryRestore = $type.GetMethod('TryRestoreHiddenEntry', $instance)
+    Assert ($null -eq $tryRestore.Invoke($ctrl, @('xbox:winapps')) -and $hidden.ContainsKey('xbox:winapps') -and $list.Count -eq 0) 'TryRestoreHiddenEntry allowed WindowsApps path'
+    $restored = $tryRestore.Invoke($ctrl, @('xbox:c:\xboxgames\cyberpunk 2077'))
+    Assert ($null -ne $restored -and $list.Count -eq 1 -and $list[0].Id -eq 'xbox:c:\xboxgames\cyberpunk 2077' -and $list[0].Exe -eq $cpExe -and $list[0].Source -eq 'XBOX' -and $list[0].Name -eq 'Cyberpunk 2077' -and -not $hidden.ContainsKey('xbox:c:\xboxgames\cyberpunk 2077') -and -not $hiddenNames.ContainsKey('xbox:c:\xboxgames\cyberpunk 2077')) 'TryRestoreHiddenEntry did not restore valid game'
+    Assert ($unhide.Invoke($ctrl, @('xbox:winapps')) -and -not $hidden.ContainsKey('xbox:winapps')) 'UnhideGame could not clear WindowsApps block'
     Write-Host 'PASS direct XboxGames, WindowsApps worker/cache rejection, indexed merge and selection'
 
     $exe = Join-Path $games[0].Root 'bin\星.exe'

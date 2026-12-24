@@ -122,12 +122,16 @@ _SKIP_EXE = re.compile(
     r"dotnet.*|ndp\d+.*|physx.*|oalinst|.*cefprocess.*|.*helper.*|.*updater?.*|.*patcher.*|7z.*|"
     r"unitycrashhandler.*|quicksfv|.*touchup.*|.*cleanup.*|cefsharp.*|crs-.*|zfgamebrowser|"
     r"subprocess|python.*|steamerrorreporter.*|steamservice|"
+    r"otterrr-cap-check.*|openrr-cap-check.*|nr_present_probe.*|person-worker.*|dlssnr_extract_model.*|dlssnr-int4-weights.*|redotter.*|optiscalernr\.?launcher.*|"
     r".*trainer.*|.*cheatengine.*|(?:.*[_\-\s.])?cheats?(?:[_\-\s.\d].*)?)\.exe$")
 _SKIP_DIRS = {
     "_commonredist", "commonredist", "redist", "_redist", "redistributables", "__installer", "installer",
     "installers", "directx", "vcredist", "easyanticheat", "battleye", "support", "prerequisites",
     "dotnetfx", "physx", "thirdparty", "extras", "__macosx", "crashreportclient", "dxsetup", "eac",
     "steamworks shared", "binaries_linux", "linux", "mono", "monobleedingedge", "jre", "java",
+    "optiscaler", "optiscaler-compat-backup", "otterrr", "openrr-amd", "opennr-rr", "opensr-amd",
+    "dlssnr-amd", "dlssnr-amd-backup", "lmxxf-modules", "person-model", "vk-override", "reshade-shaders",
+    "model-tools",
 }
 _MAX_DEPTH = 4
 _MAX_ENTRIES = 6000
@@ -185,8 +189,9 @@ def find_game_exe(install_dir) -> Path | None:
                 count += 1
                 try:
                     if e.is_dir(follow_symlinks=False):
-                        if depth < _MAX_DEPTH and e.name.lower() not in _SKIP_DIRS and not e.name.startswith("."):
-                            if not (e.name.lower() == "engine" and depth == 0):
+                        low = e.name.lower()
+                        if depth < _MAX_DEPTH and low not in _SKIP_DIRS and not low.startswith("backup-amd-presr") and not e.name.startswith("."):
+                            if not (low == "engine" and depth == 0):
                                 stack.append((Path(e.path), depth + 1))
                     elif e.name.lower().endswith(".exe") and e.is_file():
                         size = e.stat().st_size

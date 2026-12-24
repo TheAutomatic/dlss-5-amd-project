@@ -235,6 +235,18 @@ class TestExeDiscovery(unittest.TestCase):
             self.assertFalse(library._SKIP_EXE.match("TrainSimWorld.exe"))
             self.assertEqual(library.find_game_exe(tsw).name, "TrainSimWorld.exe")
 
+            # Bundled RedOtter/OtterRR/dlssnr-amd helper dirs and EXEs must be ignored;
+            # cpLauncher.exe is still picked as the fallback when it is the only real game exe.
+            cp = t / "Cyberpunk 2077" / "Content"
+            make_pe(cp / "cpLauncher.exe", 64, 500000)
+            make_pe(cp / "gamelaunchhelper.exe", 64, 50000)
+            make_pe(cp / "OtterRR" / "tools" / "otterrr-cap-check.exe", 64, 900000)
+            make_pe(cp / "dlssnr-amd" / "nr_present_probe.exe", 64, 800000)
+            make_pe(cp / "backup-amd-presr-1" / "stale.exe", 64, 950000)
+            self.assertEqual(library.find_game_exe(cp), cp / "cpLauncher.exe")
+            self.assertEqual(library.resolve_game_folder(cp), (cp, cp / "cpLauncher.exe"))
+            self.assertEqual(library.resolve_game_folder(cp.parent), (cp, cp / "cpLauncher.exe"))
+
 
 class TestDetection(unittest.TestCase):
     def setUp(self):

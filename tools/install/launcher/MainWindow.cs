@@ -115,6 +115,7 @@ namespace OptScalerNR.Launcher
         bool _loadingSettings = true;
         bool _applyingLanguage;
         bool _saveInitialLanguage;
+        bool _savePrunedHiddenGames;
         string _productVersion = "";
         readonly string _runningLauncherVersion;
         string _recentGameId;
@@ -131,6 +132,7 @@ namespace OptScalerNR.Launcher
         readonly List<GameInfo> _allGames = new List<GameInfo>();
         readonly Dictionary<string, BackendChoice> _backendChoices = new Dictionary<string, BackendChoice>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, string> _hiddenGames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, string> _hiddenGameNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         string _resumeInstallAction = "";
         GameInfo _selectedGame;
         LauncherResult _lastInspectResult;
@@ -422,8 +424,9 @@ namespace OptScalerNR.Launcher
             RefreshPackageComparisons(_packageRoot);
             ApplyLang();
             ApplyModeVisibility();
-            if (_saveInitialLanguage) SaveSettings();
+            if (_saveInitialLanguage || _savePrunedHiddenGames) { _savePrunedHiddenGames = false; SaveSettings(); }
             RefreshGameListView();
+            RefreshHiddenGamesButton();
             UpdateActiveCombo();
             UpdatePrimaryButtonState();
         }
@@ -787,7 +790,8 @@ namespace OptScalerNR.Launcher
                 }
                 if (_openFolderButton != null) _openFolderButton.Content = isZh ? "打开目录" : "Open Folder";
                 if (_uninstallButton != null) _uninstallButton.Content = isZh ? "卸载" : "Uninstall";
-                if (_removeGameMenuItem != null) _removeGameMenuItem.Header = L("从列表移除", "Remove from list");
+                if (_removeGameMenuItem != null) _removeGameMenuItem.Header = L("从列表隐藏", "Hide from list");
+                RefreshHiddenGamesButton();
                 if (_compatButton != null) _compatButton.Content = L("兼容修复", "Compat Repair");
                 if (_restoreCompatButton != null) _restoreCompatButton.Content = L("恢复原文件", "Restore Files");
                 if (_compatHelpButton != null) _compatHelpButton.ToolTip = L("一般在什么情况下需要使用兼容修复？", "When should you use Compatibility Repair?");
@@ -1102,8 +1106,19 @@ namespace OptScalerNR.Launcher
                     foreach (var pair in rec.OpenSrByGame) _openSrByGame[pair.Key] = pair.Value;
                 if (rec.CameraFiltersByGame != null)
                     foreach (var pair in rec.CameraFiltersByGame) _cameraFiltersByGame[pair.Key] = pair.Value;
+                _savePrunedHiddenGames = false;
+                _hiddenGames.Clear();
+                _hiddenGameNames.Clear();
                 if (rec.HiddenGames != null)
-                    foreach (var pair in rec.HiddenGames) _hiddenGames[pair.Key] = pair.Value;
+                    foreach (var pair in rec.HiddenGames)
+                    {
+                        if (IsOwnedArtifactPath(pair.Value)) _savePrunedHiddenGames = true;
+                        else _hiddenGames[pair.Key] = pair.Value;
+                    }
+                if (rec.HiddenGameNames != null)
+                    foreach (var pair in rec.HiddenGameNames)
+                        if (_hiddenGames.ContainsKey(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value))
+                            _hiddenGameNames[pair.Key] = pair.Value.Trim();
                 if (rec.BackendChoices != null)
                     foreach (var pair in rec.BackendChoices)
                         if (pair.Value != null && pair.Value.Backends != null)
@@ -1181,6 +1196,7 @@ namespace OptScalerNR.Launcher
                     RecentGameId = _selectedGame != null ? _selectedGame.Id : _recentGameId,
                     BackendChoices = _backendChoices,
                     HiddenGames = _hiddenGames,
+                    HiddenGameNames = _hiddenGameNames.Count > 0 ? _hiddenGameNames : null,
                     ProxyChoices = _proxyChoices,
                     OptiPatcherByGame = _optiPatcherByGame,
                     OpenRrByGame = _openRrByGame,
@@ -1307,6 +1323,7 @@ namespace OptScalerNR.Launcher
             [System.Runtime.Serialization.DataMember(Name = "openSrByGame", EmitDefaultValue = false)] public Dictionary<string, bool> OpenSrByGame;
             [System.Runtime.Serialization.DataMember(Name = "cameraFiltersByGame", EmitDefaultValue = false)] public Dictionary<string, bool> CameraFiltersByGame;
             [System.Runtime.Serialization.DataMember] public Dictionary<string, string> HiddenGames;
+            [System.Runtime.Serialization.DataMember(Name = "hiddenGameNames", EmitDefaultValue = false)] public Dictionary<string, string> HiddenGameNames;
             [System.Runtime.Serialization.DataMember] public string Language;
             [System.Runtime.Serialization.DataMember] public string Theme;
             [System.Runtime.Serialization.DataMember] public bool InstallLogExpanded;
@@ -1476,7 +1493,12 @@ namespace OptScalerNR.Launcher
             foreach (var pair in _hiddenGames)
                 if (string.Equals(pair.Value, norm, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(pair.Value, origNorm, StringComparison.OrdinalIgnoreCase)) restored.Add(pair.Key);
-            foreach (var id in restored) _hiddenGames.Remove(id);
+            foreach (var id in restored)
+            {
+                _hiddenGames.Remove(id);
+                _hiddenGameNames.Remove(id);
+            }
+            RefreshHiddenGamesButton();
             SaveSettings();
 
             GameInfo found = null;
@@ -1543,7 +1565,7 @@ namespace OptScalerNR.Launcher
             if (_gameList == null) return;
             var menu = new ContextMenu();
             menu.Style = (Style)_window.FindResource("GameContextMenu");
-            _removeGameMenuItem = new MenuItem { Header = L("从列表移除", "Remove from list"), IsEnabled = false };
+            _removeGameMenuItem = new MenuItem { Header = L("从列表隐藏", "Hide from list"), IsEnabled = false };
             _removeGameMenuItem.Style = (Style)_window.FindResource("GameContextMenuItem");
             _removeGameMenuItem.Click += (s, e) => RemoveGame(_removeGameMenuItem.Tag as GameInfo);
             menu.Items.Add(_removeGameMenuItem);
@@ -1561,7 +1583,7 @@ namespace OptScalerNR.Launcher
                 if (item == null && e.CursorLeft < 0) item = _gameList.SelectedItem as GameItemViewModel;
                 if (item == null || item.Info == null) { e.Handled = true; return; }
                 _removeGameMenuItem.Tag = item.Info;
-                _removeGameMenuItem.Header = L("从列表移除", "Remove from list");
+                _removeGameMenuItem.Header = L("从列表隐藏", "Hide from list");
                 _removeGameMenuItem.IsEnabled = !_writeBusy && (_session == null || !_session.IsRunning);
             };
         }
@@ -1570,14 +1592,17 @@ namespace OptScalerNR.Launcher
         {
             if (removed == null || _writeBusy || (_session != null && _session.IsRunning)) return;
             var wasSelected = _selectedGame != null && SameLibraryGame(_selectedGame, removed);
-            _hiddenGames[removed.Id ?? ("custom:" + EntryLocation(removed).ToLowerInvariant())] = EntryLocation(removed);
+            var hiddenKey = removed.Id ?? ("custom:" + EntryLocation(removed).ToLowerInvariant());
+            _hiddenGames[hiddenKey] = EntryLocation(removed);
+            if (!string.IsNullOrEmpty(removed.DisplayName)) _hiddenGameNames[hiddenKey] = removed.DisplayName;
             _allGames.RemoveAll(g => SameLibraryGame(g, removed));
             if (wasSelected) SelectGame(null);
             SaveSettings();
             SaveLibraryCache();
             RefreshGameListView();
+            RefreshHiddenGamesButton();
             if (wasSelected && _gameList != null && _gameList.Items.Count > 0) _gameList.SelectedIndex = 0;
-            if (_statusText != null) SetStatus("已从列表移除；游戏文件未改动。可通过“添加游戏”重新添加。", "Removed from the list; game files were kept. Use Add Game to add it again.");
+            if (_statusText != null) SetStatus("已从列表隐藏（游戏文件未改动），可在左下角“已隐藏游戏”中恢复或移除屏蔽。", "Hidden from the list (game files untouched). Restore or remove it from Hidden Games.");
         }
 
         bool TryLaunchWithFullDiagnostics(string exePath, string arguments, string workDir, string logToken, out bool elevatedFallback)
@@ -1694,10 +1719,14 @@ namespace OptScalerNR.Launcher
                         _window.Title, MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
-                var workDir = _selectedGame.RootDirectory;
-                if (string.IsNullOrEmpty(workDir) || !Directory.Exists(workDir))
+                string workDir = null;
+                if (!string.IsNullOrEmpty(_selectedGame.Exe))
                 {
                     try { workDir = Path.GetDirectoryName(_selectedGame.Exe); } catch { }
+                }
+                if (string.IsNullOrEmpty(workDir) || !Directory.Exists(workDir))
+                {
+                    workDir = _selectedGame.RootDirectory;
                 }
 
                 bool normalElevatedFallback;
@@ -2066,14 +2095,81 @@ namespace OptScalerNR.Launcher
                    ((string.IsNullOrEmpty(a.Exe) || string.IsNullOrEmpty(b.Exe)) && SamePath(a.RootDirectory, b.RootDirectory));
         }
 
+        static readonly string[] AuxiliaryPathSegments = new[]
+        {
+            "\\person-model\\",
+            "\\optiscaler\\",
+            "\\optiscaler-compat-backup\\",
+            "\\otterrr\\",
+            "\\openrr-amd\\",
+            "\\opennr-rr\\",
+            "\\opensr-amd\\",
+            "\\dlssnr-amd\\",
+            "\\dlssnr-amd-backup\\",
+            "\\lmxxf-modules\\",
+            "\\vk-override\\",
+            "\\reshade-shaders\\",
+            "\\model-tools\\",
+            "\\backup-amd-presr"
+        };
+
+        static readonly string[] OwnedArtifactExePrefixes = new[]
+        {
+            "otterrr-cap-check",
+            "openrr-cap-check",
+            "nr_present_probe",
+            "person-worker",
+            "dlssnr_extract_model",
+            "dlssnr-int4-weights",
+            "redotter",
+            "optiscalernrlauncher",
+            "optiscalernr.launcher"
+        };
+
+        static bool IsOwnedArtifactPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            var norm = path.Replace('/', '\\');
+            string stem;
+            try
+            {
+                stem = (Path.GetFileNameWithoutExtension(norm) ?? "").ToLowerInvariant();
+            }
+            catch (ArgumentException)
+            {
+                var slash = norm.LastIndexOf('\\');
+                var leaf = slash >= 0 ? norm.Substring(slash + 1) : norm;
+                var dot = leaf.LastIndexOf('.');
+                stem = (dot > 0 ? leaf.Substring(0, dot) : leaf).ToLowerInvariant();
+            }
+            for (int i = 0; i < OwnedArtifactExePrefixes.Length; i++)
+            {
+                if (stem.StartsWith(OwnedArtifactExePrefixes[i], StringComparison.Ordinal))
+                    return true;
+            }
+            for (int i = 0; i < AuxiliaryPathSegments.Length; i++)
+            {
+                if (norm.IndexOf(AuxiliaryPathSegments[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
+        }
+
         static bool IsAuxiliaryExe(string path)
         {
-            var name = Path.GetFileName(path);
-            return string.Equals(name, "gamelaunchhelper.exe", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(name, "person-worker.exe", StringComparison.OrdinalIgnoreCase) ||
-                   FolderGameScanner.Auxiliary(path) ||
-                   path.IndexOf("\\person-model\\", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   path.IndexOf("\\OptiScaler\\", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (string.IsNullOrEmpty(path)) return false;
+            var norm = path.Replace('/', '\\');
+            if (IsOwnedArtifactPath(norm)) return true;
+            try
+            {
+                var name = Path.GetFileName(norm);
+                return string.Equals(name, "gamelaunchhelper.exe", StringComparison.OrdinalIgnoreCase) ||
+                       FolderGameScanner.Auxiliary(norm);
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
         }
 
         static bool KeepCachedExe(GameInfo game)
@@ -2095,6 +2191,7 @@ namespace OptScalerNR.Launcher
             var hiddenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var pair in _hiddenGames)
             {
+                if (IsOwnedArtifactPath(pair.Value)) continue;
                 hiddenIds.Add(LibraryId(pair.Key, pair.Value));
                 var key = PathKey(pair.Value);
                 if (key != null) hidden.Add(key);
@@ -2143,8 +2240,19 @@ namespace OptScalerNR.Launcher
                 slots.Set(existing, index, false);
                 if (!KeepCachedExe(existing) || (!existing.HasExecutable && incoming.HasExecutable))
                 {
+                    string oldExeDir = null;
+                    if (!string.IsNullOrEmpty(existing.Exe))
+                    {
+                        try { oldExeDir = Path.GetDirectoryName(existing.Exe); } catch { }
+                    }
                     existing.Exe = incoming.Exe;
                     existing.ExeOverride = false;
+                    if (string.IsNullOrEmpty(incoming.Root) && !string.IsNullOrEmpty(incoming.Exe) &&
+                        (string.IsNullOrEmpty(existing.Root) || SamePath(existing.Root, oldExeDir) ||
+                         IsOwnedArtifactPath(existing.Root.TrimEnd('\\', '/') + "\\probe.exe")))
+                    {
+                        try { existing.Root = Path.GetDirectoryName(incoming.Exe); } catch { }
+                    }
                 }
                 if (existing.Source != "Manual" && string.Equals(LibraryId(existing.Id, existing.RootDirectory), LibraryId(incoming.Id, incoming.RootDirectory), StringComparison.OrdinalIgnoreCase))
                 {

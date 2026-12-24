@@ -911,7 +911,7 @@ namespace OptScalerNR.Launcher
         static readonly string[] ExcludedProjectDirs = new[]
         {
             "engine", "_commonredist", "redist", "__installer", "directx",
-            "windowsapps", ".git", "optiscaler", "dlssnr-amd", "person-model", "updates"
+            "windowsapps", ".git", "optiscaler", "optiscaler-compat-backup", "otterrr", "openrr-amd", "opennr-rr", "opensr-amd", "dlssnr-amd", "dlssnr-amd-backup", "lmxxf-modules", "person-model", "vk-override", "reshade-shaders", "model-tools", "updates"
         };
 
         static bool IsReparsePoint(string path)
@@ -923,6 +923,7 @@ namespace OptScalerNR.Launcher
         static bool IsExcludedProjectDir(string dirName)
         {
             if (string.IsNullOrEmpty(dirName)) return true;
+            if (dirName.StartsWith("backup-amd-presr", StringComparison.OrdinalIgnoreCase)) return true;
             for (int i = 0; i < ExcludedProjectDirs.Length; i++)
             {
                 if (string.Equals(dirName, ExcludedProjectDirs[i], StringComparison.OrdinalIgnoreCase))

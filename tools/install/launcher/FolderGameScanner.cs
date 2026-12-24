@@ -138,7 +138,7 @@ namespace OptScalerNR.Launcher
         internal static bool Auxiliary(string path)
         {
             var name=System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-            if(new[] {"setup","install","unins","crash","unitycrash","vc_redist","dxsetup","easyanticheat","eac_","battleye","beclient","beservice","unrealcef","epicwebhelper","webview","cefsubprocess","person-worker","gamelaunchhelper","shadercompile","bugsplat","crs-","redprelauncher","larilauncher","2klauncher","activationui","cleanup","touchup","8za","7za","checkenv"}.Any(p=>name.StartsWith(p,StringComparison.Ordinal)))return true;
+            if(new[] {"setup","install","unins","crash","unitycrash","vc_redist","dxsetup","easyanticheat","eac_","battleye","beclient","beservice","unrealcef","epicwebhelper","webview","cefsubprocess","person-worker","gamelaunchhelper","shadercompile","bugsplat","crs-","redprelauncher","larilauncher","2klauncher","activationui","cleanup","touchup","8za","7za","checkenv","otterrr-cap-check","openrr-cap-check","nr_present_probe","dlssnr_extract_model","dlssnr-int4-weights","redotter","optiscalernrlauncher","optiscalernr.launcher"}.Any(p=>name.StartsWith(p,StringComparison.Ordinal)))return true;
             if(new[] {"prelauncher","launcher","crashreport","crashhandler","crs-handler","errorreporter","updater","patcher","uninstaller","installer","setup","benchmark","dedicatedserver"}.Any(s=>name.EndsWith(s,StringComparison.Ordinal)))return true;
             if(name.IndexOf("trainer",StringComparison.Ordinal)>=0 || name.IndexOf("cheatengine",StringComparison.Ordinal)>=0)return true;
             return Regex.IsMatch(name,@"(?:^|[_\-\s\.])(setup|installer|cheats?)(?:$|[_\-\s\.\d])");
@@ -230,7 +230,7 @@ namespace OptScalerNR.Launcher
                             // Xbox installs put their actual executables under Content. Keep
                             // the root Content folder and identified Xbox packages searchable.
                             if(name=="content" && item.Depth>0 && !File.Exists(System.IO.Path.Combine(dir,"MicrosoftGame.Config")))continue;
-                            if(new[] {"windowsapps","paks","shadercache",".git","node_modules","optiscaler","person-model","dlssnr-amd","updates","redist","_commonredist","__installer"}.Contains(name))continue;
+                            if(name.StartsWith("backup-amd-presr",StringComparison.Ordinal) || new[] {"windowsapps","paks","shadercache",".git","node_modules","optiscaler","optiscaler-compat-backup","otterrr","openrr-amd","opennr-rr","opensr-amd","person-model","dlssnr-amd","dlssnr-amd-backup","lmxxf-modules","vk-override","reshade-shaders","model-tools","updates","redist","_commonredist","__installer"}.Contains(name))continue;
                             if(q0.Count+q1.Count+q2.Count+seen.Count>=10000) {lock(state.Gate)state.Limited=true;break;}
                             if(!Linked(dir)) {
                                 int p=Priority(dir);

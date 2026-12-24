@@ -1,11 +1,16 @@
 ﻿# Known-store library scan. No full-disk walk. Does not write library.json.
-function Test-OptScalerGameExeName([string]$name) {
+function Test-OptScalerManifestExeName([string]$name) {
     return $name -match '(?i)\.exe$' -and
-        $name -notmatch '(?i)^(setup|install|unins|crash|unitycrash|vc_redist|dxsetup|easyanticheat|eac_|battleye|beclient|beservice|unrealcef|epicwebhelper|webview|cefsubprocess|shadercompile|bugsplat|crs-|redprelauncher|larilauncher|2klauncher|8za|7za|checkenv).*\.exe$' -and
-        $name -notmatch '(?i)(prelauncher|launcher|crashreport|crashhandler|crs-handler|errorreporter|updater|patcher|uninstaller|installer|setup|benchmark|dedicatedserver)\.exe$' -and
+        $name -notmatch '(?i)^(setup|install|unins|crash|unitycrash|vc_redist|dxsetup|easyanticheat|eac_|battleye|beclient|beservice|unrealcef|epicwebhelper|webview|cefsubprocess|shadercompile|bugsplat|crs-|redprelauncher|larilauncher|2klauncher|8za|7za|checkenv|otterrr-cap-check|openrr-cap-check|nr_present_probe|dlssnr_extract_model|dlssnr-int4-weights|redotter|optiscalernrlauncher|optiscalernr\.launcher).*\.exe$' -and
+        $name -notmatch '(?i)(prelauncher|crashreport|crashhandler|crs-handler|errorreporter|updater|patcher|uninstaller|installer|setup|benchmark|dedicatedserver)\.exe$' -and
         $name -notmatch '(?i)^(gamelaunchhelper|person-worker|activationui|cleanup|touchup|config)\.exe$' -and
         $name -notmatch '(?i)(trainer|cheatengine).*\.exe$' -and
         $name -notmatch '(?i)(?:^|[_\-\s\.])(setup|installer|cheats?)(?:[_\-\s\.\d].*)?\.exe$'
+}
+
+function Test-OptScalerGameExeName([string]$name) {
+    return (Test-OptScalerManifestExeName $name) -and
+        $name -notmatch '(?i)launcher\.exe$'
 }
 
 function Test-OptScalerUpscalerAnchor([string]$exeDir) {
@@ -72,7 +77,7 @@ function Get-OptScalerPrimaryExes([string]$dir, [int]$depth = 4) {
             } catch { continue }
             if ($reparse) { continue }
             if ($isDir) {
-                if ($leaf -notmatch '(?i)^(WindowsApps|OptiScaler|person-model|dlssnr-amd|_CommonRedist|__Installer|redist|DirectX|Launcher|REDprelauncher|CrashReporter|Bonus|Extras|Soundtrack|OST|Artbook|Wallpapers?|Manual|Docs|Support|ModTools|SDK|Paks|ShaderCache)$') {
+                if ($leaf -notmatch '(?i)^(WindowsApps|OptiScaler|OptiScaler-compat-backup|OtterRR|openrr-amd|opennr-rr|opensr-amd|person-model|dlssnr-amd|dlssnr-amd-backup|lmxxf-modules|vk-override|reshade-shaders|model-tools|backup-amd-presr.*|_CommonRedist|__Installer|redist|DirectX|Launcher|REDprelauncher|CrashReporter|Bonus|Extras|Soundtrack|OST|Artbook|Wallpapers?|Manual|Docs|Support|ModTools|SDK|Paks|ShaderCache)$') {
                     [void]$subDirs.Add($entry)
                 }
                 continue
@@ -102,6 +107,7 @@ function Get-OptScalerPrimaryExes([string]$dir, [int]$depth = 4) {
 function Get-OptScalerXboxExes([string]$dir) {
     # AppxManifest can point at GameLaunchHelper; GDK's config names the actual game.
     $found = New-Object System.Collections.Generic.List[object]
+    $manifestFallback = New-Object System.Collections.Generic.List[object]
     $seen = @{}
     $reader = $null
     try {
@@ -121,12 +127,20 @@ function Get-OptScalerXboxExes([string]$dir) {
             if ($family -and $family -ne 'PC') { continue }
             if ($node.GetAttribute('IsDevOnly') -eq 'true') { continue }
             if (-not $name -or [IO.Path]::IsPathRooted($name)) { continue }
-            if (-not (Test-OptScalerGameExeName ([IO.Path]::GetFileName($name)))) { continue }
+            $leaf = [IO.Path]::GetFileName($name)
+            $isPrimaryName = Test-OptScalerGameExeName $leaf
+            $isManifestFallbackName = (-not $isPrimaryName) -and (Test-OptScalerManifestExeName $leaf)
+            if (-not $isPrimaryName -and -not $isManifestFallbackName) { continue }
             try { $path = [IO.Path]::GetFullPath((Join-Path $dir $name)) } catch { continue }
             if (-not $path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { continue }
             if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or $seen.ContainsKey($path)) { continue }
             $seen[$path] = $true
-            [void]$found.Add(@{ path = $path; rank = -1; name = [IO.Path]::GetFileName($path) })
+            if ($isPrimaryName) {
+                [void]$found.Add(@{ path = $path; rank = -1; name = $leaf })
+            } else {
+                $len = try { (Get-Item -LiteralPath $path -Force -ErrorAction Stop).Length } catch { 0L }
+                [void]$manifestFallback.Add(@{ path = $path; rank = (Get-OptScalerExeRank $path $dir 0); name = $leaf; length = [long]$len })
+            }
         }
     } catch {
         # Missing, stale or malformed store metadata falls back to the bounded scan.
@@ -134,7 +148,14 @@ function Get-OptScalerXboxExes([string]$dir) {
         if ($reader) { $reader.Dispose() }
     }
     if ($found.Count -gt 0) { return @($found | Sort-Object { $_.name }, { $_.path }) }
-    return @(Get-OptScalerPrimaryExes $dir 6)
+    $scanned = @(Get-OptScalerPrimaryExes $dir 6)
+    if ($manifestFallback.Count -gt 0) {
+        $sortedFallback = @($manifestFallback | Sort-Object { $_.rank }, { -([long]$_.length) }, { $_.name }, { $_.path })
+        if ($scanned.Count -eq 0 -or $sortedFallback[0].rank -lt $scanned[0].rank) {
+            return $sortedFallback
+        }
+    }
+    return $scanned
 }
 
 function Get-OptScalerImageBounds([string]$path) {
@@ -488,7 +509,7 @@ function Get-OptScalerGameLibrary {
                         $cover = $art.cover
                         $hero = $art.hero
                         $before = $games.Count
-                        Add-OptScalerGame $games $seen $n $cands[0].path 'Steam' ("steam:" + $appid) $cover $hero
+                        Add-OptScalerGame $games $seen $n $cands[0].path 'Steam' ("steam:" + $appid) $cover $hero '' $dir
                         if ($games.Count -gt $before -and @($cands | Where-Object { $_.rank -eq $cands[0].rank }).Count -gt 1) {
                             $games[$games.Count - 1].selectionRequired = $true
                         }
@@ -514,7 +535,11 @@ function Get-OptScalerGameLibrary {
                     }
                 }
                 if (-not $exe -and $cands.Count -gt 0) { $exe = $cands[0].path }
-                if ($exe) { Add-OptScalerGame $games $seen $j.DisplayName $exe 'Epic' ("epic:" + [string]$j.CatalogItemId) }
+                if (-not $exe -and $cands.Count -eq 0 -and $j.LaunchExecutable) {
+                    $cand = Join-Path $j.InstallLocation $j.LaunchExecutable
+                    if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Test-OptScalerManifestExeName ([IO.Path]::GetFileName($cand)))) { $exe = $cand }
+                }
+                if ($exe) { Add-OptScalerGame $games $seen $j.DisplayName $exe 'Epic' ("epic:" + [string]$j.CatalogItemId) '' '' '' ([string]$j.InstallLocation) }
             } catch { }
         }
     }
@@ -532,8 +557,11 @@ function Get-OptScalerGameLibrary {
                         if ($cands.Count -eq 0 -or $candRank -le $cands[0].rank) { $exe = $cand }
                     }
                     if (-not $exe -and $cands.Count -gt 0) { $exe = $cands[0].path }
+                    if (-not $exe -and $cands.Count -eq 0 -and (Test-Path -LiteralPath $cand -PathType Leaf) -and (Test-OptScalerManifestExeName ([IO.Path]::GetFileName($cand)))) {
+                        $exe = $cand
+                    }
                     if ($exe) {
-                        Add-OptScalerGame $games $seen $p.gameName $exe 'GOG' ("gog:" + [string]$_.PSChildName)
+                        Add-OptScalerGame $games $seen $p.gameName $exe 'GOG' ("gog:" + [string]$_.PSChildName) '' '' '' ([string]$p.path)
                     }
                 }
             } catch { }
@@ -552,7 +580,7 @@ function Get-OptScalerGameLibrary {
                 $art = Get-OptScalerLocalArtwork -Source Xbox -Roots $artRoots -Budget $artworkBudget
                 $cover = $art.cover
                 $hero = $art.hero
-                Add-OptScalerGame $games $seen $_.Name $cands[0].path 'XBOX' ("xbox:" + $_.FullName.ToLowerInvariant()) $cover $hero
+                Add-OptScalerGame $games $seen $_.Name $cands[0].path 'XBOX' ("xbox:" + $_.FullName.ToLowerInvariant()) $cover $hero '' $base
             }
         }
     }

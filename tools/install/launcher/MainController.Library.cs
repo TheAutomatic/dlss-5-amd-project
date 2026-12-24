@@ -16,7 +16,7 @@ namespace OptScalerNR.Launcher
 {
     public sealed partial class MainController
     {
-        Button _addFolderButton, _addRtxRemixMcButton, _manageGameButton;
+        Button _addFolderButton, _addRtxRemixMcButton, _manageGameButton, _hiddenGamesButton;
         ContextMenu _manageGameMenu;
         MenuItem _changeExeMenuItem, _scanExeMenuItem, _editGameMenuItem, _removeSelectedGameMenuItem, _launchSteamMenuItem;
         CancellationTokenSource _folderScan;
@@ -100,8 +100,10 @@ namespace OptScalerNR.Launcher
             _addFolderButton=(Button)_window.FindName("AddFolderButton");
             _addRtxRemixMcButton=(Button)_window.FindName("AddRtxRemixMcButton");
             _manageGameButton=(Button)_window.FindName("ManageGameButton");
+            _hiddenGamesButton=(Button)_window.FindName("HiddenGamesButton");
             if(_addFolderButton!=null)_addFolderButton.Click+=(s,e)=>AddFolder();
             if(_addRtxRemixMcButton!=null)_addRtxRemixMcButton.Click+=(s,e)=>AddRtxRemixMinecraftInstance();
+            if(_hiddenGamesButton!=null)_hiddenGamesButton.Click+=(s,e)=>ShowHiddenGamesDialog();
             if(_manageGameButton!=null)
             {
                 var itemStyle=(Style)_window.FindResource("GameContextMenuItem");
@@ -149,7 +151,8 @@ namespace OptScalerNR.Launcher
             if(_changeExeMenuItem!=null){_changeExeMenuItem.Header=L("更换 EXE…","Change EXE…");_changeExeMenuItem.Visibility=isRtxMc?Visibility.Collapsed:Visibility.Visible;_changeExeMenuItem.IsEnabled=canManage&&!isRtxMc;}
             if(_scanExeMenuItem!=null){_scanExeMenuItem.Header=L("扫描启动程序…","Find game EXE…");_scanExeMenuItem.Visibility=isRtxMc?Visibility.Collapsed:Visibility.Visible;_scanExeMenuItem.IsEnabled=canManage&&!isRtxMc;}
             if(_editGameMenuItem!=null){_editGameMenuItem.Header=L("编辑信息…","Edit details…");_editGameMenuItem.IsEnabled=canManage;}
-            if(_removeSelectedGameMenuItem!=null){_removeSelectedGameMenuItem.Header=L("从列表移除","Remove from list");_removeSelectedGameMenuItem.IsEnabled=canManage;}
+            if(_removeSelectedGameMenuItem!=null){_removeSelectedGameMenuItem.Header=L("从列表隐藏","Hide from list");_removeSelectedGameMenuItem.IsEnabled=canManage;}
+            RefreshHiddenGamesButton();
         }
         void LaunchSelectedGameViaSteam()
         {
@@ -174,7 +177,382 @@ namespace OptScalerNR.Launcher
 
         void RestoreHiddenPath(string path)
         {
-            foreach(var key in _hiddenGames.Where(p=>SamePath(p.Value,path)).Select(p=>p.Key).ToArray())_hiddenGames.Remove(key);
+            var dirKey = (!string.IsNullOrEmpty(path) && Directory.Exists(path)) ? PathKey(path) : null;
+            var dirPrefix = string.IsNullOrEmpty(dirKey) ? null : (dirKey.TrimEnd('\\', '/') + "\\");
+            var matched = _hiddenGames.Where(p =>
+            {
+                if (SamePath(p.Value, path)) return true;
+                if (dirPrefix == null || string.IsNullOrEmpty(p.Value)) return false;
+                var pk = PathKey(p.Value);
+                return pk != null && pk.StartsWith(dirPrefix, StringComparison.OrdinalIgnoreCase);
+            }).Select(p => p.Key).ToArray();
+            foreach (var key in matched)
+            {
+                _hiddenGames.Remove(key);
+                _hiddenGameNames.Remove(key);
+            }
+            if (matched.Length > 0) RefreshHiddenGamesButton();
+        }
+
+        static string InferHiddenSource(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return "Manual";
+            if (id.StartsWith("steam:", StringComparison.OrdinalIgnoreCase)) return "Steam";
+            if (id.StartsWith("epic:", StringComparison.OrdinalIgnoreCase)) return "Epic";
+            if (id.StartsWith("gog:", StringComparison.OrdinalIgnoreCase)) return "GOG";
+            if (id.StartsWith("xbox:", StringComparison.OrdinalIgnoreCase)) return "XBOX";
+            if (id.StartsWith("rtxremix:", StringComparison.OrdinalIgnoreCase)) return "RTX Remix";
+            return "Manual";
+        }
+
+        string HiddenGameDisplayName(string key, string location)
+        {
+            string saved;
+            if (!string.IsNullOrEmpty(key) && _hiddenGameNames.TryGetValue(key, out saved) && !string.IsNullOrWhiteSpace(saved))
+                return saved.Trim();
+            if (!string.IsNullOrEmpty(key) && key.StartsWith("xbox:", StringComparison.OrdinalIgnoreCase))
+            {
+                var locNorm = (location ?? "").Replace('/', '\\');
+                var marker = @"\XboxGames\";
+                var locIdx = locNorm.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+                if (locIdx >= 0)
+                {
+                    var rest = locNorm.Substring(locIdx + marker.Length).TrimStart('\\');
+                    var slash = rest.IndexOf('\\');
+                    var folder = slash >= 0 ? rest.Substring(0, slash) : rest;
+                    if (!string.IsNullOrWhiteSpace(folder)) return folder;
+                }
+                var raw = key.Substring(5).Trim().Replace('/', '\\');
+                var keyIdx = raw.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+                if (keyIdx >= 0)
+                {
+                    var rest = raw.Substring(keyIdx + marker.Length).TrimStart('\\');
+                    var slash = rest.IndexOf('\\');
+                    var folder = slash >= 0 ? rest.Substring(0, slash) : rest;
+                    if (!string.IsNullOrWhiteSpace(folder)) return folder;
+                }
+                var leaf = Path.GetFileName(raw.TrimEnd('\\'));
+                if (!string.IsNullOrWhiteSpace(leaf)) return leaf;
+            }
+            var norm = (location ?? "").TrimEnd('\\', '/');
+            if (!string.IsNullOrEmpty(norm))
+            {
+                try
+                {
+                    if (Directory.Exists(norm))
+                    {
+                        var dirName = Path.GetFileName(norm);
+                        return !string.IsNullOrWhiteSpace(dirName) ? dirName : norm;
+                    }
+                    var parent = Path.GetDirectoryName(norm);
+                    var parentName = string.IsNullOrEmpty(parent) ? null : Path.GetFileName(parent.TrimEnd('\\', '/'));
+                    if (!string.IsNullOrWhiteSpace(parentName) &&
+                        !new[] { "content", "bin", "x64", "x64_dx12", "win64", "wingdk", "binaries", "bin64" }.Contains(parentName.ToLowerInvariant()))
+                        return parentName;
+                    var stem = Path.GetFileNameWithoutExtension(norm);
+                    if (!string.IsNullOrWhiteSpace(stem)) return stem;
+                }
+                catch { }
+                return norm;
+            }
+            return key ?? "";
+        }
+
+        bool IsHiddenListBusy()
+        {
+            return _writeBusy || (_session != null && _session.IsRunning) || _folderScan != null;
+        }
+
+        static bool CanRestoreHiddenLocation(string location)
+        {
+            if (string.IsNullOrEmpty(location) || GamePaths.IsWindowsAppsPath(location)) return false;
+            try { return Directory.Exists(location) || GamePaths.CanUse(location); }
+            catch { return false; }
+        }
+
+        void RefreshHiddenGamesButton()
+        {
+            if (_hiddenGamesButton == null) return;
+            var count = _hiddenGames.Count(p => !IsOwnedArtifactPath(p.Value));
+            if (count == 0)
+            {
+                _hiddenGamesButton.Visibility = Visibility.Collapsed;
+                return;
+            }
+            _hiddenGamesButton.Visibility = Visibility.Visible;
+            _hiddenGamesButton.Content = L("已隐藏游戏 (" + count + ")", "Hidden games (" + count + ")");
+            _hiddenGamesButton.IsEnabled = !IsHiddenListBusy();
+        }
+
+        bool UnhideGame(string key)
+        {
+            if (IsHiddenListBusy() || string.IsNullOrEmpty(key) || !_hiddenGames.ContainsKey(key)) return false;
+            _hiddenGames.Remove(key);
+            _hiddenGameNames.Remove(key);
+            SaveSettings();
+            RefreshHiddenGamesButton();
+            if (_statusText != null)
+                SetStatus("已从隐藏列表移除，不再屏蔽；点击“刷新”可重新扫描。", "Removed from hidden list; click Refresh to scan it again.");
+            return true;
+        }
+
+        GameInfo TryRestoreHiddenEntry(string key)
+        {
+            if (IsHiddenListBusy() || string.IsNullOrEmpty(key)) return null;
+            string location;
+            if (!_hiddenGames.TryGetValue(key, out location)) return null;
+            if (string.IsNullOrEmpty(location) || GamePaths.IsWindowsAppsPath(location)) return null;
+
+            bool isDir = false;
+            bool isFile = false;
+            try
+            {
+                isDir = Directory.Exists(location);
+                isFile = !isDir && GamePaths.CanUse(location);
+            }
+            catch { return null; }
+            if (!isDir && !isFile) return null;
+
+            string normExe = null;
+            if (!isDir)
+            {
+                normExe = GamePaths.Normalize(location);
+                if (string.IsNullOrEmpty(normExe)) return null;
+            }
+
+            var name = HiddenGameDisplayName(key, location);
+            var source = InferHiddenSource(key);
+            _hiddenGames.Remove(key);
+            _hiddenGameNames.Remove(key);
+
+            var restored = new GameInfo
+            {
+                Id = key,
+                Name = name,
+                Source = source
+            };
+            if (isDir)
+            {
+                restored.Root = PathKey(location);
+                restored.Exe = null;
+                restored.ExeOverride = false;
+            }
+            else
+            {
+                restored.Exe = normExe;
+                try { restored.Root = Path.GetDirectoryName(normExe); } catch { }
+                restored.ExeOverride = string.Equals(source, "Manual", StringComparison.OrdinalIgnoreCase);
+            }
+            if (string.Equals(source, "RTX Remix", StringComparison.OrdinalIgnoreCase) && PeProbe.IsRtxRemixMinecraftExe(restored.Exe))
+                restored.TargetKind = "rtx-remix-mc";
+            try { restored.Installed = !string.IsNullOrEmpty(restored.Exe) && IsDirectoryInstalled(Path.GetDirectoryName(restored.Exe)); }
+            catch { restored.Installed = false; }
+
+            var existing = _allGames.Find(g => SameLibraryGame(g, restored));
+            var target = existing ?? restored;
+            if (existing == null) _allGames.Add(restored);
+            return target;
+        }
+
+        GameInfo RestoreHiddenGame(string key)
+        {
+            var target = TryRestoreHiddenEntry(key);
+            if (target == null) return null;
+
+            SaveSettings();
+            SaveLibraryCache();
+            RefreshHiddenGamesButton();
+            RefreshGameListView();
+            SelectGame(target);
+            RecheckPackageComparison(target);
+            if (_statusText != null)
+                SetStatus("已恢复游戏：" + target.DisplayName, "Restored game: " + target.DisplayName);
+            return target;
+        }
+
+        void ShowHiddenGamesDialog()
+        {
+            if (IsHiddenListBusy()) return;
+            var dialog = CreateHiddenGamesDialog();
+            dialog.ShowDialog();
+            RefreshHiddenGamesButton();
+        }
+
+        Window CreateHiddenGamesDialog()
+        {
+            var dialog = DialogTheme.Create(_window, L("已隐藏游戏", "Hidden games"), 680);
+            var panel = new StackPanel { Margin = new Thickness(22) };
+            panel.Children.Add(new TextBlock
+            {
+                Text = L(
+                    "已隐藏的游戏不会被“刷新游戏库”自动重新扫入。可对每项单独操作：“恢复”会立即放回游戏列表；“移除”仅解除屏蔽，下次刷新游戏库可重新扫描。",
+                    "Hidden games are skipped by library scans. Act on each item individually: Restore puts it back in the list immediately; Remove clears the block so the next library refresh can scan it again."),
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = LauncherTheme.Brush("ThemeMuted"),
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 0, 14)
+            });
+
+            var listPanel = new StackPanel();
+            var scroll = new ScrollViewer
+            {
+                Content = listPanel,
+                MaxHeight = 360,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+            panel.Children.Add(scroll);
+
+            Action populate = null;
+            populate = () =>
+            {
+                listPanel.Children.Clear();
+                var entries = _hiddenGames
+                    .Where(p => !IsOwnedArtifactPath(p.Value))
+                    .Select(p => new { Key = p.Key, Location = p.Value ?? "", Name = HiddenGameDisplayName(p.Key, p.Value), Source = InferHiddenSource(p.Key) })
+                    .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (entries.Count == 0)
+                {
+                    listPanel.Children.Add(new TextBlock
+                    {
+                        Text = L("当前没有已隐藏的游戏。", "No hidden games."),
+                        Foreground = LauncherTheme.Brush("ThemeMuted"),
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        Margin = new Thickness(0, 28, 0, 28)
+                    });
+                    return;
+                }
+
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    var entry = entries[i];
+                    var key = entry.Key;
+                    var loc = entry.Location;
+                    bool isWinApps = !string.IsNullOrEmpty(loc) && GamePaths.IsWindowsAppsPath(loc);
+                    bool exists = CanRestoreHiddenLocation(loc);
+
+                    var card = new Border
+                    {
+                        Background = LauncherTheme.Brush("ThemeSubtle"),
+                        BorderBrush = LauncherTheme.Brush("ThemeBorder"),
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(6),
+                        Padding = new Thickness(12, 10, 12, 10),
+                        Margin = new Thickness(0, 0, 0, i == entries.Count - 1 ? 0 : 8)
+                    };
+                    var dock = new DockPanel { LastChildFill = true };
+
+                    var actions = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(12, 0, 0, 0)
+                    };
+                    DockPanel.SetDock(actions, Dock.Right);
+
+                    var removeBtn = new Button
+                    {
+                        Content = L("移除", "Remove"),
+                        MinWidth = 68,
+                        Height = 28,
+                        Padding = new Thickness(10, 0, 10, 0),
+                        ToolTip = L("解除隐藏屏蔽，下次刷新游戏库可重新扫描", "Clear hidden block so the next library refresh can scan it again")
+                    };
+                    removeBtn.Click += delegate
+                    {
+                        UnhideGame(key);
+                        populate();
+                    };
+
+                    var restoreBtn = new Button
+                    {
+                        Content = L("恢复", "Restore"),
+                        MinWidth = 68,
+                        Height = 28,
+                        Padding = new Thickness(10, 0, 10, 0),
+                        Margin = new Thickness(8, 0, 0, 0),
+                        IsEnabled = exists,
+                        ToolTip = exists
+                            ? L("立即恢复到游戏列表", "Restore to the game list immediately")
+                            : isWinApps
+                                ? L("WindowsApps 受保护路径不可恢复；请点“移除”解除屏蔽", "Protected WindowsApps paths cannot be restored; click Remove to clear the block")
+                                : L("原路径已不存在；请点“移除”解除屏蔽后刷新游戏库", "Original path no longer exists; click Remove to unblock and refresh the library")
+                    };
+                    restoreBtn.Click += delegate
+                    {
+                        RestoreHiddenGame(key);
+                        populate();
+                    };
+
+                    actions.Children.Add(removeBtn);
+                    actions.Children.Add(restoreBtn);
+                    dock.Children.Add(actions);
+
+                    var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                    var titleRow = new Grid();
+                    titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    var nameText = new TextBlock
+                    {
+                        Text = entry.Name,
+                        ToolTip = entry.Name,
+                        Foreground = LauncherTheme.Brush("ThemeInk"),
+                        FontWeight = FontWeights.SemiBold,
+                        FontSize = 13,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    Grid.SetColumn(nameText, 0);
+                    titleRow.Children.Add(nameText);
+                    var sourceBadge = new Border
+                    {
+                        Background = LauncherTheme.Brush("ThemeCardBg"),
+                        BorderBrush = LauncherTheme.Brush("ThemeBorder"),
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(4),
+                        Padding = new Thickness(6, 1, 6, 1),
+                        Margin = new Thickness(8, 0, 0, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Child = new TextBlock
+                        {
+                            Text = entry.Source,
+                            FontSize = 10.5,
+                            Foreground = LauncherTheme.Brush("ThemeMuted")
+                        }
+                    };
+                    Grid.SetColumn(sourceBadge, 1);
+                    titleRow.Children.Add(sourceBadge);
+                    info.Children.Add(titleRow);
+                    info.Children.Add(new TextBlock
+                    {
+                        Text = loc,
+                        Foreground = LauncherTheme.Brush("ThemeMuted"),
+                        FontSize = 11.5,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 4, 0, 0)
+                    });
+                    dock.Children.Add(info);
+
+                    card.Child = dock;
+                    listPanel.Children.Add(card);
+                }
+            };
+            populate();
+
+            var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            footer.Children.Add(new Button
+            {
+                Content = L("关闭", "Close"),
+                MinWidth = 84,
+                Height = 30,
+                IsCancel = true
+            });
+            panel.Children.Add(footer);
+            DialogTheme.SetContent(dialog, panel);
+            return dialog;
         }
         void AddFolder()
         {
@@ -409,7 +787,7 @@ namespace OptScalerNR.Launcher
                             game.Exe = normExe;
                             game.ExeOverride = true;
                             game.Installed = IsDirectoryInstalled(Path.GetDirectoryName(normExe));
-                            if (!string.IsNullOrEmpty(game.Id)) _hiddenGames.Remove(game.Id);
+                            if (!string.IsNullOrEmpty(game.Id)) { _hiddenGames.Remove(game.Id); _hiddenGameNames.Remove(game.Id); RefreshHiddenGamesButton(); }
                             SaveSettings();
                             SaveLibraryCache();
                             RecheckPackageComparison(game);
@@ -506,7 +884,7 @@ namespace OptScalerNR.Launcher
                 if (string.IsNullOrEmpty(game.Root)) game.Root = rootDir;
                 if (string.IsNullOrEmpty(game.Name)) game.Name = displayName;
                 game.TargetKind = "rtx-remix-mc";
-                if (!string.IsNullOrEmpty(game.Id)) _hiddenGames.Remove(game.Id);
+                if (!string.IsNullOrEmpty(game.Id)) { _hiddenGames.Remove(game.Id); _hiddenGameNames.Remove(game.Id); RefreshHiddenGamesButton(); }
             }
             game.ExeOverride = true;
             game.Installed = IsDirectoryInstalled(sdkFull);
@@ -546,7 +924,7 @@ namespace OptScalerNR.Launcher
             var normalDir=Path.GetDirectoryName(normal);
             game.Installed=File.Exists(Path.Combine(normalDir,"amd-presr-install.txt"))||!string.IsNullOrEmpty(PeProbe.DetectInstalledMode(normalDir));
             RestoreHiddenPath(normal);
-            if(!string.IsNullOrEmpty(game.Id))_hiddenGames.Remove(game.Id);
+            if(!string.IsNullOrEmpty(game.Id)){_hiddenGames.Remove(game.Id);_hiddenGameNames.Remove(game.Id);RefreshHiddenGamesButton();}
             // Keep the existing ID, including legacy custom IDs, and every display override.
             SaveSettings();SaveLibraryCache();RefreshGameListView();SelectGame(game);
         }
