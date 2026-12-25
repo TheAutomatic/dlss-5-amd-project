@@ -23,9 +23,9 @@
   },
   "optipatcher": {
     "version": "v0.42-rolling",
-    "updated": "2026-12-24",
+    "updated": "2026-12-25",
     "url": "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi",
-    "sha256": "eb8f742de819ed031e3a89b166d15b53cbc6b07d9c79bd938e8b498b33564c4c",
+    "sha256": "a3771eb758327838d766ed293e39380178091e4d5a9a57a3505fe9ca33450082",
     "minLauncherVersion": "2.1.1-alpha4"
   },
   "launcherOverrides": {
