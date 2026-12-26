@@ -1130,11 +1130,50 @@ if ($isCustomCameraFilters) {
     }
 }
 
+# --- 5. Resolve AmdSpoofing.asi (pinned SHA-256) ---
+$amdSpoofingOut = Join-RelPath $upstreamCache 'amdspoofing/OptiScaler/plugins/AmdSpoofing.asi'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $amdSpoofingOut) | Out-Null
+$amdSpoofingExpected = [string]$pins.amdSpoofing.pinnedSha256
+if (-not $amdSpoofingExpected -or $amdSpoofingExpected.Length -ne 64) {
+    throw 'upstream-pins.json missing valid amdSpoofing.pinnedSha256.'
+}
+$amdSpoofingCache = Join-Path $downloadsDir $pins.amdSpoofing.fileName
+$amdSpoofingResolved = $null
+foreach ($cand in @(
+    $(if ($UpstreamDir) { Join-Path $UpstreamDir $pins.amdSpoofing.fileName } else { '' }),
+    $amdSpoofingCache
+)) {
+    if ($cand -and (Test-Pe64Amd64 -Path $cand -MinBytes 4096 -MaxBytes 20971520) -and ((Get-Sha256Hex $cand) -eq $amdSpoofingExpected.ToLowerInvariant())) {
+        $amdSpoofingResolved = $cand
+        Write-Host "Reusing verified AmdSpoofing.asi: $cand" -ForegroundColor Green
+        break
+    }
+}
+if (-not $amdSpoofingResolved) {
+    $tmp = "$amdSpoofingCache.tmp-$([guid]::NewGuid().ToString('N'))"
+    try {
+        Download-FileWithFallback -Url $pins.amdSpoofing.url -Dest $tmp
+        Assert-PeBinary -Path $tmp -MinBytes 4096 -MaxBytes 20971520
+        $actualSha = Get-Sha256Hex $tmp
+        if ($actualSha -ne $amdSpoofingExpected.ToLowerInvariant()) {
+            throw "SHA-256 mismatch for AmdSpoofing.asi: expected $($amdSpoofingExpected.ToLowerInvariant()), got $actualSha"
+        }
+        Move-Item -LiteralPath $tmp -Destination $amdSpoofingCache -Force
+        $amdSpoofingResolved = $amdSpoofingCache
+        Write-Host "Downloaded verified AmdSpoofing.asi -> $amdSpoofingCache" -ForegroundColor Green
+    } catch {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        throw
+    }
+}
+Copy-Item -LiteralPath $amdSpoofingResolved -Destination $amdSpoofingOut -Force
+
 return @{
     DlssnrDir        = $dlssnrDir
     OpenRrDir        = $openRrDir
     OpenSrDir        = $openSrDir
     CameraFiltersDir = $cameraFiltersDir
     OptiPatcherAsi   = $optiPatcherOut
+    AmdSpoofingAsi   = $amdSpoofingOut
     RtxRemixMcDir    = $rtxRemixMcDir
 }

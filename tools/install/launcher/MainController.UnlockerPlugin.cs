@@ -9,13 +9,17 @@ namespace OptScalerNR.Launcher
 {
     public sealed partial class MainController
     {
-        Button _unlockerImportButton, _openPluginsFolderButton, _rtProbeToggleButton;
+        const string AmdSpoofingFileName = "AmdSpoofing.asi";
+        const string AmdSpoofingReleaseUrl = "https://github.com/Overclockers/OptiScaler-Releases/releases/tag/amd_spoofing_enhance_0.0.1";
+        Button _unlockerImportButton, _openPluginsFolderButton, _rtProbeToggleButton, _wwmSpoofPluginButton;
         TextBlock _rtProbeGameLabel;
 
         void InitUnlockerPlugin()
         {
             _unlockerImportButton = _window.FindName("UnlockerImportButton") as Button;
             if (_unlockerImportButton != null) _unlockerImportButton.Click += delegate { ImportUnlockerPlugin(); };
+            _wwmSpoofPluginButton = _window.FindName("WwmSpoofPluginButton") as Button;
+            if (_wwmSpoofPluginButton != null) _wwmSpoofPluginButton.Click += delegate { ToggleWwmSpoofPlugin(); };
             _openPluginsFolderButton = _window.FindName("OpenPluginsFolderButton") as Button;
             if (_openPluginsFolderButton != null) _openPluginsFolderButton.Click += delegate { OpenPluginsFolder(); };
             _rtProbeToggleButton = _window.FindName("RtProbeToggleButton") as Button;
@@ -36,6 +40,7 @@ namespace OptScalerNR.Launcher
                 _unlockerImportButton.ToolTip = L("可选 MFGUnlocker.asi、XeFGUnlock.asi 或对应 .dll（.dll 会改名为 .asi 复制）", "Pick MFGUnlocker.asi, XeFGUnlock.asi or their .dll (a .dll is copied renamed to .asi).");
             }
             if (_openPluginsFolderButton != null) _openPluginsFolderButton.Content = L("打开插件文件夹", "Open plugins folder");
+            RefreshWwmSpoofPluginButton(CaptureIniGame());
             RefreshRtProbeButtonLabel(CaptureIniGame());
         }
 
@@ -126,6 +131,59 @@ namespace OptScalerNR.Launcher
             return TryGetCachedAsiInfo(game, out enabled, out destDir) && enabled;
         }
 
+        static bool IsWwmGame(GameInfo game)
+        {
+            return game != null && string.Equals(BuiltInAsiPresets.DetectCategory(game), "wwm", StringComparison.OrdinalIgnoreCase);
+        }
+
+        bool IsWwmIniGame(IniGameIdentity game)
+        {
+            if (game == null) return false;
+            if (_selectedGame != null && !string.IsNullOrEmpty(_selectedGame.Exe) &&
+                SamePath(Path.GetDirectoryName(_selectedGame.Exe), game.Directory) && IsWwmGame(_selectedGame))
+                return true;
+            return string.Equals(BuiltInAsiPresets.DetectCategory("", game.Directory, game.Directory, game.Name), "wwm", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static string FindAmdSpoofingSourcePath(string packageRoot)
+        {
+            if (string.IsNullOrWhiteSpace(packageRoot)) return "";
+            foreach (var rel in new[]
+            {
+                Path.Combine("OptiScaler", "plugins", AmdSpoofingFileName),
+                Path.Combine("plugins", AmdSpoofingFileName),
+                AmdSpoofingFileName
+            })
+            {
+                var cand = Path.Combine(packageRoot, rel);
+                if (File.Exists(cand)) return cand;
+            }
+            return "";
+        }
+
+        void RefreshWwmSpoofPluginButton(IniGameIdentity game)
+        {
+            if (_wwmSpoofPluginButton == null) return;
+            bool optiInstalled = game != null && Directory.Exists(Path.Combine(game.Directory, "OptiScaler"));
+            bool show = optiInstalled && IsWwmIniGame(game);
+            _wwmSpoofPluginButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            _wwmSpoofPluginButton.IsEnabled = show && !IniBusy();
+            if (!show) return;
+            bool installed = false;
+            string destDir;
+            bool asiEnabled;
+            if (TryGetCachedAsiInfo(game, out asiEnabled, out destDir) && !string.IsNullOrEmpty(destDir))
+                installed = File.Exists(Path.Combine(destDir, AmdSpoofingFileName));
+            else
+                installed = File.Exists(Path.Combine(UnlockerPlugin.DestinationDirectory(game.Directory, UnlockerPlugin.ReadIni(Path.Combine(game.Directory, "OptiScaler.ini"))), AmdSpoofingFileName));
+            _wwmSpoofPluginButton.Content = installed
+                ? L("移除燕云 DLSS 扩展插件", "Remove WWM DLSS plugin")
+                : L("启用燕云 DLSS 扩展插件", "Enable WWM DLSS plugin");
+            _wwmSpoofPluginButton.ToolTip = L(
+                "AmdSpoofing.asi（不保证是否存在反作弊影响，请自行决定是否使用）\n" + AmdSpoofingReleaseUrl,
+                "AmdSpoofing.asi (anti-cheat impact is not guaranteed; use at your own discretion)\n" + AmdSpoofingReleaseUrl);
+        }
+
         void RefreshUnlockerPlugin()
         {
             var game = CaptureIniGame();
@@ -134,6 +192,7 @@ namespace OptScalerNR.Launcher
                 _unlockerImportButton.Visibility = CanShowUnlockerPlugin(game) ? Visibility.Visible : Visibility.Collapsed;
                 _unlockerImportButton.IsEnabled = !IniBusy();
             }
+            RefreshWwmSpoofPluginButton(game);
             if (_openPluginsFolderButton != null)
             {
                 bool installed = game != null && Directory.Exists(Path.Combine(game.Directory, "OptiScaler"));
@@ -418,6 +477,123 @@ namespace OptScalerNR.Launcher
                 RefreshProfileActions();
                 RefreshUnlockerPlugin();
                 RefreshRedRtCard();
+                if (changed && comparisonGame != null) RecheckPackageComparison(comparisonGame);
+            }
+        }
+
+        void ToggleWwmSpoofPlugin()
+        {
+            var game = CaptureIniGame();
+            if (!CanUseIniGame(game)) { AppendLog("wwm-spoof: " + _iniStatus); return; }
+            if (!IsWwmIniGame(game) || !Directory.Exists(Path.Combine(game.Directory, "OptiScaler")))
+            {
+                UnlockerStatus(L("请先选择已安装 OptiScaler 的《燕云十六声 / Where Winds Meet》。", "Select a Where Winds Meet installation with OptiScaler first."));
+                return;
+            }
+            var executable = _selectedGame != null ? _selectedGame.Exe : "";
+            var comparisonGame = _selectedGame;
+            var iniPath = Path.Combine(game.Directory, "OptiScaler.ini");
+            var destDir = UnlockerPlugin.DestinationDirectory(game.Directory, UnlockerPlugin.ReadIni(iniPath));
+            var destPath = Path.Combine(destDir, AmdSpoofingFileName);
+            var removing = File.Exists(destPath);
+            if (RefuseRunningUnlockerGame(executable)) return;
+
+            string sourcePath = "";
+            if (!removing)
+            {
+                var prompt = L(
+                    "是否为《燕云十六声 / Where Winds Meet》提供额外的 DLSS 支持（安装 AmdSpoofing.asi）？\n\n不保证是否存在反作弊影响，请自行决定是否使用。",
+                    "Provide extra DLSS support for Where Winds Meet (install AmdSpoofing.asi)?\n\nAnti-cheat impact is not guaranteed; use at your own discretion.");
+                if (DialogTheme.Show(_window, prompt, _window.Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    return;
+
+                sourcePath = FindAmdSpoofingSourcePath(_packageRoot);
+                if (string.IsNullOrEmpty(sourcePath))
+                {
+                    var picker = new OpenFileDialog
+                    {
+                        Title = L("选择 AmdSpoofing.asi 插件文件", "Select AmdSpoofing.asi"),
+                        Filter = "AmdSpoofing plugin (AmdSpoofing.asi;*.asi;*.dll)|AmdSpoofing.asi;*.asi;*.dll",
+                        CheckFileExists = true,
+                        RestoreDirectory = true
+                    };
+                    if (picker.ShowDialog(_window) != true)
+                    {
+                        UnlockerStatus(L("当前安装包未包含 AmdSpoofing.asi，已取消。发布页：", "AmdSpoofing.asi is not bundled in this package. Cancelled. Release: ") + AmdSpoofingReleaseUrl);
+                        return;
+                    }
+                    sourcePath = picker.FileName;
+                }
+            }
+
+            if (!CanUseIniGame(game)) { AppendLog("wwm-spoof: " + _iniStatus); return; }
+            bool locked = false;
+            bool busy = false;
+            bool changed = false;
+            try
+            {
+                if (!removing) UnlockerPlugin.ValidatePe(sourcePath);
+                if (RefuseRunningUnlockerGame(executable)) return;
+                locked = TryLockTarget(game.Directory);
+                if (!locked) { UnlockerStatus(L("游戏文件夹已被另一个启动器锁定。", "The game folder is locked by another launcher.")); return; }
+                SetBusy(true, "wwm-spoof"); busy = true;
+
+                iniPath = Path.Combine(game.Directory, "OptiScaler.ini");
+                destDir = UnlockerPlugin.DestinationDirectory(game.Directory, UnlockerPlugin.ReadIni(iniPath));
+                destPath = Path.Combine(destDir, AmdSpoofingFileName);
+
+                if (removing)
+                {
+                    if (File.Exists(destPath)) File.Delete(destPath);
+                    changed = true;
+                    UnlockerStatus(L("已移除 AmdSpoofing.asi：", "Removed AmdSpoofing.asi: ") + destPath);
+                }
+                else
+                {
+                    bool pluginCopied = false;
+                    bool iniUpdated = false;
+                    string iniBackup = "";
+                    var exists = File.Exists(destPath);
+                    if (!exists || !UnlockerPlugin.Identical(sourcePath, destPath))
+                    {
+                        UnlockerPlugin.CopyAtomic(sourcePath, destPath, exists);
+                        pluginCopied = true;
+                    }
+                    var value = UnlockerPlugin.LoadAsiValue(UnlockerPlugin.ReadIni(iniPath));
+                    var enableAsi = value.Length == 0 || string.Equals(value, "auto", StringComparison.OrdinalIgnoreCase);
+                    if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase))
+                        enableAsi = DialogTheme.Show(_window, L("游戏 INI 明确关闭了 LoadAsiPlugins。要启用 ASI 插件加载吗？", "The game INI explicitly disables LoadAsiPlugins. Enable ASI plugin loading?"), L("启用 ASI 加载？", "Enable ASI loading?"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+                    if (enableAsi)
+                    {
+                        iniBackup = UnlockerPlugin.EnableAsi(iniPath);
+                        iniUpdated = true;
+                    }
+                    changed = pluginCopied || iniUpdated;
+                    var msg = (pluginCopied
+                        ? L("已安装 AmdSpoofing.asi：", "Installed AmdSpoofing.asi: ")
+                        : L("AmdSpoofing.asi 已是最新：", "AmdSpoofing.asi up to date: ")) + destPath;
+                    if (iniUpdated)
+                    {
+                        msg += "\n" + L("已启用 LoadAsiPlugins。", "LoadAsiPlugins enabled.");
+                        if (iniBackup.Length > 0) msg += " " + L("INI 备份：", "INI backup: ") + iniBackup;
+                    }
+                    else if (!string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+                    {
+                        msg += "\n" + L("注意：LoadAsiPlugins 未启用，游戏启动时不会加载插件。", "Note: LoadAsiPlugins is not enabled; plugin will not load until enabled.");
+                    }
+                    UnlockerStatus(msg);
+                }
+            }
+            catch (Exception ex)
+            {
+                UnlockerStatus(L("AmdSpoofing.asi 操作失败：", "AmdSpoofing.asi update failed: ") + ex.Message);
+            }
+            finally
+            {
+                if (locked) ReleaseLock();
+                if (busy) { SetBusy(false, ""); UpdatePrimaryButtonState(); }
+                RefreshProfileActions();
+                RefreshUnlockerPlugin();
                 if (changed && comparisonGame != null) RecheckPackageComparison(comparisonGame);
             }
         }

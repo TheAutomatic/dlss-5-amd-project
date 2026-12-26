@@ -643,6 +643,7 @@ static class LauncherSmoke
             CheckGameBitness(args[1]);
             CheckHardwareSelection();
             CheckCommunityLinks();
+            CheckWwmSpoofAndOverrides(asm, args[1]);
             CheckCommunityPresets(asm);
             CheckUeBootstrapperAndTriage(args[1]);
             CheckUpdatesCenter();
@@ -2039,8 +2040,8 @@ static class LauncherSmoke
 
     static void CheckCommunityLinks()
     {
-        var names = new[] { "GithubButton", "MochizukiAuthorButton", "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "BilibiliButton" };
-        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OtterRR", "https://github.com/TheAutomatic/OpenSR", "https://github.com/D-PhoebeFOX/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088" };
+        var names = new[] { "GithubButton", "MochizukiAuthorButton", "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "BilibiliButton", "OverclockersButton" };
+        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OtterRR", "https://github.com/TheAutomatic/OpenSR", "https://github.com/D-PhoebeFOX/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088", "https://github.com/Overclockers" };
         var panel = (Panel)VisualTreeHelper.GetParent((Button)Find(names[0]));
         Check(panel.Children.Count == names.Length && _window.FindName("OpenRrAuthorButton") == null, "community links replace the old OpenRR button");
         for (int i = 0; i < names.Length; i++) {
@@ -2061,6 +2062,118 @@ static class LauncherSmoke
         ((Button)Find("SettingsTab")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(150);
         Shot("community-links-light-zh", false);
         ((Button)Find("SettingsCloseButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
+    static void CheckWwmSpoofAndOverrides(Assembly asm, string settingsRoot)
+    {
+        using (var stream = asm.GetManifestResourceStream("OptScalerNR.Launcher.launcher-overrides.json"))
+        {
+            Check(stream != null, "embedded launcher-overrides.json resource present");
+            if (stream != null)
+            {
+                using (var reader = new StreamReader(stream, System.Text.Encoding.UTF8))
+                {
+                    var raw = reader.ReadToEnd();
+                    Check(raw.Contains("\"yysls.exe\"") && raw.Contains("\"wwm.exe\""),
+                        "embedded openRrVulkanAutoExes contains yysls.exe and wwm.exe");
+                }
+            }
+        }
+
+        var ctrlType = _controller.GetType();
+        var gameType = asm.GetType("OptScalerNR.Launcher.GameInfo", true);
+        var isWwm = ctrlType.GetMethod("IsWwmGame", BindingFlags.Static | BindingFlags.NonPublic);
+        var findAmdSpoof = ctrlType.GetMethod("FindAmdSpoofingSourcePath", BindingFlags.Static | BindingFlags.NonPublic);
+        Check(isWwm != null && findAmdSpoof != null, "WWM helper methods reflected");
+        if (isWwm == null || findAmdSpoof == null) return;
+
+        var tempRoot = Path.Combine(Path.GetFullPath(settingsRoot), "wwm-smoke-" + Guid.NewGuid().ToString("N"));
+        var cnDir = Path.Combine(tempRoot, "cn");
+        var glDir = Path.Combine(tempRoot, "gl");
+        var otherDir = Path.Combine(tempRoot, "other");
+        var pkgEmpty = Path.Combine(tempRoot, "pkg-empty");
+        var pkgWithPlugin = Path.Combine(tempRoot, "pkg-full");
+        Directory.CreateDirectory(cnDir);
+        Directory.CreateDirectory(glDir);
+        Directory.CreateDirectory(otherDir);
+        Directory.CreateDirectory(pkgEmpty);
+        Directory.CreateDirectory(Path.Combine(pkgWithPlugin, "OptiScaler", "plugins"));
+        File.WriteAllBytes(Path.Combine(cnDir, "yysls.exe"), new byte[] { 0x4D, 0x5A });
+        File.WriteAllBytes(Path.Combine(glDir, "wwm.exe"), new byte[] { 0x4D, 0x5A });
+        File.WriteAllBytes(Path.Combine(otherDir, "Cyberpunk2077.exe"), new byte[] { 0x4D, 0x5A });
+        File.WriteAllBytes(Path.Combine(pkgWithPlugin, "OptiScaler", "plugins", "AmdSpoofing.asi"), new byte[] { 0x4D, 0x5A });
+
+        Func<string, string, string, object> makeGame = delegate(string id, string name, string exe) {
+            var g = Activator.CreateInstance(gameType);
+            gameType.GetField("Id").SetValue(g, id);
+            gameType.GetField("Name").SetValue(g, name);
+            gameType.GetField("Exe").SetValue(g, exe);
+            gameType.GetField("Root").SetValue(g, Path.GetDirectoryName(exe));
+            return g;
+        };
+
+        var gCn = makeGame("smoke:wwm-cn", "燕云十六声", Path.Combine(cnDir, "yysls.exe"));
+        var gGl = makeGame("smoke:wwm-gl", "Where Winds Meet", Path.Combine(glDir, "wwm.exe"));
+        var gOther = makeGame("smoke:other", "Cyberpunk 2077", Path.Combine(otherDir, "Cyberpunk2077.exe"));
+
+        Check((bool)isWwm.Invoke(null, new object[] { gCn }), "IsWwmGame matches CN yysls.exe");
+        Check((bool)isWwm.Invoke(null, new object[] { gGl }), "IsWwmGame matches Global wwm.exe");
+        Check(!(bool)isWwm.Invoke(null, new object[] { gOther }), "IsWwmGame rejects Cyberpunk2077.exe");
+        Check((string)findAmdSpoof.Invoke(null, new object[] { pkgEmpty }) == "", "FindAmdSpoofingSourcePath returns empty when missing");
+        var foundPath = (string)findAmdSpoof.Invoke(null, new object[] { pkgWithPlugin });
+        Check(foundPath.EndsWith(Path.Combine("OptiScaler", "plugins", "AmdSpoofing.asi"), StringComparison.OrdinalIgnoreCase),
+            "FindAmdSpoofingSourcePath resolves OptiScaler\\plugins\\AmdSpoofing.asi: " + foundPath);
+
+        var selectedField = ctrlType.GetField("_selectedGame", BindingFlags.Instance | BindingFlags.NonPublic);
+        var prevSelected = selectedField.GetValue(_controller);
+        var prevLang = (string)Member(_controller, "_language");
+        var wwmBtn = (Button)Find("WwmSpoofPluginButton");
+        Check(wwmBtn != null, "WwmSpoofPluginButton exists in MainWindow.xaml");
+        try {
+            // Non-WWM with OptiScaler installed stays hidden.
+            Directory.CreateDirectory(Path.Combine(otherDir, "OptiScaler", "plugins"));
+            File.WriteAllText(Path.Combine(otherDir, "OptiScaler.ini"), "[Plugins]\r\nLoadAsiPlugins=true\r\n");
+            selectedField.SetValue(_controller, gOther);
+            Call("RefreshUnlockerPlugin");
+            Check(wwmBtn.Visibility == Visibility.Collapsed, "WwmSpoofPluginButton hidden for non-WWM game");
+
+            // CN yysls.exe without OptiScaler stays hidden.
+            selectedField.SetValue(_controller, gCn);
+            Call("RefreshUnlockerPlugin");
+            Check(wwmBtn.Visibility == Visibility.Collapsed, "WwmSpoofPluginButton hidden when OptiScaler not installed");
+
+            // CN yysls.exe with OptiScaler installed and AmdSpoofing.asi absent -> Enable label.
+            Directory.CreateDirectory(Path.Combine(cnDir, "OptiScaler", "plugins"));
+            File.WriteAllText(Path.Combine(cnDir, "OptiScaler.ini"), "[Plugins]\r\nLoadAsiPlugins=true\r\n");
+            Invoke("SetLanguage", "zh");
+            Call("RefreshUnlockerPlugin");
+            Check(wwmBtn.Visibility == Visibility.Visible, "WwmSpoofPluginButton visible for CN yysls.exe with OptiScaler");
+            Check((string)wwmBtn.Content == "启用燕云 DLSS 扩展插件", "WwmSpoofPluginButton ZH enable label: " + wwmBtn.Content);
+            Invoke("SetLanguage", "en");
+            Call("RefreshUnlockerPlugin");
+            Check((string)wwmBtn.Content == "Enable WWM DLSS plugin", "WwmSpoofPluginButton EN enable label: " + wwmBtn.Content);
+
+            // CN yysls.exe with AmdSpoofing.asi present -> Remove label.
+            File.WriteAllBytes(Path.Combine(cnDir, "OptiScaler", "plugins", "AmdSpoofing.asi"), new byte[] { 0x4D, 0x5A });
+            Invoke("SetLanguage", "zh");
+            Call("RefreshUnlockerPlugin");
+            Check((string)wwmBtn.Content == "移除燕云 DLSS 扩展插件", "WwmSpoofPluginButton ZH remove label: " + wwmBtn.Content);
+            Invoke("SetLanguage", "en");
+            Call("RefreshUnlockerPlugin");
+            Check((string)wwmBtn.Content == "Remove WWM DLSS plugin", "WwmSpoofPluginButton EN remove label: " + wwmBtn.Content);
+
+            // Global wwm.exe with OptiScaler installed -> visible.
+            Directory.CreateDirectory(Path.Combine(glDir, "OptiScaler", "plugins"));
+            File.WriteAllText(Path.Combine(glDir, "OptiScaler.ini"), "[Plugins]\r\nLoadAsiPlugins=true\r\n");
+            selectedField.SetValue(_controller, gGl);
+            Call("RefreshUnlockerPlugin");
+            Check(wwmBtn.Visibility == Visibility.Visible, "WwmSpoofPluginButton visible for Global wwm.exe with OptiScaler");
+        } finally {
+            selectedField.SetValue(_controller, prevSelected);
+            Invoke("SetLanguage", prevLang ?? "zh");
+            Call("RefreshUnlockerPlugin");
+            try { Directory.Delete(tempRoot, true); } catch { }
+        }
     }
 
     static void CheckOpenRrFullSpoofOverrides(Assembly asm, string settingsRoot)

@@ -169,7 +169,7 @@ put_tree() {
         rel="${f#"$src"/}"
         if [[ "$dst_rel" == "OptiScaler" ]]; then
             case "$rel" in
-                plugins/dlssnr-amd.asi|plugins/OtterRR.asi|plugins/openrr-amd.asi|plugins/openrr.asi|plugins/openrr-ngx-host.dll|plugins/OptiPatcher.asi) continue;;
+                plugins/dlssnr-amd.asi|plugins/OtterRR.asi|plugins/openrr-amd.asi|plugins/openrr.asi|plugins/openrr-ngx-host.dll|plugins/OptiPatcher.asi|plugins/opensr-amd.asi|plugins/CameraFilters.asi|plugins/AmdSpoofing.asi) continue;;
             esac
         elif [[ "$dst_rel" == "OtterRR" || "$dst_rel" == "openrr-amd" ]]; then
             case "$rel" in
@@ -650,24 +650,56 @@ elif [[ "$want_optipatcher" == "on" && -f "$here/plugins/OptiPatcher.asi" ]]; th
 fi
 
 # Update OptiScaler.ini in-place
-python3 - "$game/OptiScaler.ini" "$want_nr" "$want_openrr" "$openrr_spoof" "$prior_openrr_installed" <<'PY'
-import re, sys
-path, want_nr, want_openrr, mode, prior = sys.argv[1:6]
+python3 - "$game/OptiScaler.ini" "$want_nr" "$want_openrr" "$openrr_spoof" "$prior_openrr_installed" "$game" "$here" <<'PY'
+import json, os, re, sys
+path, want_nr, want_openrr, mode, prior, game_dir, here = sys.argv[1:8]
 raw = open(path, "rb").read().decode("utf-8", errors="surrogateescape")
 nl = "\r\n" if "\r\n" in raw else "\n"
 lines = raw.split(nl)
 wanted = {("Plugins", "LoadAsiPlugins"): "true", ("Log", "LogToFile"): "true", ("Log", "LogLevel"): "2"}
 if want_nr == "on": wanted[("Menu", "FGShortcutKey")] = "-1"
-# OpenRR's policy choice authorizes these keys; auto keeps Dxgi=auto (CheckQuirks/OptiPatcher) while Vulkan stays true;
-# disabling OpenRR hands all spoofing keys back to OptiScaler (auto).
+auto_only_wanted = {("Log", "LogAsync"): "true", ("Log", "LogAsyncThreads"): "1"}
+vulkan_auto_exempt = False
+if want_openrr == "on" and mode != "full":
+    vk_exes = ["TheGreatCircle.exe", "DOOMTheDarkAges.exe", "yysls.exe", "wwm.exe"]
+    for ov_path in (
+        os.path.join(here, "launcher-overrides.json"),
+        os.path.join(here, "assets", "compatibility", "launcher-overrides.json"),
+        os.path.normpath(os.path.join(here, "..", "..", "assets", "compatibility", "launcher-overrides.json")),
+    ):
+        if not os.path.isfile(ov_path):
+            continue
+        try:
+            with open(ov_path, "r", encoding="utf-8") as f:
+                doc = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(doc, dict) and isinstance(doc.get("openRrVulkanAutoExes"), list):
+            vk_exes = [
+                item.strip() for item in doc["openRrVulkanAutoExes"]
+                if isinstance(item, str) and item.strip() and "/" not in item and "\\" not in item and item.strip().lower().endswith(".exe")
+            ]
+            break
+    vk_wanted = {name.casefold() for name in vk_exes}
+    try:
+        with os.scandir(game_dir) as it:
+            for entry in it:
+                if entry.is_file() and entry.name.casefold() in vk_wanted:
+                    vulkan_auto_exempt = True
+                    break
+    except OSError:
+        pass
+# OpenRR's policy choice authorizes these keys; auto keeps Dxgi=auto (CheckQuirks/OptiPatcher) while Vulkan stays true
+# (unless exempted by openRrVulkanAutoExes); disabling OpenRR hands all spoofing keys back to OptiScaler (auto).
 spoof_vals = (
-    {"Dxgi": "true" if mode == "full" else "auto", "Vulkan": "true", "VulkanExtensionSpoofing": "true"}
+    {"Dxgi": "true" if mode == "full" else "auto", "Vulkan": "auto" if (mode != "full" and vulkan_auto_exempt) else "true", "VulkanExtensionSpoofing": "true"}
     if want_openrr == "on"
     else ({"Dxgi": "auto", "Vulkan": "auto", "VulkanExtensionSpoofing": "auto"} if prior == "1" else {})
 )
 for key, val in spoof_vals.items():
     wanted[("Spoofing", key)] = val
 lookup = {(section.casefold(), key.casefold()): value for (section, key), value in wanted.items()}
+auto_lookup = {(section.casefold(), key.casefold()): value for (section, key), value in auto_only_wanted.items()}
 sec, seen = None, set()
 for i, line in enumerate(lines):
     m = re.match(r"^\s*\[([^\]]+)\]", line.lstrip("\ufeff"))
@@ -681,6 +713,22 @@ for i, line in enumerate(lines):
             lines[i] = f"{key_name}=auto"; seen.add(k); continue
         if k in lookup and k not in seen:
             lines[i] = f"{key_name}={lookup[k]}"; seen.add(k)
+        elif k in auto_lookup and k not in seen:
+            val_clean = key_val.strip()
+            if not val_clean or re.match(r"^auto(?:\s*[;#].*)?$", val_clean, re.IGNORECASE):
+                lines[i] = f"{key_name}={auto_lookup[k]}"
+            seen.add(k)
+# Kept/older INIs may omit the entire [Log] section or LogAsync/LogAsyncThreads.
+missing_log = [key for key in ("LogAsync", "LogAsyncThreads") if ("log", key.casefold()) not in seen]
+if missing_log:
+    start = next((i for i, line in enumerate(lines) if re.match(r"^\s*\[Log\]\s*$", line.lstrip("\ufeff"), re.IGNORECASE)), None)
+    if start is None:
+        if lines and lines[-1] != "": lines.append("")
+        lines.append("[Log]")
+        end = len(lines)
+    else:
+        end = next((i for i in range(start + 1, len(lines)) if re.match(r"^\s*\[", lines[i])), len(lines))
+    lines[end:end] = [f"{key}={auto_only_wanted[('Log', key)]}" for key in missing_log]
 # Kept/older INIs may omit the entire section or individual spoofing keys.
 if spoof_vals:
     missing = [key for key in ("Dxgi", "Vulkan", "VulkanExtensionSpoofing") if ("spoofing", key.casefold()) not in seen]

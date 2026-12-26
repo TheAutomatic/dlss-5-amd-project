@@ -70,6 +70,12 @@
     "pinnedSha256": "eb8f742de819ed031e3a89b166d15b53cbc6b07d9c79bd938e8b498b33564c4c",
     "allowRollingRefresh": true
   },
+  "amdSpoofing": {
+    "version": "0.0.1",
+    "fileName": "AmdSpoofing.asi",
+    "url": "https://github.com/Overclockers/OptiScaler-Releases/releases/download/amd_spoofing_enhance_0.0.1/AmdSpoofing.asi",
+    "pinnedSha256": "293c47c7ef98d358fe09156d50a105c886e5146f6684fcf0c5761d8471e6e053"
+  },
   "rtxRemixMc": {
     "version": "0.1.1-amd.4",
     "archiveName": "rtx-remix-minecraft-0.1.1-amd-patch.zip",

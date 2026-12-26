@@ -576,7 +576,7 @@ $payload = @{
     language = if ($req.language -eq 'zh') { 'zh' } else { 'en' }
 }
 if ($dec) {
-    foreach ($name in @('existingInstall','existingIni','mochizukiModels','mochizukiNetworks','mochizukiActiveModel','shortFileContinue','optiPatcher','openRr','openRrSpoof','openSr','cameraFilters','foreignProxy','modelSourceDll','installMode','renoDX','lumenite','lumeniteZip')) {
+    foreach ($name in @('existingInstall','existingIni','mochizukiModels','mochizukiNetworks','mochizukiActiveModel','shortFileContinue','optiPatcher','openRr','openRrSpoof','openSr','cameraFilters','amdSpoofing','foreignProxy','modelSourceDll','installMode','renoDX','lumenite','lumeniteZip')) {
         if ($dec.PSObject.Properties[$name] -and $null -ne $dec.$name) {
             if ($name -eq 'foreignProxy') { $payload[$name] = ConvertTo-ForeignProxyMap $dec.$name }
             else { $payload[$name] = $dec.$name }
@@ -587,6 +587,7 @@ if (-not $isOptiMode) {
     $payload['openRr'] = 'skip'
     $payload['openSr'] = 'skip'
     $payload['cameraFilters'] = 'skip'
+    $payload['amdSpoofing'] = 'skip'
     $payload['optiPatcher'] = 'skip'
     $payload['backends'] = @('mochizuki')
     $payload['installMode'] = $installMode
@@ -595,6 +596,7 @@ if (-not $isOptiMode) {
         $payload['optiPatcher'] = 'skip'
         $payload['openSr'] = 'skip'
         $payload['cameraFilters'] = 'skip'
+        $payload['amdSpoofing'] = 'skip'
     }
     if ($hasRequestedBackends) {
         $payload['backends'] = @($req.backends)

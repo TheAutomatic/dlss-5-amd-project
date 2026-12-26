@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "revision": 2026122301,
-  "reviewed": "2026-12-23",
+  "revision": 2026122601,
+  "reviewed": "2026-12-26",
   "proxies": ["dxgi.dll", "winmm.dll", "d3d12.dll", "winhttp.dll", "wininet.dll", "dbghelp.dll", "version.dll"],
-  "openRrVulkanAutoExes": ["TheGreatCircle.exe", "DOOMTheDarkAges.exe"],
+  "openRrVulkanAutoExes": ["TheGreatCircle.exe", "DOOMTheDarkAges.exe", "yysls.exe", "wwm.exe"],
   "openRrFullSpoofExes": ["CrimsonDesert.exe"],
   "profiles": [
     {

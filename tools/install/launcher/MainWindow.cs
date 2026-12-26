@@ -289,7 +289,7 @@ namespace OptScalerNR.Launcher
             if (githubBtn != null) githubBtn.Click += (s, e) => OpenUrl("https://github.com/TheAutomatic/dlss-5-amd-project");
             var bilibiliBtn = window.FindName("BilibiliButton") as Button;
             if (bilibiliBtn != null) bilibiliBtn.Click += (s, e) => OpenUrl("https://space.bilibili.com/291088");
-            foreach (var name in new[] { "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "MochizukiAuthorButton" }) {
+            foreach (var name in new[] { "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "MochizukiAuthorButton", "OverclockersButton" }) {
                 var author = window.FindName(name) as Button;
                 if (author != null) author.Click += (s, e) => OpenUrl((string)((Button)s).ToolTip);
             }
@@ -3295,6 +3295,35 @@ namespace OptScalerNR.Launcher
                 {
                     ReleaseLock();
                     return;
+                }
+            }
+
+            _decisions.AmdSpoofing = "skip";
+            if (installing && isOptiMode && !isRtxMc && IsWwmGame(_selectedGame))
+            {
+                var iniPath = Path.Combine(dir, "OptiScaler.ini");
+                var destDir = UnlockerPlugin.DestinationDirectory(dir, UnlockerPlugin.ReadIni(iniPath));
+                var hasAmdSpoofing = Directory.Exists(destDir) && File.Exists(Path.Combine(destDir, AmdSpoofingFileName));
+                if (!hasAmdSpoofing)
+                {
+                    var wwmPrompt = L(
+                        "检测到《燕云十六声 / Where Winds Meet》，是否为其提供额外的 DLSS 支持（安装 AmdSpoofing.asi）？\n\n不保证是否存在反作弊影响，请自行决定是否使用。",
+                        "Detected Where Winds Meet (燕云十六声). Provide extra DLSS support (install AmdSpoofing.asi)?\n\nAnti-cheat impact is not guaranteed; use at your own discretion.");
+                    if (DialogTheme.Show(_window, wwmPrompt, _window.Title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                    {
+                        if (!string.IsNullOrEmpty(FindAmdSpoofingSourcePath(_packageRoot)))
+                        {
+                            _decisions.AmdSpoofing = "install";
+                        }
+                        else
+                        {
+                            var missingMsg = L(
+                                "当前安装包中未包含 AmdSpoofing.asi。是否打开发布页面手动下载？\n\n" + AmdSpoofingReleaseUrl,
+                                "AmdSpoofing.asi is not bundled in this package. Open the release page to download it manually?\n\n" + AmdSpoofingReleaseUrl);
+                            if (DialogTheme.Show(_window, missingMsg, _window.Title, MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                                OpenUrl(AmdSpoofingReleaseUrl);
+                        }
+                    }
                 }
             }
 

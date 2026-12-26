@@ -512,7 +512,7 @@ function Get-LauncherOverrideExeList([string]$propertyName, [string[]]$fallback)
 }
 
 function Get-OpenRrVulkanAutoExes {
-    return Get-LauncherOverrideExeList 'openRrVulkanAutoExes' @('TheGreatCircle.exe', 'DOOMTheDarkAges.exe')
+    return Get-LauncherOverrideExeList 'openRrVulkanAutoExes' @('TheGreatCircle.exe', 'DOOMTheDarkAges.exe', 'yysls.exe', 'wwm.exe')
 }
 
 function Get-OpenRrFullSpoofExes {
@@ -1772,6 +1772,7 @@ function Test-GameHasNativeDlssd([string]$gameDir) {
 $wantOpenRr = $isOptiMode -and ((-not $launcherDecisions) -or (-not $launcherDecisions.PSObject.Properties['openRr']) -or ([string]$launcherDecisions.openRr -ne 'skip'))
 $wantOpenSr = $isOptiMode -and (-not $isRtxRemixMc) -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['openSr'] -and ([string]$launcherDecisions.openSr -eq 'install')
 $wantCameraFilters = $isOptiMode -and (-not $isRtxRemixMc) -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['cameraFilters'] -and ([string]$launcherDecisions.cameraFilters -eq 'install')
+$wantAmdSpoofing = $isOptiMode -and (-not $isRtxRemixMc) -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['amdSpoofing'] -and ([string]$launcherDecisions.amdSpoofing -eq 'install')
 $openRrExplicit = $isOptiMode -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['openRr'] -and ([string]$launcherDecisions.openRr -eq 'install')
 if ($wantOpenRr -and (-not $launcherDecisions) -and (-not (Test-GameHasNativeDlssd $game))) {
     $wantOpenRr = $false
@@ -2127,7 +2128,7 @@ if (Test-Path -LiteralPath $priorInstallMark -PathType Leaf) {
             if ($cleanLine -match '^(?i)extPlugin=([a-f0-9]{64})\|(.+)$') {
                 $extSha = $Matches[1].ToLowerInvariant()
                 $extPath = [IO.Path]::GetFullPath($Matches[2].Trim())
-                if ([IO.Path]::GetFileName($extPath) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'OtterRR.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi', 'redrt_dx12_probe.asi') -and
+                if ([IO.Path]::GetFileName($extPath) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'OtterRR.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi', 'AmdSpoofing.asi', 'redrt_dx12_probe.asi') -and
                     -not $extPath.StartsWith($gameRootPrefixForExt, [StringComparison]::OrdinalIgnoreCase)) {
                     $priorExternalPlugins[$extPath] = $extSha
                 }
@@ -3475,7 +3476,22 @@ if ($isOptiMode -and (Test-Path -LiteralPath $gameIni -PathType Leaf)) {
         }
     }
     Set-IniSettings $gameIni 'Plugins' ([ordered]@{ 'LoadAsiPlugins' = 'true' })
-    Set-IniSettings $gameIni 'Log' ([ordered]@{ 'LogToFile' = 'true'; 'LogLevel' = '2' }) -OnlyMissing
+    Set-IniSettings $gameIni 'Log' ([ordered]@{ 'LogToFile' = 'true'; 'LogLevel' = '2'; 'LogAsync' = 'true'; 'LogAsyncThreads' = '1' }) -OnlyMissing
+    $logToFileVal = Get-IniSetting $gameIni 'Log' 'LogToFile'
+    if ($logToFileVal -and ($logToFileVal.Trim() -ieq 'true')) {
+        $asyncPatch = [ordered]@{}
+        $logAsyncVal = Get-IniSetting $gameIni 'Log' 'LogAsync'
+        if ([string]::IsNullOrWhiteSpace($logAsyncVal) -or ($logAsyncVal.Trim() -match '^(?i)auto(?:\s*[;#].*)?$')) {
+            $asyncPatch['LogAsync'] = 'true'
+        }
+        $logAsyncThreadsVal = Get-IniSetting $gameIni 'Log' 'LogAsyncThreads'
+        if ([string]::IsNullOrWhiteSpace($logAsyncThreadsVal) -or ($logAsyncThreadsVal.Trim() -match '^(?i)auto(?:\s*[;#].*)?$')) {
+            $asyncPatch['LogAsyncThreads'] = '1'
+        }
+        if ($asyncPatch.Count -gt 0) {
+            Set-IniSettings $gameIni 'Log' $asyncPatch
+        }
+    }
     if ($installMochizuki) {
         $fgKey = Get-IniSetting $gameIni 'Menu' 'FGShortcutKey'
         if ([string]::IsNullOrWhiteSpace($fgKey) -or $fgKey -eq 'auto' -or $fgKey -eq '35' -or $fgKey -eq '0x23') {
@@ -3483,7 +3499,7 @@ if ($isOptiMode -and (Test-Path -LiteralPath $gameIni -PathType Leaf)) {
             Write-Host 'Set [Menu] FGShortcutKey=-1 because NR Control uses End. A custom FG key is preserved.' -ForegroundColor Green
         }
     }
-    Write-Host "Updated official OptiScaler.ini ([Plugins] LoadAsiPlugins=true, [Log] LogToFile=true)" -ForegroundColor Green
+    Write-Host "Updated official OptiScaler.ini ([Plugins] LoadAsiPlugins=true, [Log] LogToFile=true, LogAsync=true, LogAsyncThreads=1)" -ForegroundColor Green
 }
 # --- Optional OptiPatcher (DLSS Spoofing Enhancement / OptiScaler native feature) ---
 # Shared installer core: fetch the latest rolling release within a deadline, validate the PE and
@@ -3703,7 +3719,7 @@ if ($isOptiMode -and -not $isRtxRemixMc) {
             if (-not (Test-Path -LiteralPath $srcPluginDir -PathType Container)) { continue }
             if ([IO.Path]::GetFullPath($srcPluginDir).TrimEnd('\', '/') -ieq [IO.Path]::GetFullPath($resolvedPluginsDir).TrimEnd('\', '/')) { continue }
             Get-ChildItem -LiteralPath $srcPluginDir -File -ErrorAction SilentlyContinue | Where-Object {
-                $_.Name -notmatch '(?i)^(OptiPatcher.*|dlssnr-amd|otterrr|openrr|openrr-amd)\.asi$' -and
+                $_.Name -notmatch '(?i)^(OptiPatcher.*|dlssnr-amd|otterrr|openrr|openrr-amd|opensr-amd|CameraFilters|AmdSpoofing)\.asi$' -and
                     $_.Name -notin @('README.txt', 'OptScaler-NR-plugins-README.txt') -and
                     $_.Extension -in @('.asi', '.ini', '.txt', '.json')
             } | ForEach-Object {
@@ -4193,6 +4209,40 @@ if ($wantCameraFilters) {
         if (Test-Path -LiteralPath $staleCfPlugin -PathType Leaf) {
             [void](Remove-PluginFileChecked $staleCfPlugin)
         }
+    }
+}
+if ($wantAmdSpoofing) {
+    $amdSpoofingAsiSrc = $null
+    foreach ($cand in @(
+        (Join-Path $release 'OptiScaler\plugins\AmdSpoofing.asi'),
+        (Join-Path $Root 'OptiScaler\plugins\AmdSpoofing.asi'),
+        (Join-Path $release 'plugins\AmdSpoofing.asi'),
+        (Join-Path $Root 'AmdSpoofing.asi')
+    )) {
+        if (Test-Path -LiteralPath $cand -PathType Leaf) { $amdSpoofingAsiSrc = $cand; break }
+    }
+    if (-not (Test-Path -LiteralPath $openRrPluginDir -PathType Container)) {
+        [void][IO.Directory]::CreateDirectory($openRrPluginDir)
+    }
+    $amdSpoofingTargetFull = [IO.Path]::GetFullPath((Join-Path $openRrPluginDir 'AmdSpoofing.asi'))
+    $amdSpoofingTargetRel = if ($amdSpoofingTargetFull.StartsWith($gameFullPrefixForRr, [StringComparison]::OrdinalIgnoreCase)) {
+        $amdSpoofingTargetFull.Substring($gameFullPrefixForRr.Length)
+    } else { $null }
+    if ($amdSpoofingAsiSrc -and (Test-ValidPePlugin $amdSpoofingAsiSrc)) {
+        if ($amdSpoofingTargetRel) {
+            Install-One $amdSpoofingAsiSrc $amdSpoofingTargetRel
+            Write-Host "Installed AmdSpoofing.asi ($amdSpoofingTargetRel)." -ForegroundColor Green
+        } else {
+            Copy-Item -LiteralPath $amdSpoofingAsiSrc -Destination $amdSpoofingTargetFull -Force
+            if (-not $script:installedExternalPlugins) { $script:installedExternalPlugins = New-Object System.Collections.Generic.List[string] }
+            $script:installedExternalPlugins.Add(("{0}|{1}" -f (Get-Sha256 $amdSpoofingTargetFull).ToLowerInvariant(), $amdSpoofingTargetFull))
+            Write-Host "Installed AmdSpoofing.asi ($amdSpoofingTargetFull)." -ForegroundColor Green
+        }
+        if (Test-Path -LiteralPath $gameIni -PathType Leaf) {
+            Set-IniSettings $gameIni 'Plugins' ([ordered]@{ 'LoadAsiPlugins' = 'true' })
+        }
+    } else {
+        Write-Host 'NOTE: AmdSpoofing.asi is missing or invalid in this package; skipped.' -ForegroundColor Yellow
     }
 }
 if ($isOptiMode -and (Test-Path -LiteralPath $gameIni -PathType Leaf)) {

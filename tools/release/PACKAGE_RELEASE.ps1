@@ -357,6 +357,10 @@ $cameraFiltersAsiSrc = if ($cameraFiltersPayload) { Join-Path $cameraFiltersPayl
 if (-not $cameraFiltersAsiSrc -or -not (Test-Path -LiteralPath $cameraFiltersAsiSrc -PathType Leaf)) {
     throw 'cameraFilters payload missing OptiScaler/plugins/CameraFilters.asi.'
 }
+$amdSpoofingAsiSrc = $upstreamInfo.AmdSpoofingAsi
+if (-not $amdSpoofingAsiSrc -or -not (Test-Path -LiteralPath $amdSpoofingAsiSrc -PathType Leaf)) {
+    throw 'amdSpoofing payload missing OptiScaler/plugins/AmdSpoofing.asi.'
+}
 
 # 3. Prepare clean staging directory
 if (Test-Path -LiteralPath $stage) {
@@ -389,16 +393,18 @@ $optiSourceText = @(
     'Notice: Unmodified official OptiScaler binaries are distributed as an'
     'independent aggregate strictly under GPL-3.0 with no additional restrictions'
     'imposed by this project. Default OptiScaler.ini keys (LoadAsiPlugins=true,'
-    'LogToFile=true, LogLevel=2, FGShortcutKey=-1) are set during packaging.'
+    'LogToFile=true, LogLevel=2, LogAsync=true, LogAsyncThreads=1, FGShortcutKey=-1) are set during packaging.'
 ) -join "`r`n"
 [IO.File]::WriteAllText((Join-Path $stage 'Licenses/OptiScaler_SOURCE.txt'), ($optiSourceText + "`r`n"), [Text.UTF8Encoding]::new($false))
 
-# Update official OptiScaler.ini in-place (LoadAsiPlugins=true, LogToFile=true, LogLevel=2, FGShortcutKey=-1)
+# Update official OptiScaler.ini in-place (LoadAsiPlugins=true, LogToFile=true, LogLevel=2, LogAsync=true, LogAsyncThreads=1, FGShortcutKey=-1)
 $iniPath = Join-Path $stage 'OptiScaler.ini'
 $wanted = [ordered]@{
     'Plugins|LoadAsiPlugins' = 'true'
     'Log|LogToFile'          = 'true'
     'Log|LogLevel'           = '2'
+    'Log|LogAsync'           = 'true'
+    'Log|LogAsyncThreads'    = '1'
     'Menu|FGShortcutKey'     = '-1'
 }
 $raw = [IO.File]::ReadAllText($iniPath)
@@ -556,6 +562,9 @@ Get-ChildItem -LiteralPath (Join-Path $openSrPayload 'Licenses') -File | Copy-It
 Copy-Item -LiteralPath $cameraFiltersAsiSrc -Destination (Join-Path $optiPluginDst 'CameraFilters.asi') -Force
 Get-ChildItem -LiteralPath (Join-Path $cameraFiltersPayload 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
 
+# 7e. Stage optional AmdSpoofing.asi (explicitly excluded from default auto-copy in Setup.ps1 / install.sh)
+Copy-Item -LiteralPath $amdSpoofingAsiSrc -Destination (Join-Path $optiPluginDst 'AmdSpoofing.asi') -Force
+
 # 8. Build & stage Launcher + Installer scripts
 & (Join-Path $root 'tools/build/build-launcher.ps1') -OutDir (Join-Path $root 'exports/launcher') -Version $Version
 $launcherExe = Join-Path $root 'exports/launcher/RedOtter.exe'
@@ -649,7 +658,7 @@ $expectedEntries['SHA256SUMS.txt'] = Get-Sha256 (Join-Path $stage 'SHA256SUMS.tx
 
 New-Item -ItemType Directory -Force -Path (Join-Path $root $OutDir) | Out-Null
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-$requiredZipEntries = [string[]]@('OptiScaler.dll', 'OptiScaler.ini', 'Setup.ps1', 'install.sh', 'RedOtter.exe', 'launcher-worker.ps1', 'proxy-probe.ps1', 'library-scan.ps1', 'install-capabilities.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'launcher-overrides.json', 'OptiScaler/plugins/dlssnr-amd.asi', "OptiScaler/plugins/$openRrAsiName", 'OptiScaler/plugins/opensr-amd.asi', 'OptiScaler/plugins/CameraFilters.asi', 'rtx-remix-mc/remixbridge.dll', 'Licenses/OptiScaler_LICENSE.txt', 'Licenses/OptiScaler_SOURCE.txt', 'Licenses/OptiPatcher_SOURCE.txt', $openRrLicRel, $openRrThirdRel, 'Licenses/OpenSR_LICENSE.txt', 'Licenses/OpenSR_THIRD_PARTY.md', 'Licenses/CameraFilters_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', "$openRrDirName/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/lang/zh-CN.txt", 'opensr-amd/lang/zh-CN.txt', 'dlssnr-amd/nr_present_probe.exe', $rdna4OuterRel, 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'dlssnr-amd/lang/zh-CN.txt', 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'model-tools/dlssnr_extract_model.exe', 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta', 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'standalone/dxgi.dll', 'standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'reshade/ReShade64.dll', 'reshade/dlssnr_amd.addon64', 'reshade/ReShade32.dll', 'reshade/dlssnr_amd.addon32', 'reshade/ReShade.ini', 'reshade/ReShadePreset.ini', 'reshade/ReShadePreset-d3d9.ini', 'reshade/vk-override/implicit_layer/ReShade64.json', 'reshade/vk-override/implicit_layer/ReShade32.json', 'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'dxvk/d3d9.dll', 'dxvk/dxgi.dll', 'dxvk/x86/d3d9.dll', 'dxvk/x86/dxgi.dll', 'vulkan/vulkan-1.dll', 'vulkan/x86/vulkan-1.dll', 'mochizuki-owned.txt')
+$requiredZipEntries = [string[]]@('OptiScaler.dll', 'OptiScaler.ini', 'Setup.ps1', 'install.sh', 'RedOtter.exe', 'launcher-worker.ps1', 'proxy-probe.ps1', 'library-scan.ps1', 'install-capabilities.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'launcher-overrides.json', 'OptiScaler/plugins/dlssnr-amd.asi', "OptiScaler/plugins/$openRrAsiName", 'OptiScaler/plugins/opensr-amd.asi', 'OptiScaler/plugins/CameraFilters.asi', 'OptiScaler/plugins/AmdSpoofing.asi', 'rtx-remix-mc/remixbridge.dll', 'Licenses/OptiScaler_LICENSE.txt', 'Licenses/OptiScaler_SOURCE.txt', 'Licenses/OptiPatcher_SOURCE.txt', $openRrLicRel, $openRrThirdRel, 'Licenses/OpenSR_LICENSE.txt', 'Licenses/OpenSR_THIRD_PARTY.md', 'Licenses/CameraFilters_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', "$openRrDirName/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/lang/zh-CN.txt", 'opensr-amd/lang/zh-CN.txt', 'dlssnr-amd/nr_present_probe.exe', $rdna4OuterRel, 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'dlssnr-amd/lang/zh-CN.txt', 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'model-tools/dlssnr_extract_model.exe', 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta', 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'standalone/dxgi.dll', 'standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'reshade/ReShade64.dll', 'reshade/dlssnr_amd.addon64', 'reshade/ReShade32.dll', 'reshade/dlssnr_amd.addon32', 'reshade/ReShade.ini', 'reshade/ReShadePreset.ini', 'reshade/ReShadePreset-d3d9.ini', 'reshade/vk-override/implicit_layer/ReShade64.json', 'reshade/vk-override/implicit_layer/ReShade32.json', 'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'dxvk/d3d9.dll', 'dxvk/dxgi.dll', 'dxvk/x86/d3d9.dll', 'dxvk/x86/dxgi.dll', 'vulkan/vulkan-1.dll', 'vulkan/x86/vulkan-1.dll', 'mochizuki-owned.txt')
 try {
     $sevenZip = Find-SevenZip
     if ($sevenZip) {

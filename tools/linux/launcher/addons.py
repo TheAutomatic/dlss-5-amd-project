@@ -29,7 +29,7 @@ from .package import Package
 
 MANIFEST = "dlssnr-amd-install.txt"
 BACKUP_DIR = "dlssnr-amd-backup"
-_DEFAULT_OPENRR_VULKAN_AUTO_EXES = ("TheGreatCircle.exe", "DOOMTheDarkAges.exe")
+_DEFAULT_OPENRR_VULKAN_AUTO_EXES = ("TheGreatCircle.exe", "DOOMTheDarkAges.exe", "yysls.exe", "wwm.exe")
 _DEFAULT_OPENRR_FULL_SPOOF_EXES = ("CrimsonDesert.exe",)
 _OVERRIDE_JSON_CACHE: dict[str, tuple[int, int, dict]] = {}
 
