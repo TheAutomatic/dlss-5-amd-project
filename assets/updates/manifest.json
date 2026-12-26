@@ -69,12 +69,12 @@
     "minLauncherVersion": "2.3.1-alpha1"
   },
   "openrr": {
-    "version": "2.0.4",
+    "version": "2.0.5",
     "layoutSchema": 2,
-    "updated": "2026-12-25",
-    "url": "https://github.com/TheAutomatic/OtterRR/releases/download/v2.0.4/OtterRR-v2.0.4.zip",
-    "sha256": "850894d9a3762bbe45934505afa86405751ee9864ac37b2cd8e0a4c8d4344677",
-    "releaseUrl": "https://github.com/TheAutomatic/OtterRR/releases/tag/v2.0.4",
+    "updated": "2026-12-26",
+    "url": "https://github.com/TheAutomatic/OtterRR/releases/download/v2.0.5/OtterRR-v2.0.5.zip",
+    "sha256": "4d2f842ab129f963740050ca9e2b961fbe987f05afc15fb007af31dde30f7f06",
+    "releaseUrl": "https://github.com/TheAutomatic/OtterRR/releases/tag/v2.0.5",
     "minLauncherVersion": "2.3.1-alpha1"
   },
   "opensr": {
@@ -115,7 +115,7 @@
   },
   "components": {
     "dlssnr": "0.1.1sp10",
-    "openrr": "2.0.4",
+    "openrr": "2.0.5",
     "opensr": "0.1.5m1",
     "cameraFilters": "4.1.2",
     "optiscaler": "v10.0.0-pre1_20261224_d2fd6af9",
