@@ -2573,6 +2573,61 @@ static class LauncherSmoke
             reqFail(new InvalidDataException("data")) &&
             !reqFail(new InvalidOperationException("op")),
             "community preset request failure classification includes socket errors");
+
+        // Generic EXE inference, publish game-name resolution, and current-game matching
+        var gamePaths = asm.GetType("OptScalerNR.Launcher.GamePaths", true);
+        var inferName = gamePaths.GetMethod("InferGameNameFromExe", BindingFlags.Static | BindingFlags.Public);
+        Check((string)inferName.Invoke(null, new object[] { @"D:\鸣潮\Wuthering Waves Game\Client\Binaries\Win64\Client-Win64-Shipping.exe", null }) == "Wuthering Waves Game",
+            "InferGameNameFromExe walks up WuWa UE directories");
+        Check((string)inferName.Invoke(null, new object[] { @"D:\Where Winds Meet\Engine\Binaries\Win64r\yysls.exe", null }) == "Where Winds Meet",
+            "InferGameNameFromExe walks up WWM Engine/Binaries/Win64r");
+        Check((string)inferName.Invoke(null, new object[] { @"D:\SilverPalace\Binaries\Win64\SilverPalaceClient-Win64-Shipping.exe", null }) == "SilverPalace",
+            "InferGameNameFromExe walks up Silver Palace Binaries/Win64");
+        Check((string)inferName.Invoke(null, new object[] { @"D:\Cyberpunk 2077\bin\x64\Cyberpunk2077.exe", null }) == "Cyberpunk 2077",
+            "InferGameNameFromExe walks up Cyberpunk bin/x64");
+        Check((string)inferName.Invoke(null, new object[] { @"D:\Games\Client-Win64-Shipping.exe", null }) == "Client-Win64-Shipping",
+            "InferGameNameFromExe stops before container folder Games");
+
+        var isGenericTag = client.GetMethod("IsGenericExeTag", staticMethods);
+        Check((bool)isGenericTag.Invoke(null, new object[] { "Client-Win64-Shipping" }) &&
+            (bool)isGenericTag.Invoke(null, new object[] { "Client-Win64-Shipping.exe" }) &&
+            !(bool)isGenericTag.Invoke(null, new object[] { "SilverPalaceClient-Win64-Shipping" }),
+            "IsGenericExeTag matches generic engine exe names only");
+
+        var gameInfoType = asm.GetType("OptScalerNR.Launcher.GameInfo", true);
+        var resolveName = client.GetMethod("ResolvePublishGameName", staticMethods);
+        var matchesCurrent = client.GetMethod("MatchesCurrentGame", staticMethods);
+        Func<string, string, string, string, object> makeGame = (name, custom, exe, root) => {
+            var g = Activator.CreateInstance(gameInfoType);
+            SetMember(g, "Name", name);
+            SetMember(g, "CustomName", custom);
+            SetMember(g, "Exe", exe);
+            SetMember(g, "Root", root);
+            return g;
+        };
+        var wuwaLegacy = makeGame("Client-Win64-Shipping", "", @"D:\鸣潮\Wuthering Waves Game\Client\Binaries\Win64\Client-Win64-Shipping.exe", @"D:\鸣潮\Wuthering Waves Game\Client\Binaries\Win64");
+        Check((string)resolveName.Invoke(null, new object[] { wuwaLegacy, "Client-Win64-Shipping" }) == "Wuthering Waves",
+            "ResolvePublishGameName recovers WuWa from legacy Client-Win64-Shipping cache");
+        var wwmLegacy = makeGame("Win64r", "", @"D:\Where Winds Meet\Engine\Binaries\Win64r\yysls.exe", @"D:\Where Winds Meet\Engine\Binaries\Win64r");
+        Check((string)resolveName.Invoke(null, new object[] { wwmLegacy, "yysls" }) == "Where Winds Meet",
+            "ResolvePublishGameName recovers WWM from legacy Win64r cache");
+        var customRenamed = makeGame("Client-Win64-Shipping", "My Custom WuWa", @"D:\鸣潮\Wuthering Waves Game\Client\Binaries\Win64\Client-Win64-Shipping.exe", @"D:\鸣潮");
+        Check((string)resolveName.Invoke(null, new object[] { customRenamed, "Client-Win64-Shipping" }) == "My Custom WuWa",
+            "ResolvePublishGameName prefers non-generic CustomName");
+        var otherGeneric = makeGame("Client-Win64-Shipping", "", @"D:\Games\Client-Win64-Shipping.exe", @"D:\Games");
+        Check((string)resolveName.Invoke(null, new object[] { otherGeneric, "Client-Win64-Shipping" }) == "Client-Win64-Shipping",
+            "ResolvePublishGameName does not false-identify unrelated Client-Win64-Shipping game");
+
+        var wuwaPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"9\",\"exe\":\"Client-Win64-Shipping\",\"game\":\"wuwa\",\"gameName\":\"Wuthering Waves\",\"gameNameZh\":\"鸣潮\",\"gameNameEn\":\"Wuthering Waves\",\"code\":\"placeholder\"}"
+        });
+        Check((bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves" }),
+            "MatchesCurrentGame matches WuWa community preset for WuWa game");
+        Check(!(bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, otherGeneric, "Client-Win64-Shipping", "", "Client-Win64-Shipping" }),
+            "MatchesCurrentGame does not star WuWa for unrelated Client-Win64-Shipping game");
+        var otherGenericWithTitle = makeGame("Some Other UE Game", "", @"D:\Some Other UE Game\Client\Binaries\Win64\Client-Win64-Shipping.exe", @"D:\Some Other UE Game");
+        Check(!(bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, otherGenericWithTitle, "Client-Win64-Shipping", "", "Some Other UE Game" }),
+            "MatchesCurrentGame does not star WuWa for differently named generic UE game");
     }
 
     static void CheckGameBitness(string settingsDirectory)
@@ -2816,6 +2871,7 @@ static class LauncherSmoke
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\影之刃零\Game.exe", @"D:\影之刃零", "影之刃零" }) == "pbz", "DetectCategory matches Phantom Blade Zero CN by path/title");
         Check((string)detectCat.Invoke(null, new object[] { "", "", "", "白银之城" }) == "silver-palace", "DetectCategory matches Silver Palace by localized title");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\SilverPalace\Game.exe", "", "" }) == "silver-palace", "DetectCategory matches Silver Palace by path");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\SP\SilverPalaceClient-Win64-Shipping.exe", "", "" }) == "silver-palace", "DetectCategory matches Silver Palace by unique EXE");
         var presetLibBtn = (Button)Find("PresetLibraryButton");
         Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("26"), "PresetLibraryButton visible with 26 preset cards");
         Check(styleInBtn.IsEnabled, "StyleInButton becomes enabled once dlssnr-amd.ini exists");

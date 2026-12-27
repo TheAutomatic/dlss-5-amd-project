@@ -25,6 +25,7 @@ namespace OptScalerNR.Launcher
 
         sealed class CommunityPublishSelection
         {
+            internal string GameName;
             internal string[] Tags;
             internal string Kind;
             internal string Code;
@@ -123,6 +124,8 @@ namespace OptScalerNR.Launcher
             var selectedGame = _selectedGame;
             var executable = selectedGame == null ? null : selectedGame.Exe;
             var gameTag = MochizukiShareCode.NormalizeGameTag(executable);
+            var detectedCategory = BuiltInAsiPresets.DetectCategory(selectedGame);
+            var resolvedGameName = CommunityPresetClient.ResolvePublishGameName(selectedGame, gameTag);
             string dlssnrPath = "";
             string cfPath = "";
             bool hasDlssnrSource = false;
@@ -365,8 +368,7 @@ namespace OptScalerNR.Launcher
                         var sample = pair.Value[0];
                         bool isCurrent = !string.IsNullOrEmpty(gameTag) &&
                             pair.Value.Any(e =>
-                                CommunityPresetClient.MatchesGameTag(e.Preset.Exe, gameTag) ||
-                                CommunityPresetClient.MatchesGameTag(e.Preset.Game, gameTag));
+                                CommunityPresetClient.MatchesCurrentGame(e.Preset, selectedGame, gameTag, detectedCategory, resolvedGameName));
                         list.Add(new PresetBrowserCategory {
                             Key = pair.Key,
                             Label = sample.Preset.DisplayName(zh),
@@ -838,8 +840,7 @@ namespace OptScalerNR.Launcher
                             if (!string.IsNullOrEmpty(gameTag))
                             {
                                 var match = entries.FirstOrDefault(e =>
-                                    CommunityPresetClient.MatchesGameTag(e.Preset.Exe, gameTag) ||
-                                    CommunityPresetClient.MatchesGameTag(e.Preset.Game, gameTag));
+                                    CommunityPresetClient.MatchesCurrentGame(e.Preset, selectedGame, gameTag, detectedCategory, resolvedGameName));
                                 activeCategory = match != null ? match.GameKey : "all";
                             }
                             else
@@ -897,8 +898,8 @@ namespace OptScalerNR.Launcher
                     refreshSourceState();
                     updateActions();
                     if (busy || !hasPresetSource || !canAccessGame()) return;
-                    string gameName = CommunityPresetClient.DisplayText(selectedGame.Name, 120);
-                    if (gameName.Length == 0) gameName = gameTag;
+                    string gameName = resolvedGameName;
+                    if (string.IsNullOrEmpty(gameName)) gameName = gameTag;
                     busy = true;
                     updateActions();
                     string previousStatus = status.Text;
@@ -933,7 +934,7 @@ namespace OptScalerNR.Launcher
                         if (closed) return;
                         var hardware = hardwareTask.Result;
                         tagCatalog = tagsTask.Result;
-                        var selection = ChooseCommunityTags(dialog, gameName, executable, dlssnrBytes, cfBytes, hardware, versions, tagCatalog);
+                        var selection = ChooseCommunityTags(dialog, gameTag, gameName, executable, dlssnrBytes, cfBytes, hardware, versions, tagCatalog);
                         if (selection == null) { setStatus(previousStatus, previousKind); return; }
                         if (!canAccessGame()) return;
                         setStatus(L("正在提交到调色工坊中转服务…", "Submitting to Style Workshop relay…"), "info");
@@ -961,8 +962,9 @@ namespace OptScalerNR.Launcher
                             DialogTheme.Show(dialog, publishingUnavailable, L("发布失败", "Publish Failed"), MessageBoxButton.OK, MessageBoxImage.Warning);
                             return;
                         }
+                        var submitGameName = string.IsNullOrEmpty(selection.GameName) ? gameName : selection.GameName;
                         string relayId = await new CommunityPresetClient(config, CurrentUpdateProxy(), _updates)
-                            .PublishAsync(selection.Kind, gameTag, gameName, selection.Code, hardware, selection.Tags, selection.Versions, token);
+                            .PublishAsync(selection.Kind, gameTag, submitGameName, selection.Code, hardware, selection.Tags, selection.Versions, token);
                         if (!closed)
                         {
                             setStatus(
@@ -1050,17 +1052,45 @@ namespace OptScalerNR.Launcher
             return labels.ToArray();
         }
 
-        CommunityPublishSelection ChooseCommunityTags(Window owner, string gameName, string executable,
+        CommunityPublishSelection ChooseCommunityTags(Window owner, string gameTag, string gameName, string executable,
             byte[] dlssnrBytes, byte[] cfBytes, CommunityPresetHardware hardware,
             CommunityPresetVersions baseVersions, CommunityTagCatalog catalog)
         {
             bool chinese = _language == "zh";
             var dialog = DialogTheme.Create(owner, L("分享到调色工坊", "Share to Style Workshop"), 590);
             var body = new StackPanel();
-            body.Children.Add(new TextBlock {
-                Text = gameName, FontSize = 15, FontWeight = FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap
-            });
+            bool isGenericExe = CommunityPresetClient.IsGenericExeTag(gameTag);
+            TextBox gameNameBox = null;
+            if (isGenericExe)
+            {
+                body.Children.Add(new TextBlock {
+                    Text = L("游戏名称（必填）", "Game name (required)"),
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 12
+                });
+                gameNameBox = new TextBox {
+                    Text = CommunityPresetClient.IsUsableCustomGameName(gameName, gameTag) ? gameName : "",
+                    MaxLength = 120,
+                    Height = 30,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 5, 0, 4)
+                };
+                AutomationProperties.SetName(gameNameBox, L("游戏名称", "Game name"));
+                body.Children.Add(gameNameBox);
+                var genericHint = CommunityDetailText(
+                    L("检测到通用引擎程序名（" + gameTag + "），请确认或填写具体游戏名称以便其他玩家识别。",
+                      "Generic engine executable detected (" + gameTag + "). Please confirm or enter the actual game title so others can recognize it."),
+                    new Thickness(0, 0, 0, 4));
+                genericHint.TextWrapping = TextWrapping.Wrap;
+                body.Children.Add(genericHint);
+            }
+            else
+            {
+                body.Children.Add(new TextBlock {
+                    Text = gameName, FontSize = 15, FontWeight = FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap
+                });
+            }
             var notice = CommunityDetailText(
                 L("会公开当前画风参数、组件版本和下列硬件摘要。", "Your visual settings, component versions, and this hardware summary will be public."),
                 new Thickness(0, 6, 0, 5));
@@ -1273,10 +1303,12 @@ namespace OptScalerNR.Launcher
             Action updateSubmitState = delegate
             {
                 int count = selectedTags().Length;
-                submit.IsEnabled = encodingValid && count <= catalog.MaxTags;
+                bool gameNameValid = gameNameBox == null || CommunityPresetClient.IsUsableCustomGameName(gameNameBox.Text, gameTag);
+                submit.IsEnabled = encodingValid && gameNameValid && count <= catalog.MaxTags;
                 string maximum = catalog.MaxTags.ToString(CultureInfo.CurrentCulture);
                 tagLimit.Text = L("最多 " + maximum + " 个标签 · 已选 ", "Up to " + maximum + " tags · Selected ") + count.ToString(CultureInfo.CurrentCulture);
             };
+            if (gameNameBox != null) gameNameBox.TextChanged += delegate { updateSubmitState(); };
             Action refreshScopePreview = delegate
             {
                 bool useNr = scopeAll.IsChecked == true || scopeNr.IsChecked == true;
@@ -1340,7 +1372,11 @@ namespace OptScalerNR.Launcher
             submit.Click += delegate { if (submit.IsEnabled) dialog.DialogResult = true; };
             refreshScopePreview();
             if (dialog.ShowDialog() != true) return null;
+            var finalGameName = gameNameBox != null
+                ? CommunityPresetClient.DisplayText(gameNameBox.Text, 120)
+                : gameName;
             return new CommunityPublishSelection {
+                GameName = finalGameName,
                 Tags = selectedTags(),
                 Kind = currentKind,
                 Code = currentCode,

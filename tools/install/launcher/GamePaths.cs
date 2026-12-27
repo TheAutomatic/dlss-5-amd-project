@@ -68,6 +68,93 @@ namespace OptScalerNR.Launcher
             }
             catch { return null; }
         }
+
+        static readonly HashSet<string> GenericSubdirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "bin", "binaries", "win64", "win64r", "win32", "wingdk",
+            "x64", "x86", "x64_dx12", "dx12", "dx11", "shipping",
+            "release", "retail", "windows", "windowsnoeditor",
+            "engine", "client", "content", "platform", "game"
+        };
+
+        static readonly HashSet<string> LibraryContainers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "common", "steamapps", "steam", "steamlibrary", "games", "pcgames",
+            "epic games", "gog games", "xboxgames", "program files", "program files (x86)",
+            "users", "desktop", "downloads", "documents"
+        };
+
+        public static bool IsGenericSubdirName(string name)
+        {
+            return !string.IsNullOrWhiteSpace(name) && GenericSubdirs.Contains(name.Trim());
+        }
+
+        public static bool IsLibraryContainerName(string name)
+        {
+            return !string.IsNullOrWhiteSpace(name) && LibraryContainers.Contains(name.Trim());
+        }
+
+        public static string InferGameRootFromDir(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return "";
+            string cur;
+            try { cur = dir.Trim().TrimEnd('\\', '/'); }
+            catch { return ""; }
+            if (string.IsNullOrEmpty(cur) || cur.EndsWith(":", StringComparison.Ordinal)) return "";
+            for (int depth = 0; depth <= 4; depth++)
+            {
+                var leaf = Path.GetFileName(cur);
+                if (string.IsNullOrEmpty(leaf)) return "";
+                if (!IsGenericSubdirName(leaf))
+                    return IsLibraryContainerName(leaf) ? "" : cur;
+                string parent;
+                try { parent = Path.GetDirectoryName(cur); }
+                catch { return ""; }
+                if (string.IsNullOrEmpty(parent)) return "";
+                parent = parent.TrimEnd('\\', '/');
+                if (string.IsNullOrEmpty(parent) || parent.EndsWith(":", StringComparison.Ordinal) ||
+                    string.Equals(parent, cur, StringComparison.OrdinalIgnoreCase))
+                    return "";
+                cur = parent;
+            }
+            return "";
+        }
+
+        public static string InferGameNameFromExe(string exePath, string rootDir = null)
+        {
+            if (!string.IsNullOrWhiteSpace(exePath))
+            {
+                try
+                {
+                    var inferred = InferGameRootFromDir(Path.GetDirectoryName(exePath));
+                    if (!string.IsNullOrEmpty(inferred))
+                    {
+                        var leaf = Path.GetFileName(inferred);
+                        if (!string.IsNullOrEmpty(leaf)) return leaf;
+                    }
+                }
+                catch { }
+            }
+            if (!string.IsNullOrWhiteSpace(rootDir))
+            {
+                try
+                {
+                    var inferred = InferGameRootFromDir(rootDir);
+                    if (!string.IsNullOrEmpty(inferred))
+                    {
+                        var leaf = Path.GetFileName(inferred);
+                        if (!string.IsNullOrEmpty(leaf)) return leaf;
+                    }
+                }
+                catch { }
+            }
+            if (!string.IsNullOrWhiteSpace(exePath))
+            {
+                try { return Path.GetFileNameWithoutExtension(exePath) ?? ""; }
+                catch { return ""; }
+            }
+            return "";
+        }
     }
 
     public static class PeProbe

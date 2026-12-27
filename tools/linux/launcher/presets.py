@@ -147,6 +147,7 @@ _EXE_TO_CATEGORY = {
     "witcher3.exe": "witcher3",
     "pbz.exe": "pbz",
     "pbz-win64-shipping.exe": "pbz",
+    "silverpalaceclient-win64-shipping.exe": "silver-palace",
     "sb-win64-shipping.exe": "stellar-blade",
     "crimsondesert.exe": "crimson-desert",
 }

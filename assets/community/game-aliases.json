@@ -318,6 +318,91 @@
       "displayName": "Arknights: Endfield",
       "displayNameZh": "明日方舟：终末地",
       "displayNameEn": "Arknights: Endfield"
+    },
+    "SilverPalaceClient-Win64-Shipping": {
+      "canonicalExe": "SilverPalaceClient-Win64-Shipping",
+      "displayName": "Silver Palace",
+      "displayNameZh": "白银之城",
+      "displayNameEn": "Silver Palace"
+    },
+    "AI-LIMIT": {
+      "canonicalExe": "AI-LIMIT",
+      "displayName": "AI LIMIT",
+      "displayNameZh": "无限机兵",
+      "displayNameEn": "AI LIMIT"
+    }
+  },
+  "nameAliases": [
+    {
+      "canonicalExe": "wuwa",
+      "displayName": "Wuthering Waves",
+      "displayNameZh": "鸣潮",
+      "displayNameEn": "Wuthering Waves",
+      "names": [
+        "Wuthering Waves",
+        "WutheringWaves",
+        "Wuthering Waves Game",
+        "鸣潮",
+        "鳴潮",
+        "wuwa"
+      ]
+    },
+    {
+      "canonicalExe": "HT-Win64-Shipping",
+      "displayName": "Neverness to Everness",
+      "displayNameZh": "异环",
+      "displayNameEn": "Neverness to Everness",
+      "names": [
+        "NTE",
+        "Neverness to Everness",
+        "NevernessToEverness",
+        "异环",
+        "異環"
+      ]
+    },
+    {
+      "canonicalExe": "witcher3",
+      "displayName": "The Witcher 3: Wild Hunt",
+      "displayNameZh": "巫师 3：狂猎",
+      "displayNameEn": "The Witcher 3: Wild Hunt",
+      "names": [
+        "The Witcher 3",
+        "The Witcher 3: Wild Hunt",
+        "巫师 3",
+        "巫师 3：狂猎"
+      ]
+    },
+    {
+      "canonicalExe": "SilverPalaceClient-Win64-Shipping",
+      "displayName": "Silver Palace",
+      "displayNameZh": "白银之城",
+      "displayNameEn": "Silver Palace",
+      "names": [
+        "Silver Palace",
+        "SilverPalace",
+        "白银之城",
+        "白銀之城"
+      ]
+    },
+    {
+      "canonicalExe": "AI-LIMIT",
+      "displayName": "AI LIMIT",
+      "displayNameZh": "无限机兵",
+      "displayNameEn": "AI LIMIT",
+      "names": [
+        "AI LIMIT",
+        "AI-LIMIT",
+        "无限机兵",
+        "無限機兵"
+      ]
+    }
+  ],
+  "presetOverrides": {
+    "2d0e21b1-0af3-51da-8de4-d90aa2024141": {
+      "canonicalExe": "wuwa",
+      "displayName": "Wuthering Waves",
+      "displayNameZh": "鸣潮",
+      "displayNameEn": "Wuthering Waves"
     }
   }
 }

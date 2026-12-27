@@ -97,6 +97,24 @@ DEFAULT_ALLOWED_TAGS = frozenset({
 })
 MZ_PREFIX_RE = re.compile(r"^MZ([456]):", re.ASCII)
 HEX4_RE = re.compile(r"^[0-9A-Fa-f]{4}$")
+GENERIC_EXE_TAGS = frozenset({
+    "client-win64-shipping",
+    "client-wingdk-shipping",
+    "client-win32-shipping",
+    "game-win64-shipping",
+    "game-wingdk-shipping",
+    "game-win32-shipping",
+    "shipping-win64-shipping",
+    "unrealgame-win64-shipping",
+    "client",
+    "game",
+    "launcher",
+    "start",
+    "main",
+    "app",
+    "bootstrap",
+    "nvremixbridge",
+})
 
 
 class ValidationError(ValueError):
@@ -367,18 +385,14 @@ def code_sha256(code: str) -> str:
     return hashlib.sha256(code.strip().encode("utf-8")).hexdigest()
 
 
-def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any]]) -> None:
-    """Apply canonical exe grouping & unified display name from game-aliases.json."""
-    if not isinstance(aliases_doc, dict) or not isinstance(aliases_doc.get("aliases"), dict):
-        return
-    lookup = {k.lower(): v for k, v in aliases_doc["aliases"].items() if isinstance(k, str) and isinstance(v, dict)}
-    raw_exe = normalize_game_tag(str(record.get("exe") or record.get("game") or ""))
-    if not raw_exe:
-        return
-    record["exe"] = raw_exe
-    rule = lookup.get(raw_exe.lower())
-    if not rule:
-        return
+def normalize_name_key(value: Any) -> str:
+    text = sanitize_text(value, 120).lower()
+    if not text:
+        return ""
+    return "".join(ch for ch in text if ch.isalnum())
+
+
+def _apply_alias_rule(record: dict[str, Any], rule: dict[str, Any], raw_exe: str) -> None:
     canonical = normalize_game_tag(str(rule.get("canonicalExe") or raw_exe))
     if canonical:
         record["game"] = canonical
@@ -391,6 +405,103 @@ def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any
         record["gameNameZh"] = display_zh
     if display_en:
         record["gameNameEn"] = display_en
+
+
+def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any]]) -> None:
+    """Apply canonical exe grouping & unified display name from game-aliases.json."""
+    raw_exe = normalize_game_tag(str(record.get("exe") or record.get("game") or ""))
+    if not raw_exe:
+        return
+    record["exe"] = raw_exe
+    if not isinstance(aliases_doc, dict):
+        return
+
+    # 1. Per-submission override (keyed by relayId or "id:<presetId>")
+    preset_overrides = aliases_doc.get("presetOverrides")
+    if isinstance(preset_overrides, dict):
+        override_lookup = {
+            k.lower(): v for k, v in preset_overrides.items()
+            if isinstance(k, str) and isinstance(v, dict)
+        }
+        relay_id = sanitize_text(record.get("relayId", ""), 120).lower()
+        pid = sanitize_text(str(record.get("id", "")), 40)
+        rule = (override_lookup.get(relay_id) if relay_id else None) or (
+            override_lookup.get(f"id:{pid}".lower()) if pid else None
+        )
+        if rule:
+            _apply_alias_rule(record, rule, raw_exe)
+            return
+
+    aliases_map = aliases_doc.get("aliases") if isinstance(aliases_doc.get("aliases"), dict) else {}
+    lookup = {k.lower(): v for k, v in aliases_map.items() if isinstance(k, str) and isinstance(v, dict)}
+    is_generic = raw_exe.lower() in GENERIC_EXE_TAGS
+
+    # 2. Exact exe alias match (never match generic engine/bridge executable names)
+    if not is_generic:
+        rule = lookup.get(raw_exe.lower())
+        if rule:
+            _apply_alias_rule(record, rule, raw_exe)
+            return
+
+    # 3. Name-based match using display names from aliases (unambiguous) + explicit nameAliases
+    name_index: dict[str, Optional[dict[str, Any]]] = {}
+    name_canon: dict[str, str] = {}
+    for entry_key, rule in lookup.items():
+        canon = normalize_game_tag(str(rule.get("canonicalExe") or entry_key)).lower()
+        for field in ("displayName", "displayNameZh", "displayNameEn"):
+            nkey = normalize_name_key(rule.get(field, ""))
+            if len(nkey) < 2:
+                continue
+            if nkey in name_index:
+                if name_canon.get(nkey) != canon:
+                    name_index[nkey] = None
+            else:
+                name_index[nkey] = rule
+                name_canon[nkey] = canon
+
+    name_aliases = aliases_doc.get("nameAliases")
+    if isinstance(name_aliases, list):
+        for rule in name_aliases:
+            if not isinstance(rule, dict):
+                continue
+            candidates_names: list[Any] = [
+                rule.get("displayName", ""),
+                rule.get("displayNameZh", ""),
+                rule.get("displayNameEn", ""),
+            ]
+            if isinstance(rule.get("names"), list):
+                candidates_names.extend(rule["names"])
+            for nm in candidates_names:
+                nkey = normalize_name_key(nm)
+                if len(nkey) >= 2:
+                    name_index[nkey] = rule
+
+    raw_game = str(record.get("game", ""))
+    for cand in (
+        record.get("gameName", ""),
+        record.get("gameNameEn", ""),
+        record.get("gameNameZh", ""),
+        raw_game if raw_game.lower() != raw_exe.lower() else "",
+    ):
+        nkey = normalize_name_key(cand)
+        if len(nkey) < 2:
+            continue
+        matched = name_index.get(nkey)
+        if matched:
+            _apply_alias_rule(record, matched, raw_exe)
+            return
+
+    # 4. Isolate unrecognized generic exe entries by sanitized gameName so different games don't collide
+    if is_generic:
+        game_name = sanitize_text(record.get("gameName", ""), 120)
+        if (
+            game_name
+            and game_name.lower() != raw_exe.lower()
+            and normalize_game_tag(game_name).lower() not in GENERIC_EXE_TAGS
+        ):
+            isolated = sanitize_text(re.sub(r"[/\\:]+", " ", game_name), 80)
+            if isolated:
+                record["game"] = isolated
 
 
 def normalize_candidate(

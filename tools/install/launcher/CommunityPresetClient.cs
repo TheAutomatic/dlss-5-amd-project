@@ -382,6 +382,109 @@ namespace OptScalerNR.Launcher
             return string.Equals(name, gameTag, StringComparison.OrdinalIgnoreCase);
         }
 
+        static readonly HashSet<string> GenericExeTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "client-win64-shipping",
+            "client-wingdk-shipping",
+            "client-win32-shipping",
+            "game-win64-shipping",
+            "game-wingdk-shipping",
+            "game-win32-shipping",
+            "shipping-win64-shipping",
+            "unrealgame-win64-shipping",
+            "client",
+            "game",
+            "launcher",
+            "start",
+            "main",
+            "app",
+            "bootstrap",
+            "nvremixbridge"
+        };
+
+        internal static bool IsGenericExeTag(string tag)
+        {
+            var norm = MochizukiShareCode.NormalizeGameTag(tag);
+            return !string.IsNullOrEmpty(norm) && GenericExeTags.Contains(norm);
+        }
+
+        internal static string NormalizeNameKey(string value)
+        {
+            var text = DisplayText(value, 120).ToLowerInvariant();
+            if (text.Length == 0) return "";
+            var sb = new StringBuilder(text.Length);
+            for (int i = 0; i < text.Length; i++)
+                if (char.IsLetterOrDigit(text[i])) sb.Append(text[i]);
+            return sb.ToString();
+        }
+
+        internal static bool IsUsableCustomGameName(string candidate, string gameTag)
+        {
+            var text = DisplayText(candidate, 120);
+            if (text.Length == 0) return false;
+            var normTag = MochizukiShareCode.NormalizeGameTag(gameTag);
+            if (!string.IsNullOrEmpty(normTag) && string.Equals(text, normTag, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (IsGenericExeTag(text)) return false;
+            if (GamePaths.IsGenericSubdirName(text)) return false;
+            return true;
+        }
+
+        internal static string ResolvePublishGameName(GameInfo game, string gameTag)
+        {
+            var normTag = MochizukiShareCode.NormalizeGameTag(gameTag);
+            if (game != null && !string.IsNullOrWhiteSpace(game.CustomName) && IsUsableCustomGameName(game.CustomName, normTag))
+                return DisplayText(game.CustomName, 120);
+
+            var catId = BuiltInAsiPresets.DetectCategory(game);
+            if (!string.IsNullOrEmpty(catId))
+            {
+                var cat = BuiltInAsiPresets.FindCategory(catId);
+                var labelEn = cat != null ? DisplayText(cat.LabelEn, 120) : "";
+                if (labelEn.Length != 0) return labelEn;
+            }
+
+            var display = game != null ? DisplayText(game.DisplayName, 120) : "";
+            if (IsUsableCustomGameName(display, normTag)) return display;
+            if (!IsGenericExeTag(normTag) && display.Length != 0 && !GamePaths.IsGenericSubdirName(display) &&
+                !string.Equals(display, normTag, StringComparison.OrdinalIgnoreCase))
+                return display;
+
+            if (game != null)
+            {
+                var inferred = DisplayText(GamePaths.InferGameNameFromExe(game.Exe, game.RootDirectory), 120);
+                if (IsUsableCustomGameName(inferred, normTag)) return inferred;
+            }
+
+            if (display.Length != 0 && !GamePaths.IsGenericSubdirName(display)) return display;
+            return !string.IsNullOrEmpty(normTag) ? normTag : "";
+        }
+
+        internal static bool MatchesCurrentGame(
+            CommunityPreset preset, GameInfo selectedGame, string gameTag, string detectedCategory, string resolvedGameName)
+        {
+            if (preset == null || string.IsNullOrEmpty(gameTag)) return false;
+            if (!string.IsNullOrEmpty(detectedCategory) && MatchesGameTag(preset.Game, detectedCategory))
+                return true;
+            if (!IsGenericExeTag(gameTag))
+                return MatchesGameTag(preset.Exe, gameTag) || MatchesGameTag(preset.Game, gameTag);
+            if (IsUsableCustomGameName(resolvedGameName, gameTag))
+            {
+                var key = NormalizeNameKey(resolvedGameName);
+                if (key.Length >= 2)
+                {
+                    if (NormalizeNameKey(preset.GameName) == key ||
+                        NormalizeNameKey(preset.GameNameEn) == key ||
+                        NormalizeNameKey(preset.GameNameZh) == key ||
+                        NormalizeNameKey(preset.Game) == key)
+                        return true;
+                }
+            }
+            bool unclassified = string.IsNullOrWhiteSpace(preset.Game) ||
+                                MatchesGameTag(preset.Game, preset.Exe);
+            return unclassified && MatchesGameTag(preset.Exe, gameTag);
+        }
+
         static DateTimeOffset ParseDate(string value)
         {
             DateTimeOffset date;

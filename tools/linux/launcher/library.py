@@ -756,6 +756,20 @@ def scan_rtx_remix_mc(home: Path) -> list:
     return games
 
 
+_GENERIC_SUBDIRS = frozenset({
+    "bin", "binaries", "win64", "win64r", "win32", "wingdk",
+    "x64", "x86", "x64_dx12", "dx12", "dx11", "shipping",
+    "release", "retail", "windows", "windowsnoeditor",
+    "engine", "client", "content", "platform", "game",
+})
+
+_LIBRARY_CONTAINERS = frozenset({
+    "common", "steamapps", "steam", "steamlibrary", "games", "pcgames",
+    "epic games", "gog games", "xboxgames", "program files", "program files (x86)",
+    "users", "desktop", "downloads", "documents",
+})
+
+
 def manual_game(path: str) -> dict:
     p = Path(path)
     gid = "manual:" + hashlib.sha1(str(p).encode("utf-8")).hexdigest()[:12]
@@ -764,6 +778,18 @@ def manual_game(path: str) -> dict:
         par = p.parent
         label = par.parent.name if par.name.lower() in (".minecraft", "minecraft") and par.parent.name else par.name
         name = f"NVIDIA RTX Remix Minecraft ({label})"
+    elif p.name.lower() in _GENERIC_SUBDIRS:
+        cur = p
+        for _ in range(4):
+            parent = cur.parent
+            if parent == cur or not parent.name:
+                break
+            cur = parent
+            if cur.name.lower() in _GENERIC_SUBDIRS:
+                continue
+            if cur.name.lower() not in _LIBRARY_CONTAINERS:
+                name = cur.name
+            break
     return {"id": gid, "source": "manual", "name": name, "installDir": str(p), "art": {}, "manual": True}
 
 

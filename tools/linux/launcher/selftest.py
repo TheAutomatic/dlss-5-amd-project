@@ -441,6 +441,20 @@ class TestLibrary(unittest.TestCase):
             ov = library.scan_all(home, [], {"steam:1002": str(ids["old"] / "Redist")})
             self.assertEqual(next(g for g in ov if g["id"] == "steam:1002")["folder"], str(ids["old"] / "Redist"))
 
+    def test_manual_game_walks_up_generic_subdirs(self):
+        self.assertEqual(
+            library.manual_game("/games/Where Winds Meet/Engine/Binaries/Win64r")["name"],
+            "Where Winds Meet",
+        )
+        self.assertEqual(
+            library.manual_game("/games/Wuthering Waves Game/Client/Binaries/Win64")["name"],
+            "Wuthering Waves Game",
+        )
+        # Do not collapse onto container folders
+        self.assertEqual(library.manual_game("/games/Win64")["name"], "Win64")
+        # Keep non-generic folders untouched
+        self.assertEqual(library.manual_game("/games/Cyberpunk 2077")["name"], "Cyberpunk 2077")
+
 
 class TestApiSecurity(unittest.TestCase):
     @classmethod
@@ -745,6 +759,7 @@ class TestPresets(unittest.TestCase):
         self.assertEqual(presets.detect_category({"appid": "4115450"}), "pbz")
         self.assertEqual(presets.detect_category({"name": "白银之城"}), "silver-palace")
         self.assertEqual(presets.detect_category({"exe": "/games/SilverPalace/Game.exe"}), "silver-palace")
+        self.assertEqual(presets.detect_category({"exe": "/games/SilverPalaceClient-Win64-Shipping.exe"}), "silver-palace")
         self.assertEqual(presets.detect_category({"exe": "/games/FallenDoll/Binaries/Win64/FallenDoll-Win64-Shipping.exe"}), "fallendoll")
         self.assertEqual(presets.detect_category({"exe": "/games/The Witcher 3/bin/x64_dx12/witcher3.exe"}), "witcher3")
         self.assertEqual(presets.detect_category({"exe": "/games/PBZ/PBZ.exe"}), "pbz")

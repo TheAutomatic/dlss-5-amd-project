@@ -1520,16 +1520,12 @@ namespace OptScalerNR.Launcher
             if (found == null)
             {
                 var dir = Path.GetDirectoryName(norm);
-                var gameRoot = !string.IsNullOrEmpty(ueRoot) ? ueRoot : dir;
+                var inferredRoot = string.IsNullOrEmpty(ueRoot) ? GamePaths.InferGameRootFromDir(dir) : null;
+                var gameRoot = !string.IsNullOrEmpty(ueRoot) ? ueRoot : (!string.IsNullOrEmpty(inferredRoot) ? inferredRoot : dir);
                 var folderName = string.IsNullOrEmpty(gameRoot) ? "" : Path.GetFileName(gameRoot.TrimEnd('\\', '/'));
                 var name = !string.IsNullOrEmpty(ueRoot)
                     ? (!string.IsNullOrEmpty(folderName) ? folderName : Path.GetFileNameWithoutExtension(origNorm))
-                    : Path.GetFileNameWithoutExtension(norm);
-                if (string.IsNullOrEmpty(ueRoot) && !string.IsNullOrEmpty(folderName) && !folderName.Equals("bin", StringComparison.OrdinalIgnoreCase)
-                    && !folderName.Equals("win64", StringComparison.OrdinalIgnoreCase) && !folderName.Equals("wingdk", StringComparison.OrdinalIgnoreCase))
-                {
-                    name = folderName;
-                }
+                    : GamePaths.InferGameNameFromExe(norm, gameRoot);
                 found = new GameInfo
                 {
                     Id = "manual:" + Guid.NewGuid().ToString("N"),

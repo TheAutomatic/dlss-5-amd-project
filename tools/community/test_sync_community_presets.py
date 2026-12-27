@@ -254,6 +254,8 @@ class CommunityPresetsSyncTests(unittest.TestCase):
             ("SWGR-Win64-Shipping", "星球大战：银河赛车手", "STAR WARS: Galactic Racer", "SWGR-Win64-Shipping"),
             ("yysls", "燕云十六声", "Where Winds Meet", "wwm"),
             ("YuanShen", "原神", "Genshin Impact", "GenshinImpact"),
+            ("SilverPalaceClient-Win64-Shipping", "白银之城", "Silver Palace", "SilverPalaceClient-Win64-Shipping"),
+            ("AI-LIMIT", "无限机兵", "AI LIMIT", "AI-LIMIT"),
         ):
             rec = {"exe": exe, "game": exe, "gameName": exe}
             scp.apply_game_alias(rec, aliases)
@@ -263,6 +265,65 @@ class CommunityPresetsSyncTests(unittest.TestCase):
         # Ensure generic engine/bridge names are never aliased to a specific game
         for generic in ("Client-Win64-Shipping", "Game", "Launcher", "NvRemixBridge"):
             self.assertNotIn(generic.lower(), {k.lower() for k in aliases["aliases"]})
+
+    def test_preset_overrides_and_name_aliases(self) -> None:
+        aliases_path = Path(__file__).resolve().parents[2] / "assets" / "community" / "game-aliases.json"
+        aliases = json.loads(aliases_path.read_text(encoding="utf-8"))
+
+        # Per-preset override maps #9 to Wuthering Waves while preserving exe
+        rec9 = {
+            "id": "9",
+            "exe": "Client-Win64-Shipping",
+            "game": "Client-Win64-Shipping",
+            "gameName": "Client-Win64-Shipping",
+            "relayId": "2d0e21b1-0af3-51da-8de4-d90aa2024141",
+        }
+        scp.apply_game_alias(rec9, aliases)
+        self.assertEqual(rec9["exe"], "Client-Win64-Shipping")
+        self.assertEqual(rec9["game"], "wuwa")
+        self.assertEqual(rec9["gameName"], "Wuthering Waves")
+        self.assertEqual(rec9["gameNameZh"], "鸣潮")
+        self.assertEqual(rec9["gameNameEn"], "Wuthering Waves")
+
+        # nameAliases resolve generic exe submissions by game title
+        for title in ("Wuthering Waves", "鸣潮", "Wuthering Waves Game"):
+            rec = {"exe": "Client-Win64-Shipping", "game": "Client-Win64-Shipping", "gameName": title}
+            scp.apply_game_alias(rec, aliases)
+            self.assertEqual(rec["exe"], "Client-Win64-Shipping")
+            self.assertEqual(rec["game"], "wuwa")
+            self.assertEqual(rec["gameNameZh"], "鸣潮")
+
+        # Unrecognized generic exe submission does not false-match WuWa and isolates grouping key
+        other = {"exe": "Client-Win64-Shipping", "game": "Client-Win64-Shipping", "gameName": "Other UE Game"}
+        scp.apply_game_alias(other, aliases)
+        self.assertEqual(other["exe"], "Client-Win64-Shipping")
+        self.assertEqual(other["game"], "Other UE Game")
+        self.assertNotIn("gameNameZh", other)
+
+        # Path separators/colons are sanitized in isolated generic game keys
+        other_path = {"exe": "Client-Win64-Shipping", "game": "Client-Win64-Shipping", "gameName": "Foo: Bar/Baz"}
+        scp.apply_game_alias(other_path, aliases)
+        self.assertEqual(other_path["game"], "Foo Bar Baz")
+
+        # Fallback display-name matching from aliases resolves unambiguous localized title
+        by_zh = {"exe": "Game", "game": "Game", "gameName": "剑星"}
+        scp.apply_game_alias(by_zh, aliases)
+        self.assertEqual(by_zh["exe"], "Game")
+        self.assertEqual(by_zh["game"], "SB-Win64-Shipping")
+        self.assertEqual(by_zh["gameNameEn"], "Stellar Blade")
+
+        # Ambiguous display names shared across distinct canonicalExe entries are dropped
+        ambiguous_aliases = {
+            "schema": 1,
+            "aliases": {
+                "Foo": {"canonicalExe": "Foo", "displayName": "Shared Title", "displayNameZh": "同名", "displayNameEn": "Shared Title"},
+                "Bar": {"canonicalExe": "Bar", "displayName": "Shared Title", "displayNameZh": "同名", "displayNameEn": "Shared Title"},
+            },
+        }
+        amb_rec = {"exe": "Game", "game": "Game", "gameName": "Shared Title"}
+        scp.apply_game_alias(amb_rec, ambiguous_aliases)
+        self.assertEqual(amb_rec["game"], "Shared Title")
+        self.assertNotIn("gameNameZh", amb_rec)
 
     def test_merge_dedup_id_stability_and_blocklist(self) -> None:
         code1 = make_mz5("Cyberpunk2077", lines=["G\tRenoDX\tNRIntensity\t0.85"])

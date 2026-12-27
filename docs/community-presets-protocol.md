@@ -72,5 +72,8 @@ Backward-compatible with `PresetList` (`{"presets": [...]}`), with explicit `dls
 ## 4. Decoupled Relay Health Watchdog & Moderation
 
 - **Health Probe (`assets/community/relay-config.json`)**: `sync-community-presets.yml` independently probes `GET <relayEndpoint><healthPath>` (default `/health`, expecting HTTP 2xx). After `maxConsecutiveFailures` (default 3) consecutive failures, it clears `manifest.json`'s `communityPresets.relayEndpoint` (`relayStatus: "degraded"`) without affecting inbox archiving.
-- **Exe Grouping & Name Unification (`assets/community/game-aliases.json`)**: Editing `game-aliases.json` triggers the workflow to immediately unify `game` grouping and `gameName` / `gameNameZh` / `gameNameEn`.
+- **Exe Grouping & Name Unification (`assets/community/game-aliases.json`)**: Editing `game-aliases.json` triggers the workflow to immediately unify `game` grouping and `gameName` / `gameNameZh` / `gameNameEn`. Besides exact `aliases` keyed by unique exe name (generic engine names such as `Client-Win64-Shipping` are excluded), the file also supports:
+  - `nameAliases`: array of `{canonicalExe, displayName, displayNameZh, displayNameEn, names[]}` rules matched by normalized game title when an exe is generic or unlisted (display names from `aliases` are also indexed as fallback when unambiguous).
+  - `presetOverrides`: map keyed by `relayId` (or `"id:<presetId>"`) for single-submission curation without polluting generic exe aliases.
+  - Unrecognized generic exe submissions keep their original `exe` (preserving share-code `GameTag` validation) while isolating `game` by sanitized `gameName` so unrelated games do not collapse into the same bucket.
 - **Moderation (`assets/community/blocklist.json`)**: Adding a preset ID, code SHA-256, or `relayId` (inbox submission filename) immediately strips it from `presets.json`.
