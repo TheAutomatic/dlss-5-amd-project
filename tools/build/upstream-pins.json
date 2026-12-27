@@ -74,7 +74,9 @@
     "version": "0.0.1",
     "fileName": "AmdSpoofing.asi",
     "url": "https://github.com/Overclockers/OptiScaler-Releases/releases/download/amd_spoofing_enhance_0.0.1/AmdSpoofing.asi",
-    "pinnedSha256": "293c47c7ef98d358fe09156d50a105c886e5146f6684fcf0c5761d8471e6e053"
+    "pinnedSha256": "293c47c7ef98d358fe09156d50a105c886e5146f6684fcf0c5761d8471e6e053",
+    "locked": true,
+    "lockNote": "DO NOT UPGRADE to 0.0.2 or newer — intentionally locked at 0.0.1 by maintainer."
   },
   "rtxRemixMc": {
     "version": "0.1.1-amd.4",

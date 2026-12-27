@@ -129,35 +129,52 @@ fetch() {
 }
 
 # OptiPatcher uses a rolling upstream release URL (matching Windows fetch-upstream.ps1).
-# Prefer a SHA-256 match against pinnedSha256; if allowRollingRefresh is true and the rolling binary
-# moved, accept any valid AMD64 PE file downloaded from the pinned URL.
+# When allowRollingRefresh is true, always try a fresh download first and only fall back to a
+# cached valid PE64 file if downloading fails. When false, require pinnedSha256 match.
 fetch_optipatcher() {
     local name url want rolling part
     name=$(pin_root optipatcher fileName)
     url=$(pin_root optipatcher url)
     want=$(pin_root optipatcher pinnedSha256)
     rolling=$(pin_root optipatcher allowRollingRefresh)
-    if [[ -f "$cache/$name" ]]; then
-        if [[ "$(sha "$cache/$name")" == "$want" ]] || [[ "$rolling" == "true" && $(is_pe64 "$cache/$name"; echo $?) -eq 0 ]]; then
+    if [[ "$rolling" != "true" ]]; then
+        if [[ -f "$cache/$name" && "$(sha "$cache/$name")" == "$want" ]] && is_pe64 "$cache/$name"; then
             echo "$cache/$name"; return
         fi
-    fi
-    part="$cache/$name.part.$$.$BASHPID"
-    echo "Downloading $name ..." >&2
-    if ! curl -fL --retry 3 --retry-delay 2 --connect-timeout 30 -o "$part" "$url" >&2; then
-        rm -f -- "$part"
-        exit 1
-    fi
-    if [[ "$(sha "$part")" != "$want" ]]; then
-        if [[ "$rolling" != "true" ]] || ! is_pe64 "$part"; then
+        part="$cache/$name.part.$$.$BASHPID"
+        echo "Downloading $name ..." >&2
+        if ! curl -fL --retry 3 --retry-delay 2 --connect-timeout 30 -o "$part" "$url" >&2; then
+            rm -f -- "$part"
+            exit 1
+        fi
+        if [[ "$(sha "$part")" != "$want" ]] || ! is_pe64 "$part"; then
             rm -f -- "$part"
             echo "OptiPatcher verification failed (not matching pinned SHA-256 or valid PE64)." >&2
             exit 1
         fi
-        echo "Note: OptiPatcher rolling binary updated (validated PE64, sha256=$(sha "$part"))." >&2
+        mv -f -- "$part" "$cache/$name"
+        echo "$cache/$name"
+        return
     fi
-    mv -f -- "$part" "$cache/$name"
-    echo "$cache/$name"
+
+    part="$cache/$name.part.$$.$BASHPID"
+    echo "Downloading $name (rolling refresh) ..." >&2
+    if curl -fL --retry 3 --retry-delay 2 --connect-timeout 30 -o "$part" "$url" >&2 && is_pe64 "$part"; then
+        if [[ "$(sha "$part")" != "$want" ]]; then
+            echo "Note: OptiPatcher rolling binary updated (validated PE64, sha256=$(sha "$part"))." >&2
+        fi
+        mv -f -- "$part" "$cache/$name"
+        echo "$cache/$name"
+        return
+    fi
+    rm -f -- "$part"
+    if [[ -f "$cache/$name" ]] && is_pe64 "$cache/$name"; then
+        echo "Warning: OptiPatcher rolling download failed; falling back to cached PE64 (sha256=$(sha "$cache/$name"))." >&2
+        echo "$cache/$name"
+        return
+    fi
+    echo "OptiPatcher rolling download failed and no valid cached PE64 copy is available." >&2
+    exit 1
 }
 
 compress_stream() {
