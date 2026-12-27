@@ -558,6 +558,34 @@
       "displayNameZh": "二重螺旋",
       "displayNameEn": "Duet Night Abyss",
       "nicknames": ["DNA", "二重螺旋"]
+    },
+    "Diablo IV": {
+      "canonicalExe": "Diablo IV",
+      "displayName": "Diablo IV",
+      "displayNameZh": "暗黑破坏神 4",
+      "displayNameEn": "Diablo IV",
+      "nicknames": ["D4", "暗黑4", "暗黑破坏神4", "暗黑破壞神4"]
+    },
+    "GTA5": {
+      "canonicalExe": "GTA5",
+      "displayName": "Grand Theft Auto V",
+      "displayNameZh": "侠盗猎车手 5",
+      "displayNameEn": "Grand Theft Auto V",
+      "nicknames": ["GTA5", "GTA 5", "给他爱5", "俠盜獵車手5"]
+    },
+    "GTA5_Enhanced": {
+      "canonicalExe": "GTA5",
+      "displayName": "Grand Theft Auto V",
+      "displayNameZh": "侠盗猎车手 5",
+      "displayNameEn": "Grand Theft Auto V",
+      "nicknames": ["GTA5", "GTA 5", "给他爱5", "俠盜獵車手5"]
+    },
+    "SkyrimSE": {
+      "canonicalExe": "SkyrimSE",
+      "displayName": "The Elder Scrolls V: Skyrim Special Edition",
+      "displayNameZh": "上古卷轴 5：天际",
+      "displayNameEn": "The Elder Scrolls V: Skyrim Special Edition",
+      "nicknames": ["Skyrim", "上古卷轴5", "老滚5", "天际", "TES5"]
     }
   },
   "nameAliases": [

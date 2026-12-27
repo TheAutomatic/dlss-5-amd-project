@@ -182,20 +182,20 @@ namespace OptScalerNR.Launcher
     [DataContract]
     internal sealed class CommunityAliasRule
     {
-        [DataMember(Name = "canonicalExe")] public string CanonicalExe;
-        [DataMember(Name = "displayName")] public string DisplayName;
-        [DataMember(Name = "displayNameZh")] public string DisplayNameZh;
-        [DataMember(Name = "displayNameEn")] public string DisplayNameEn;
-        [DataMember(Name = "nicknames")] public string[] Nicknames;
-        [DataMember(Name = "names")] public string[] Names;
+        [DataMember(Name = "canonicalExe")] public string CanonicalExe { get; set; }
+        [DataMember(Name = "displayName")] public string DisplayName { get; set; }
+        [DataMember(Name = "displayNameZh")] public string DisplayNameZh { get; set; }
+        [DataMember(Name = "displayNameEn")] public string DisplayNameEn { get; set; }
+        [DataMember(Name = "nicknames")] public string[] Nicknames { get; set; }
+        [DataMember(Name = "names")] public string[] Names { get; set; }
     }
 
     [DataContract]
     internal sealed class CommunityAliasDocument
     {
-        [DataMember(Name = "schema")] public int Schema;
-        [DataMember(Name = "aliases")] public Dictionary<string, CommunityAliasRule> Aliases;
-        [DataMember(Name = "nameAliases")] public CommunityAliasRule[] NameAliases;
+        [DataMember(Name = "schema")] public int Schema { get; set; }
+        [DataMember(Name = "aliases")] public Dictionary<string, CommunityAliasRule> Aliases { get; set; }
+        [DataMember(Name = "nameAliases")] public CommunityAliasRule[] NameAliases { get; set; }
     }
 
     internal enum CommunityGameMatchKind
@@ -305,6 +305,7 @@ namespace OptScalerNR.Launcher
             add("ForzaHorizon6", "极限竞速：地平线 6", "Forza Horizon 6", new[] { "ForzaHorizon6", "ForzaHorizon6_loader" }, new[] { "FH6", "地平线6" });
             add("CrimsonDesert", "红色沙漠", "Crimson Desert", new[] { "CrimsonDesert" }, new[] { "紅色沙漠", "红沙" });
             add("FallenDoll-Win64-Shipping", "堕落玩偶", "Fallen Doll", new[] { "FallenDoll-Win64-Shipping", "FallenDoll", "FallenDollLauncher" }, new[] { "墮落玩偶", "堕落人偶", "Operation Lovecraft" });
+            add("Diablo IV", "暗黑破坏神 4", "Diablo IV", new[] { "Diablo IV" }, new[] { "D4", "暗黑4", "暗黑破坏神4", "暗黑破壞神4" });
             return new CommunityGameCatalog(new List<CommunityGameEntry>(map.Values));
         }
 
@@ -792,10 +793,32 @@ namespace OptScalerNR.Launcher
             return !string.IsNullOrEmpty(norm) && GenericExeTags.Contains(norm);
         }
 
+        static readonly Regex RomanNumeralRegex = new Regex(
+            @"(?<=[\s:\-·：_\u4e00-\u9fff])(xviii|xvii|xvi|xiv|xix|xiii|xii|viii|vii|iii|xx|xv|xi|ix|vi|iv|ii|x|v|i)(?=$|[\s:\-·：_\u4e00-\u9fff])",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        static readonly Dictionary<string, string> RomanToDigit = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "i", "1" }, { "ii", "2" }, { "iii", "3" }, { "iv", "4" }, { "v", "5" },
+            { "vi", "6" }, { "vii", "7" }, { "viii", "8" }, { "ix", "9" }, { "x", "10" },
+            { "xi", "11" }, { "xii", "12" }, { "xiii", "13" }, { "xiv", "14" }, { "xv", "15" },
+            { "xvi", "16" }, { "xvii", "17" }, { "xviii", "18" }, { "xix", "19" }, { "xx", "20" }
+        };
+        static readonly Regex CjkSequelNumeralRegex = new Regex(
+            @"([\u4e00-\u9fff])[ \t]*([二三四五六七八九])(?=$|[\s:\-·：_])",
+            RegexOptions.Compiled);
+        static readonly Dictionary<char, char> CjkToDigit = new Dictionary<char, char>
+        {
+            { '二', '2' }, { '三', '3' }, { '四', '4' }, { '五', '5' },
+            { '六', '6' }, { '七', '7' }, { '八', '8' }, { '九', '9' }
+        };
+
         internal static string NormalizeNameKey(string value)
         {
-            var text = DisplayText(value, 120).ToLowerInvariant();
+            var text = DisplayText(value, 120);
             if (text.Length == 0) return "";
+            text = text.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+            text = RomanNumeralRegex.Replace(text, m => RomanToDigit[m.Groups[1].Value]);
+            text = CjkSequelNumeralRegex.Replace(text, m => m.Groups[1].Value + CjkToDigit[m.Groups[2].Value[0]]);
             var sb = new StringBuilder(text.Length);
             for (int i = 0; i < text.Length; i++)
                 if (char.IsLetterOrDigit(text[i])) sb.Append(text[i]);

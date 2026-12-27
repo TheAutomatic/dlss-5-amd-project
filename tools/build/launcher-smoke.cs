@@ -2729,6 +2729,47 @@ static class LauncherSmoke
         var mExactSeq = runMatch("生化危机2", "Game");
         Check(mExactSeq.Item1 == "Fuzzy" && mExactSeq.Item2 == "Resident Evil 2",
             "CommunityGameCatalog never confuses 生化危机2 with 生化危机3");
+
+        // NFKC + Roman + CJK sequel-numeral folding parity with sync_community_presets.py
+        var normName = client.GetMethod("NormalizeNameKey", staticMethods);
+        Func<string, string> nk = s => (string)normName.Invoke(null, new object[] { s });
+        Check(nk("暗黑4") == "暗黑4" && nk("暗黑 4") == "暗黑4" && nk("暗黑 IV") == "暗黑4" &&
+            nk("暗黑IV") == "暗黑4" && nk("暗黑四") == "暗黑4" && nk("暗黑 ４") == "暗黑4",
+            "NormalizeNameKey folds Diablo 4 spacing, Roman, CJK, and full-width variants");
+        Check(nk("Dark Souls 3") == nk("DARK SOULS III") &&
+            nk("FINAL FANTASY 7 REBIRTH") == nk("FINAL FANTASY VII REBIRTH") &&
+            nk("Witcher III") == nk("Witcher 3") &&
+            nk("GTA 5") == nk("GTA V"),
+            "NormalizeNameKey folds Latin Roman numerals cleanly");
+        Check(nk("AI LIMIT") == "ailimit" &&
+            nk("I Am Alive") == "iamalive" &&
+            nk("燕云十六声") == "燕云十六声" &&
+            nk("二重螺旋") == "二重螺旋" &&
+            nk("Resident Evil Village") == "residentevilvillage",
+            "NormalizeNameKey does not mangle non-sequel words");
+
+        var d4Doc = json.MakeGenericMethod(aliasDocType).Invoke(null, new object[] {
+            "{\"schema\":1,\"aliases\":{\"Diablo IV\":{\"canonicalExe\":\"Diablo IV\",\"displayName\":\"Diablo IV\",\"displayNameZh\":\"暗黑破坏神 4\",\"displayNameEn\":\"Diablo IV\",\"nicknames\":[\"D4\",\"暗黑4\",\"暗黑破坏神4\"]}}}"
+        });
+        var d4Cat = gameCatalogType.GetMethod("FromDocument", staticMethods).Invoke(null, new[] { d4Doc });
+        foreach (var v in new[] { "暗黑4", "暗黑 4", "暗黑 IV", "暗黑IV", "暗黑四", "暗黑 ４" })
+        {
+            var m = matchMethod.Invoke(d4Cat, new object[] { v, "Game" });
+            var entry = Member(m, "Entry");
+            var prompt = entry.GetType().GetMethod("PromptLabel", BindingFlags.Instance | BindingFlags.NonPublic);
+            Check(Member(m, "Kind").ToString() == "Fuzzy" &&
+                (string)Member(entry, "DisplayName") == "Diablo IV" &&
+                (string)prompt.Invoke(entry, new object[] { true }) == "暗黑破坏神 4（Diablo IV）" &&
+                (string)prompt.Invoke(entry, new object[] { false }) == "Diablo IV",
+                "CommunityGameCatalog fuzzy-matches Diablo IV variant: " + v);
+        }
+        foreach (var v in new[] { "暗黑破坏神 IV", "Diablo 4" })
+        {
+            var m = matchMethod.Invoke(d4Cat, new object[] { v, "Game" });
+            Check(Member(m, "Kind").ToString() == "Exact" &&
+                (string)Member(Member(m, "Entry"), "DisplayName") == "Diablo IV",
+                "CommunityGameCatalog exact-matches Diablo IV canonical variant: " + v);
+        }
     }
 
     static void CheckGameBitness(string settingsDirectory)

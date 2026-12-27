@@ -388,10 +388,26 @@ def code_sha256(code: str) -> str:
     return hashlib.sha256(code.strip().encode("utf-8")).hexdigest()
 
 
+_ROMAN_NUM_RE = re.compile(
+    r"(?<=[\s:\-·：_\u4e00-\u9fff])(xviii|xvii|xvi|xiv|xix|xiii|xii|viii|vii|iii|xx|xv|xi|ix|vi|iv|ii|x|v|i)(?=$|[\s:\-·：_\u4e00-\u9fff])"
+)
+_ROMAN_TO_DIGIT = {
+    "i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5",
+    "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10",
+    "xi": "11", "xii": "12", "xiii": "13", "xiv": "14", "xv": "15",
+    "xvi": "16", "xvii": "17", "xviii": "18", "xix": "19", "xx": "20",
+}
+_CJK_NUM_RE = re.compile(r"([\u4e00-\u9fff])[ \t]*([二三四五六七八九])(?=$|[\s:\-·：_])")
+_CJK_TO_DIGIT = {"二": "2", "三": "3", "四": "4", "五": "5", "六": "6", "七": "7", "八": "8", "九": "9"}
+
+
 def normalize_name_key(value: Any) -> str:
-    text = sanitize_text(value, 120).lower()
+    text = sanitize_text(value, 120)
     if not text:
         return ""
+    text = unicodedata.normalize("NFKC", text).lower()
+    text = _ROMAN_NUM_RE.sub(lambda m: _ROMAN_TO_DIGIT[m.group(1)], text)
+    text = _CJK_NUM_RE.sub(lambda m: m.group(1) + _CJK_TO_DIGIT[m.group(2)], text)
     return "".join(ch for ch in text if ch.isalnum())
 
 

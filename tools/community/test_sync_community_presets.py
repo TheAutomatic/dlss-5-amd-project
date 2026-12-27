@@ -399,6 +399,61 @@ class CommunityPresetsSyncTests(unittest.TestCase):
         self.assertEqual(by_relay_after["r-other"]["gameNameZh"], "其他虚幻游戏")
         self.assertEqual({p["relayId"] for p in pending_after}, {"r-spam", "r-bypass"})
 
+    def test_numeral_and_nfkc_folding_and_zero_collisions(self) -> None:
+        # Diablo IV variants fold identically to "暗黑4" / "diablo4"
+        for variant in ("暗黑4", "暗黑 4", "暗黑 IV", "暗黑IV", "暗黑四", "暗黑 ４"):
+            self.assertEqual(scp.normalize_name_key(variant), "暗黑4", variant)
+        self.assertEqual(scp.normalize_name_key("Diablo 4"), scp.normalize_name_key("Diablo IV"))
+        self.assertEqual(scp.normalize_name_key("Dark Souls 3"), scp.normalize_name_key("DARK SOULS III"))
+        self.assertEqual(scp.normalize_name_key("Final Fantasy 7 Rebirth"), scp.normalize_name_key("FINAL FANTASY VII REBIRTH"))
+        self.assertEqual(scp.normalize_name_key("Final Fantasy 16"), scp.normalize_name_key("FINAL FANTASY XVI"))
+        self.assertEqual(scp.normalize_name_key("Witcher III"), scp.normalize_name_key("Witcher 3"))
+        self.assertEqual(scp.normalize_name_key("巫师三"), scp.normalize_name_key("巫师 3"))
+        self.assertEqual(scp.normalize_name_key("GTA 5"), scp.normalize_name_key("GTA V"))
+        self.assertEqual(scp.normalize_name_key("剑网三"), scp.normalize_name_key("剑网 3"))
+
+        # Guard cases that must NOT be mangled
+        for raw, expected in (
+            ("AI LIMIT", "ailimit"),
+            ("I Am Alive", "iamalive"),
+            ("Resident Evil Village", "residentevilvillage"),
+            ("燕云十六声", "燕云十六声"),
+            ("二重螺旋", "二重螺旋"),
+            ("只狼：影逝二度", "只狼影逝二度"),
+            ("Control_DX12", "controldx12"),
+        ):
+            self.assertEqual(scp.normalize_name_key(raw), expected, raw)
+
+        # Verify shipped aliases resolve Diablo IV variants & have zero normalized collisions
+        aliases_path = Path(__file__).resolve().parents[2] / "assets" / "community" / "game-aliases.json"
+        aliases = json.loads(aliases_path.read_text(encoding="utf-8"))
+        for variant in ("暗黑4", "暗黑 4", "暗黑 IV", "暗黑IV", "暗黑四", "暗黑 ４", "Diablo 4", "暗黑破坏神 IV"):
+            rec = {"exe": "Game", "game": "Game", "gameName": variant}
+            self.assertTrue(scp.apply_game_alias(rec, aliases), variant)
+            self.assertEqual(rec["game"], "Diablo IV", variant)
+            self.assertEqual(rec["gameNameZh"], "暗黑破坏神 4", variant)
+
+        seen: dict[str, str] = {}
+        for k, rule in aliases["aliases"].items():
+            self.assertNotIn(k.lower(), scp.GENERIC_EXE_TAGS)
+            canon = rule["canonicalExe"].lower()
+            for nm in [rule.get("displayName", ""), rule.get("displayNameZh", ""), rule.get("displayNameEn", "")] + list(rule.get("nicknames", [])):
+                nk = scp.normalize_name_key(nm)
+                if not nk:
+                    continue
+                if nk in seen:
+                    self.assertEqual(seen[nk], canon, f"collision for {nm!r} ({nk}): {seen[nk]} vs {canon}")
+                seen[nk] = canon
+        for rule in aliases.get("nameAliases", []):
+            canon = rule["canonicalExe"].lower()
+            for nm in [rule.get("displayName", ""), rule.get("displayNameZh", ""), rule.get("displayNameEn", "")] + list(rule.get("names", [])):
+                nk = scp.normalize_name_key(nm)
+                if not nk:
+                    continue
+                if nk in seen:
+                    self.assertEqual(seen[nk], canon, f"collision for {nm!r} ({nk}): {seen[nk]} vs {canon}")
+                seen[nk] = canon
+
     def test_merge_dedup_id_stability_and_blocklist(self) -> None:
         code1 = make_mz5("Cyberpunk2077", lines=["G\tRenoDX\tNRIntensity\t0.85"])
         code2 = make_mz5("AlanWake2", lines=["G\tRenoDX\tNRIntensity\t0.70"])
