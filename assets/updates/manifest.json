@@ -78,12 +78,12 @@
     "minLauncherVersion": "2.3.1-alpha1"
   },
   "opensr": {
-    "version": "0.1.6-preview",
+    "version": "0.1.6-preview2",
     "layoutSchema": 2,
     "updated": "2026-12-27",
-    "url": "https://github.com/TheAutomatic/OpenSR-ACO/releases/download/v0.1.6-preview/OpenSR-v0.1.6-preview-OptiScaler.zip",
-    "sha256": "b2a3ac610b2acafddb1f7d90fc682b83f1c5427dfe304c7a6aab3a76599098e8",
-    "releaseUrl": "https://github.com/TheAutomatic/OpenSR-ACO/releases/tag/v0.1.6-preview",
+    "url": "https://github.com/TheAutomatic/OpenSR-ACO/releases/download/v0.1.6-preview2/OpenSR-v0.1.6-preview2-OptiScaler.zip",
+    "sha256": "69a8a4704b392c2b36c481b3624f6de5b912c6074eaea59ac9b2ad25f8567a36",
+    "releaseUrl": "https://github.com/TheAutomatic/OpenSR-ACO/releases/tag/v0.1.6-preview2",
     "minLauncherVersion": "2.4.0"
   },
   "cameraFilters": {
@@ -116,7 +116,7 @@
   "components": {
     "dlssnr": "0.1.2m1",
     "openrr": "2.1.0",
-    "opensr": "0.1.6-preview",
+    "opensr": "0.1.6-preview2",
     "cameraFilters": "4.1.2",
     "optiscaler": "v10.0.1-pre1_20261227_7e008081",
     "rtxRemixMc": "0.1.1-amd.4",
