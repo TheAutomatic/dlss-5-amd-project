@@ -218,6 +218,43 @@ namespace OptScalerNR.Launcher
             return null;
         }
 
+        static string ResolveDlssnrGpuArchFromAdapters(IEnumerable<Tuple<string, string, string, bool>> adapters, IDictionary<string, string> idMap)
+        {
+            if (adapters == null || idMap == null || idMap.Count == 0) return "";
+            var matched = new List<Tuple<string, string, string, bool, string>>();
+            bool anyStarted = false;
+            foreach (var item in adapters)
+            {
+                if (item == null || string.IsNullOrEmpty(item.Item1)) continue;
+                var devId = item.Item1.ToLowerInvariant();
+                string arch;
+                if (!idMap.TryGetValue(devId, out arch)) continue;
+                if (arch != "rdna4" && arch != "rdna3") continue;
+                if (item.Item4) anyStarted = true;
+                matched.Add(Tuple.Create(devId, item.Item2 ?? "", item.Item3 ?? "", item.Item4, arch));
+            }
+            if (matched.Count == 0) return "";
+            var discreteArches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var allArches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var m in matched)
+            {
+                if (anyStarted && !m.Item4) continue;
+                allArches.Add(m.Item5);
+                bool isDiscrete = !m.Item1.StartsWith("1", StringComparison.OrdinalIgnoreCase) &&
+                    (string.IsNullOrWhiteSpace(m.Item2) || PhysicalAdapterRank(m.Item2, m.Item3) == 0);
+                if (isDiscrete) discreteArches.Add(m.Item5);
+            }
+            if (discreteArches.Count == 1)
+            {
+                foreach (var arch in discreteArches) return arch;
+            }
+            if (discreteArches.Count == 0 && allArches.Count == 1)
+            {
+                foreach (var arch in allArches) return arch;
+            }
+            return "";
+        }
+
         static string DetectDlssnrGpuArch(string pkgRoot, LauncherUpdateManager updates)
         {
             var gpuIdsPath = ResolveDlssnrFile(updates, pkgRoot, "model-tools/gpu-ids.txt");
@@ -242,7 +279,7 @@ namespace OptScalerNR.Launcher
                     _cachedDlssnrGpuArchValue = "";
                     return "";
                 }
-                var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var adapters = new List<Tuple<string, string, string, bool>>();
                 var present = ReadPresentDisplayDriverSubkeys();
                 if (present != null && present.Count > 0)
                 {
@@ -250,23 +287,19 @@ namespace OptScalerNR.Launcher
                     {
                         if (drivers != null)
                         {
-                            foreach (var subkey in present.Keys)
+                            foreach (var kv in present)
                             {
                                 try
                                 {
-                                    using (var driver = drivers.OpenSubKey(subkey))
+                                    using (var driver = drivers.OpenSubKey(kv.Key))
                                     {
                                         if (driver == null) continue;
                                         var devIdStr = driver.GetValue("MatchingDeviceId") as string;
                                         if (string.IsNullOrEmpty(devIdStr)) continue;
                                         var dm = Regex.Match(devIdStr, @"(?i)VEN_1002&DEV_([0-9a-f]{4})");
                                         if (!dm.Success) continue;
-                                        string arch;
-                                        if (map.TryGetValue(dm.Groups[1].Value.ToLowerInvariant(), out arch))
-                                        {
-                                            if (arch == "rdna4" || arch == "rdna3")
-                                                found.Add(arch);
-                                        }
+                                        var driverDesc = driver.GetValue("DriverDesc") as string;
+                                        adapters.Add(Tuple.Create(dm.Groups[1].Value.ToLowerInvariant(), driverDesc ?? "", devIdStr, kv.Value));
                                     }
                                 }
                                 catch { }
@@ -274,10 +307,7 @@ namespace OptScalerNR.Launcher
                         }
                     }
                 }
-                if (found.Count == 1)
-                {
-                    foreach (var arch in found) result = arch;
-                }
+                result = ResolveDlssnrGpuArchFromAdapters(adapters, map);
             }
             catch { result = ""; }
             _cachedDlssnrGpuArchKey = gpuIdsPath;

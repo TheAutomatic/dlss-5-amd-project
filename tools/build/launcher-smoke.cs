@@ -2218,6 +2218,31 @@ static class LauncherSmoke
         Check(classify("AMD Radeon 680M") == "Rdna2", "680M classified as Rdna2");
         Check(classify("AMD Radeon RX 5700 XT") == "OtherAmd", "RX 5700 XT classified as OtherAmd");
         Check(classify("AMD Radeon(TM) Graphics") == "Unknown", "generic AMD name stays Unknown");
+
+        var resolveArchMethod = ctrlType.GetMethod("ResolveDlssnrGpuArchFromAdapters", BindingFlags.Static | BindingFlags.NonPublic);
+        Check(resolveArchMethod != null, "ResolveDlssnrGpuArchFromAdapters exists");
+        var idMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
+            { "7550", "rdna4" },
+            { "744c", "rdna3" },
+            { "1900", "rdna3" }
+        };
+        Func<Tuple<string, string, string, bool>[], string> resolveArch = adapters =>
+            (string)resolveArchMethod.Invoke(null, new object[] { adapters, idMap });
+        Check(resolveArch(new[] {
+            Tuple.Create("7550", "AMD Radeon RX 9070 XT", @"PCI\VEN_1002&DEV_7550&REV_C0", true),
+            Tuple.Create("1900", "AMD Radeon 780M Graphics", @"PCI\VEN_1002&DEV_1900&SUBSYS_B0161F4C&REV_B3", true)
+        }) == "rdna4", "discrete RX 9070 XT beats integrated 780M for schema-3 layout");
+        Check(resolveArch(new[] {
+            Tuple.Create("1900", "AMD Radeon 780M Graphics", @"PCI\VEN_1002&DEV_1900&SUBSYS_B0161F4C&REV_B3", true)
+        }) == "rdna3", "standalone 780M resolves to rdna3");
+        Check(resolveArch(new[] {
+            Tuple.Create("7550", "AMD Radeon RX 9070 XT", @"PCI\VEN_1002&DEV_7550&REV_C0", true),
+            Tuple.Create("744c", "AMD Radeon RX 7900 XTX", @"PCI\VEN_1002&DEV_744C&REV_C8", true)
+        }) == "", "two active discrete AMD generations remain ambiguous");
+        Check(resolveArch(new[] {
+            Tuple.Create("744c", "AMD Radeon RX 7900 XTX", @"PCI\VEN_1002&DEV_744C&REV_C8", false),
+            Tuple.Create("7550", "AMD Radeon RX 9070 XT", @"PCI\VEN_1002&DEV_7550&REV_C0", true)
+        }) == "rdna4", "started RX 9070 XT beats disabled RX 7900 XTX");
     }
 
     static int FinishSmoke()

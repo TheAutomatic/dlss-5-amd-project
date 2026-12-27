@@ -350,7 +350,7 @@ namespace OptScalerNR.Launcher
             if (ContainsHardwareText(name, "AMD") || ContainsHardwareText(name, "Radeon")) {
                 bool integrated = (ContainsHardwareText(name, "Vega") && !ContainsHardwareText(name, "RX Vega")) || ContainsHardwareText(name, "Radeon(TM) Graphics") ||
                     ContainsHardwareText(name, "Radeon Graphics") || ContainsHardwareText(name, "Ryzen") ||
-                    System.Text.RegularExpressions.Regex.IsMatch(name, @"\b(?:610M|660M|680M|740M|760M|780M|820M|840M|860M|880M|890M)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    System.Text.RegularExpressions.Regex.IsMatch(name, @"\b(?:610M|660M|680M|740M|760M|780M|820M|840M|860M|880M|890M|8040S|8050S|8060S)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 return integrated ? 1 : 0;
             }
             if (ContainsHardwareText(name, "Intel")) return ContainsHardwareText(name, "Arc A") || ContainsHardwareText(name, "Arc B") ||

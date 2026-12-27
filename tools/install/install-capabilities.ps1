@@ -105,6 +105,61 @@ function Test-DlssnrSchema3([string]$PkgRoot, [string]$HotDlssnrRoot = '', [stri
     return $false
 }
 
+function Test-IntegratedAmdAdapterName([string]$Name) {
+    if (-not $Name) { return $false }
+    if ($Name -match '(?i)\bVega\b' -and $Name -notmatch '(?i)\bRX\s+Vega\b') { return $true }
+    if ($Name -match '(?i)Radeon\(TM\)\s+Graphics|Radeon\s+Graphics|\bRyzen\b') { return $true }
+    if ($Name -match '(?i)\b(?:610M|660M|680M|740M|760M|780M|820M|840M|860M|880M|890M|8040S|8050S|8060S)\b') { return $true }
+    return $false
+}
+
+function Resolve-DlssnrGameGpuFromAdapters($Adapters, [hashtable]$IdMap) {
+    if (-not $Adapters -or -not $IdMap -or $IdMap.Count -eq 0) { return '' }
+    $matched = @()
+    $anyStarted = $false
+    foreach ($a in @($Adapters)) {
+        if ($null -eq $a) { continue }
+        $pnp = [string]$a.PNPDeviceID
+        if ($pnp -notmatch '(?i)VEN_1002.*DEV_([0-9a-f]{4})') { continue }
+        $dev = $Matches[1].ToLowerInvariant()
+        if (-not $IdMap.ContainsKey($dev)) { continue }
+        $gen = [string]$IdMap[$dev]
+        if ($gen -notin @('rdna4', 'rdna3')) { continue }
+        $started = $true
+        $cmCode = $null
+        if ($a -is [System.Collections.IDictionary]) {
+            if ($a.Contains('ConfigManagerErrorCode')) { $cmCode = $a['ConfigManagerErrorCode'] }
+            $statusStr = if ($a.Contains('Status')) { [string]$a['Status'] } else { '' }
+        } else {
+            if ($a.PSObject.Properties['ConfigManagerErrorCode']) { $cmCode = $a.ConfigManagerErrorCode }
+            $statusStr = if ($a.PSObject.Properties['Status']) { [string]$a.Status } else { '' }
+        }
+        if ($null -ne $cmCode -and [string]$cmCode -ne '') {
+            try { if ([int]$cmCode -ne 0) { $started = $false } } catch { }
+        }
+        if ($statusStr -and $statusStr -match '^(?i)(?:error|degraded)$') { $started = $false }
+        if ($started) { $anyStarted = $true }
+        $nameStr = [string]$a.Name
+        $isDiscrete = (-not $dev.StartsWith('1')) -and (-not (Test-IntegratedAmdAdapterName $nameStr))
+        $matched += [pscustomobject]@{ Gen = $gen; Started = $started; IsDiscrete = $isDiscrete }
+    }
+    if ($matched.Count -eq 0) { return '' }
+    $discreteArches = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+    $allArches = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($m in $matched) {
+        if ($anyStarted -and -not $m.Started) { continue }
+        [void]$allArches.Add($m.Gen)
+        if ($m.IsDiscrete) { [void]$discreteArches.Add($m.Gen) }
+    }
+    if ($discreteArches.Count -eq 1) {
+        foreach ($g in $discreteArches) { return $g }
+    }
+    if ($discreteArches.Count -eq 0 -and $allArches.Count -eq 1) {
+        foreach ($g in $allArches) { return $g }
+    }
+    return ''
+}
+
 function Get-DlssnrGameGpu([string]$PkgRoot, [string]$HotDlssnrRoot = '', [string]$ReleaseRoot = '') {
     $idsFile = Resolve-DlssnrPkgFile $PkgRoot 'model-tools\gpu-ids.txt' $HotDlssnrRoot $ReleaseRoot
     if (-not $idsFile) { return '' }
@@ -123,19 +178,7 @@ function Get-DlssnrGameGpu([string]$PkgRoot, [string]$HotDlssnrRoot = '', [strin
         } catch {
             try { $adapters = @(Get-WmiObject -Class Win32_VideoController -ErrorAction Stop) } catch { $adapters = @() }
         }
-        $found = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
-        foreach ($a in $adapters) {
-            $pnp = [string]$a.PNPDeviceID
-            if ($pnp -notmatch '(?i)VEN_1002.*DEV_([0-9a-f]{4})') { continue }
-            $dev = $Matches[1].ToLowerInvariant()
-            if ($ids.ContainsKey($dev)) {
-                $gen = $ids[$dev]
-                if ($gen -in @('rdna4', 'rdna3')) { [void]$found.Add($gen) }
-            }
-        }
-        if ($found.Count -eq 1) {
-            foreach ($g in $found) { return $g }
-        }
+        return (Resolve-DlssnrGameGpuFromAdapters $adapters $ids)
     } catch { }
     return ''
 }

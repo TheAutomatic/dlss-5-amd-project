@@ -258,6 +258,25 @@ try {
     $capV3 = @(Get-OptScalerBackendCapabilities $pkgFixtureV3 $work | Where-Object { $_.id -eq 'mochizuki' })[0]
     Assert ($capV3.runtimeState -eq 'ready' -and @($capV3.missingPackageFiles).Count -eq 0) "Scheme A schema-3 package failed capabilities check: $($capV3 | ConvertTo-Json -Compress)"
 
+    # Verify schema-3 AMD GPU disambiguation (discrete RDNA4 vs APU RDNA3 iGPU).
+    $gpuIdMap = @{ '7550' = 'rdna4'; '744c' = 'rdna3'; '1900' = 'rdna3' }
+    Assert ((Resolve-DlssnrGameGpuFromAdapters @(
+        [pscustomobject]@{ Name = 'AMD Radeon RX 9070 XT'; PNPDeviceID = 'PCI\VEN_1002&DEV_7550&REV_C0'; ConfigManagerErrorCode = 0; Status = 'OK' },
+        [pscustomobject]@{ Name = 'AMD Radeon 780M Graphics'; PNPDeviceID = 'PCI\VEN_1002&DEV_1900&SUBSYS_B0161F4C&REV_B3'; ConfigManagerErrorCode = 0; Status = 'OK' }
+    ) $gpuIdMap) -eq 'rdna4') 'Discrete RX 9070 XT should win over integrated 780M'
+    Assert ((Resolve-DlssnrGameGpuFromAdapters @(
+        [pscustomobject]@{ Name = 'AMD Radeon 780M Graphics'; PNPDeviceID = 'PCI\VEN_1002&DEV_1900&SUBSYS_B0161F4C&REV_B3'; ConfigManagerErrorCode = 0; Status = 'OK' }
+    ) $gpuIdMap) -eq 'rdna3') 'Standalone 780M should resolve to rdna3'
+    Assert ((Resolve-DlssnrGameGpuFromAdapters @(
+        [pscustomobject]@{ Name = 'AMD Radeon RX 9070 XT'; PNPDeviceID = 'PCI\VEN_1002&DEV_7550&REV_C0'; ConfigManagerErrorCode = 0; Status = 'OK' },
+        [pscustomobject]@{ Name = 'AMD Radeon RX 7900 XTX'; PNPDeviceID = 'PCI\VEN_1002&DEV_744C&REV_C8'; ConfigManagerErrorCode = 0; Status = 'OK' }
+    ) $gpuIdMap) -eq '') 'Two active discrete AMD generations must stay ambiguous'
+    Assert ((Resolve-DlssnrGameGpuFromAdapters @(
+        [pscustomobject]@{ Name = 'AMD Radeon RX 7900 XTX'; PNPDeviceID = 'PCI\VEN_1002&DEV_744C&REV_C8'; ConfigManagerErrorCode = 22; Status = 'Error' },
+        [pscustomobject]@{ Name = 'AMD Radeon RX 9070 XT'; PNPDeviceID = 'PCI\VEN_1002&DEV_7550&REV_C0'; ConfigManagerErrorCode = 0; Status = 'OK' }
+    ) $gpuIdMap) -eq 'rdna4') 'Started RX 9070 XT should beat disabled RX 7900 XTX'
+    Write-Host 'PASS schema-3 AMD GPU disambiguation (discrete vs APU iGPU).'
+
     # Empty/unknown GPU IDs must fail before any install, uninstall, or source migration.
     foreach ($existing in @($false, $true)) {
         $target = Join-Path $work "schema3-unknown-$existing"
