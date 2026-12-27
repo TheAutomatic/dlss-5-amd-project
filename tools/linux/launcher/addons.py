@@ -1019,7 +1019,7 @@ def apply_optiscaler_addons(
             target = game / "opensr-amd"
             new_entries.append("D opensr-amd")
             owned.add("opensr-amd")
-            _copy_tree_filtered(osr_assets, target)
+            _copy_tree_filtered(osr_assets, target, skip_top=("aco",))
             if isinstance(user_dll, Path):
                 dll_path = target / "nvngx_dlss.dll"
                 dll_path.unlink(missing_ok=True)

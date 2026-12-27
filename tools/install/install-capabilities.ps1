@@ -53,7 +53,94 @@ function Get-DlssnrLocalDataModelDirs {
     return @($dirs)
 }
 
-function Get-OptScalerBackendCapabilities([string]$pkgRoot, [string]$gameDir, [string]$ModelSourceDll = '') {
+function Get-DlssnrSearchRoots([string]$PkgRoot, [string]$HotDlssnrRoot = '', [string]$ReleaseRoot = '') {
+    $roots = New-Object System.Collections.Generic.List[string]
+    foreach ($cand in @(
+        $HotDlssnrRoot,
+        $(if ($ReleaseRoot) { Join-Path $ReleaseRoot 'components\dlssnr' } else { '' }),
+        $(if ($PkgRoot) { Join-Path $PkgRoot 'components\dlssnr' } else { '' }),
+        $ReleaseRoot,
+        $PkgRoot
+    )) {
+        if (-not $cand) { continue }
+        if (Test-Path -LiteralPath $cand -PathType Container) {
+            if (-not $roots.Contains($cand)) { [void]$roots.Add($cand) }
+        }
+    }
+    return @($roots)
+}
+
+function Resolve-DlssnrPkgFile([string]$PkgRoot, [string]$RelPath, [string]$HotDlssnrRoot = '', [string]$ReleaseRoot = '') {
+    if (-not $RelPath) { return $null }
+    $norm = $RelPath.Trim().TrimStart('\', '/')
+    if ($norm -match '^(?i)components[\\/]dlssnr[\\/](.+)$') { $norm = $Matches[1] }
+    foreach ($root in @(Get-DlssnrSearchRoots $PkgRoot $HotDlssnrRoot $ReleaseRoot)) {
+        $cand = Join-Path $root $norm
+        if (Test-Path -LiteralPath $cand -PathType Leaf) { return $cand }
+    }
+    return $null
+}
+
+function Resolve-DlssnrPkgDir([string]$PkgRoot, [string]$RelPath, [string]$HotDlssnrRoot = '', [string]$ReleaseRoot = '') {
+    if (-not $RelPath) { return $null }
+    $norm = $RelPath.Trim().TrimStart('\', '/')
+    if ($norm -match '^(?i)components[\\/]dlssnr[\\/](.+)$') { $norm = $Matches[1] }
+    foreach ($root in @(Get-DlssnrSearchRoots $PkgRoot $HotDlssnrRoot $ReleaseRoot)) {
+        $cand = Join-Path $root $norm
+        if (Test-Path -LiteralPath $cand -PathType Container) { return $cand }
+    }
+    return $null
+}
+
+function Test-DlssnrSchema3([string]$PkgRoot, [string]$HotDlssnrRoot = '', [string]$ReleaseRoot = '') {
+    if (Resolve-DlssnrPkgFile $PkgRoot 'model-tools\gpu-ids.txt' $HotDlssnrRoot $ReleaseRoot) { return $true }
+    if (Resolve-DlssnrPkgFile $PkgRoot 'CC_SMALL_FP8_OPTIMIZED\rdna3\CC_SMALL_FP8_OPTIMIZED.delta' $HotDlssnrRoot $ReleaseRoot) { return $true }
+    $compatPath = Resolve-DlssnrPkgFile $PkgRoot 'compat.json' $HotDlssnrRoot $ReleaseRoot
+    if ($compatPath) {
+        try {
+            $meta = Get-Content -LiteralPath $compatPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($meta -and $meta.layoutSchema -and [int]$meta.layoutSchema -ge 3) { return $true }
+        } catch { }
+    }
+    return $false
+}
+
+function Get-DlssnrGameGpu([string]$PkgRoot, [string]$HotDlssnrRoot = '', [string]$ReleaseRoot = '') {
+    $idsFile = Resolve-DlssnrPkgFile $PkgRoot 'model-tools\gpu-ids.txt' $HotDlssnrRoot $ReleaseRoot
+    if (-not $idsFile) { return '' }
+    try {
+        $ids = @{}
+        foreach ($raw in [IO.File]::ReadAllLines($idsFile)) {
+            $line = $raw.Trim()
+            if ($line -match '^([0-9a-fA-F]{4})\s+(rdna[1-4])$') {
+                $ids[$Matches[1].ToLowerInvariant()] = $Matches[2].ToLowerInvariant()
+            }
+        }
+        if ($ids.Count -eq 0) { return '' }
+        $adapters = $null
+        try {
+            $adapters = @(Get-CimInstance -ClassName Win32_VideoController -ErrorAction Stop)
+        } catch {
+            try { $adapters = @(Get-WmiObject -Class Win32_VideoController -ErrorAction Stop) } catch { $adapters = @() }
+        }
+        $found = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($a in $adapters) {
+            $pnp = [string]$a.PNPDeviceID
+            if ($pnp -notmatch '(?i)VEN_1002.*DEV_([0-9a-f]{4})') { continue }
+            $dev = $Matches[1].ToLowerInvariant()
+            if ($ids.ContainsKey($dev)) {
+                $gen = $ids[$dev]
+                if ($gen -in @('rdna4', 'rdna3')) { [void]$found.Add($gen) }
+            }
+        }
+        if ($found.Count -eq 1) {
+            foreach ($g in $found) { return $g }
+        }
+    } catch { }
+    return ''
+}
+
+function Get-OptScalerBackendCapabilities([string]$pkgRoot, [string]$gameDir, [string]$ModelSourceDll = '', [string]$HotDlssnrRoot = '') {
     $backends = @()
     $sourceDlls = @()
     if ($ModelSourceDll) { $sourceDlls += $ModelSourceDll }
@@ -65,6 +152,11 @@ function Get-OptScalerBackendCapabilities([string]$pkgRoot, [string]$gameDir, [s
         $sourceDlls += Join-Path $ld 'nvngx_dlssnr.dll'
     }
 
+    $isSchema3 = Test-DlssnrSchema3 $pkgRoot $HotDlssnrRoot
+    $gpuArch = if ($isSchema3) { Get-DlssnrGameGpu $pkgRoot $HotDlssnrRoot } else { '' }
+    $isRdna4Schema3 = $isSchema3 -and ($gpuArch -eq 'rdna4')
+    $isRdna3Schema3 = $isSchema3 -and ($gpuArch -eq 'rdna3')
+
     # --- mochizuki: the official ASI plugin (dlssnr-amd.asi) ---
     $mochiAsi = $null
     $mochiModel = $null
@@ -72,23 +164,44 @@ function Get-OptScalerBackendCapabilities([string]$pkgRoot, [string]$gameDir, [s
     $mochiExperimental = $null
     $mochiInt4 = $null
     $mochiNv = $null
-    if ($pkgRoot) {
-        foreach ($cand in @((Join-Path $pkgRoot 'OptiScaler\plugins\dlssnr-amd.asi'), (Join-Path $pkgRoot 'dlssnr-amd.asi'))) {
+    if ($HotDlssnrRoot) {
+        foreach ($cand in @((Join-Path $HotDlssnrRoot 'OptiScaler\plugins\dlssnr-amd.asi'), (Join-Path $HotDlssnrRoot 'optiscaler\asi\dlssnr-amd.asi'), (Join-Path $HotDlssnrRoot 'dlssnr-amd.asi'))) {
             if (Test-Path -LiteralPath $cand -PathType Leaf) { $mochiAsi = $cand; break }
         }
-        foreach ($rel in @('dlssnr-amd\CC_SILVER_AARDWOLD.bin', 'dlssnr-amd\dlssnr.bin')) {
+    }
+    if ($pkgRoot) {
+        if (-not $mochiAsi) {
+            foreach ($cand in @((Join-Path $pkgRoot 'OptiScaler\plugins\dlssnr-amd.asi'), (Join-Path $pkgRoot 'components\dlssnr\optiscaler\asi\dlssnr-amd.asi'), (Join-Path $pkgRoot 'dlssnr-amd.asi'))) {
+                if (Test-Path -LiteralPath $cand -PathType Leaf) { $mochiAsi = $cand; break }
+            }
+        }
+        foreach ($rel in @('components\dlssnr\dlssnr-amd\CC_SILVER_AARDWOLD.bin', 'dlssnr-amd\CC_SILVER_AARDWOLD.bin', 'dlssnr-amd\dlssnr.bin')) {
             $cand = Join-Path $pkgRoot $rel
             if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Get-Item -LiteralPath $cand).Length -gt 0) { $mochiModel = $cand; break }
         }
-        foreach ($rel in @('dlssnr-amd\CC_SMALL_FP8.bin', 'dlssnr-amd\dlssnr-small.bin')) {
+        foreach ($rel in @('components\dlssnr\dlssnr-amd\CC_SMALL_FP8.bin', 'dlssnr-amd\CC_SMALL_FP8.bin', 'dlssnr-amd\dlssnr-small.bin')) {
             $cand = Join-Path $pkgRoot $rel
             if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Get-Item -LiteralPath $cand).Length -gt 0) { $mochiSmall = $cand; break }
         }
-        foreach ($rel in @('dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin')) {
+        $expRels = if ($isRdna4Schema3) {
+            @('components\dlssnr\dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin', 'dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin')
+        } elseif ($isRdna3Schema3) {
+            @('components\dlssnr\dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin', 'dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin')
+        } else {
+            @('components\dlssnr\dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin', 'dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin', 'components\dlssnr\dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin', 'dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin')
+        }
+        foreach ($rel in $expRels) {
             $cand = Join-Path $pkgRoot $rel
             if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Get-Item -LiteralPath $cand).Length -gt 0) { $mochiExperimental = $cand; break }
         }
-        foreach ($rel in @('dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr-amd\dlssnr-int4.bin')) {
+        $int4Rels = if ($isRdna4Schema3) {
+            @('components\dlssnr\dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin', 'dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin')
+        } elseif ($isRdna3Schema3) {
+            @('components\dlssnr\dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr-amd\dlssnr-int4.bin')
+        } else {
+            @('components\dlssnr\dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'components\dlssnr\dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin', 'dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin', 'dlssnr-amd\dlssnr-int4.bin')
+        }
+        foreach ($rel in $int4Rels) {
             $cand = Join-Path $pkgRoot $rel
             if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Get-Item -LiteralPath $cand).Length -gt 0) { $mochiInt4 = $cand; break }
         }
@@ -109,13 +222,15 @@ function Get-OptScalerBackendCapabilities([string]$pkgRoot, [string]$gameDir, [s
             }
         }
         if (-not $mochiExperimental) {
-            foreach ($rel in @('dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin')) {
+            $gExpRels = if ($isRdna4Schema3) { @('dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin') } elseif ($isRdna3Schema3) { @('dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin') } else { @('dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin', 'dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin') }
+            foreach ($rel in $gExpRels) {
                 $cand = Join-Path $gameDir $rel
                 if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Get-Item -LiteralPath $cand).Length -gt 0) { $mochiExperimental = $cand; break }
             }
         }
         if (-not $mochiInt4) {
-            foreach ($rel in @('dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr-amd\dlssnr-int4.bin')) {
+            $gInt4Rels = if ($isRdna4Schema3) { @('dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin') } elseif ($isRdna3Schema3) { @('dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr-amd\dlssnr-int4.bin') } else { @('dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin', 'dlssnr-amd\dlssnr-int4.bin') }
+            foreach ($rel in $gInt4Rels) {
                 $cand = Join-Path $gameDir $rel
                 if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Get-Item -LiteralPath $cand).Length -gt 0) { $mochiInt4 = $cand; break }
             }
@@ -139,13 +254,15 @@ function Get-OptScalerBackendCapabilities([string]$pkgRoot, [string]$gameDir, [s
             }
         }
         if (-not $mochiExperimental) {
-            foreach ($rel in @('CC_SMALL_FP8_OPTIMIZED.bin', 'dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin')) {
+            $ldExpRels = if ($isRdna4Schema3) { @('CC_SMALL_FP8_OPTIMIZED_RDNA4.bin', 'dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin') } elseif ($isRdna3Schema3) { @('CC_SMALL_FP8_OPTIMIZED.bin', 'dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin') } else { @('CC_SMALL_FP8_OPTIMIZED.bin', 'dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin', 'CC_SMALL_FP8_OPTIMIZED_RDNA4.bin', 'dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin') }
+            foreach ($rel in $ldExpRels) {
                 $cand = Join-Path $ld $rel
                 if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Get-Item -LiteralPath $cand).Length -gt 0) { $mochiExperimental = $cand; break }
             }
         }
         if (-not $mochiInt4) {
-            foreach ($rel in @('CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr-int4.bin')) {
+            $ldInt4Rels = if ($isRdna4Schema3) { @('CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin', 'dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin') } elseif ($isRdna3Schema3) { @('CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr-int4.bin') } else { @('CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin', 'dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin', 'dlssnr-int4.bin') }
+            foreach ($rel in $ldInt4Rels) {
                 $cand = Join-Path $ld $rel
                 if ((Test-Path -LiteralPath $cand -PathType Leaf) -and (Get-Item -LiteralPath $cand).Length -gt 0) { $mochiInt4 = $cand; break }
             }
@@ -159,11 +276,14 @@ function Get-OptScalerBackendCapabilities([string]$pkgRoot, [string]$gameDir, [s
     $missingMochiPackage = @()
     if (-not $mochiAsi) { $missingMochiPackage += 'OptiScaler/plugins/dlssnr-amd.asi' }
     if ($mochiAsi) {
-        foreach ($relative in @('dlssnr-amd/shaders', 'dlssnr-amd/aco', 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'model-tools/dlssnr_extract_model.exe')) {
-            if (-not (Test-Path -LiteralPath (Join-Path $pkgRoot $relative))) { $missingMochiPackage += $relative }
+        foreach ($relative in @('dlssnr-amd/shaders', 'dlssnr-amd/aco')) {
+            if (-not (Resolve-DlssnrPkgDir $pkgRoot $relative $HotDlssnrRoot)) { $missingMochiPackage += $relative }
         }
-        $hasRdna4Outer = (Test-Path -LiteralPath (Join-Path $pkgRoot 'dlssnr-amd/aco/rdna4/d3d12_outer.nra') -PathType Leaf) -or
-            (Test-Path -LiteralPath (Join-Path $pkgRoot 'dlssnr-amd/aco/d3d12_outer.nra') -PathType Leaf)
+        foreach ($relative in @('dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'model-tools/dlssnr_extract_model.exe')) {
+            if (-not (Resolve-DlssnrPkgFile $pkgRoot $relative $HotDlssnrRoot)) { $missingMochiPackage += $relative }
+        }
+        $hasRdna4Outer = [bool](Resolve-DlssnrPkgFile $pkgRoot 'dlssnr-amd/aco/rdna4/d3d12_outer.nra' $HotDlssnrRoot) -or
+            [bool](Resolve-DlssnrPkgFile $pkgRoot 'dlssnr-amd/aco/d3d12_outer.nra' $HotDlssnrRoot)
         if (-not $hasRdna4Outer) { $missingMochiPackage += 'dlssnr-amd/aco/rdna4/d3d12_outer.nra' }
     }
     $canMochiRuntime = $missingMochiPackage.Count -eq 0
@@ -175,21 +295,25 @@ function Get-OptScalerBackendCapabilities([string]$pkgRoot, [string]$gameDir, [s
     $mochiInt4Ready = [bool]$mochiInt4
     $mochiSourceProvidesOriginal = [bool]$mochiNv
     $mochiSourceProvidesSmall = [bool]$mochiNv
-    $mochiDelta = $pkgRoot -and (
-        (Test-Path -LiteralPath (Join-Path $pkgRoot 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta') -PathType Leaf) -or
-        (Test-Path -LiteralPath (Join-Path $pkgRoot 'experimental/dlssnr-small-experimental.delta') -PathType Leaf)
-    )
-    $mochiInt4Data = $pkgRoot -and (
-        (Test-Path -LiteralPath (Join-Path $pkgRoot 'dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED-ultra') -PathType Container) -or
-        (Test-Path -LiteralPath (Join-Path $pkgRoot 'dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED-balanced') -PathType Container) -or
-        (Test-Path -LiteralPath (Join-Path $pkgRoot 'dlssnr-amd/int4-ultra') -PathType Container) -or
-        (Test-Path -LiteralPath (Join-Path $pkgRoot 'dlssnr-amd/int4') -PathType Container)
-    )
-    $mochiInt4Tool = $pkgRoot -and (Test-Path -LiteralPath (Join-Path $pkgRoot 'model-tools/dlssnr-int4-weights.exe') -PathType Leaf)
+    $mochiDelta = if ($isRdna4Schema3) {
+        [bool](Resolve-DlssnrPkgFile $pkgRoot 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta' $HotDlssnrRoot)
+    } elseif ($isRdna3Schema3) {
+        [bool](Resolve-DlssnrPkgFile $pkgRoot 'CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta' $HotDlssnrRoot)
+    } else {
+        [bool](Resolve-DlssnrPkgFile $pkgRoot 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta' $HotDlssnrRoot) -or
+        [bool](Resolve-DlssnrPkgFile $pkgRoot 'CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta' $HotDlssnrRoot) -or
+        [bool](Resolve-DlssnrPkgFile $pkgRoot 'experimental/dlssnr-small-experimental.delta' $HotDlssnrRoot)
+    }
+    $mochiSilverDelta = [bool](Resolve-DlssnrPkgFile $pkgRoot 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta' $HotDlssnrRoot)
+    $mochiInt4Data = [bool](Resolve-DlssnrPkgDir $pkgRoot 'dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED-ultra' $HotDlssnrRoot) -or
+        [bool](Resolve-DlssnrPkgDir $pkgRoot 'dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED-balanced' $HotDlssnrRoot) -or
+        [bool](Resolve-DlssnrPkgDir $pkgRoot 'dlssnr-amd/int4-ultra' $HotDlssnrRoot) -or
+        [bool](Resolve-DlssnrPkgDir $pkgRoot 'dlssnr-amd/int4' $HotDlssnrRoot)
+    $mochiInt4Tool = [bool](Resolve-DlssnrPkgFile $pkgRoot 'model-tools/dlssnr-int4-weights.exe' $HotDlssnrRoot)
     $mochiExperimentalPreparable = (-not $mochiExperimentalReady) -and
         ($mochiSmallReady -or $mochiSourceProvidesSmall) -and $mochiDelta
     $mochiInt4Preparable = (-not $mochiInt4Ready) -and
-        ($mochiOriginalReady -or $mochiSourceProvidesOriginal) -and $mochiInt4Data -and $mochiInt4Tool
+        ($mochiOriginalReady -or $mochiSourceProvidesOriginal) -and $(if ($isRdna4Schema3) { $mochiSilverDelta } else { $mochiInt4Data -and $mochiInt4Tool })
     $mochiPreparation = if (-not $canMochiRuntime) { 'missing-runtime' } elseif ($hasMochiModel) { 'ready' } elseif ($mochiNv) { 'preparable' } else { 'missing-helper' }
     $mochiEnabled = $canMochiRuntime -and $hasMochiModel
     $mochiReason = if (-not $canMochiRuntime) { 'Runtime missing' } elseif ($hasMochiModel) { 'Ready' } elseif ($mochiPreparable) { 'Model preparation required' } else { 'Model missing' }

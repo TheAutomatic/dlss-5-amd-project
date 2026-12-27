@@ -180,7 +180,7 @@ decompress_file() {
 
 # Same pattern as the Windows package guard in .github/workflows/release.yml: NVIDIA DLLs, extracted
 # model weights and other user-supplied/proprietary files must never be published.
-forbidden='^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|dlssnr(-int4|-small)?\.bin|CC_(SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_INT4|SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$'
+forbidden='^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|dlssnr(-int4|-small)?\.bin|CC_(SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_RDNA4|SMALL_FP8_OPTIMIZED_INT4|SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_RDNA4|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$'
 
 upstream_version=$(pin version)
 upstream_release_url=$(pin releaseUrl)
@@ -539,6 +539,8 @@ with zipfile.ZipFile(src) as z:
         if name == PurePosixPath("OptiScaler/plugins/opensr-amd.asi"):
             target = stage / "optiscaler/asi/opensr-amd.asi"
         elif name.parts and name.parts[0] == "opensr-amd":
+            if len(name.parts) >= 2 and name.parts[1] == "aco":
+                continue
             if name == PurePosixPath("opensr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf"):
                 if (stage / "dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf").is_file():
                     continue
@@ -681,8 +683,25 @@ PY
 
     # sanity: single Python pass checks required components and refuses forbidden/proprietary files
     python3 - "$stage" "$a" "$forbidden" <<'PY'
-import os, re, sys
+import json, os, re, sys
 stage, arch, forbidden_re = sys.argv[1], sys.argv[2], re.compile(sys.argv[3], re.I)
+compat_path = os.path.join(stage, "compat.json")
+compat_schema = 1
+if os.path.isfile(compat_path):
+    try:
+        compat_schema = int(json.load(open(compat_path, encoding="utf-8")).get("layoutSchema") or 1)
+    except Exception as exc:
+        sys.exit(f"Invalid compat.json in Linux stage: {exc}")
+if compat_schema >= 2:
+    if os.path.exists(os.path.join(stage, "int4")):
+        sys.exit("Linux layoutSchema 2+ package must not contain retired int4/ directory")
+    if arch == "x86_64":
+        for req_delta in (
+            "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta",
+            "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta",
+        ):
+            if not os.path.isfile(os.path.join(stage, req_delta)):
+                sys.exit(f"Linux layoutSchema 2+ x86_64 package missing {req_delta}")
 required = [
     "install.sh", "README.txt", "OptiScalerNR-Launcher.sh", "uninstall.sh", "README-Linux.md",
     "launcher-overrides.json", "LICENSE", "NOTICE", "VERSION", "OptiScaler-NR-package.json", "licenses/Mochizuki_MIT.txt",
@@ -723,6 +742,8 @@ if arch == "x86_64":
         ]
     if os.path.isdir(os.path.join(stage, "OtterRR", "aco")) or os.path.isdir(os.path.join(stage, "openrr-amd", "aco")):
         sys.exit("x86_64 Linux package unexpectedly contains Windows-only OtterRR/aco/ or openrr-amd/aco/")
+    if os.path.isdir(os.path.join(stage, "opensr-amd", "aco")):
+        sys.exit("x86_64 Linux package unexpectedly contains Windows-only opensr-amd/aco/")
     if os.path.exists(os.path.join(stage, "OtterRR", "lang", "fonts", "NotoSansCJKsc-Regular.ttf")):
         sys.exit("x86_64 Linux package unexpectedly duplicates OtterRR/lang/fonts/NotoSansCJKsc-Regular.ttf")
     if os.path.exists(os.path.join(stage, "openrr-amd", "lang", "fonts", "NotoSansCJKsc-Regular.ttf")):

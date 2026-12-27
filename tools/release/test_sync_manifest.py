@@ -138,14 +138,14 @@ def base_manifest() -> dict:
         },
         "dlssnr": {
             "version": "0.1.0m10",
-            "layoutSchema": 2,
+            "layoutSchema": 3,
             "updated": "2026-12-01",
             "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/old.zip",
             "win64Sha256": "1" * 64,
             "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.0m10/old.tar.gz",
             "linux64Sha256": "2" * 64,
             "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.0m10",
-            "minLauncherVersion": "2.3.1-alpha1",
+            "minLauncherVersion": "2.3.8-alpha1",
         },
         "openrr": {
             "version": "1.0.0-beta1",
@@ -160,9 +160,9 @@ def base_manifest() -> dict:
             "version": "0.1.0plus1",
             "layoutSchema": 1,
             "updated": "2026-12-01",
-            "url": "https://github.com/TheAutomatic/OpenSR/releases/download/v0.1.0plus1/OpenSR-v0.1.0plus1-OptiScaler.zip",
+            "url": "https://github.com/TheAutomatic/OpenSR-ACO/releases/download/v0.1.0plus1/OpenSR-v0.1.0plus1-OptiScaler.zip",
             "sha256": "4" * 64,
-            "releaseUrl": "https://github.com/TheAutomatic/OpenSR/releases/tag/v0.1.0plus1",
+            "releaseUrl": "https://github.com/TheAutomatic/OpenSR-ACO/releases/tag/v0.1.0plus1",
             "minLauncherVersion": "2.1.1-alpha6",
         },
         "cameraFilters": {
@@ -224,7 +224,16 @@ class TestSyncManifest(unittest.TestCase):
             "dlssnr-amd/aco/rdna4/d3d12_outer.nra": b"R4",
             "dlssnr-amd/aco/rdna3/d3d12_outer.nra": b"R3",
             "dlssnr-amd/shaders/k.spv": b"SPV",
-            "compat.json": json.dumps({"component": "dlssnr", "layoutSchema": 2}).encode(),
+            "model-tools/gpu-ids.txt": b"7550 rdna4\n",
+            "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta": b"D4S",
+            "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256": b"0" * 64,
+            "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta": b"D3S",
+            "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.bin.sha256": b"0" * 64,
+            "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta": b"D4A",
+            "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256": b"0" * 64,
+            "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta": b"D3A",
+            "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256": b"0" * 64,
+            "compat.json": json.dumps({"component": "dlssnr", "layoutSchema": 3, "minLauncherVersion": "2.3.8-alpha1"}).encode(),
         })
         dnr_win32 = make_zip({"reshade/dlssnr_amd.addon32": b"A32"})
         dnr_lin64 = make_targz({"DLSSNR/install.sh": b"#!/bin/sh\n", "DLSSNR/optiscaler/asi/dlssnr-amd.asi": pe})
@@ -246,7 +255,7 @@ class TestSyncManifest(unittest.TestCase):
             "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-linux64-0.1.1m1.tar.gz": dnr_lin64,
             "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/DLSSNR-AMD-Vulkan-Linux-0.1.1m1-i686.tar.gz": dnr_lin32,
             "https://github.com/TheAutomatic/OtterRR/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip": otter_zip,
-            "https://github.com/TheAutomatic/OpenSR/releases/download/v0.1.0plus2/OpenSR-v0.1.0plus2-OptiScaler.zip": sr_zip,
+            "https://github.com/TheAutomatic/OpenSR-ACO/releases/download/v0.1.0plus2/OpenSR-v0.1.0plus2-OptiScaler.zip": sr_zip,
             "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v3.1.2/CameraFilters-v3.1.2-win64.zip": cf_zip,
             "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases/download/v0.1.1-amd.5/rtx-remix-minecraft-0.1.1-amd-patch.zip": rtx_zip,
             "https://github.com/TheAutomatic/RedRT/releases/download/v0.2.1/RedRT-v0.2.1-win64.zip": redrt_zip,
@@ -304,11 +313,11 @@ class TestSyncManifest(unittest.TestCase):
                 "published_at": "2026-12-08T06:00:00Z",
                 "assets": [mk_asset("https://github.com/TheAutomatic/OtterRR/releases/download/v1.0.0-beta2/OtterRR-v1.0.0-beta2-OptiScaler.zip")],
             }],
-            "https://api.github.com/repos/TheAutomatic/OpenSR/releases?per_page=10": [{
+            "https://api.github.com/repos/TheAutomatic/OpenSR-ACO/releases?per_page=10": [{
                 "tag_name": "v0.1.0plus2",
                 "draft": False,
                 "published_at": "2026-12-08T06:00:00Z",
-                "assets": [mk_asset("https://github.com/TheAutomatic/OpenSR/releases/download/v0.1.0plus2/OpenSR-v0.1.0plus2-OptiScaler.zip")],
+                "assets": [mk_asset("https://github.com/TheAutomatic/OpenSR-ACO/releases/download/v0.1.0plus2/OpenSR-v0.1.0plus2-OptiScaler.zip")],
             }],
             "https://api.github.com/repos/D-PhoebeFOX/CameraFilters/releases?per_page=10": [{
                 "tag_name": "v3.1.2",
@@ -359,8 +368,8 @@ class TestSyncManifest(unittest.TestCase):
                 mf1["openrr"]["releaseUrl"],
                 "https://github.com/TheAutomatic/OtterRR/releases/tag/v1.0.0-beta2",
             )
-            self.assertEqual(mf1["dlssnr"]["layoutSchema"], 2)
-            self.assertEqual(mf1["dlssnr"]["minLauncherVersion"], "2.3.1-alpha1")
+            self.assertEqual(mf1["dlssnr"]["layoutSchema"], 3)
+            self.assertEqual(mf1["dlssnr"]["minLauncherVersion"], "2.3.8-alpha1")
             self.assertEqual(mf1["components"]["openrr"], "1.0.0-beta2")
             self.assertEqual(mf1["components"]["cameraFilters"], "3.1.2")
             self.assertEqual(mf1["generated"], "2026-12-08")
@@ -379,7 +388,7 @@ class TestSyncManifest(unittest.TestCase):
             for comp, repo, prefix, schema, extra in (
                 ("openrr", "OtterRR", "OtterRR", 2, "-Linux.zip"),
                 ("openrr", "OtterRR", "OpenRR", 1, "-debug.zip"),
-                ("opensr", "OpenSR", "OpenSR", 1, "-source.zip"),
+                ("opensr", "OpenSR-ACO", "OpenSR", 1, "-source.zip"),
             ):
                 with self.subTest(prefix=prefix):
                     root = Path(td) / prefix
@@ -478,7 +487,7 @@ class TestSyncManifest(unittest.TestCase):
             self.assertEqual(mf1["openrr"], mf0["openrr"])
             self.assertEqual(mf1["generated"], "2026-12-01")
 
-            # 2) dlssnr zip missing aco/rdna4/d3d12_outer.nra MUST fail closed under layoutSchema 2
+            # 2) dlssnr zip missing aco/rdna4/d3d12_outer.nra MUST fail closed under layoutSchema 3
             bad_dnr = make_zip({"optiscaler/asi/dlssnr-amd.asi": make_pe64(), "dlssnr-amd/aco/d3d12_outer.nra": b"V1"})
             dnr_url = "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-win64-0.1.1m1.zip"
             client.bin_map[dnr_url] = bad_dnr
@@ -489,6 +498,61 @@ class TestSyncManifest(unittest.TestCase):
             self.assertEqual(changed2, [])
             self.assertTrue(any("dlssnr:" in e for e in errs2))
             self.assertEqual(mf2["dlssnr"], mf0["dlssnr"])
+
+            # 2b) schema 3 missing gpu-ids.txt, containing retired aco/rdna4/int4/, or forbidden *_RDNA4.bin MUST fail closed
+            schema3_base = {
+                "optiscaler/asi/dlssnr-amd.asi": make_pe64(),
+                "dlssnr-amd/aco/rdna4/d3d12_outer.nra": b"R4",
+                "dlssnr-amd/aco/rdna3/d3d12_outer.nra": b"R3",
+                "dlssnr-amd/shaders/k.spv": b"SPV",
+                "model-tools/gpu-ids.txt": b"7550 rdna4\n",
+                "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta": b"D4S",
+                "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256": b"0" * 64,
+                "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta": b"D3S",
+                "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.bin.sha256": b"0" * 64,
+                "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta": b"D4A",
+                "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256": b"0" * 64,
+                "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta": b"D3A",
+                "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256": b"0" * 64,
+                "compat.json": json.dumps({"component": "dlssnr", "layoutSchema": 3}).encode(),
+            }
+            for label, bad_entries in (
+                ("missing_gpu_ids", {k: v for k, v in schema3_base.items() if k != "model-tools/gpu-ids.txt"}),
+                ("retired_rdna4_int4", {**schema3_base, "dlssnr-amd/aco/rdna4/int4/x.bin": b"X"}),
+                ("forbidden_rdna4_bin", {**schema3_base, "dlssnr-amd/CC_SMALL_FP8_OPTIMIZED_RDNA4.bin": b"BIN"}),
+            ):
+                with self.subTest(label=label):
+                    bz = make_zip(bad_entries)
+                    client.bin_map[dnr_url] = bz
+                    client.json_map["https://api.github.com/repos/TheAutomatic/DLSSNR-AMD/releases?per_page=10"][0]["assets"][0]["digest"] = (
+                        "sha256:" + sha256_bytes(bz)
+                    )
+                    mfb, chb, erb = sm.sync_manifest(mf0, client, root, component="dlssnr", today="2026-12-08")
+                    self.assertEqual(chb, [])
+                    self.assertTrue(any("dlssnr:" in e for e in erb))
+                    self.assertEqual(mfb["dlssnr"], mf0["dlssnr"])
+
+            # 2c) Linux schema 2 tar.gz containing int4/ MUST fail closed
+            lin_url = "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1m1/RedOtter-dlssnr-linux64-0.1.1m1.tar.gz"
+            good_z = make_zip(schema3_base)
+            client.bin_map[dnr_url] = good_z
+            client.json_map["https://api.github.com/repos/TheAutomatic/DLSSNR-AMD/releases?per_page=10"][0]["assets"][0]["digest"] = (
+                "sha256:" + sha256_bytes(good_z)
+            )
+            bad_lin = make_targz({
+                "DLSSNR/install.sh": b"#!/bin/sh\n",
+                "DLSSNR/optiscaler/asi/dlssnr-amd.asi": make_pe64(),
+                "DLSSNR/int4/dlssnr-int4-weights": b"OLD",
+                "DLSSNR/compat.json": json.dumps({"component": "dlssnr", "layoutSchema": 2}).encode(),
+            })
+            client.bin_map[lin_url] = bad_lin
+            client.json_map["https://api.github.com/repos/TheAutomatic/DLSSNR-AMD/releases?per_page=10"][0]["assets"][2]["digest"] = (
+                "sha256:" + sha256_bytes(bad_lin)
+            )
+            mfl, chl, erl = sm.sync_manifest(mf0, client, root, component="dlssnr", today="2026-12-08")
+            self.assertEqual(chl, [])
+            self.assertTrue(any("int4" in e for e in erl))
+            self.assertEqual(mfl["dlssnr"], mf0["dlssnr"])
 
             # 3) Digest mismatch between GitHub API digest and downloaded payload MUST fail closed
             client.json_map["https://api.github.com/repos/D-PhoebeFOX/CameraFilters/releases?per_page=10"][0]["assets"][0]["digest"] = (
@@ -505,7 +569,16 @@ class TestSyncManifest(unittest.TestCase):
             "dlssnr-amd/aco/rdna4/d3d12_outer.nra": b"R4",
             "dlssnr-amd/aco/rdna3/d3d12_outer.nra": b"R3",
             "dlssnr-amd/shaders/k.spv": b"SPV",
-            "compat.json": json.dumps({"component": "dlssnr", "layoutSchema": 2}).encode(),
+            "model-tools/gpu-ids.txt": b"7550 rdna4\n",
+            "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta": b"D4S",
+            "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256": b"0" * 64,
+            "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta": b"D3S",
+            "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.bin.sha256": b"0" * 64,
+            "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta": b"D4A",
+            "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256": b"0" * 64,
+            "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta": b"D3A",
+            "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256": b"0" * 64,
+            "compat.json": json.dumps({"component": "dlssnr", "layoutSchema": 3}).encode(),
         }
         win32_entries = {
             "reshade/ReShade32.dll": make_pe32(b"RS32"),
@@ -594,6 +667,39 @@ class TestSyncManifest(unittest.TestCase):
             self.assertNotIn("win32Url", mf1["dlssnr"])
             self.assertNotIn("win32Sha256", mf1["dlssnr"])
             self.assertNotIn(win32_url, client.downloads)
+
+    def test_validate_opensr_schema2_checks_compat_and_aco(self):
+        pe = make_pe64(b"OSR2")
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            good = tdp / "good.zip"
+            good.write_bytes(make_zip({
+                "OptiScaler/plugins/opensr-amd.asi": pe,
+                "opensr-amd/shaders/s.spv": b"SPV",
+                "opensr-amd/compat.json": json.dumps({"component": "opensr", "layoutSchema": 2}).encode(),
+                "opensr-amd/aco/gfx1200/a.osra": b"A",
+                "opensr-amd/aco/gfx1201/b.osra": b"B",
+            }))
+            sm.validate_opensr_zip(good, 2)
+
+            missing_aco = tdp / "missing_aco.zip"
+            missing_aco.write_bytes(make_zip({
+                "OptiScaler/plugins/opensr-amd.asi": pe,
+                "opensr-amd/shaders/s.spv": b"SPV",
+                "opensr-amd/compat.json": json.dumps({"component": "opensr", "layoutSchema": 2}).encode(),
+                "opensr-amd/aco/gfx1201/b.osra": b"B",
+            }))
+            with self.assertRaises(ValueError):
+                sm.validate_opensr_zip(missing_aco, 2)
+
+            wrong_schema = tdp / "wrong_schema.zip"
+            wrong_schema.write_bytes(make_zip({
+                "OptiScaler/plugins/opensr-amd.asi": pe,
+                "opensr-amd/shaders/s.spv": b"SPV",
+                "opensr-amd/compat.json": json.dumps({"component": "opensr", "layoutSchema": 1}).encode(),
+            }))
+            with self.assertRaises(ValueError):
+                sm.validate_opensr_zip(wrong_schema, 2)
 
 
 if __name__ == "__main__":

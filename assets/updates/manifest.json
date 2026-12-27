@@ -29,11 +29,11 @@
     "minLauncherVersion": "2.1.1-alpha4"
   },
   "launcherOverrides": {
-    "revision": 2026122301,
-    "updated": "2026-12-23",
+    "revision": 2026122601,
+    "updated": "2026-12-27",
     "count": 9,
     "url": "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/compatibility/launcher-overrides.json",
-    "sha256": "ae670496799b1c84f2cd0c64c789b168f5f57d1624501ded28dcffe8aa6a3236",
+    "sha256": "67ea0533827699e6dd065440e31f4c6d8f46af1a62315d3a834960206d1af341",
     "minLauncherVersion": "2.1.1-alpha4"
   },
   "presetsOverlay": {
@@ -56,17 +56,17 @@
     "minLauncherVersion": "2.3.3"
   },
   "dlssnr": {
-    "version": "0.1.1sp10",
-    "layoutSchema": 2,
-    "updated": "2026-12-25",
-    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp10/RedOtter-dlssnr-win64-0.1.1sp10.zip",
-    "win64Sha256": "ff8d33f4f24ddb72cab8ef64e07b5e4f7fed4fe1ce861037c7fbb7c35dd9ec6c",
-    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp10/RedOtter-dlssnr-linux64-0.1.1sp10.tar.gz",
-    "linux64Sha256": "df95ca54dd8f50669ee75d354f0db95d23d6487706170ac71239121a7fa52b62",
-    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.1sp10/DLSSNR-AMD-Vulkan-Linux-0.1.1sp10-i686.tar.gz",
-    "linux32Sha256": "50df08a56242e11dd1afc1973d3d6ab86f1eb95015928a0c5afbc015d3491f69",
-    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.1sp10",
-    "minLauncherVersion": "2.3.1-alpha1"
+    "version": "0.1.2m1",
+    "layoutSchema": 3,
+    "updated": "2026-12-26",
+    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m1/RedOtter-dlssnr-win64-0.1.2m1.zip",
+    "win64Sha256": "cb492c1ce10f74c581cbcd43238a2fa7f5d1d624375ac33cca5827cccd3037ba",
+    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m1/RedOtter-dlssnr-linux64-0.1.2m1.tar.gz",
+    "linux64Sha256": "06e9131dad4d7c69f910b653e30e396cbc6b01f4aff0bbf3dad33ce53d768661",
+    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m1/DLSSNR-AMD-Vulkan-Linux-0.1.2m1-i686.tar.gz",
+    "linux32Sha256": "93af68a9111744ac6f96629cb015b3ed7eea4444932bfdcedea41e01a1ad974c",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.2m1",
+    "minLauncherVersion": "2.3.8-alpha1"
   },
   "openrr": {
     "version": "2.1.0",
@@ -79,12 +79,12 @@
   },
   "opensr": {
     "version": "0.1.6-preview",
-    "layoutSchema": 1,
+    "layoutSchema": 2,
     "updated": "2026-12-27",
     "url": "https://github.com/TheAutomatic/OpenSR-ACO/releases/download/v0.1.6-preview/OpenSR-v0.1.6-preview-OptiScaler.zip",
     "sha256": "b2a3ac610b2acafddb1f7d90fc682b83f1c5427dfe304c7a6aab3a76599098e8",
-    "releaseUrl": "https://github.com/TheAutomatic/OpenSR/releases/tag/v0.1.6-preview",
-    "minLauncherVersion": "2.1.1-alpha6"
+    "releaseUrl": "https://github.com/TheAutomatic/OpenSR-ACO/releases/tag/v0.1.6-preview",
+    "minLauncherVersion": "2.4.0"
   },
   "cameraFilters": {
     "version": "4.1.2",
@@ -114,11 +114,11 @@
     "minLauncherVersion": "2.2.0-alpha5"
   },
   "components": {
-    "dlssnr": "0.1.1sp10",
+    "dlssnr": "0.1.2m1",
     "openrr": "2.1.0",
     "opensr": "0.1.6-preview",
     "cameraFilters": "4.1.2",
-    "optiscaler": "v10.0.0-pre1_20261224_d2fd6af9",
+    "optiscaler": "v10.0.1-pre1_20261227_7e008081",
     "rtxRemixMc": "0.1.1-amd.4",
     "redrt": "0.2.0"
   }

@@ -51,6 +51,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "renoDX", EmitDefaultValue = false)] public string RenoDX;
         [DataMember(Name = "lumenite", EmitDefaultValue = false)] public string Lumenite;
         [DataMember(Name = "lumeniteZip", EmitDefaultValue = false)] public string LumeniteZip;
+        [DataMember(Name = "dlssnrGpu", EmitDefaultValue = false)] public string DlssnrGpu;
     }
 
     [DataContract]

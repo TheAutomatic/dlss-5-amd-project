@@ -7,8 +7,9 @@
     python3 launcher/selftest.py --unit-only          skip the end-to-end test
 
 The end-to-end test never touches the given package: it hard-link-copies it into a temporary folder
-and only there creates a dummy model and points the copied install.sh's two SHA-256 constants at it
-(the real NVIDIA model cannot be shipped or downloaded). It then drives the launcher's HTTP API:
+and only there creates synthetic model packs, compatible deltas and SHA-256 fixtures (real NVIDIA
+models cannot be shipped or downloaded). The upstream installer still validates and applies the
+deltas normally. It then drives the launcher's HTTP API:
 install -> status -> reinstall -> remove for every route of the package, on fake 64-bit and 32-bit
 game folders, and checks that the game folders return exactly to their original file set.
 """
@@ -841,9 +842,13 @@ class TestUpdates(unittest.TestCase):
     def test_opensr_accepts_launcher_repository_release_asset(self):
         with tempfile.TemporaryDirectory() as td:
             mgr = updates.UpdateManager(Path(td), None)
-            asset = f"https://github.com/{updates.REPO_OWNER}/{updates.REPO_NAME}/releases/download/v1/OpenSR.zip"
-            doc = {"schema": 1, "opensr": {"url": asset, "version": "1.0.0", "sha256": "a" * 64}}
-            self.assertEqual(mgr._validate_manifest(doc)["opensr"]["url"], asset)
+            for asset in (
+                f"https://github.com/{updates.REPO_OWNER}/{updates.REPO_NAME}/releases/download/v1/OpenSR.zip",
+                f"https://github.com/{updates.REPO_OWNER}/OpenSR-ACO/releases/download/v0.1.6-preview/OpenSR-v0.1.6-preview-OptiScaler.zip",
+                f"https://github.com/{updates.REPO_OWNER}/OpenSR/releases/download/v0.1.2plus2/OpenSR-v0.1.2plus2-OptiScaler.zip",
+            ):
+                doc = {"schema": 1, "opensr": {"url": asset, "version": "1.0.0", "sha256": "a" * 64}}
+                self.assertEqual(mgr._validate_manifest(doc)["opensr"]["url"], asset)
 
     def test_bulk_apply_skips_plugins_omitted_by_community_manifest(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1615,6 +1620,42 @@ class TestUpdates(unittest.TestCase):
                 osr_override = mgr.active_opensr_override()
                 self.assertEqual(osr_override["asiPath"], osr_override["path"] / "opensr-amd.asi")
 
+            # OpenSR-ACO layoutSchema 2 staging (opensr-amd/compat.json + aco/{gfx1200,gfx1201}/*.osra) and schema 3 rejection
+            osr_v2_buf = _io.BytesIO()
+            with zipfile.ZipFile(osr_v2_buf, "w") as zf:
+                zf.writestr("OptiScaler/plugins/opensr-amd.asi", pe64)
+                zf.writestr("opensr-amd/shaders/ae.spv", b"SPV")
+                zf.writestr("opensr-amd/compat.json", json.dumps({"component": "opensr", "layoutSchema": 2, "acoTargets": ["gfx1201", "gfx1200"]}))
+                zf.writestr("opensr-amd/aco/gfx1200/a.osra", b"OSRA0")
+                zf.writestr("opensr-amd/aco/gfx1201/b.osra", b"OSRA1")
+            osr_v2_bytes = osr_v2_buf.getvalue()
+            self.assertTrue(mgr._stage_opensr_archive(osr_v2_bytes, "0.1.6-preview", hashlib.sha256(osr_v2_bytes).hexdigest(), "2026-12-27"))
+            osr_v2_ov = mgr.active_opensr_override()
+            self.assertEqual(osr_v2_ov["version"], "0.1.6-preview")
+            # Verify Linux addons._copy_tree_filtered skips Windows-only aco/
+            osr_copy_dst = Path(td) / "osr-game-copy"
+            addons._copy_tree_filtered(osr_v2_ov["assetsDir"], osr_copy_dst, skip_top=("aco",))
+            self.assertTrue((osr_copy_dst / "shaders/ae.spv").is_file())
+            self.assertFalse((osr_copy_dst / "aco").exists())
+            mgr.reset("opensr")
+
+            osr_v2_bad = _io.BytesIO()
+            with zipfile.ZipFile(osr_v2_bad, "w") as zf:
+                zf.writestr("OptiScaler/plugins/opensr-amd.asi", pe64)
+                zf.writestr("opensr-amd/shaders/ae.spv", b"SPV")
+                zf.writestr("opensr-amd/compat.json", json.dumps({"component": "opensr", "layoutSchema": 2}))
+                zf.writestr("opensr-amd/aco/gfx1201/b.osra", b"OSRA1")
+            with self.assertRaises(ValueError):
+                mgr._stage_opensr_archive(osr_v2_bad.getvalue(), "0.1.6-bad", hashlib.sha256(osr_v2_bad.getvalue()).hexdigest(), "2026-12-27")
+
+            osr_v3_bad = _io.BytesIO()
+            with zipfile.ZipFile(osr_v3_bad, "w") as zf:
+                zf.writestr("OptiScaler/plugins/opensr-amd.asi", pe64)
+                zf.writestr("opensr-amd/shaders/ae.spv", b"SPV")
+                zf.writestr("opensr-amd/compat.json", json.dumps({"component": "opensr", "layoutSchema": 3}))
+            with self.assertRaises(ValueError):
+                mgr._stage_opensr_archive(osr_v3_bad.getvalue(), "0.1.7-bad", hashlib.sha256(osr_v3_bad.getvalue()).hexdigest(), "2026-12-27")
+
             # 2) DLSSNR tar.gz hot-update overlays bundled optiscaler/release & CJK lang, activates, checks layoutSchema & resets
             self.assertGreaterEqual(updates.MAX_DLSSNR_ARCHIVE_BYTES, 512 * 1024 * 1024)
             self.assertGreaterEqual(updates.MAX_DLSSNR_EXTRACTED_BYTES, 1024 * 1024 * 1024)
@@ -1685,7 +1726,10 @@ class TestUpdates(unittest.TestCase):
             # 2b) Bidirectional layoutSchema + archive compat.json protocol
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("dlssnr", 1))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("dlssnr", 2))
-            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("dlssnr", 3))
+            self.assertTrue(updates.UpdateManager.is_layout_schema_supported("dlssnr", 3))
+            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("dlssnr", 4))
+            self.assertTrue(updates._FORBIDDEN_RE.match("CC_SMALL_FP8_OPTIMIZED_RDNA4.bin"))
+            self.assertTrue(updates._FORBIDDEN_RE.match("CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin"))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", None))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", 1))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", 2))
@@ -1694,6 +1738,34 @@ class TestUpdates(unittest.TestCase):
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("openrr", 3))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 2))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 2))
+
+            # Linux schema 2 archive without int4/ succeeds, while schema 2 containing int4/ is rejected.
+            pkg_v238 = Package(pkg_root)
+            pkg_v238.meta["version"] = "2.3.8-alpha1"
+            mgr_v238 = updates.UpdateManager(d / "cache-v238", pkg_v238)
+            def _mk_linux_tgz(extra_entries):
+                tbuf = _io.BytesIO()
+                with _tf.open(fileobj=tbuf, mode="w:gz") as tf:
+                    for rel, content in [
+                        ("DLSSNR-AMD/install.sh", b"#!/bin/sh\necho 012\n"),
+                        ("DLSSNR-AMD/dlssnr-amd/readme.txt", b"012"),
+                        ("DLSSNR-AMD/optiscaler/asi/dlssnr-amd.asi", pe64),
+                        ("DLSSNR-AMD/reshade/dlssnr_amd.addon64", pe64),
+                        *((f"DLSSNR-AMD/{rel}", b"payload") for rel in updates.DLSSNR_REQUIRED_FILES),
+                        ("DLSSNR-AMD/compat.json", json.dumps({
+                            "component": "dlssnr", "layoutSchema": 2, "minLauncherVersion": "2.3.1-alpha1",
+                        }).encode("utf-8")),
+                        *extra_entries,
+                    ]:
+                        ti = _tf.TarInfo(rel)
+                        ti.size = len(content)
+                        tf.addfile(ti, _io.BytesIO(content))
+                return tbuf.getvalue()
+            linux_v012_ok = _mk_linux_tgz([])
+            self.assertTrue(mgr_v238._stage_dlssnr_archive(linux_v012_ok, "0.1.2-alpha1", hashlib.sha256(linux_v012_ok).hexdigest(), "2026-12-26"))
+            linux_v012_bad_int4 = _mk_linux_tgz([("DLSSNR-AMD/int4/dlssnr-int4-weights", b"bad")])
+            with self.assertRaises(ValueError):
+                mgr_v238._stage_dlssnr_archive(linux_v012_bad_int4, "0.1.2-alpha2", hashlib.sha256(linux_v012_bad_int4).hexdigest(), "2026-12-26")
 
             # Linux accepts shared manifest layoutSchema: 2 + minLauncherVersion: 2.3.1-alpha1 while
             # staging a Linux .tar.gz whose internal compat.json stays layoutSchema: 1.
@@ -2284,6 +2356,46 @@ class TestUpdates(unittest.TestCase):
             self.assertFalse(orr_root.exists())
             # Also verify idempotent re-run returns 0
             self.assertEqual(mgr3.sweep_stale_updates(), 0)
+
+
+class TestLegacyModelMigration(unittest.TestCase):
+    def test_only_nr_install_migrates_package_models(self):
+        # This regression targets RedOtter's repository-only shell installer.
+        # Packaged builds ship the unchanged upstream DLSSNR-AMD install.sh,
+        # which has a different CLI and is exercised by E2E.test_packages.
+        source = HERE.parents[1] / "install" / "install.sh"
+        if HERE.parent.name != "linux" or HERE.parents[1].name != "tools" or not source.is_file():
+            self.skipTest("Repository installer unavailable in packaged build")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pkg, game = root / "pkg", root / "game"
+            old = pkg / "dlssnr-amd/CC_SMALL_FP8.bin"
+            new = pkg / "components/dlssnr" / old.relative_to(pkg)
+            data = b"test model"
+            old.parent.mkdir(parents=True)
+            new.parent.mkdir(parents=True)
+            old.write_bytes(data)
+            game.mkdir()
+            (pkg / "OptiScaler").mkdir()
+            (pkg / "OptiScaler.dll").write_bytes(b"proxy fixture")
+            (pkg / "OptiScaler.ini").write_text("[Plugins]\n")
+            (new.parent.parent / "dlssnr-amd-optiscaler.ini").write_text("[Network]\n")
+            # Only pin our fixture hash in the disposable copy, like the package E2E.
+            script = pkg / "install.sh"
+            script.write_text(re.sub(r'^small_sha256="[0-9a-f]{64}"$',
+                                     'small_sha256="' + hashlib.sha256(data).hexdigest() + '"',
+                                     source.read_text(encoding="utf-8"), flags=re.M), encoding="utf-8")
+            base = [str(game), "install", "--openrr", "off", "--optipatcher", "off",
+                    "--proxy", "dxgi.dll", "--no-renodx", "--model", "CC_SMALL_FP8"]
+            for args, migrate in ((["--help"], False), ([str(game), "logs"], False),
+                                  ([str(game), "uninstall"], False), (base + ["--nr", "off"], False),
+                                  (base + ["--nr", "on"], True)):
+                with self.subTest(args=args):
+                    result = subprocess.run(["bash", str(script), *args], env={**os.environ, "HOME": tmp},
+                                            stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual((new if migrate else old).read_bytes(), data)
+                    self.assertFalse((old if migrate else new).exists())
 
 
 class TestDesktopEntry(unittest.TestCase):
@@ -3111,6 +3223,47 @@ def _lspci_without_gpu():
     return not re.search(r"VGA|Display|3D controller", out)
 
 
+def fixture_model_pack(entries: list[tuple[bytes, bytes]]) -> bytes:
+    """Encode a small NRMODEL1 pack without any trained or proprietary weights."""
+    offset = 16 + sum(4 + len(name) + 16 for name, _ in entries)
+    index = bytearray()
+    for name, data in entries:
+        index += struct.pack("<I", len(name)) + name + struct.pack("<QQ", offset, len(data))
+        offset += len(data)
+    return b"NRMODEL1" + struct.pack("<II", len(entries), 0) + bytes(index) + b"".join(data for _, data in entries)
+
+
+def fixture_model_and_delta(pkg: Path, family: str, marker: int) -> tuple[bytes, bytes | None]:
+    """Make a synthetic base and matching NRXDIFF1 input in the disposable package copy."""
+    name = b"fixture_weight"
+    data = bytes([marker]) * 65536
+    other = bytes([marker ^ 0x5A]) * len(data)
+    extra_name = b"performance/" + name
+    extra = bytes([marker ^ 0xC3]) * len(data)
+    base = fixture_model_pack([(name, data)])
+    optimized = fixture_model_pack([(name, other), (extra_name, extra)])
+    model_dir = pkg / "dlssnr-amd"
+    # Refuse a pre-existing file rather than truncate a possible hard link
+    # into the source package (this E2E requires a clean distribution).
+    with (model_dir / (family + ".bin")).open("xb") as f:
+        f.write(base)
+
+    opt = family + "_OPTIMIZED"
+    delta = pkg / opt / (opt + ".delta")
+    if not delta.is_file():
+        return base, None
+    delta_entries = [(name, bytes(a ^ b for a, b in zip(data, other))),
+                     (extra_name, bytes(a ^ b for a, b in zip(data, extra)))]
+    raw = b"NRXDIFF1" + struct.pack("<I", len(delta_entries))
+    for key, value in delta_entries:
+        raw += struct.pack("<I", len(key)) + key + struct.pack("<Q", len(value)) + value
+    # The package is hard-link-copied: always replace, never truncate upstream paths.
+    replace_file(delta, raw, 0o644)
+    sidecar = delta.parent / (opt + ".bin.sha256")
+    replace_file(sidecar, (hashlib.sha256(optimized).hexdigest() + "  " + opt + ".bin\n").encode("ascii"), 0o644)
+    return base, optimized
+
+
 class E2E(unittest.TestCase):
     def test_packages(self):
         if not PACKAGES:
@@ -3315,11 +3468,21 @@ class E2E(unittest.TestCase):
 
             fx.close()
 
-            # --- 2. dummy model in the temporary copy only
-            dummy_aard = os.urandom(65536)
-            dummy_small = os.urandom(65536)
-            (pkg / "dlssnr-amd" / "CC_SILVER_AARDWOLD.bin").write_bytes(dummy_aard)
-            (pkg / "dlssnr-amd" / "CC_SMALL_FP8.bin").write_bytes(dummy_small)
+            # --- 2. Valid but entirely synthetic model packs and deltas in the
+            # disposable copy. The official delta_weights.py and checksum gates
+            # still run, including addition of a new entry to the pack.
+            families = ("CC_SILVER_AARDWOLD", "CC_SMALL_FP8")
+            original_delta_hashes = {
+                file: hashlib.sha256(file.read_bytes()).hexdigest()
+                for family in families
+                for file in (src / (family + "_OPTIMIZED")).glob("*")
+                if file.is_file()
+            }
+            dummy_aard, expected_aard = fixture_model_and_delta(pkg, families[0], 0x11)
+            dummy_small, expected_small = fixture_model_and_delta(pkg, families[1], 0x22)
+            expected_optimized = {family + "_OPTIMIZED.bin": blob
+                                  for family, blob in zip(families, (expected_aard, expected_small))
+                                  if blob is not None}
             text = src_install.decode("utf-8")
             text, n1 = re.subn(r"^model_sha256=[0-9a-f]{64}$", "model_sha256=" + hashlib.sha256(dummy_aard).hexdigest(), text, flags=re.M)
             text, n2 = re.subn(r"^(small(?:_fp8)?_sha256)=[0-9a-f]{64}$", r"\1=" + hashlib.sha256(dummy_small).hexdigest(), text, flags=re.M)
@@ -3362,6 +3525,9 @@ class E2E(unittest.TestCase):
                 self.assertEqual(g["status"]["route"], route)
                 self.assertEqual(g["status"]["model"], "CC_SMALL_FP8")
                 self.assertEqual(g["status"]["style"], "renodx")
+                for name, expected in expected_optimized.items():
+                    self.assertEqual((own / "dlssnr-amd" / name).read_bytes(), expected,
+                                     "upstream optimized weights do not match fixture: " + name)
                 if route == "optiscaler" and bits == 64:
                     openrr_v2 = (pkg / "optiscaler" / "asi" / "OtterRR.asi").is_file()
                     rr_dir_name = "OtterRR" if openrr_v2 else "openrr-amd"
@@ -3386,6 +3552,8 @@ class E2E(unittest.TestCase):
                     self.assertFalse((own / "OtterRR").exists())
                 self.assertIn("Found a previous installation, removing it first.", [ln["t"] for ln in job["lines"]])
                 self.check_manifest(own)
+                for name, expected in expected_optimized.items():
+                    self.assertEqual((own / "dlssnr-amd" / name).read_bytes(), expected)
                 # remove: alternate between the launcher API and uninstall.sh
                 if i % 2 == 0:
                     status, r = c.call("/api/uninstall", {"id": gid})
@@ -3435,7 +3603,10 @@ class E2E(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertFalse(state_path.parent.exists())
             self.assertEqual((src / "install.sh").read_bytes(), src_install)
+            for file, digest in original_delta_hashes.items():
+                self.assertEqual(hashlib.sha256(file.read_bytes()).hexdigest(), digest, "E2E changed source " + str(file))
             self.assertFalse((src / "dlssnr-amd" / "CC_SILVER_AARDWOLD.bin").exists())
+            self.assertFalse((src / "dlssnr-amd" / "CC_SMALL_FP8.bin").exists())
             self.assertFalse((src / "openrr-amd" / "nvngx_dlssd.dll").exists())
             self.assertFalse((src / "OtterRR" / "nvngx_dlssd.dll").exists())
         finally:

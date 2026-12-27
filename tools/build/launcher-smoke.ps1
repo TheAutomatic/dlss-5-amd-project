@@ -48,6 +48,8 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 [IO.File]::WriteAllText((Join-Path $settings 'settings.json'), (@{ Language = 'zh'; Theme = 'light'; ScanOnStartup = $false; RecentGameId = 'manual:smoke1' } | ConvertTo-Json), $utf8)
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+$prevOverlay = $env:REDOTTER_SMOKE_PRESET_OVERLAY
+$env:REDOTTER_SMOKE_PRESET_OVERLAY = Join-Path $root 'assets/updates/presets-overlay.json'
 $prevNoNet = $env:OPTISCALER_NO_NETWORK
 $env:OPTISCALER_NO_NETWORK = '1'
 try {
@@ -55,6 +57,7 @@ try {
     $code = $LASTEXITCODE
 } finally {
     $env:OPTISCALER_NO_NETWORK = $prevNoNet
+    $env:REDOTTER_SMOKE_PRESET_OVERLAY = $prevOverlay
 }
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 $size = (Get-Item -LiteralPath $exe).Length

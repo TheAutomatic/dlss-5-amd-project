@@ -41,6 +41,14 @@ ALLOWED_DOWNLOAD_HOSTS = frozenset({
     "github-releases.githubusercontent.com",
 })
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+FORBIDDEN_FILE_RE = re.compile(
+    r"^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|"
+    r"dlssnr(?:-int4|-small)?\.bin|"
+    r"CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_RDNA4|SMALL_FP8_OPTIMIZED_INT4|"
+    r"SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_RDNA4|"
+    r"SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$",
+    re.I,
+)
 MAX_API_BYTES = 4 * 1024 * 1024
 MAX_ASSET_BYTES = 512 * 1024 * 1024
 
@@ -59,7 +67,7 @@ UPSTREAM_REPOS = {
     "optipatcher": ("optiscaler", "OptiPatcher"),
     "dlssnr": ("TheAutomatic", "DLSSNR-AMD"),
     "openrr": ("TheAutomatic", "OtterRR"),
-    "opensr": ("TheAutomatic", "OpenSR"),
+    "opensr": ("TheAutomatic", "OpenSR-ACO"),
     "cameraFilters": ("D-PhoebeFOX", "CameraFilters"),
     "rtxRemixMc": ("TheAutomatic", "rtx-remix-minecraft-amd-patch"),
     "redrt": ("TheAutomatic", "RedRT"),
@@ -320,6 +328,10 @@ def validate_openrr_zip(path: Path, expected_schema: int) -> None:
 def validate_dlssnr_win64_zip(path: Path, expected_schema: int) -> bool:
     by_lower, zf = _zip_entries(path)
     try:
+        for low in by_lower:
+            base = low.rsplit("/", 1)[-1]
+            if FORBIDDEN_FILE_RE.match(base):
+                raise ValueError(f"dlssnr win64 zip contains forbidden file: {by_lower[low]}")
         compat_schema = _read_compat_schema(by_lower, zf)
         if compat_schema is not None and compat_schema != expected_schema:
             raise ValueError(f"dlssnr win64 compat.json layoutSchema={compat_schema} != expected {expected_schema}")
@@ -330,7 +342,27 @@ def validate_dlssnr_win64_zip(path: Path, expected_schema: int) -> bool:
             has_rdna4 = any(k.endswith("dlssnr-amd/aco/rdna4/d3d12_outer.nra") for k in by_lower)
             has_rdna3 = any(k.endswith("dlssnr-amd/aco/rdna3/d3d12_outer.nra") for k in by_lower)
             if not (has_rdna4 and has_rdna3):
-                raise ValueError("dlssnr layoutSchema 2 win64 zip missing dlssnr-amd/aco/{rdna4,rdna3}/d3d12_outer.nra")
+                raise ValueError(f"dlssnr layoutSchema {expected_schema} win64 zip missing dlssnr-amd/aco/{{rdna4,rdna3}}/d3d12_outer.nra")
+            if any(k.endswith("dlssnr-amd/aco/d3d12_outer.nra") for k in by_lower):
+                raise ValueError(f"dlssnr layoutSchema {expected_schema} win64 zip contains legacy dlssnr-amd/aco/d3d12_outer.nra")
+        if expected_schema >= 3:
+            req3 = (
+                "model-tools/gpu-ids.txt",
+                "cc_small_fp8_optimized/cc_small_fp8_optimized.delta",
+                "cc_small_fp8_optimized/cc_small_fp8_optimized.bin.sha256",
+                "cc_small_fp8_optimized/rdna3/cc_small_fp8_optimized.delta",
+                "cc_small_fp8_optimized/rdna3/cc_small_fp8_optimized.bin.sha256",
+                "cc_silver_aardwold_optimized/cc_silver_aardwold_optimized.delta",
+                "cc_silver_aardwold_optimized/cc_silver_aardwold_optimized.bin.sha256",
+                "cc_silver_aardwold_optimized/rdna3/cc_silver_aardwold_optimized.delta",
+                "cc_silver_aardwold_optimized/rdna3/cc_silver_aardwold_optimized.bin.sha256",
+            )
+            for req in req3:
+                if not any(k == req or k.endswith("/" + req) for k in by_lower):
+                    raise ValueError(f"dlssnr layoutSchema {expected_schema} win64 zip missing {req}")
+            for banned in ("dlssnr-amd/aco/rdna4/int4/", "dlssnr-amd/cc_small_fp8_optimized-performance/"):
+                if any(banned in k for k in by_lower):
+                    raise ValueError(f"dlssnr layoutSchema {expected_schema} win64 zip contains retired path {banned}")
         # Return True iff all 8 32-bit compat files are bundled with valid PE32 headers.
         for rel in DLSSNR_WIN32_COMPAT_FILES:
             key = next((k for k in by_lower if k == rel or k.endswith("/" + rel)), None)
@@ -345,16 +377,52 @@ def validate_dlssnr_win64_zip(path: Path, expected_schema: int) -> bool:
 
 def validate_dlssnr_linux64_tar(path: Path) -> None:
     with tarfile.open(path, "r:gz") as tf:
-        names = [m.name.replace("\\", "/").lstrip("/").lower() for m in tf.getmembers() if m.isfile()]
+        members = tf.getmembers()
+        file_members = [m for m in members if m.isfile()]
+        names = [m.name.replace("\\", "/").lstrip("/").lower() for m in file_members]
+        for n in names:
+            base = n.rsplit("/", 1)[-1]
+            if FORBIDDEN_FILE_RE.match(base):
+                raise ValueError(f"dlssnr linux64 tar.gz contains forbidden file: {n}")
         has_asi = any(n.endswith("/dlssnr-amd.asi") or n == "dlssnr-amd.asi" for n in names)
         has_install = any(n.endswith("/install.sh") or n == "install.sh" for n in names)
         if not (has_asi and has_install):
             raise ValueError("dlssnr linux64 tar.gz missing dlssnr-amd.asi or install.sh")
+        compat_schema = None
+        for m in file_members:
+            norm = m.name.replace("\\", "/").lstrip("/").lower()
+            if norm == "compat.json" or norm.endswith("/compat.json"):
+                fp = tf.extractfile(m)
+                if fp is not None:
+                    try:
+                        doc = json.loads(fp.read().decode("utf-8"))
+                        ls = doc.get("layoutSchema")
+                        if isinstance(ls, int):
+                            compat_schema = ls
+                    except Exception:
+                        raise ValueError("Invalid compat.json inside linux64 tar.gz")
+                break
+        if compat_schema is not None and compat_schema >= 2:
+            all_paths = [m.name.replace("\\", "/").lstrip("/").lower() for m in members]
+            for p in all_paths:
+                parts = [seg for seg in p.split("/") if seg]
+                if "int4" in parts:
+                    raise ValueError(f"dlssnr linux64 layoutSchema {compat_schema} tar.gz contains retired int4/ entry: {p}")
 
 
-def validate_opensr_zip(path: Path) -> None:
+def validate_opensr_zip(path: Path, expected_schema: int = 1) -> None:
     by_lower, zf = _zip_entries(path)
     try:
+        compat_schema = _read_compat_schema(by_lower, zf)
+        if compat_schema is not None and compat_schema != expected_schema:
+            raise ValueError(f"opensr compat.json layoutSchema={compat_schema} != expected {expected_schema}")
+        if expected_schema >= 2:
+            if compat_schema is None:
+                raise ValueError("opensr layoutSchema 2 archive missing compat.json")
+            for target in ("gfx1200", "gfx1201"):
+                prefix = f"opensr-amd/aco/{target}/"
+                if not any(k.startswith(prefix) and k.endswith(".osra") for k in by_lower):
+                    raise ValueError(f"opensr layoutSchema 2 archive missing {prefix}*.osra")
         asi_key = next((k for k in by_lower if k in ("optiscaler/plugins/opensr-amd.asi", "opensr-amd.asi")), None)
         has_shaders = any(k.startswith("opensr-amd/shaders/") for k in by_lower)
         if not asi_key or not has_shaders or not is_valid_pe64(zf.read(by_lower[asi_key])):
@@ -486,8 +554,8 @@ def sync_dlssnr(client: GitHubClient, cur: dict, tmp_dir: Path) -> tuple[dict, s
     if not picked["win64"] or not picked["linux64"]:
         raise ValueError(f"dlssnr release {tag} missing required win64 or linux64 asset")
 
-    expected_schema = int(cur.get("layoutSchema") or 2)
-    min_ver = cur.get("minLauncherVersion") or ("2.3.1-alpha1" if expected_schema >= 2 else "2.2.0-alpha2")
+    expected_schema = int(cur.get("layoutSchema") or 3)
+    min_ver = cur.get("minLauncherVersion") or ("2.3.8-alpha1" if expected_schema >= 3 else ("2.3.1-alpha1" if expected_schema >= 2 else "2.2.0-alpha2"))
     out = copy.deepcopy(cur)
     out["version"] = ver
     out["layoutSchema"] = expected_schema
@@ -563,8 +631,8 @@ def sync_single_zip_component(
         default_min = "2.3.1-alpha1" if expected_schema >= 2 else "2.1.1-alpha5"
     elif comp == "opensr":
         pat = rf"^OpenSR-{re.escape(tag)}(?:-OptiScaler)?\.zip$"
-        validator = validate_opensr_zip
-        default_min = "2.1.1-alpha6"
+        validator = lambda p: validate_opensr_zip(p, expected_schema)
+        default_min = "2.4.0" if expected_schema >= 2 else "2.1.1-alpha6"
     elif comp == "cameraFilters":
         pat = r"^CameraFilters-.*-win64\.zip$"
         validator = validate_camera_filters_zip

@@ -451,10 +451,10 @@ namespace OptScalerNR.Launcher
             else if (GetSelectedRenoDx() == "on") names = new[] { "dlssnr-amd-optiscaler-renodx.ini", "dlssnr-amd-optiscaler.ini" };
             else names = new[] { "dlssnr-amd-optiscaler.ini" };
             foreach (var name in names) {
-                var path = Path.Combine(root, "ini", name);
-                if (File.Exists(path)) return path;
-                path = Path.Combine(root, name);
-                if (File.Exists(path)) return path;
+                var path = ResolveDlssnrFile(_updates, root, "ini/" + name);
+                if (!string.IsNullOrEmpty(path)) return path;
+                path = ResolveDlssnrFile(_updates, root, name);
+                if (!string.IsNullOrEmpty(path)) return path;
             }
             return null;
         }
@@ -464,9 +464,25 @@ namespace OptScalerNR.Launcher
             var roots = new[] { ResolveImportRoot(), _packageRoot };
             var found = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var activeHot = _updates != null ? _updates.GetActiveDlssnrDir() : null;
+            if (!string.IsNullOrEmpty(activeHot)) {
+                var hotDirs = new[] { Path.Combine(activeHot, "ini"), activeHot };
+                for (int d = 0; d < hotDirs.Length; d++) {
+                    if (!Directory.Exists(hotDirs[d])) continue;
+                    for (int t = 0; t < MochizukiHotkeysIni.TemplateFileNames.Length; t++) {
+                        var p = Path.Combine(hotDirs[d], MochizukiHotkeysIni.TemplateFileNames[t]);
+                        if (File.Exists(p) && seen.Add(Path.GetFullPath(p))) found.Add(Path.GetFullPath(p));
+                    }
+                }
+            }
             for (int r = 0; r < roots.Length; r++) {
                 if (string.IsNullOrEmpty(roots[r]) || !Directory.Exists(roots[r])) continue;
-                var dirs = new[] { roots[r], Path.Combine(roots[r], "ini") };
+                var dirs = new[] {
+                    Path.Combine(roots[r], "components", "dlssnr", "ini"),
+                    Path.Combine(roots[r], "components", "dlssnr"),
+                    roots[r],
+                    Path.Combine(roots[r], "ini")
+                };
                 for (int d = 0; d < dirs.Length; d++) {
                     if (!Directory.Exists(dirs[d])) continue;
                     for (int t = 0; t < MochizukiHotkeysIni.TemplateFileNames.Length; t++) {

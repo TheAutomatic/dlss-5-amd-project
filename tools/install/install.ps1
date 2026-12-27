@@ -33,6 +33,8 @@ param(
     [string]$DecisionJson,
     [ValidateSet('32', '64')]
     [int]$GameBitness = 64,
+    [ValidateSet('', 'rdna4', 'rdna3')]
+    [string]$Gpu = '',
     [string]$UpdatesDir = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -149,6 +151,11 @@ if ($launcherDecisions) {
     if (-not $PSBoundParameters.ContainsKey('LumeniteZip') -and
         $launcherDecisions.PSObject.Properties['lumeniteZip'] -and $launcherDecisions.lumeniteZip) {
         $LumeniteZip = ([string]$launcherDecisions.lumeniteZip).Trim('"')
+    }
+    if (-not $PSBoundParameters.ContainsKey('Gpu') -and
+        $launcherDecisions.PSObject.Properties['dlssnrGpu'] -and $launcherDecisions.dlssnrGpu) {
+        $Gpu = ([string]$launcherDecisions.dlssnrGpu).Trim().ToLowerInvariant()
+        if ($Gpu -notin @('', 'rdna4', 'rdna3')) { Fail 'DecisionJson dlssnrGpu must be rdna4 or rdna3.' }
     }
 }
 $isRtxRemixMc = ($InstallMode -eq 'rtx-remix-mc')
@@ -778,59 +785,6 @@ Pick the writable game folder (the one that contains the game .exe and accepts f
 "@
 }
 
-$probe = Join-Path $game ('.write-probe-' + [guid]::NewGuid().ToString('N') + '.tmp')
-try {
-    [IO.File]::WriteAllText($probe, 'ok')
-    Remove-Item -LiteralPath $probe -Force
-} catch {
-    $writeErr = $_.Exception.Message
-    $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-    if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        $aclSummary = ''
-        try {
-            $acl = Get-Acl -LiteralPath $game -ErrorAction Stop
-            $owner = if ($acl.Owner) { $acl.Owner } else { 'unknown' }
-            $denyRules = @($acl.Access | Where-Object { $_.AccessControlType -eq 'Deny' } | ForEach-Object { "$($_.IdentityReference):$($_.FileSystemRights)" } | Select-Object -Unique)
-            $adminAllow = @($acl.Access | Where-Object { $_.AccessControlType -eq 'Allow' -and ($_.IdentityReference.Value -match '(?i)\\Administrators$|^Administrators$|^Everyone$') } | ForEach-Object { "$($_.IdentityReference):$($_.FileSystemRights)" } | Select-Object -Unique)
-            $itemAttr = ''
-            try { $itemAttr = [string](Get-Item -LiteralPath $game -Force -ErrorAction Stop).Attributes } catch { }
-            $parts = @("owner=$owner")
-            if ($itemAttr) { $parts += "attrs=$itemAttr" }
-            if ($denyRules.Count -gt 0) { $parts += ('deny=' + (($denyRules | Select-Object -First 4) -join '; ')) }
-            if ($adminAllow.Count -gt 0) { $parts += ('allow=' + (($adminAllow | Select-Object -First 3) -join '; ')) }
-            else { $parts += 'adminAllow=none' }
-            $aclSummary = ' [' + ($parts -join ', ') + ']'
-        } catch { }
-        Fail "ELEVATED_WRITE_DENIED: Already running as Administrator, yet writing to $game was still denied ($writeErr).$aclSummary Likely blocked by antivirus / Windows Defender Controlled Folder Access, an active game/launcher anti-cheat driver, or restrictive NTFS folder permissions (ACL)."
-    }
-    if ($NonInteractive) {
-        Fail "ADMIN_REQUIRED: Cannot write to $game without administrator privileges."
-    }
-    Write-Host ''
-    Write-Host 'Target folder requires administrator rights:' -ForegroundColor Yellow
-    Write-Host "  $game"
-    $allowElevate = $false
-    while ($true) {
-        $ans = (Read-Host 'Request administrator privileges (UAC) and continue? [Y/N]').Trim()
-        if ($ans -match '^(?i)y(es)?$') { $allowElevate = $true; break }
-        if ($ans -match '^(?i)n(o)?$') { $allowElevate = $false; break }
-        Write-Host 'Please type Y or N.'
-    }
-    if (-not $allowElevate) {
-        Write-Host 'Cancelled.'
-        Pause-Exit 0
-    }
-    $elevArgs = "-NoProfile -ExecutionPolicy Bypass -STA -File `"$PSCommandPath`" -GameDir `"$game`" -Root `"$Root`" -InstallMode $InstallMode -Proxy $Proxy -RenoDX $RenoDX -Lumenite $Lumenite -OpenRrSpoof $OpenRrSpoof"
-    if ($LumeniteZip) { $elevArgs += " -LumeniteZip `"$LumeniteZip`"" }
-    if ($GameBitness -eq 32) { $elevArgs += ' -GameBitness 32' }
-    if ($MochizukiModels) { $elevArgs += " -MochizukiModels $MochizukiModels" }
-    if ($MochizukiActiveModel) { $elevArgs += " -MochizukiActiveModel $MochizukiActiveModel" }
-    if ($UninstallExisting) { $elevArgs += ' -UninstallExisting' }
-    if ($DecisionJson) { $elevArgs += " -DecisionJson `"$DecisionJson`"" }
-    $p = Start-Process powershell -Verb RunAs -ArgumentList $elevArgs -PassThru -Wait
-    exit $p.ExitCode
-}
-
 # The game must be closed: it holds dxgi/pass/weights while running.
 function Test-FileLocked([string]$path) {
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
@@ -930,7 +884,9 @@ OptiScaler.dll sits next to Setup.ps1.
     }
 } elseif ($InstallMode -eq 'standalone') {
     foreach ($reqFile in @('standalone\dxgi.dll', 'vulkan\vulkan-1.dll', 'standalone\vk-override\implicit_layer\dlssnr_standalone.json')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $Root $reqFile) -PathType Leaf) -and
+        if (-not (Test-Path -LiteralPath (Join-Path $Root "components\dlssnr\$reqFile") -PathType Leaf) -and
+            -not (Test-Path -LiteralPath (Join-Path $release "components\dlssnr\$reqFile") -PathType Leaf) -and
+            -not (Test-Path -LiteralPath (Join-Path $Root $reqFile) -PathType Leaf) -and
             -not (Test-Path -LiteralPath (Join-Path $release $reqFile) -PathType Leaf)) {
             Fail "Missing Standalone route component: $reqFile. Re-extract the complete package."
         }
@@ -944,7 +900,9 @@ OptiScaler.dll sits next to Setup.ps1.
         $reshadeFiles += @("dxvk\${reshadeArchFolder}d3d9.dll", "dxvk\${reshadeArchFolder}dxgi.dll")
     }
     foreach ($reqFile in $reshadeFiles) {
-        if (-not (Test-Path -LiteralPath (Join-Path $Root $reqFile) -PathType Leaf) -and
+        if (-not (Test-Path -LiteralPath (Join-Path $Root "components\dlssnr\$reqFile") -PathType Leaf) -and
+            -not (Test-Path -LiteralPath (Join-Path $release "components\dlssnr\$reqFile") -PathType Leaf) -and
+            -not (Test-Path -LiteralPath (Join-Path $Root $reqFile) -PathType Leaf) -and
             -not (Test-Path -LiteralPath (Join-Path $release $reqFile) -PathType Leaf)) {
             Fail "Missing $GameBitness-bit ReShade route component: $reqFile. Re-extract the complete package."
         }
@@ -1228,52 +1186,97 @@ if ($hotOpenSrRoot) { Write-Host "Using hot-updated OpenSR-ASI cache: $hotOpenSr
 if ($hotCameraFiltersRoot) { Write-Host "Using hot-updated CameraFilters-ASI cache: $hotCameraFiltersRoot" -ForegroundColor Cyan }
 if ($hotRtxMcRoot) { Write-Host "Using hot-updated RTX Remix Minecraft patch cache: $hotRtxMcRoot" -ForegroundColor Cyan }
 
+$capHelperPath = Find-FirstFile @((Join-Path $PSScriptRoot 'install-capabilities.ps1'), (Join-Path $Root 'install-capabilities.ps1'))
+if (-not $capHelperPath) { Fail 'Incomplete package: install-capabilities.ps1 is missing next to Setup.ps1. Re-extract the full package.' }
+. $capHelperPath
+function Get-DlssnrPkgBases { return @(Get-DlssnrSearchRoots $Root $hotDlssnrRoot $release) }
+function Find-DlssnrPkgFile([string]$rel) { return Resolve-DlssnrPkgFile $Root $rel $hotDlssnrRoot $release }
+function Find-DlssnrPkgDir([string]$rel) { return Resolve-DlssnrPkgDir $Root $rel $hotDlssnrRoot $release }
+function Get-CanonicalDlssnrModelDir {
+    $pkgComp = Join-Path $Root 'components\dlssnr'
+    $relComp = Join-Path $release 'components\dlssnr'
+    if (Test-Path -LiteralPath $pkgComp -PathType Container) { return Join-Path $pkgComp 'dlssnr-amd' }
+    if (Test-Path -LiteralPath $relComp -PathType Container) { return Join-Path $relComp 'dlssnr-amd' }
+    return Join-Path $Root 'dlssnr-amd'
+}
+function Move-LegacyRootDlssnrModels {
+    $compDir = Join-Path $Root 'components\dlssnr'
+    $legacyDir = Join-Path $Root 'dlssnr-amd'
+    if (-not (Test-Path -LiteralPath $compDir -PathType Container)) { return }
+    if (-not (Test-Path -LiteralPath $legacyDir -PathType Container)) { return }
+    try {
+        $null = Assert-LmxxfUnlinkedPath $compDir
+        $null = Assert-LmxxfUnlinkedPath $legacyDir
+    } catch { return }
+    $destDir = Join-Path $compDir 'dlssnr-amd'
+    foreach ($name in @(
+        'CC_SMALL_FP8.bin', 'CC_SILVER_AARDWOLD.bin',
+        'CC_SMALL_FP8_OPTIMIZED.bin', 'CC_SMALL_FP8_OPTIMIZED_RDNA4.bin',
+        'CC_SMALL_FP8_OPTIMIZED_INT4.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin',
+        'CC_SILVER_AARDWOLD_OPTIMIZED.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin',
+        'CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin'
+    )) {
+        $src = Join-Path $legacyDir $name
+        if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { continue }
+        try {
+            $si = Get-Item -LiteralPath $src -Force -ErrorAction Stop
+            if ($si.Length -le 0 -or ($si.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+            $dst = Join-Path $destDir $name
+            if (Test-Path -LiteralPath $dst) { continue }
+            [void][IO.Directory]::CreateDirectory($destDir)
+            try {
+                [IO.File]::Move($src, $dst)
+                Write-Host "Migrated legacy model dlssnr-amd\$name -> components\dlssnr\dlssnr-amd\$name" -ForegroundColor Green
+            } catch [IO.IOException] {
+                if (-not (Test-Path -LiteralPath $dst)) {
+                    $tmp = "$dst.mig-" + [guid]::NewGuid().ToString('N').Substring(0, 8)
+                    try {
+                        Copy-Item -LiteralPath $src -Destination $tmp -ErrorAction Stop
+                        [IO.File]::Move($tmp, $dst)
+                        Remove-Item -LiteralPath $src -Force -ErrorAction SilentlyContinue
+                        Write-Host "Migrated legacy model dlssnr-amd\$name -> components\dlssnr\dlssnr-amd\$name" -ForegroundColor Green
+                    } finally {
+                        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+                    }
+                }
+            }
+        } catch { }
+    }
+}
+
 # Neural Rendering is the official dlssnr-amd.asi, not the retired built-in
 # MochizukiNrRuntime.dll. Installation checks names and layout only.
 $mochiAsiCands = @()
 if ($hotDlssnrRoot) {
-    $mochiAsiCands += @((Join-Path $hotDlssnrRoot 'OptiScaler/plugins/dlssnr-amd.asi'), (Join-Path $hotDlssnrRoot 'dlssnr-amd.asi'))
+    $mochiAsiCands += @((Join-Path $hotDlssnrRoot 'OptiScaler/plugins/dlssnr-amd.asi'), (Join-Path $hotDlssnrRoot 'optiscaler/asi/dlssnr-amd.asi'), (Join-Path $hotDlssnrRoot 'dlssnr-amd.asi'))
 }
 $mochiAsiCands += @(
     (Join-Path $release 'OptiScaler/plugins/dlssnr-amd.asi'),
     (Join-Path $Root 'OptiScaler/plugins/dlssnr-amd.asi'),
+    (Join-Path $release 'components/dlssnr/optiscaler/asi/dlssnr-amd.asi'),
+    (Join-Path $Root 'components/dlssnr/optiscaler/asi/dlssnr-amd.asi'),
     (Join-Path $release 'dlssnr-amd.asi'),
     (Join-Path $Root 'dlssnr-amd.asi')
 )
 $mochizukiAsi = Find-FirstFile $mochiAsiCands
 $mochizukiAssetsRoot = $null
-$mochiRootCands = @()
-if ($hotDlssnrRoot) { $mochiRootCands += $hotDlssnrRoot }
-$mochiRootCands += @($release, $Root)
-foreach ($candidate in $mochiRootCands) {
+foreach ($candidate in @(Get-DlssnrPkgBases)) {
     if (-not $mochizukiAssetsRoot -and
         (Test-Path -LiteralPath (Join-Path $candidate 'dlssnr-amd/shaders') -PathType Container)) {
         $mochizukiAssetsRoot = $candidate
     }
 }
 $mochizukiAssets = if ($mochizukiAssetsRoot) { Join-Path $mochizukiAssetsRoot 'dlssnr-amd' } else { $null }
-$mochiToolCands = @()
-if ($hotDlssnrRoot) { $mochiToolCands += (Join-Path $hotDlssnrRoot 'model-tools/dlssnr_extract_model.exe') }
-$mochiToolCands += @(
-    (Join-Path $Root 'model-tools/dlssnr_extract_model.exe'),
-    (Join-Path $release 'model-tools/dlssnr_extract_model.exe')
-)
-$mochizukiTools = Find-FirstFile $mochiToolCands
-$mochiInt4Cands = @()
-if ($hotDlssnrRoot) { $mochiInt4Cands += (Join-Path $hotDlssnrRoot 'model-tools/dlssnr-int4-weights.exe') }
-$mochiInt4Cands += @(
-    (Join-Path $Root 'model-tools/dlssnr-int4-weights.exe'),
-    (Join-Path $release 'model-tools/dlssnr-int4-weights.exe')
-)
-$mochizukiInt4Tool = Find-FirstFile $mochiInt4Cands
+$mochizukiTools = Find-DlssnrPkgFile 'model-tools/dlssnr_extract_model.exe'
+$mochizukiInt4Tool = Find-DlssnrPkgFile 'model-tools/dlssnr-int4-weights.exe'
 $mochizukiProbe = $null
 if ($mochizukiAssets) { $mochizukiProbe = Find-FirstFile @((Join-Path $mochizukiAssets 'nr_present_probe.exe')) }
-if (-not $mochizukiProbe) { $mochizukiProbe = Find-FirstFile @((Join-Path $release 'nr_present_probe.exe'), (Join-Path $Root 'nr_present_probe.exe')) }
+if (-not $mochizukiProbe) { $mochizukiProbe = Find-DlssnrPkgFile 'optiscaler/asi/nr_present_probe.exe' }
+if (-not $mochizukiProbe) { $mochizukiProbe = Find-DlssnrPkgFile 'nr_present_probe.exe' }
 $canMochizuki = [bool]($mochizukiAsi -and $mochizukiAssets -and $mochizukiTools)
 if ($canMochizuki) {
     foreach ($required in @('dlssnr-amd/shaders', 'dlssnr-amd/aco')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $release $required) -PathType Container) -and
-            -not (Test-Path -LiteralPath (Join-Path $Root $required) -PathType Container)) {
+        if (-not (Find-DlssnrPkgDir $required)) {
             Fail "Incomplete Mochizuki ASI package: missing $required. Re-extract the complete update."
         }
     }
@@ -1294,6 +1297,107 @@ if ($canMochizuki) {
 }
 $installMochizuki = $false
 $selectedActiveBackend = 'mochizuki'
+if (-not $isOptiMode) {
+    if (-not $canMochizuki) { Fail 'Mochizuki ASI payload is missing from the package.' }
+    $installMochizuki = $true
+    $selectedActiveBackend = 'mochizuki'
+} elseif ($hasBackendSelection) {
+    $seenBackend = @{}
+    foreach ($id in @($Backends)) { $seenBackend[$id] = $true }
+    if ($seenBackend.ContainsKey('mochizuki') -and -not $canMochizuki) {
+        Fail 'Mochizuki ASI payload is missing from the package.'
+    }
+    $installMochizuki = [bool]$seenBackend.ContainsKey('mochizuki')
+    $selectedActiveBackend = if ($installMochizuki) { 'mochizuki' } else { 'none' }
+} elseif ($Backend -ieq 'none') {
+    $installMochizuki = $false
+    $selectedActiveBackend = 'none'
+} else {
+    if (-not $canMochizuki) { Fail 'Mochizuki ASI payload is missing from the package.' }
+    $installMochizuki = $true
+    $selectedActiveBackend = 'mochizuki'
+}
+
+# Resolve the requested model layout before writing to the game or migrating package files.
+if ($installMochizuki) {
+    $isDlssnrSchema3 = Test-DlssnrSchema3 $Root $hotDlssnrRoot $release
+    $effectiveDlssnrGpu = ''
+    $useRdna3Layout = $false
+    $isRdna4Schema3 = $false
+    if ($isDlssnrSchema3) {
+        $effectiveDlssnrGpu = if ($Gpu) { $Gpu } else { Get-DlssnrGameGpu $Root $hotDlssnrRoot $release }
+        if (-not $effectiveDlssnrGpu) {
+            if ($NonInteractive) {
+                Fail 'Could not uniquely determine AMD GPU architecture for DLSSNR-AMD 0.1.2+. Pass -Gpu rdna4 or -Gpu rdna3.'
+            }
+            $gpuChoice = Ask-Choice 'Could not uniquely determine the AMD GPU architecture for this game. Choose the model layout:' @(
+                'RDNA 4 (RX 9000 series)'
+                'RDNA 3 / 3.5 (RX 7000 / 700M / 800M series)'
+            )
+            $effectiveDlssnrGpu = if ($gpuChoice -eq 2) { 'rdna3' } else { 'rdna4' }
+        }
+        $useRdna3Layout = ($effectiveDlssnrGpu -eq 'rdna3')
+        $isRdna4Schema3 = -not $useRdna3Layout
+        Write-Host "DLSSNR-AMD schema 3 GPU layout: $effectiveDlssnrGpu" -ForegroundColor Cyan
+    }
+}
+
+$probe = Join-Path $game ('.write-probe-' + [guid]::NewGuid().ToString('N') + '.tmp')
+try {
+    [IO.File]::WriteAllText($probe, 'ok')
+    Remove-Item -LiteralPath $probe -Force
+} catch {
+    $writeErr = $_.Exception.Message
+    $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+    if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        $aclSummary = ''
+        try {
+            $acl = Get-Acl -LiteralPath $game -ErrorAction Stop
+            $owner = if ($acl.Owner) { $acl.Owner } else { 'unknown' }
+            $denyRules = @($acl.Access | Where-Object { $_.AccessControlType -eq 'Deny' } | ForEach-Object { "$($_.IdentityReference):$($_.FileSystemRights)" } | Select-Object -Unique)
+            $adminAllow = @($acl.Access | Where-Object { $_.AccessControlType -eq 'Allow' -and ($_.IdentityReference.Value -match '(?i)\\Administrators$|^Administrators$|^Everyone$') } | ForEach-Object { "$($_.IdentityReference):$($_.FileSystemRights)" } | Select-Object -Unique)
+            $itemAttr = ''
+            try { $itemAttr = [string](Get-Item -LiteralPath $game -Force -ErrorAction Stop).Attributes } catch { }
+            $parts = @("owner=$owner")
+            if ($itemAttr) { $parts += "attrs=$itemAttr" }
+            if ($denyRules.Count -gt 0) { $parts += ('deny=' + (($denyRules | Select-Object -First 4) -join '; ')) }
+            if ($adminAllow.Count -gt 0) { $parts += ('allow=' + (($adminAllow | Select-Object -First 3) -join '; ')) }
+            else { $parts += 'adminAllow=none' }
+            $aclSummary = ' [' + ($parts -join ', ') + ']'
+        } catch { }
+        Fail "ELEVATED_WRITE_DENIED: Already running as Administrator, yet writing to $game was still denied ($writeErr).$aclSummary Likely blocked by antivirus / Windows Defender Controlled Folder Access, an active game/launcher anti-cheat driver, or restrictive NTFS folder permissions (ACL)."
+    }
+    if ($NonInteractive) {
+        Fail "ADMIN_REQUIRED: Cannot write to $game without administrator privileges."
+    }
+    Write-Host ''
+    Write-Host 'Target folder requires administrator rights:' -ForegroundColor Yellow
+    Write-Host "  $game"
+    $allowElevate = $false
+    while ($true) {
+        $ans = (Read-Host 'Request administrator privileges (UAC) and continue? [Y/N]').Trim()
+        if ($ans -match '^(?i)y(es)?$') { $allowElevate = $true; break }
+        if ($ans -match '^(?i)n(o)?$') { $allowElevate = $false; break }
+        Write-Host 'Please type Y or N.'
+    }
+    if (-not $allowElevate) {
+        Write-Host 'Cancelled.'
+        Pause-Exit 0
+    }
+    $elevArgs = "-NoProfile -ExecutionPolicy Bypass -STA -File `"$PSCommandPath`" -GameDir `"$game`" -Root `"$Root`" -InstallMode $InstallMode -Proxy $Proxy -RenoDX $RenoDX -Lumenite $Lumenite -OpenRrSpoof $OpenRrSpoof"
+    if ($LumeniteZip) { $elevArgs += " -LumeniteZip `"$LumeniteZip`"" }
+    if ($effectiveDlssnrGpu) { $elevArgs += " -Gpu $effectiveDlssnrGpu" }
+    elseif ($Gpu) { $elevArgs += " -Gpu $Gpu" }
+    if ($GameBitness -eq 32) { $elevArgs += ' -GameBitness 32' }
+    if ($MochizukiModels) { $elevArgs += " -MochizukiModels $MochizukiModels" }
+    if ($MochizukiActiveModel) { $elevArgs += " -MochizukiActiveModel $MochizukiActiveModel" }
+    if ($UninstallExisting) { $elevArgs += ' -UninstallExisting' }
+    if ($DecisionJson) { $elevArgs += " -DecisionJson `"$DecisionJson`"" }
+    $p = Start-Process powershell -Verb RunAs -ArgumentList $elevArgs -PassThru -Wait
+    exit $p.ExitCode
+}
+
+if ($installMochizuki) { Move-LegacyRootDlssnrModels }
 $knownOriginalSha = '2b41c888cf4155b8958c665ba64018ab0bd25c85fc71a2b6db86d0d04d1f7fbd'
 $knownSmallSha    = '7e966e2639dbec6596aa0bac3b8761137d2c40ca8cb4aca30df7ca10043c6e33'
 
@@ -1343,6 +1447,8 @@ function Test-MochizukiModelHeader([string]$Path, [uint32]$Entries = 599) {
 }
 $mochizukiModel = $null
 $modelCandidates = @(
+    (Join-Path $Root 'components/dlssnr/dlssnr-amd/CC_SILVER_AARDWOLD.bin'),
+    (Join-Path $release 'components/dlssnr/dlssnr-amd/CC_SILVER_AARDWOLD.bin'),
     (Join-Path $Root 'dlssnr-amd/CC_SILVER_AARDWOLD.bin'),
     (Join-Path $Root 'CC_SILVER_AARDWOLD.bin'),
     (Join-Path $Root 'dlssnr-amd/dlssnr.bin'),
@@ -1368,6 +1474,8 @@ foreach ($candidate in $modelCandidates) {
 
 $mochizukiSmallModel = $null
 $smallModelCandidates = @(
+    (Join-Path $Root 'components/dlssnr/dlssnr-amd/CC_SMALL_FP8.bin'),
+    (Join-Path $release 'components/dlssnr/dlssnr-amd/CC_SMALL_FP8.bin'),
     (Join-Path $Root 'dlssnr-amd/CC_SMALL_FP8.bin'),
     (Join-Path $Root 'CC_SMALL_FP8.bin'),
     (Join-Path $Root 'dlssnr-amd/dlssnr-small.bin'),
@@ -1394,26 +1502,6 @@ $mochizukiNvSha = 'e16bcf15e16e13f527491cdf7845b2fe6521a738d8f7c9c721866a8496e1f
 Write-Host ''
 Write-Host ("Detected Mochizuki NR ASI: ASI/resources={0}; model={1}" -f $canMochizuki, $(if ($mochizukiModel -or $mochizukiSmallModel) { 'present' } else { 'not extracted yet' })) -ForegroundColor Cyan
 
-if (-not $isOptiMode) {
-    if (-not $canMochizuki) { Fail 'Mochizuki ASI payload is missing from the package.' }
-    $installMochizuki = $true
-    $selectedActiveBackend = 'mochizuki'
-} elseif ($hasBackendSelection) {
-    $seenBackend = @{}
-    foreach ($id in @($Backends)) { $seenBackend[$id] = $true }
-    if ($seenBackend.ContainsKey('mochizuki') -and -not $canMochizuki) {
-        Fail 'Mochizuki ASI payload is missing from the package.'
-    }
-    $installMochizuki = [bool]$seenBackend.ContainsKey('mochizuki')
-    $selectedActiveBackend = if ($installMochizuki) { 'mochizuki' } else { 'none' }
-} elseif ($Backend -ieq 'none') {
-    $installMochizuki = $false
-    $selectedActiveBackend = 'none'
-} else {
-    if (-not $canMochizuki) { Fail 'Mochizuki ASI payload is missing from the package.' }
-    $installMochizuki = $true
-    $selectedActiveBackend = 'mochizuki'
-}
 if ($installMochizuki) {
     try {
         $null = @(Get-LmxxfUnlinkedFiles $mochizukiAssets)
@@ -1557,11 +1645,8 @@ if ($installMochizuki) {
         }
         # Keep the models in the package for later installs when that folder is writable.
         # Always persist into the package folder (never the ephemeral hot-update cache).
-        $modelCacheDir = $mochizukiAssets
-        $pkgMochiDir = Join-Path $Root 'dlssnr-amd'
-        $relMochiDir = Join-Path $release 'dlssnr-amd'
-        if (Test-Path -LiteralPath $pkgMochiDir -PathType Container) { $modelCacheDir = $pkgMochiDir }
-        elseif (Test-Path -LiteralPath $relMochiDir -PathType Container) { $modelCacheDir = $relMochiDir }
+        $modelCacheDir = Get-CanonicalDlssnrModelDir
+        try { [void][IO.Directory]::CreateDirectory($modelCacheDir) } catch { }
         # A failed cache copy must not delete the staged file the install still needs.
         foreach ($pair in @(@($extractedOriginal, 'CC_SILVER_AARDWOLD.bin'), @($extractedSmall, 'CC_SMALL_FP8.bin'))) {
             if (-not (Test-Path -LiteralPath $pair[0] -PathType Leaf)) { continue }
@@ -1953,7 +2038,7 @@ function Install-Lumenite($lum, [string]$dest) {
 
 $lumeniteFx = $null
 if ($InstallMode -like 'reshade-feeder*' -and $Lumenite -eq 'on') {
-    $feedFx = Find-FirstFile @((Join-Path $Root 'reshade\reshade-shaders\Shaders\DLSS5_Feed.fx'), (Join-Path $release 'reshade\reshade-shaders\Shaders\DLSS5_Feed.fx'))
+    $feedFx = Find-DlssnrPkgFile 'reshade\reshade-shaders\Shaders\DLSS5_Feed.fx'
     if (-not $feedFx) { Fail 'Missing reshade\reshade-shaders\Shaders\DLSS5_Feed.fx in package.' }
     if ($LumeniteZip) {
         if (-not (Test-Path -LiteralPath $LumeniteZip -PathType Leaf)) { Fail "LumeniteFX zip not found: $LumeniteZip" }
@@ -2031,7 +2116,7 @@ $preservedGameModels = @{}
 $preservedUserInis = @{}
 if ($uninstallFirst) {
     try {
-        foreach ($binName in @('CC_SILVER_AARDWOLD.bin', 'CC_SMALL_FP8.bin', 'CC_SMALL_FP8_OPTIMIZED.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin')) {
+        foreach ($binName in @('CC_SILVER_AARDWOLD.bin', 'CC_SMALL_FP8.bin', 'CC_SMALL_FP8_OPTIMIZED.bin', 'CC_SMALL_FP8_OPTIMIZED_RDNA4.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin')) {
             $existingBin = Join-Path $game (Join-Path 'dlssnr-amd' $binName)
             if ((Test-Path -LiteralPath $existingBin -PathType Leaf) -and (Get-Item -LiteralPath $existingBin).Length -gt 0) {
                 $preservedGameModels[$binName] = Save-ReinstallSource $existingBin
@@ -2050,7 +2135,7 @@ if ($uninstallFirst) {
             $optiSource = Save-ReinstallSource $optiDllCand
             $release = [IO.Path]::GetDirectoryName($optiSource)
         }
-        foreach ($name in @('OptiScaler.ini', 'OptiScaler', 'rtx-remix-mc', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'OtterRR.ini', 'openrr-amd.ini', 'standalone', 'reshade', 'dxvk', 'vulkan', 'Licenses')) {
+        foreach ($name in @('OptiScaler.ini', 'OptiScaler', 'rtx-remix-mc', 'components\dlssnr', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'OtterRR.ini', 'openrr-amd.ini', 'standalone', 'reshade', 'dxvk', 'vulkan', 'Licenses')) {
             $path = Join-Path $release $name
             if (Test-Path -LiteralPath $path) { $null = Save-ReinstallSource $path }
             if ($Root -ne $release) {
@@ -2078,14 +2163,20 @@ if ($uninstallFirst) {
             foreach ($deltaName in @(
                 'CC_SMALL_FP8_OPTIMIZED\CC_SMALL_FP8_OPTIMIZED.delta',
                 'CC_SMALL_FP8_OPTIMIZED\CC_SMALL_FP8_OPTIMIZED.bin.sha256',
+                'CC_SMALL_FP8_OPTIMIZED\rdna3\CC_SMALL_FP8_OPTIMIZED.delta',
+                'CC_SMALL_FP8_OPTIMIZED\rdna3\CC_SMALL_FP8_OPTIMIZED.bin.sha256',
                 'CC_SILVER_AARDWOLD_OPTIMIZED\CC_SILVER_AARDWOLD_OPTIMIZED.delta',
                 'CC_SILVER_AARDWOLD_OPTIMIZED\CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256',
+                'CC_SILVER_AARDWOLD_OPTIMIZED\rdna3\CC_SILVER_AARDWOLD_OPTIMIZED.delta',
+                'CC_SILVER_AARDWOLD_OPTIMIZED\rdna3\CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256',
+                'model-tools\gpu-ids.txt',
                 'model-tools\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin.sha256',
                 'model-tools\CC_SMALL_FP8_OPTIMIZED_INT4.bin.sha256',
-                'model-tools\CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin.sha256'
+                'model-tools\CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin.sha256',
+                'compat.json'
             )) {
-                $dCand = Join-Path $Root $deltaName
-                if (Test-Path -LiteralPath $dCand -PathType Leaf) { $null = Save-ReinstallSource $dCand }
+                $dCand = Find-DlssnrPkgFile $deltaName
+                if ($dCand) { $null = Save-ReinstallSource $dCand }
             }
         }
         if ($wantOpenRr -and $userDlssd) { $userDlssd = Save-ReinstallSource $userDlssd }
@@ -2682,21 +2773,10 @@ if ($installMochizuki) {
     $gameFullPrefix = [IO.Path]::GetFullPath($game).TrimEnd('\', '/') + '\'
 
     function Find-PkgFile([string]$rel) {
-        $cands = @()
-        if ($hotDlssnrRoot) { $cands += (Join-Path $hotDlssnrRoot $rel) }
-        $cands += @((Join-Path $Root $rel), (Join-Path $release $rel))
-        return Find-FirstFile $cands
+        return Find-DlssnrPkgFile $rel
     }
     function Find-PkgDir([string]$rel) {
-        $bases = @()
-        if ($hotDlssnrRoot) { $bases += $hotDlssnrRoot }
-        $bases += @($Root, $release)
-        foreach ($baseDir in $bases) {
-            if (-not $baseDir) { continue }
-            $cand = Join-Path $baseDir $rel
-            if (Test-Path -LiteralPath $cand -PathType Container) { return $cand }
-        }
-        return $null
+        return Find-DlssnrPkgDir $rel
     }
     function Save-ModeExisting([string]$rel) {
         $dst = Join-Path $game $rel
@@ -2810,8 +2890,16 @@ if ($installMochizuki) {
         if (-not (Test-Path -LiteralPath $BinPath -PathType Leaf)) { return $false }
         try { return ((Get-Sha256 $BinPath).ToUpperInvariant() -eq $expected) } catch { if ($ThrowOnError) { throw }; return $false }
     }
-    $expShaFile = Find-PkgFile 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256'
-    $optShaFile = Find-PkgFile 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256'
+    $expDeltaRel = if ($isDlssnrSchema3 -and $useRdna3Layout) { 'CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta' } else { 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta' }
+    $expShaRel = if ($isDlssnrSchema3 -and $useRdna3Layout) { 'CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.bin.sha256' } else { 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256' }
+    $optDeltaRel = if ($isDlssnrSchema3 -and $useRdna3Layout) { 'CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta' } else { 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta' }
+    $optShaRel = if ($isDlssnrSchema3 -and $useRdna3Layout) { 'CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256' } else { 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256' }
+    $expOutName = if ($isRdna4Schema3) { 'CC_SMALL_FP8_OPTIMIZED_RDNA4.bin' } else { 'CC_SMALL_FP8_OPTIMIZED.bin' }
+    $optOutName = if ($isRdna4Schema3) { 'CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin' } else { 'CC_SILVER_AARDWOLD_OPTIMIZED.bin' }
+    $runInt4 = -not $isRdna4Schema3
+
+    $expShaFile = Find-PkgFile $expShaRel
+    $optShaFile = Find-PkgFile $optShaRel
     $int4ShaFile = Find-PkgFile 'model-tools/CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin.sha256'
     $smallInt4ShaFile = Find-PkgFile 'model-tools/CC_SMALL_FP8_OPTIMIZED_INT4.bin.sha256'
     $smallInt4SinkShaFile = Find-PkgFile 'model-tools/CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin.sha256'
@@ -2819,8 +2907,8 @@ if ($installMochizuki) {
     $resourceRoot = Join-Path $mochizukiAssets ''
     $modelNames = @(
         'CC_SILVER_AARDWOLD.bin', 'CC_SMALL_FP8.bin',
-        'CC_SMALL_FP8_OPTIMIZED.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin',
-        'CC_SILVER_AARDWOLD_OPTIMIZED.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin',
+        'CC_SMALL_FP8_OPTIMIZED.bin', 'CC_SMALL_FP8_OPTIMIZED_RDNA4.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin',
+        'CC_SILVER_AARDWOLD_OPTIMIZED.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin',
         'CC_SMALL_FP8_EXPERIMENTAL.bin',
         'dlssnr.bin', 'dlssnr-small.bin', 'dlssnr-int4.bin', 'dlssnr-small-experimental.bin'
     )
@@ -2858,13 +2946,23 @@ if ($installMochizuki) {
                         $magic = New-Object byte[] 8
                         $stream = [IO.File]::OpenRead($cand)
                         try { $read = $stream.Read($magic, 0, 8) } finally { $stream.Dispose() }
-                        $preserveModel = ($read -eq 8) -and ([Text.Encoding]::ASCII.GetString($magic) -eq 'NRMODEL1') -and
+                        $preserveModel = (-not $isRdna4Schema3) -and ($read -eq 8) -and ([Text.Encoding]::ASCII.GetString($magic) -eq 'NRMODEL1') -and
                             (Test-MatchesSha256File $cand $expShaFile -ThrowOnError)
                     }
-                    'CC_SMALL_FP8_OPTIMIZED_INT4.bin' { $preserveModel = Test-MatchesSha256File $cand $smallInt4ShaFile -ThrowOnError }
-                    'CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin' { $preserveModel = Test-MatchesSha256File $cand $smallInt4SinkShaFile -ThrowOnError }
-                    'CC_SILVER_AARDWOLD_OPTIMIZED.bin' { $preserveModel = Test-MatchesSha256File $cand $optShaFile -ThrowOnError }
-                    'CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin' { $preserveModel = Test-MatchesSha256File $cand $int4ShaFile -ThrowOnError }
+                    'CC_SMALL_FP8_OPTIMIZED_RDNA4.bin' {
+                        if ($isRdna4Schema3) {
+                            $magic = New-Object byte[] 8
+                            $stream = [IO.File]::OpenRead($cand)
+                            try { $read = $stream.Read($magic, 0, 8) } finally { $stream.Dispose() }
+                            $preserveModel = ($read -eq 8) -and ([Text.Encoding]::ASCII.GetString($magic) -eq 'NRMODEL1') -and
+                                (Test-MatchesSha256File $cand $expShaFile -ThrowOnError)
+                        }
+                    }
+                    'CC_SMALL_FP8_OPTIMIZED_INT4.bin' { $preserveModel = $runInt4 -and (Test-MatchesSha256File $cand $smallInt4ShaFile -ThrowOnError) }
+                    'CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin' { $preserveModel = $runInt4 -and (Test-MatchesSha256File $cand $smallInt4SinkShaFile -ThrowOnError) }
+                    'CC_SILVER_AARDWOLD_OPTIMIZED.bin' { $preserveModel = (-not $isRdna4Schema3) -and (Test-MatchesSha256File $cand $optShaFile -ThrowOnError) }
+                    'CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin' { if ($isRdna4Schema3) { $preserveModel = Test-MatchesSha256File $cand $optShaFile -ThrowOnError } }
+                    'CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin' { $preserveModel = $runInt4 -and (Test-MatchesSha256File $cand $int4ShaFile -ThrowOnError) }
                 }
             }
             if ($preserveModel) { [void]$preservedModelNames.Add($modelFile) }
@@ -2966,10 +3064,23 @@ if ($installMochizuki) {
     foreach ($file in @(Get-LmxxfUnlinkedFiles $resourceRoot)) {
         if ($modelNames -contains $file.Name) { continue }
         $rel = $file.FullName.Substring($resourceRoot.Length).TrimStart('\', '/')
+        $topSeg = ($rel -split '[\\/]')[0]
+        if ($isDlssnrSchema3 -and $useRdna3Layout -and $topSeg -in @('CC_SMALL_FP8_OPTIMIZED', 'CC_SILVER_AARDWOLD_OPTIMIZED')) { continue }
+        if ($isRdna4Schema3 -and $topSeg -match '^CC_(SMALL_FP8|SILVER_AARDWOLD)_OPTIMIZED-') { continue }
+        if ($isRdna4Schema3 -and $rel -match '^aco[\\/]rdna3[\\/]CC_(SMALL_FP8|SILVER_AARDWOLD)_OPTIMIZED') { continue }
         $target = Join-Path $game (Join-Path 'dlssnr-amd' $rel)
         $parent = Split-Path -Parent $target
         if ($parent) { [void][IO.Directory]::CreateDirectory($parent) }
         Copy-Item -LiteralPath $file.FullName -Destination $target -Force
+    }
+    if ($isRdna4Schema3) {
+        $oldRdna3Aco = Join-Path $game 'dlssnr-amd\aco\rdna3'
+        foreach ($staleName in @('CC_SMALL_FP8_OPTIMIZED', 'CC_SMALL_FP8_OPTIMIZED-performance', 'CC_SMALL_FP8_OPTIMIZED-ultra',
+                                 'CC_SILVER_AARDWOLD_OPTIMIZED', 'CC_SILVER_AARDWOLD_OPTIMIZED-balanced',
+                                 'CC_SILVER_AARDWOLD_OPTIMIZED-performance', 'CC_SILVER_AARDWOLD_OPTIMIZED-ultra')) {
+            $stalePath = Join-Path $oldRdna3Aco $staleName
+            if (Test-Path -LiteralPath $stalePath -PathType Container) { Remove-Item -LiteralPath $stalePath -Recurse -Force -ErrorAction SilentlyContinue }
+        }
     }
 
     # Models: presence-driven, no format or version gate.
@@ -3010,11 +3121,11 @@ if ($installMochizuki) {
     # regenerating (and failing when the package tools are unavailable),
     # provided the cached weights still match the packaged .sha256 pin.
     foreach ($derivedCache in @(
-        @{ Flag = $generateExperimental; Name = 'CC_SMALL_FP8_OPTIMIZED.bin'; Sha = $expShaFile },
-        @{ Flag = $generateExperimental; Name = 'CC_SMALL_FP8_OPTIMIZED_INT4.bin'; Sha = $smallInt4ShaFile },
-        @{ Flag = $generateExperimental; Name = 'CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin'; Sha = $smallInt4SinkShaFile },
-        @{ Flag = $generateInt4; Name = 'CC_SILVER_AARDWOLD_OPTIMIZED.bin'; Sha = $optShaFile },
-        @{ Flag = $generateInt4; Name = 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin'; Sha = $int4ShaFile }
+        @{ Flag = $generateExperimental; Name = $expOutName; Sha = $expShaFile },
+        @{ Flag = ($generateExperimental -and $runInt4); Name = 'CC_SMALL_FP8_OPTIMIZED_INT4.bin'; Sha = $smallInt4ShaFile },
+        @{ Flag = ($generateExperimental -and $runInt4); Name = 'CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin'; Sha = $smallInt4SinkShaFile },
+        @{ Flag = $generateInt4; Name = $optOutName; Sha = $optShaFile },
+        @{ Flag = ($generateInt4 -and $runInt4); Name = 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin'; Sha = $int4ShaFile }
     )) {
         if (-not $derivedCache.Flag) { continue }
         $dName = $derivedCache.Name
@@ -3024,6 +3135,7 @@ if ($installMochizuki) {
         if ($preservedGameModels.ContainsKey($dName)) { $dCandidates += $preservedGameModels[$dName] }
         $dCandidates += @(
             (Join-Path $mochizukiAssets $dName),
+            (Join-Path $Root ("components/dlssnr/dlssnr-amd/$dName")),
             (Join-Path $Root ("dlssnr-amd/$dName"))
         )
         foreach ($ld in $dlssnrLocalDataDirs) {
@@ -3040,9 +3152,10 @@ if ($installMochizuki) {
     }
 
     # CC_SILVER_AARDWOLD_OPTIMIZED is generated from CC_SILVER_AARDWOLD.bin and
-    # CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta, then its INT4 layers
-    # (CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin) are generated from it using dlssnr-int4-weights.exe.
-    $optOutFile = Join-Path $game 'dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED.bin'
+    # the active delta ($optDeltaRel -> $optOutName). On RDNA 3 / 3.5 and legacy
+    # packages its INT4 layers (CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin) are then
+    # generated from it using dlssnr-int4-weights.exe; RDNA 4 schema 3 skips INT4.
+    $optOutFile = Join-Path $game ("dlssnr-amd/$optOutName")
     $int4Data = Join-Path $game 'dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED-ultra'
     if (-not (Test-Path -LiteralPath $int4Data -PathType Container)) {
         $int4Data = Join-Path $game 'dlssnr-amd/int4-ultra'
@@ -3052,24 +3165,30 @@ if ($installMochizuki) {
     }
     $int4OutFile = Join-Path $game 'dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin'
     $int4Reusable = $false
-    if ($generateInt4 -and (Test-Path -LiteralPath $optOutFile -PathType Leaf) -and (Test-Path -LiteralPath $int4OutFile -PathType Leaf)) {
+    if ($generateInt4 -and (Test-Path -LiteralPath $optOutFile -PathType Leaf) -and
+        ((-not $runInt4) -or (Test-Path -LiteralPath $int4OutFile -PathType Leaf))) {
         $originalPath = Join-Path $game 'dlssnr-amd/CC_SILVER_AARDWOLD.bin'
         if (Test-Path -LiteralPath $originalPath -PathType Leaf) {
             $optInfo = Get-Item -LiteralPath $optOutFile
-            $int4Info = Get-Item -LiteralPath $int4OutFile
             $originalInfo = Get-Item -LiteralPath $originalPath
-            $int4Reusable = $optInfo.Length -gt 0 -and $int4Info.Length -gt 0 -and
+            $baseOptOk = $optInfo.Length -gt 0 -and
                 $optInfo.LastWriteTimeUtc -ge $originalInfo.LastWriteTimeUtc -and
-                $int4Info.LastWriteTimeUtc -ge $optInfo.LastWriteTimeUtc -and
-                (Test-MatchesSha256File $optOutFile $optShaFile) -and
-                (Test-MatchesSha256File $int4OutFile $int4ShaFile)
+                (Test-MatchesSha256File $optOutFile $optShaFile)
+            if ($runInt4) {
+                $int4Info = Get-Item -LiteralPath $int4OutFile
+                $int4Reusable = $baseOptOk -and $int4Info.Length -gt 0 -and
+                    $int4Info.LastWriteTimeUtc -ge $optInfo.LastWriteTimeUtc -and
+                    (Test-MatchesSha256File $int4OutFile $int4ShaFile)
+            } else {
+                $int4Reusable = $baseOptOk
+            }
         }
     }
     if ($generateInt4 -and $int4Reusable) {
         $int4Ready = $true
-        Write-Host 'Reused existing CC_SILVER_AARDWOLD_OPTIMIZED weights.' -ForegroundColor Green
+        Write-Host "Reused existing $optOutName weights." -ForegroundColor Green
     } elseif ($generateInt4) {
-        $optimizedDelta = Find-PkgFile 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta'
+        $optimizedDelta = Find-PkgFile $optDeltaRel
         if (-not (Test-Path -LiteralPath (Join-Path $game 'dlssnr-amd/CC_SILVER_AARDWOLD.bin') -PathType Leaf)) {
             Fail 'CC_SILVER_AARDWOLD_OPTIMIZED needs the original model, which is not installed.'
         }
@@ -3084,7 +3203,7 @@ if ($installMochizuki) {
                     Fail 'CC_SILVER_AARDWOLD_OPTIMIZED weights checksum mismatch (model or package incomplete?).'
                 }
                 Copy-Item -LiteralPath $optTemp -Destination $optOutFile -Force
-                Write-Host 'CC_SILVER_AARDWOLD_OPTIMIZED weights generated.' -ForegroundColor Green
+                Write-Host "$optOutName weights generated." -ForegroundColor Green
             } catch {
                 if ($_.Exception.Message -like 'CC_SILVER_AARDWOLD_OPTIMIZED*') { throw }
                 Fail "CC_SILVER_AARDWOLD_OPTIMIZED generation failed: $($_.Exception.Message)"
@@ -3094,31 +3213,33 @@ if ($installMochizuki) {
         } else {
             Copy-Item -LiteralPath (Join-Path $game 'dlssnr-amd/CC_SILVER_AARDWOLD.bin') -Destination $optOutFile -Force
         }
-        if (-not $mochizukiInt4Tool) {
-            Fail 'CC_SILVER_AARDWOLD_OPTIMIZED was requested, but model-tools/dlssnr-int4-weights.exe is missing. Re-extract the complete package.'
-        }
-        if (-not (Test-Path -LiteralPath $int4Data -PathType Container)) {
-            Fail 'CC_SILVER_AARDWOLD_OPTIMIZED was requested, but dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED-ultra is missing. Re-extract the complete package.'
-        }
-        $int4Out = Join-Path ([IO.Path]::GetTempPath()) ('dlssnr-int4-' + [guid]::NewGuid().ToString('N') + '.bin')
-        try {
-            & $mochizukiInt4Tool --network CC_SILVER_AARDWOLD_OPTIMIZED $optOutFile $int4Data $int4Out
-            if ($LASTEXITCODE -ne 0) {
-                Fail "CC_SILVER_AARDWOLD_OPTIMIZED_INT4 generation failed (exit code $LASTEXITCODE)."
+        if ($runInt4) {
+            if (-not $mochizukiInt4Tool) {
+                Fail 'CC_SILVER_AARDWOLD_OPTIMIZED was requested, but model-tools/dlssnr-int4-weights.exe is missing. Re-extract the complete package.'
             }
-            if (-not (Test-Path -LiteralPath $int4Out -PathType Leaf) -or (Get-Item -LiteralPath $int4Out).Length -le 0) {
-                Fail 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4 generation produced no weights.'
+            if (-not (Test-Path -LiteralPath $int4Data -PathType Container)) {
+                Fail 'CC_SILVER_AARDWOLD_OPTIMIZED was requested, but dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED-ultra is missing. Re-extract the complete package.'
             }
-            if (-not (Test-MatchesSha256File $int4Out $int4ShaFile)) {
-                Fail 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4 weights checksum mismatch (model or package incomplete?).'
+            $int4Out = Join-Path ([IO.Path]::GetTempPath()) ('dlssnr-int4-' + [guid]::NewGuid().ToString('N') + '.bin')
+            try {
+                & $mochizukiInt4Tool --network CC_SILVER_AARDWOLD_OPTIMIZED $optOutFile $int4Data $int4Out
+                if ($LASTEXITCODE -ne 0) {
+                    Fail "CC_SILVER_AARDWOLD_OPTIMIZED_INT4 generation failed (exit code $LASTEXITCODE)."
+                }
+                if (-not (Test-Path -LiteralPath $int4Out -PathType Leaf) -or (Get-Item -LiteralPath $int4Out).Length -le 0) {
+                    Fail 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4 generation produced no weights.'
+                }
+                if (-not (Test-MatchesSha256File $int4Out $int4ShaFile)) {
+                    Fail 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4 weights checksum mismatch (model or package incomplete?).'
+                }
+                Copy-Item -LiteralPath $int4Out -Destination $int4OutFile -Force
+                Write-Host 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4 weights generated.' -ForegroundColor Green
+            } catch {
+                if ($_.Exception.Message -like 'CC_SILVER_AARDWOLD_OPTIMIZED*') { throw }
+                Fail "CC_SILVER_AARDWOLD_OPTIMIZED_INT4 generation failed: $($_.Exception.Message)"
+            } finally {
+                Remove-Item -LiteralPath $int4Out -Force -ErrorAction SilentlyContinue
             }
-            Copy-Item -LiteralPath $int4Out -Destination $int4OutFile -Force
-            Write-Host 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4 weights generated.' -ForegroundColor Green
-        } catch {
-            if ($_.Exception.Message -like 'CC_SILVER_AARDWOLD_OPTIMIZED*') { throw }
-            Fail "CC_SILVER_AARDWOLD_OPTIMIZED_INT4 generation failed: $($_.Exception.Message)"
-        } finally {
-            Remove-Item -LiteralPath $int4Out -Force -ErrorAction SilentlyContinue
         }
         $int4Ready = $true
     } else {
@@ -3127,9 +3248,10 @@ if ($installMochizuki) {
     }
 
     # CC_SMALL_FP8_OPTIMIZED is made from the installed small model and the
-    # packaged delta, followed by optional INT4 and INT4_SINK weight generation.
+    # active delta ($expDeltaRel -> $expOutName), followed by optional INT4 and
+    # INT4_SINK weight generation on RDNA 3 / 3.5 and legacy packages.
     # A requested network whose base delta fails is an install failure, never a quiet fallback.
-    $experimentalOut = Join-Path $game 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED.bin'
+    $experimentalOut = Join-Path $game ("dlssnr-amd/$expOutName")
     $experimentalReusable = $false
     if ($generateExperimental -and (Test-Path -LiteralPath $experimentalOut -PathType Leaf)) {
         $smallPathForTime = Join-Path $game 'dlssnr-amd/CC_SMALL_FP8.bin'
@@ -3148,11 +3270,11 @@ if ($installMochizuki) {
     }
     if ($generateExperimental -and $experimentalReusable) {
         $experimentalReady = $true
-        Write-Host 'Reused existing CC_SMALL_FP8_OPTIMIZED weights.' -ForegroundColor Green
+        Write-Host "Reused existing $expOutName weights." -ForegroundColor Green
     } elseif ($generateExperimental) {
-        $experimentalDelta = Find-PkgFile 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta'
+        $experimentalDelta = Find-PkgFile $expDeltaRel
         if (-not $experimentalDelta) {
-            Fail 'CC_SMALL_FP8_OPTIMIZED was requested, but CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta is missing. Re-extract the complete package.'
+            Fail "CC_SMALL_FP8_OPTIMIZED was requested, but $expDeltaRel is missing. Re-extract the complete package."
         }
         if (-not (Test-Path -LiteralPath (Join-Path $game 'dlssnr-amd/CC_SMALL_FP8.bin') -PathType Leaf)) {
             Fail 'CC_SMALL_FP8_OPTIMIZED needs the small model, which is not installed.'
@@ -3168,7 +3290,7 @@ if ($installMochizuki) {
             }
             Copy-Item -LiteralPath $expOut -Destination $experimentalOut -Force
             $experimentalReady = $true
-            Write-Host 'CC_SMALL_FP8_OPTIMIZED weights generated.' -ForegroundColor Green
+            Write-Host "$expOutName weights generated." -ForegroundColor Green
         } catch {
             if ($_.Exception.Message -like 'CC_SMALL_FP8_OPTIMIZED*') { throw }
             Fail "CC_SMALL_FP8_OPTIMIZED generation failed: $($_.Exception.Message)"
@@ -3180,9 +3302,9 @@ if ($installMochizuki) {
             (Get-Item -LiteralPath $experimentalOut).Length -gt 0
     }
 
-    # Generate optional CC_SMALL_FP8_OPTIMIZED INT4 / INT4_SINK weights when tool & data exist.
+    # Generate optional CC_SMALL_FP8_OPTIMIZED INT4 / INT4_SINK weights when tool & data exist (skipped on RDNA 4 schema 3).
     $smallInt4Data = Join-Path $game 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-ultra'
-    if ($generateExperimental -and $experimentalReady -and $mochizukiInt4Tool -and
+    if ($runInt4 -and $generateExperimental -and $experimentalReady -and $mochizukiInt4Tool -and
         (Test-Path -LiteralPath $smallInt4Data -PathType Container)) {
         foreach ($smallInt4Spec in @(
             @{ Out = (Join-Path $game 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED_INT4.bin'); Sha = $smallInt4ShaFile; Sink = $false; Label = 'CC_SMALL_FP8_OPTIMIZED_INT4' },
@@ -3415,6 +3537,20 @@ if ($installMochizuki) {
             [System.IO.File]::WriteAllText($asiIni, $asiTextMigrated, [Text.UTF8Encoding]::new($false))
             Write-Host 'Migrated CC_SMALL_FP8_EXPERIMENTAL -> CC_SMALL_FP8_OPTIMIZED in dlssnr-amd.ini.' -ForegroundColor Cyan
         }
+    }
+    # On RDNA 4 schema 3, remove obsolete [CC_SMALL_FP8_OPTIMIZED] and [CC_SILVER_AARDWOLD_OPTIMIZED] sections.
+    if ($isRdna4Schema3 -and (Test-Path -LiteralPath $asiIni -PathType Leaf)) {
+        $asiLines = [System.IO.File]::ReadAllLines($asiIni, [System.Text.Encoding]::UTF8)
+        $skipSec = $false
+        $filteredLines = New-Object System.Collections.Generic.List[string]
+        foreach ($ln in $asiLines) {
+            if ($ln -match '^\s*\[([^\]]+)\]\s*$') {
+                $skipSec = ($Matches[1].Trim() -in @('CC_SMALL_FP8_OPTIMIZED', 'CC_SILVER_AARDWOLD_OPTIMIZED'))
+            }
+            if (-not $skipSec) { [void]$filteredLines.Add($ln) }
+        }
+        [System.IO.File]::WriteAllLines($asiIni, $filteredLines, [System.Text.UTF8Encoding]::new($false))
+        Write-Host 'Stripped RDNA 3 optimized-layer sections from dlssnr-amd.ini (RDNA 4).' -ForegroundColor Cyan
     }
     # Strip any UTF-8 BOM before dlssnr-amd.asi's native C++ INI parser reads it or
     # we mirror dlssnr-amd.default.ini.
@@ -3982,11 +4118,10 @@ if ($wantOpenRr) {
             }
             $rrCjkFontDst = Join-Path $rrDir 'lang\fonts\NotoSansCJKsc-Regular.ttf'
             if (-not (Test-Path -LiteralPath $rrCjkFontDst -PathType Leaf)) {
-                $sharedCjkFontSrc = Find-FirstFile @(
-                    (Join-Path $Root 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
-                    (Join-Path $release 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
-                    (Join-Path $game 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
-                )
+                $sharedCjkFontSrc = Find-DlssnrPkgFile 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'
+                if (-not $sharedCjkFontSrc) {
+                    $sharedCjkFontSrc = Find-FirstFile @((Join-Path $game 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'))
+                }
                 if ($sharedCjkFontSrc) {
                     $rrCjkFontDir = Split-Path -Parent $rrCjkFontDst
                     if ($rrCjkFontDir) { [void][IO.Directory]::CreateDirectory($rrCjkFontDir) }
@@ -4101,10 +4236,7 @@ if ($wantOpenSr) {
             # Populate deduplicated CJK font into opensr-amd\lang\fonts\ so OpenSR menu renders CJK cleanly
             $srFontDst = Join-Path $srDir 'lang\fonts\NotoSansCJKsc-Regular.ttf'
             if (-not (Test-Path -LiteralPath $srFontDst -PathType Leaf)) {
-                $sharedFontSrc = Find-FirstFile @(
-                    (Join-Path $release 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
-                    (Join-Path $Root 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
-                )
+                $sharedFontSrc = Find-DlssnrPkgFile 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'
                 if ($sharedFontSrc) {
                     [void][IO.Directory]::CreateDirectory((Split-Path -Parent $srFontDst))
                     Copy-Item -LiteralPath $sharedFontSrc -Destination $srFontDst -Force
@@ -4275,10 +4407,7 @@ if ($isOptiMode -and (Test-Path -LiteralPath $gameIni -PathType Leaf)) {
             (Join-Path $game 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf')
         )
         if (-not $resolvedCjkFont) {
-            $sharedCjkSrc = Find-FirstFile @(
-                (Join-Path $Root 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'),
-                (Join-Path $release 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf')
-            )
+            $sharedCjkSrc = Find-DlssnrPkgFile 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'
             if ($sharedCjkSrc) {
                 Install-One $sharedCjkSrc 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf'
                 $resolvedCjkFont = Join-Path $game 'OptiScaler\fonts\NotoSansCJKsc-Regular.ttf'
@@ -4403,8 +4532,8 @@ try {
 # Cache game models even when their backend was not selected for this install.
 # Publish only complete copies; never merge into or replace an existing package model.
 function Save-GameModelForNextInstall([ValidateSet('mochizuki', 'mochizuki-small',
-        'mochizuki-experimental', 'mochizuki-small-int4', 'mochizuki-small-int4-sink',
-        'mochizuki-optimized', 'mochizuki-int4')][string]$Kind) {
+        'mochizuki-experimental', 'mochizuki-experimental-rdna4', 'mochizuki-small-int4', 'mochizuki-small-int4-sink',
+        'mochizuki-optimized', 'mochizuki-optimized-rdna4', 'mochizuki-int4')][string]$Kind) {
     $stage = $null
     $cacheBaseRoot = $null
     try {
@@ -4414,15 +4543,22 @@ function Save-GameModelForNextInstall([ValidateSet('mochizuki', 'mochizuki-small
         $relative = switch ($Kind) {
             'mochizuki-small' { 'dlssnr-amd/CC_SMALL_FP8.bin' }
             'mochizuki-experimental' { 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED.bin' }
+            'mochizuki-experimental-rdna4' { 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED_RDNA4.bin' }
             'mochizuki-small-int4' { 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED_INT4.bin' }
             'mochizuki-small-int4-sink' { 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin' }
             'mochizuki-optimized' { 'dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED.bin' }
+            'mochizuki-optimized-rdna4' { 'dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin' }
             'mochizuki-int4' { 'dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin' }
             default { 'dlssnr-amd/CC_SILVER_AARDWOLD.bin' }
         }
         $needsHeader = $Kind -in @('mochizuki', 'mochizuki-small')
         $entries = if ($Kind -eq 'mochizuki-small') { 255 } else { 599 }
-        $destination = Join-Path $packageRoot $relative
+        $pkgModelBase = if (Test-Path -LiteralPath (Join-Path $packageRoot 'components\dlssnr') -PathType Container) {
+            Join-Path $packageRoot 'components\dlssnr'
+        } else {
+            $packageRoot
+        }
+        $destination = Join-Path $pkgModelBase $relative
         if (Test-Path -LiteralPath $destination) { return }
         $source = Join-Path $gameRoot $relative
         if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { return }
@@ -4485,9 +4621,11 @@ function Save-GameModelForNextInstall([ValidateSet('mochizuki', 'mochizuki-small
 Save-GameModelForNextInstall 'mochizuki'
 Save-GameModelForNextInstall 'mochizuki-small'
 Save-GameModelForNextInstall 'mochizuki-experimental'
+Save-GameModelForNextInstall 'mochizuki-experimental-rdna4'
 Save-GameModelForNextInstall 'mochizuki-small-int4'
 Save-GameModelForNextInstall 'mochizuki-small-int4-sink'
 Save-GameModelForNextInstall 'mochizuki-optimized'
+Save-GameModelForNextInstall 'mochizuki-optimized-rdna4'
 Save-GameModelForNextInstall 'mochizuki-int4'
 
 Write-Host ''

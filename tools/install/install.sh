@@ -12,8 +12,13 @@
 set -euo pipefail
 
 here=$(cd -- "$(dirname -- "$0")" && pwd)
-pkg_model="$here/dlssnr-amd/CC_SILVER_AARDWOLD.bin"
-pkg_small="$here/dlssnr-amd/CC_SMALL_FP8.bin"
+if [[ -d "$here/components/dlssnr/dlssnr-amd" ]]; then
+    dlssnr_here="$here/components/dlssnr"
+else
+    dlssnr_here="$here"
+fi
+pkg_model="$dlssnr_here/dlssnr-amd/CC_SILVER_AARDWOLD.bin"
+pkg_small="$dlssnr_here/dlssnr-amd/CC_SMALL_FP8.bin"
 model_sha256="2b41c888cf4155b8958c665ba64018ab0bd25c85fc71a2b6db86d0d04d1f7fbd"
 small_sha256="7e966e2639dbec6596aa0bac3b8761137d2c40ca8cb4aca30df7ca10043c6e33"
 
@@ -181,13 +186,16 @@ put_tree() {
 }
 
 remove_legacy_tree() {
-    local rel="$1" f sub
+    local rel="$1" f sub src_base="$here/$rel"
     [[ -d "$game/$rel" ]] || return 0
-    if [[ -d "$here/$rel" ]]; then
+    if [[ "$rel" == "dlssnr-amd" && -d "$dlssnr_here/$rel" ]]; then
+        src_base="$dlssnr_here/$rel"
+    fi
+    if [[ -d "$src_base" ]]; then
         while IFS= read -r -d '' f; do
-            sub="${f#"$here/$rel"/}"
+            sub="${f#"$src_base"/}"
             rm -f -- "$game/$rel/$sub"
-        done < <(find "$here/$rel" -type f -print0)
+        done < <(find "$src_base" -type f -print0)
     fi
     case "$rel" in
         OptiScaler)
@@ -375,13 +383,11 @@ if [[ -z "$want_optipatcher" ]]; then
 fi
 
 # 5. Prepare Mochizuki models if want_nr == on
-model_src="" small_src="" exp_tmp="" opt_tmp="" int4_tmp="" small_int4_tmp="" ini_preserve_tmp="" dlssd_stage_tmp=""
-exp_weights=0 opt_weights=0 int4_weights=0 small_int4_weights=0 small_int4_sink_weights=0 have_small=0
+model_src="" small_src="" exp_tmp="" opt_tmp="" ini_preserve_tmp="" dlssd_stage_tmp=""
+exp_weights=0 exp_rdna4_weights=0 opt_weights=0 opt_rdna4_weights=0 have_small=0
 cleanup_temps() {
     [[ -n "$exp_tmp" ]] && rm -rf -- "$exp_tmp" || true
     [[ -n "$opt_tmp" ]] && rm -rf -- "$opt_tmp" || true
-    [[ -n "$int4_tmp" ]] && rm -rf -- "$int4_tmp" || true
-    [[ -n "$small_int4_tmp" ]] && rm -rf -- "$small_int4_tmp" || true
     [[ -n "$ini_preserve_tmp" ]] && rm -rf -- "$ini_preserve_tmp" || true
     [[ -n "$dlssd_stage_tmp" ]] && rm -f -- "$dlssd_stage_tmp" || true
 }
@@ -441,6 +447,15 @@ PY
 }
 
 if [[ "$want_nr" == "on" ]]; then
+    if [[ "$dlssnr_here" != "$here" && -d "$here/dlssnr-amd" ]]; then
+        for _m in CC_SILVER_AARDWOLD.bin CC_SMALL_FP8.bin; do
+            if [[ -s "$here/dlssnr-amd/$_m" && ! -e "$dlssnr_here/dlssnr-amd/$_m" && ! -L "$here/dlssnr-amd/$_m" ]]; then
+                mv -- "$here/dlssnr-amd/$_m" "$dlssnr_here/dlssnr-amd/$_m" 2>/dev/null || {
+                    cp -f -- "$here/dlssnr-amd/$_m" "$dlssnr_here/dlssnr-amd/$_m.tmp" && mv -f -- "$dlssnr_here/dlssnr-amd/$_m.tmp" "$dlssnr_here/dlssnr-amd/$_m" && rm -f -- "$here/dlssnr-amd/$_m"
+                } || true
+            fi
+        done
+    fi
     if [[ -z "$dll" ]]; then
         for cand in "$here/nvngx_dlssnr.dll" "$game/nvngx_dlssnr.dll"; do
             [[ -f "$cand" ]] && { dll="$cand"; break; }
@@ -457,9 +472,11 @@ if [[ "$want_nr" == "on" ]]; then
         fi
     fi
     if [[ -n "$dll" ]] && ! { model_ok "$pkg_model" && small_ok "$pkg_small"; }; then
-        if command -v wine >/dev/null 2>&1 && [[ -f "$here/model-tools/dlssnr_extract_model.exe" ]]; then
+        extract_exe="$dlssnr_here/model-tools/dlssnr_extract_model.exe"
+        [[ ! -f "$extract_exe" && -f "$here/model-tools/dlssnr_extract_model.exe" ]] && extract_exe="$here/model-tools/dlssnr_extract_model.exe"
+        if command -v wine >/dev/null 2>&1 && [[ -f "$extract_exe" ]]; then
             echo "Extracting Mochizuki models from $dll via wine ..."
-            WINEDEBUG=-all wine "$here/model-tools/dlssnr_extract_model.exe" "$dll" "$here/dlssnr-amd"
+            WINEDEBUG=-all wine "$extract_exe" "$dll" "$dlssnr_here/dlssnr-amd"
         else
             echo "Note: wine is needed on Linux to run model-tools/dlssnr_extract_model.exe on $dll (or place extracted CC_*.bin in dlssnr-amd/)." >&2
         fi
@@ -501,32 +518,53 @@ if [[ "$want_nr" == "on" ]]; then
         fi
     fi
 
-    if [[ $have_small == 1 && -f "$here/CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta" ]]; then
-        echo "Making CC_SMALL_FP8_OPTIMIZED weights ..."
+    verify_bin_sha() {
+        local bin_path="$1" sha_path="$2"
+        [[ -f "$sha_path" ]] || return 0
+        local want
+        want=$(awk 'NF {print tolower($1); exit}' "$sha_path" 2>/dev/null || true)
+        [[ "$want" =~ ^[0-9a-f]{64}$ ]] || return 0
+        sha_ok "$bin_path" "$want"
+    }
+    find_dlssnr_file() {
+        local rel="$1"
+        if [[ -f "$dlssnr_here/$rel" ]]; then printf '%s\n' "$dlssnr_here/$rel"
+        elif [[ -f "$here/$rel" ]]; then printf '%s\n' "$here/$rel"
+        else return 1; fi
+    }
+    if [[ $have_small == 1 ]]; then
         exp_tmp=$(mktemp -d)
-        if apply_xor_delta "${small_src:-$pkg_small}" "$here/CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta" "$exp_tmp/CC_SMALL_FP8_OPTIMIZED.bin"; then
-            exp_weights=1
-            if command -v wine >/dev/null 2>&1 && [[ -f "$here/model-tools/dlssnr-int4-weights.exe" && -d "$here/dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-ultra" ]]; then
-                small_int4_tmp=$(mktemp -d)
-                if WINEDEBUG=-all wine "$here/model-tools/dlssnr-int4-weights.exe" --network CC_SMALL_FP8_OPTIMIZED "$exp_tmp/CC_SMALL_FP8_OPTIMIZED.bin" "$here/dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-ultra" "$small_int4_tmp/CC_SMALL_FP8_OPTIMIZED_INT4.bin" >/dev/null 2>&1; then
-                    small_int4_weights=1
-                fi
-                if WINEDEBUG=-all wine "$here/model-tools/dlssnr-int4-weights.exe" --network CC_SMALL_FP8_OPTIMIZED --sink "$exp_tmp/CC_SMALL_FP8_OPTIMIZED.bin" "$here/dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-ultra" "$small_int4_tmp/CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin" >/dev/null 2>&1; then
-                    small_int4_sink_weights=1
-                fi
+        if small_r3_delta=$(find_dlssnr_file "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta"); then
+            echo "Making CC_SMALL_FP8_OPTIMIZED (RDNA4 + RDNA3) weights ..."
+            small_root_delta=$(find_dlssnr_file "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta" || true)
+            if [[ -n "$small_root_delta" ]] && apply_xor_delta "${small_src:-$pkg_small}" "$small_root_delta" "$exp_tmp/CC_SMALL_FP8_OPTIMIZED_RDNA4.bin" && verify_bin_sha "$exp_tmp/CC_SMALL_FP8_OPTIMIZED_RDNA4.bin" "$(dirname "$small_root_delta")/CC_SMALL_FP8_OPTIMIZED.bin.sha256"; then
+                exp_rdna4_weights=1
+            fi
+            if apply_xor_delta "${small_src:-$pkg_small}" "$small_r3_delta" "$exp_tmp/CC_SMALL_FP8_OPTIMIZED.bin" && verify_bin_sha "$exp_tmp/CC_SMALL_FP8_OPTIMIZED.bin" "$(dirname "$small_r3_delta")/CC_SMALL_FP8_OPTIMIZED.bin.sha256"; then
+                exp_weights=1
+            fi
+        elif small_delta=$(find_dlssnr_file "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta"); then
+            echo "Making CC_SMALL_FP8_OPTIMIZED weights ..."
+            if apply_xor_delta "${small_src:-$pkg_small}" "$small_delta" "$exp_tmp/CC_SMALL_FP8_OPTIMIZED.bin" && verify_bin_sha "$exp_tmp/CC_SMALL_FP8_OPTIMIZED.bin" "$(dirname "$small_delta")/CC_SMALL_FP8_OPTIMIZED.bin.sha256"; then
+                exp_weights=1
             fi
         fi
     fi
-    if model_ok "${model_src:-$pkg_model}" && [[ -f "$here/CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta" ]]; then
-        echo "Making CC_SILVER_AARDWOLD_OPTIMIZED weights ..."
+    if model_ok "${model_src:-$pkg_model}"; then
         opt_tmp=$(mktemp -d)
-        if apply_xor_delta "${model_src:-$pkg_model}" "$here/CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta" "$opt_tmp/CC_SILVER_AARDWOLD_OPTIMIZED.bin"; then
-            opt_weights=1
-            if command -v wine >/dev/null 2>&1 && [[ -f "$here/model-tools/dlssnr-int4-weights.exe" && -d "$here/dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED-ultra" ]]; then
-                int4_tmp=$(mktemp -d)
-                if WINEDEBUG=-all wine "$here/model-tools/dlssnr-int4-weights.exe" --network CC_SILVER_AARDWOLD_OPTIMIZED "$opt_tmp/CC_SILVER_AARDWOLD_OPTIMIZED.bin" "$here/dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED-ultra" "$int4_tmp/CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin" >/dev/null 2>&1; then
-                    int4_weights=1
-                fi
+        if silver_r3_delta=$(find_dlssnr_file "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta"); then
+            echo "Making CC_SILVER_AARDWOLD_OPTIMIZED (RDNA4 + RDNA3) weights ..."
+            silver_root_delta=$(find_dlssnr_file "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta" || true)
+            if [[ -n "$silver_root_delta" ]] && apply_xor_delta "${model_src:-$pkg_model}" "$silver_root_delta" "$opt_tmp/CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin" && verify_bin_sha "$opt_tmp/CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin" "$(dirname "$silver_root_delta")/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256"; then
+                opt_rdna4_weights=1
+            fi
+            if apply_xor_delta "${model_src:-$pkg_model}" "$silver_r3_delta" "$opt_tmp/CC_SILVER_AARDWOLD_OPTIMIZED.bin" && verify_bin_sha "$opt_tmp/CC_SILVER_AARDWOLD_OPTIMIZED.bin" "$(dirname "$silver_r3_delta")/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256"; then
+                opt_weights=1
+            fi
+        elif silver_delta=$(find_dlssnr_file "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta"); then
+            echo "Making CC_SILVER_AARDWOLD_OPTIMIZED weights ..."
+            if apply_xor_delta "${model_src:-$pkg_model}" "$silver_delta" "$opt_tmp/CC_SILVER_AARDWOLD_OPTIMIZED.bin" && verify_bin_sha "$opt_tmp/CC_SILVER_AARDWOLD_OPTIMIZED.bin" "$(dirname "$silver_delta")/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256"; then
+                opt_weights=1
             fi
         fi
     fi
@@ -790,28 +828,30 @@ PY
 
 # 7. Install dlssnr-amd.asi resources if enabled
 if [[ "$want_nr" == "on" ]]; then
-    put_tree "$here/dlssnr-amd" "dlssnr-amd"
+    put_tree "$dlssnr_here/dlssnr-amd" "dlssnr-amd"
     [[ -n "$model_src" ]] && put_file "$model_src" "dlssnr-amd/CC_SILVER_AARDWOLD.bin"
     [[ -n "$small_src" ]] && put_file "$small_src" "dlssnr-amd/CC_SMALL_FP8.bin"
     if [[ $exp_weights == 1 ]]; then
         put_file "$exp_tmp/CC_SMALL_FP8_OPTIMIZED.bin" "dlssnr-amd/CC_SMALL_FP8_OPTIMIZED.bin"
         rm -f -- "$game/dlssnr-amd/CC_SMALL_FP8_EXPERIMENTAL.bin" "$game/dlssnr-amd/dlssnr-small-experimental.bin"
     fi
-    if [[ $small_int4_weights == 1 ]]; then
-        put_file "$small_int4_tmp/CC_SMALL_FP8_OPTIMIZED_INT4.bin" "dlssnr-amd/CC_SMALL_FP8_OPTIMIZED_INT4.bin"
-    fi
-    if [[ $small_int4_sink_weights == 1 ]]; then
-        put_file "$small_int4_tmp/CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin" "dlssnr-amd/CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin"
+    if [[ $exp_rdna4_weights == 1 ]]; then
+        put_file "$exp_tmp/CC_SMALL_FP8_OPTIMIZED_RDNA4.bin" "dlssnr-amd/CC_SMALL_FP8_OPTIMIZED_RDNA4.bin"
     fi
     if [[ $opt_weights == 1 ]]; then
         put_file "$opt_tmp/CC_SILVER_AARDWOLD_OPTIMIZED.bin" "dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED.bin"
     fi
-    if [[ $int4_weights == 1 ]]; then
-        put_file "$int4_tmp/CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin" "dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin"
+    if [[ $opt_rdna4_weights == 1 ]]; then
+        put_file "$opt_tmp/CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin" "dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin"
     fi
 
-    ini_src="$here/dlssnr-amd-optiscaler-renodx.ini"
-    [[ "$renodx" == "0" ]] && ini_src="$here/dlssnr-amd-optiscaler.ini"
+    ini_name="dlssnr-amd-optiscaler-renodx.ini"
+    [[ "$renodx" == "0" ]] && ini_name="dlssnr-amd-optiscaler.ini"
+    ini_src=""
+    for cand in "$dlssnr_here/ini/$ini_name" "$dlssnr_here/$ini_name" "$here/ini/$ini_name" "$here/$ini_name"; do
+        [[ -f "$cand" ]] && { ini_src="$cand"; break; }
+    done
+    [[ -n "$ini_src" ]] || ini_src="$dlssnr_here/$ini_name"
     nr_ini_fresh=0
     if [[ $is_update == 1 && $overwrite_ini == 0 && -n "$ini_preserve_tmp" && -f "$ini_preserve_tmp/dlssnr-amd.ini" ]]; then
         put_file "$ini_preserve_tmp/dlssnr-amd.ini" "dlssnr-amd.ini"
@@ -842,8 +882,12 @@ if [[ "$want_openrr" == "on" ]]; then
     fi
     put_tree "$here/$rr_dir" "$rr_dir"
     rm -rf -- "$game/$rr_dir/aco"
-    if [[ ! -f "$game/$rr_dir/lang/fonts/NotoSansCJKsc-Regular.ttf" && -f "$here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" ]]; then
-        put_file "$here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" "$rr_dir/lang/fonts/NotoSansCJKsc-Regular.ttf"
+    if [[ ! -f "$game/$rr_dir/lang/fonts/NotoSansCJKsc-Regular.ttf" ]]; then
+        shared_cjk=""
+        for cand in "$dlssnr_here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf" "$here/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf"; do
+            [[ -f "$cand" ]] && { shared_cjk="$cand"; break; }
+        done
+        [[ -n "$shared_cjk" ]] && put_file "$shared_cjk" "$rr_dir/lang/fonts/NotoSansCJKsc-Regular.ttf"
     fi
     rr_ini_fresh=0
     if [[ $otterrr_v2 == 1 ]]; then

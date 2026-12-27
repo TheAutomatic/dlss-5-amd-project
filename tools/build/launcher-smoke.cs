@@ -6,6 +6,7 @@
 //
 // Usage: launcher-smoke.exe <RedOtter.exe> <settingsDir> <outDir>
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -130,13 +131,22 @@ static class LauncherSmoke
         Pump(150);
         ShotWindow(dialog, "win-preset-universal-performance-" + theme + "-" + lang);
 
-        var wuwa = FindDialogChild<Button>(dialog, b => object.Equals(b.Tag, "wuwa"));
-        Check(wuwa != null, "Wuthering Waves category is present");
-        if (wuwa == null) return;
-        wuwa.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(PickPresetCard(dialog, "al-feibi-wuwa-cutscene"), "Wuthering Waves cutscene preset is present");
+        // Quick pills are deliberately limited to six games. The full category
+        // selector must still expose every category, regardless of locale/order.
+        Check(SelectPresetCategory(dialog, "wuwa"), "Wuthering Waves category is present and selectable");
+        Check(PickPresetCard(dialog, "al-feibi-wuwa-hyperreal"), "built-in Wuthering Waves daily preset is present");
         Pump(150);
-        ShotWindow(dialog, "win-preset-wuwa-cutscene-" + theme + "-" + lang);
+        ShotWindow(dialog, "win-preset-wuwa-daily-" + theme + "-" + lang);
+    }
+
+    static bool SelectPresetCategory(Window dialog, string category)
+    {
+        var selector = FindDialogChild<ComboBox>(dialog, c => c.Items.Cast<object>().OfType<ComboBoxItem>()
+            .Any(item => object.Equals(item.Tag, category)));
+        if (selector == null) return false;
+        selector.SelectedItem = selector.Items.Cast<object>().OfType<ComboBoxItem>()
+            .First(item => object.Equals(item.Tag, category));
+        return object.Equals(((ComboBoxItem)selector.SelectedItem).Tag, category);
     }
 
     [STAThread]
@@ -248,6 +258,13 @@ static class LauncherSmoke
             Check(!File.ReadAllText(settingsPath).Contains("ShowAdvancedOptions"), "legacy advanced key no longer saved");
             Check(!File.ReadAllText(settingsPath).Contains("OptiScalerConfigExpanded"), "obsolete profile collapse key no longer saved");
             Check(list.Items.Count >= 2, "fake library loaded (" + list.Items.Count + " items)");
+            SelectGame(list, false);
+            var decisionsForGpu = Member(_controller, "_decisions");
+            SetMember(decisionsForGpu, "DlssnrGpu", "rdna4");
+            Call("SelectGame", Member(_controller, "_selectedGame"));
+            WaitForInspection();
+            Check(object.Equals(Member(decisionsForGpu, "DlssnrGpu"), "rdna4"), "same game retains explicit GPU layout");
+            Check(SelectGame(list, true) && Member(decisionsForGpu, "DlssnrGpu") == null, "switching game clears explicit GPU layout");
             SelectGame(list, false);
             CheckProfileStores(args[1]);
             ((TextBox)Find("LogView")).Clear();
@@ -389,6 +406,30 @@ static class LauncherSmoke
                     }
                 }
             }
+            // Cutscene lives in the separately hot-updated overlay, not the
+            // built-in offline catalog. Exercise the actual checked-in overlay.
+            var overlayPath = Environment.GetEnvironmentVariable("REDOTTER_SMOKE_PRESET_OVERLAY");
+            Check(!string.IsNullOrEmpty(overlayPath) && File.Exists(overlayPath), "checked-in preset overlay fixture available");
+            if (!string.IsNullOrEmpty(overlayPath) && File.Exists(overlayPath)) {
+                var presetsType = asm.GetType("OptScalerNR.Launcher.BuiltInAsiPresets", true);
+                try {
+                    Check((bool)presetsType.GetMethod("LoadOverlay").Invoke(null, new object[] { overlayPath }), "load checked-in preset overlay");
+                    foreach (var lang in new[] { "zh", "en" }) {
+                        Invoke("SetLanguage", lang);
+                        var overlayDialog = (Window)Call("BuildPresetLibraryDialog");
+                        overlayDialog.WindowStartupLocation = WindowStartupLocation.Manual;
+                        overlayDialog.Left = -3000; overlayDialog.Top = -3000;
+                        overlayDialog.Show(); Pump(300);
+                        Check(SelectPresetCategory(overlayDialog, "wuwa"), "overlay Wuthering Waves category selectable: " + lang);
+                        Check(PickPresetCard(overlayDialog, "al-feibi-wuwa-cutscene"), "Wuthering Waves cutscene preset is present: " + lang);
+                        Pump(150);
+                        ShotWindow(overlayDialog, "win-preset-wuwa-cutscene-light-" + lang);
+                        overlayDialog.Close(); Pump(100);
+                    }
+                } finally {
+                    presetsType.GetMethod("ResetOverlay").Invoke(null, null);
+                }
+            }
             var shareBar = Find("StyleShareBar") as FrameworkElement;
             if (shareBar != null) shareBar.BringIntoView();
             Invoke("SetTheme", "dark");
@@ -472,12 +513,12 @@ static class LauncherSmoke
                     ((Button)Find(pair[0])).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(200);
                     var popup = (Popup)Find(pair[1]);
                     var popupRoot = (FrameworkElement)popup.Child;
-                    var left = popupRoot.PointToScreen(new Point());
-                    var windowLeft = _window.PointToScreen(new Point());
-                    Check(left.X >= windowLeft.X && left.X + popupRoot.ActualWidth <= windowLeft.X + _window.ActualWidth + 1, "overflow fits narrow window: " + lang + pair[1]);
                     var root = (FrameworkElement)_window.Content;
-                    var origin = root.PointToScreen(new Point());
-                    Check(left.Y >= origin.Y && left.Y + popupRoot.ActualHeight <= origin.Y + root.ActualHeight + 1, "overflow fits narrow window vertically: " + lang + pair[1]);
+                    var left = root.PointFromScreen(popupRoot.PointToScreen(new Point()));
+                    var right = root.PointFromScreen(popupRoot.PointToScreen(new Point(popupRoot.ActualWidth, popupRoot.ActualHeight)));
+                    var bounds = new Rect(left, right);
+                    Check(bounds.Left >= 0 && bounds.Right <= root.ActualWidth + 1, "overflow fits narrow window: " + lang + pair[1] + " bounds=" + bounds + " window=" + root.ActualWidth + "x" + root.ActualHeight);
+                    Check(bounds.Top >= 0 && bounds.Bottom <= root.ActualHeight + 1, "overflow fits narrow window vertically: " + lang + pair[1] + " bounds=" + bounds + " window=" + root.ActualWidth + "x" + root.ActualHeight);
                     var windowBitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
                     windowBitmap.Render(root);
                     var popupBitmap = new RenderTargetBitmap((int)Math.Ceiling(popupRoot.ActualWidth), (int)Math.Ceiling(popupRoot.ActualHeight), 96, 96, PixelFormats.Pbgra32);
@@ -485,7 +526,7 @@ static class LauncherSmoke
                     var visual = new DrawingVisual();
                     using (var drawing = visual.RenderOpen()) {
                         drawing.DrawImage(windowBitmap, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
-                        drawing.DrawImage(popupBitmap, new Rect(left.X - origin.X, left.Y - origin.Y, popupRoot.ActualWidth, popupRoot.ActualHeight));
+                        drawing.DrawImage(popupBitmap, bounds);
                     }
                     var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
                     bitmap.Render(visual);
@@ -708,14 +749,16 @@ static class LauncherSmoke
         var schemaMethod = updType.GetMethod("IsLayoutSchemaSupported", BindingFlags.Static | BindingFlags.Public);
         Check((bool)schemaMethod.Invoke(null, new object[] { "dlssnr", 1 }), "layoutSchema 1 supported for dlssnr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "dlssnr", 2 }), "layoutSchema 2 supported for dlssnr");
-        Check(!(bool)schemaMethod.Invoke(null, new object[] { "dlssnr", 3 }), "unsupported layoutSchema 3 rejected for dlssnr");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "dlssnr", 3 }), "layoutSchema 3 supported for dlssnr");
+        Check(!(bool)schemaMethod.Invoke(null, new object[] { "dlssnr", 4 }), "unsupported layoutSchema 4 rejected for dlssnr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "openrr", 0 }), "missing layoutSchema defaults to 1");
         Check((bool)schemaMethod.Invoke(null, new object[] { "openrr", 1 }), "layoutSchema 1 supported for openrr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "openrr", 2 }), "layoutSchema 2 supported for openrr");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "openrr", 3 }), "unsupported layoutSchema 3 rejected for openrr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "opensr", 1 }), "layoutSchema 1 supported for opensr");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "opensr", 2 }), "layoutSchema 2 supported for opensr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 1 }), "layoutSchema 1 supported for rtxRemixMc");
-        Check(!(bool)schemaMethod.Invoke(null, new object[] { "opensr", 2 }), "unsupported layoutSchema 2 rejected for opensr");
+        Check(!(bool)schemaMethod.Invoke(null, new object[] { "opensr", 3 }), "unsupported layoutSchema 3 rejected for opensr");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 2 }), "unsupported layoutSchema 2 rejected for cameraFilters");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 2 }), "unsupported layoutSchema 2 rejected for rtxRemixMc");
 
@@ -862,8 +905,9 @@ static class LauncherSmoke
             Check(!(bool)shouldOverwriteTarget.Invoke(null, owSameSha),
                 "ShouldOverwriteTargetExe skips rewrite when SHA matches");
             var compatOk = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":1,\"minLauncherVersion\":\"2.2.0-alpha2\"}");
-            var compatBad = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":3}");
+            var compatBad = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":4}");
             var compatV2 = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":2,\"minLauncherVersion\":\"2.3.1-alpha1\"}");
+            var compatV3 = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":3,\"minLauncherVersion\":\"2.3.8-alpha1\"}");
             var dummySpv = new byte[] { 0x03, 0x02, 0x23, 0x07 };
             var dummyDll = new byte[] { 0x4D, 0x5A, 0x00, 0x00 };
             var zip64 = BuildSmokeZip(
@@ -886,6 +930,9 @@ static class LauncherSmoke
             Check(resolveDlssnrFileMethod.Invoke(smokeUpdMgr, new object[] { "../evil.dll" }) == null &&
                   resolveDlssnrFileMethod.Invoke(smokeUpdMgr, new object[] { "..\\..\\evil.dll" }) == null,
                 "ResolveActiveDlssnrFile blocks path traversal");
+            var activeProbePrefixed = (string)resolveDlssnrFileMethod.Invoke(smokeUpdMgr, new object[] { "components/dlssnr/dlssnr-amd/nr_present_probe.exe" });
+            Check(activeProbePrefixed != null && string.Equals(activeProbePrefixed, activeProbe, StringComparison.OrdinalIgnoreCase),
+                "ResolveActiveDlssnrFile strips optional components/dlssnr/ prefix");
             var stagedDir = Path.Combine(tmpUpdRoot, "updates", "dlssnr", (string)Member(ptr, "Dir"));
             Check(File.Exists(Path.Combine(stagedDir, "dlssnr-amd", "nr_present_probe.exe")), "StageDlssnrZips maps nr_present_probe.exe");
             Check(File.Exists(Path.Combine(stagedDir, "reshade", "dlssnr_amd.addon32")), "StageDlssnrZips overlays 32-bit ReShade addon");
@@ -905,7 +952,117 @@ static class LauncherSmoke
             {
                 rejectedBadSchema = tex.InnerException is InvalidDataException;
             }
-            Check(rejectedBadSchema, "StageDlssnrZips rejects unsupported compat.json layoutSchema 3");
+            Check(rejectedBadSchema, "StageDlssnrZips rejects unsupported compat.json layoutSchema 4");
+
+            // Verify schema 3 validation, forbidden *_RDNA4.bin rejection, CJK lang copy from components/dlssnr/, and legacy root model migration.
+            var dummyTxt = System.Text.Encoding.UTF8.GetBytes("9999 rdna4\n");
+            var dummyHash = System.Text.Encoding.UTF8.GetBytes("0000000000000000000000000000000000000000000000000000000000000000  x.bin\n");
+            var schema3Zip = BuildSmokeZip(
+                new[] {
+                    "optiscaler/asi/dlssnr-amd.asi", "optiscaler/asi/nr_present_probe.exe",
+                    "dlssnr-amd/shaders/t.spv", "dlssnr-amd/aco/rdna4/d3d12_outer.nra", "dlssnr-amd/aco/rdna3/d3d12_outer.nra",
+                    "model-tools/gpu-ids.txt",
+                    "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta", "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256",
+                    "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta", "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.bin.sha256",
+                    "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta", "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256",
+                    "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta", "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256",
+                    "compat.json"
+                },
+                new[] {
+                    pe64, dummyDll, dummySpv, dummySpv, dummySpv, dummyTxt,
+                    dummySpv, dummyHash, dummySpv, dummyHash, dummySpv, dummyHash, dummySpv, dummyHash,
+                    compatV3
+                });
+            var schema3Sha = (string)shaMethod.Invoke(null, new object[] { schema3Zip });
+            var v237Mgr = Activator.CreateInstance(updType, new object[] { tmpUpdRoot, "2.3.7" });
+            var rejectedV237 = false;
+            try { stageDlssnrMethod.Invoke(v237Mgr, new object[] { schema3Zip, null, "0.1.2-alpha1", schema3Sha, "2026-12-26", "" }); }
+            catch (TargetInvocationException tex) { rejectedV237 = tex.InnerException is InvalidDataException; }
+            Check(rejectedV237, "StageDlssnrZips on 2.3.7 rejects schema 3 minLauncherVersion 2.3.8-alpha1");
+
+            var v238Root = Path.Combine(tmpUpdRoot, "v238-host");
+            var pkgSchemeA = Path.Combine(tmpUpdRoot, "pkg-scheme-a");
+            Directory.CreateDirectory(Path.Combine(pkgSchemeA, "components", "dlssnr", "dlssnr-amd", "lang"));
+            File.WriteAllText(Path.Combine(pkgSchemeA, "components", "dlssnr", "dlssnr-amd", "lang", "zh-CN.txt"), "zh");
+            var v238Mgr = Activator.CreateInstance(updType, new object[] { v238Root, "2.3.8-alpha1" });
+            var stagedV3 = (bool)stageDlssnrMethod.Invoke(v238Mgr, new object[] { schema3Zip, null, "0.9.3m1", schema3Sha, "2026-12-26", pkgSchemeA });
+            Check(stagedV3, "StageDlssnrZips accepts valid layoutSchema 3 on 2.3.8-alpha1");
+            var ptrV3 = resolveDlssnrMethod.Invoke(v238Mgr, null);
+            Check(ptrV3 != null, "ResolveActiveDlssnr resolves staged layoutSchema 3 override");
+            var stagedV3Dir = Path.Combine(v238Root, "updates", "dlssnr", (string)Member(ptrV3, "Dir"));
+            Check(File.Exists(Path.Combine(stagedV3Dir, "dlssnr-amd", "lang", "zh-CN.txt")), "StageDlssnrZips preserves CJK lang from components/dlssnr/dlssnr-amd/lang");
+
+            var missingGpuZip = BuildSmokeZip(
+                new[] {
+                    "optiscaler/asi/dlssnr-amd.asi", "dlssnr-amd/shaders/t.spv",
+                    "dlssnr-amd/aco/rdna4/d3d12_outer.nra", "dlssnr-amd/aco/rdna3/d3d12_outer.nra",
+                    "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta", "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256",
+                    "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta", "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.bin.sha256",
+                    "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta", "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256",
+                    "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta", "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256",
+                    "compat.json"
+                },
+                new[] { pe64, dummySpv, dummySpv, dummySpv, dummySpv, dummyHash, dummySpv, dummyHash, dummySpv, dummyHash, dummySpv, dummyHash, compatV3 });
+            var rejectedMissingGpu = false;
+            try { stageDlssnrMethod.Invoke(v238Mgr, new object[] { missingGpuZip, null, "0.1.2-alpha2", (string)shaMethod.Invoke(null, new object[] { missingGpuZip }), "2026-12-26", "" }); }
+            catch (TargetInvocationException tex) { rejectedMissingGpu = tex.InnerException is InvalidDataException; }
+            Check(rejectedMissingGpu, "StageDlssnrZips rejects schema 3 missing model-tools/gpu-ids.txt");
+
+            var retiredInt4Zip = BuildSmokeZip(
+                new[] {
+                    "optiscaler/asi/dlssnr-amd.asi", "dlssnr-amd/shaders/t.spv",
+                    "dlssnr-amd/aco/rdna4/d3d12_outer.nra", "dlssnr-amd/aco/rdna4/int4/x.bin", "dlssnr-amd/aco/rdna3/d3d12_outer.nra",
+                    "model-tools/gpu-ids.txt",
+                    "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta", "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256",
+                    "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta", "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.bin.sha256",
+                    "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta", "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256",
+                    "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta", "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256",
+                    "compat.json"
+                },
+                new[] { pe64, dummySpv, dummySpv, dummySpv, dummySpv, dummyTxt, dummySpv, dummyHash, dummySpv, dummyHash, dummySpv, dummyHash, dummySpv, dummyHash, compatV3 });
+            var rejectedRetiredInt4 = false;
+            try { stageDlssnrMethod.Invoke(v238Mgr, new object[] { retiredInt4Zip, null, "0.1.2-alpha3", (string)shaMethod.Invoke(null, new object[] { retiredInt4Zip }), "2026-12-26", "" }); }
+            catch (TargetInvocationException tex) { rejectedRetiredInt4 = tex.InnerException is InvalidDataException; }
+            Check(rejectedRetiredInt4, "StageDlssnrZips rejects schema 3 containing retired aco/rdna4/int4");
+
+            var missingRdna3DeltaZip = BuildSmokeZip(
+                new[] {
+                    "optiscaler/asi/dlssnr-amd.asi", "dlssnr-amd/shaders/t.spv",
+                    "dlssnr-amd/aco/rdna4/d3d12_outer.nra", "dlssnr-amd/aco/rdna3/d3d12_outer.nra",
+                    "model-tools/gpu-ids.txt",
+                    "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta", "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256",
+                    "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta", "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256",
+                    "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta", "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256",
+                    "compat.json"
+                },
+                new[] { pe64, dummySpv, dummySpv, dummySpv, dummyTxt, dummySpv, dummyHash, dummySpv, dummyHash, dummySpv, dummyHash, compatV3 });
+            var rejectedMissingRdna3Delta = false;
+            try { stageDlssnrMethod.Invoke(v238Mgr, new object[] { missingRdna3DeltaZip, null, "0.1.2-alpha4", (string)shaMethod.Invoke(null, new object[] { missingRdna3DeltaZip }), "2026-12-26", "" }); }
+            catch (TargetInvocationException tex) { rejectedMissingRdna3Delta = tex.InnerException is InvalidDataException; }
+            Check(rejectedMissingRdna3Delta, "StageDlssnrZips rejects schema 3 missing rdna3 delta");
+
+            var forbiddenRdna4Zip = BuildSmokeZip(
+                new[] { "dlssnr-amd/CC_SMALL_FP8_OPTIMIZED_RDNA4.bin" },
+                new[] { dummySpv });
+            var rejectedForbiddenRdna4 = false;
+            try { stageDlssnrMethod.Invoke(v238Mgr, new object[] { forbiddenRdna4Zip, null, "0.1.2-alpha5", (string)shaMethod.Invoke(null, new object[] { forbiddenRdna4Zip }), "2026-12-26", "" }); }
+            catch (TargetInvocationException tex) { rejectedForbiddenRdna4 = tex.InnerException is InvalidDataException; }
+            Check(rejectedForbiddenRdna4, "ForbiddenFileRegex rejects CC_SMALL_FP8_OPTIMIZED_RDNA4.bin");
+
+            var migrateModelsMethod = updType.GetMethod("MigrateLegacyRootModels", BindingFlags.Static | BindingFlags.Public);
+            var legRoot = Path.Combine(tmpUpdRoot, "legacy-mig-pkg");
+            Directory.CreateDirectory(Path.Combine(legRoot, "dlssnr-amd"));
+            Directory.CreateDirectory(Path.Combine(legRoot, "components", "dlssnr", "dlssnr-amd"));
+            File.WriteAllText(Path.Combine(legRoot, "dlssnr-amd", "CC_SMALL_FP8.bin"), "legacy-small");
+            File.WriteAllText(Path.Combine(legRoot, "dlssnr-amd", "CC_SILVER_AARDWOLD.bin"), "legacy-silver");
+            File.WriteAllText(Path.Combine(legRoot, "components", "dlssnr", "dlssnr-amd", "CC_SILVER_AARDWOLD.bin"), "existing-silver");
+            var movedCount = (int)migrateModelsMethod.Invoke(null, new object[] { legRoot });
+            Check(movedCount == 1 &&
+                  File.ReadAllText(Path.Combine(legRoot, "components", "dlssnr", "dlssnr-amd", "CC_SMALL_FP8.bin")) == "legacy-small" &&
+                  !File.Exists(Path.Combine(legRoot, "dlssnr-amd", "CC_SMALL_FP8.bin")) &&
+                  File.ReadAllText(Path.Combine(legRoot, "components", "dlssnr", "dlssnr-amd", "CC_SILVER_AARDWOLD.bin")) == "existing-silver" &&
+                  File.Exists(Path.Combine(legRoot, "dlssnr-amd", "CC_SILVER_AARDWOLD.bin")),
+                "MigrateLegacyRootModels moves missing models into components/dlssnr/dlssnr-amd/ without overwriting existing files");
 
             // Verify layoutSchema 2 staging: 2.3.0-alpha1 rejects minLauncherVersion 2.3.1-alpha1;
             // 2.3.1-alpha1 rejects mixed schema-1+2 or incomplete schema-2 zips, and cleanly activates schema-2 over prior schema-1.
@@ -1448,6 +1605,40 @@ static class LauncherSmoke
                 Check(otterPtr != null && !string.IsNullOrEmpty(otterBin) && otterBin.EndsWith("OtterRR.asi", StringComparison.OrdinalIgnoreCase),
                     "ResolveActiveOpenRr and ResolveActiveBinaryPath resolve OtterRR.asi");
                 if (otterTestMgr is IDisposable) ((IDisposable)otterTestMgr).Dispose();
+
+                // Verify OpenSR-ACO layoutSchema 2 staging (opensr-amd/compat.json + aco/{gfx1200,gfx1201}/*.osra) and URL allowlist
+                var osrUrlCheck = updType.GetMethod("IsAllowedManifestTargetUrl", BindingFlags.Static | BindingFlags.NonPublic, null, new[] { typeof(string), typeof(string), typeof(string) }, null);
+                Check((bool)osrUrlCheck.Invoke(null, new object[] { "opensr", "https://github.com/TheAutomatic/OpenSR-ACO/releases/download/v0.1.6-preview/OpenSR-v0.1.6-preview-OptiScaler.zip", "" }),
+                    "IsAllowedManifestTargetUrl accepts TheAutomatic/OpenSR-ACO");
+                Check((bool)osrUrlCheck.Invoke(null, new object[] { "opensr", "https://github.com/TheAutomatic/OpenSR/releases/download/v0.1.2plus2/OpenSR-v0.1.2plus2-OptiScaler.zip", "" }),
+                    "IsAllowedManifestTargetUrl keeps legacy TheAutomatic/OpenSR");
+
+                var stageOpenSrMethod = updType.GetMethod("StageOpenSrZip", BindingFlags.Instance | BindingFlags.Public);
+                var osrV2Compat = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"opensr\",\"layoutSchema\":2,\"acoTargets\":[\"gfx1201\",\"gfx1200\"]}");
+                var osrV3Compat = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"opensr\",\"layoutSchema\":3}");
+                var osrMgr = Activator.CreateInstance(updType, new object[] { Path.Combine(migRoot, "opensr-v2"), "2.3.8-alpha1" });
+                var osrV2Zip = BuildSmokeZip(
+                    new[] { "OptiScaler/plugins/opensr-amd.asi", "opensr-amd/shaders/s.spv", "opensr-amd/compat.json", "opensr-amd/aco/gfx1200/a.osra", "opensr-amd/aco/gfx1201/b.osra" },
+                    new[] { pe64, dummySpv, osrV2Compat, dummySpv, dummySpv });
+                Check((bool)stageOpenSrMethod.Invoke(osrMgr, new object[] { osrV2Zip, "9.9.0-preview", (string)shaMethod.Invoke(null, new object[] { osrV2Zip }), "2026-12-27" }),
+                    "StageOpenSrZip accepts layoutSchema 2 archive with opensr-amd/compat.json and .osra");
+
+                var osrNoAcoZip = BuildSmokeZip(
+                    new[] { "OptiScaler/plugins/opensr-amd.asi", "opensr-amd/shaders/s.spv", "opensr-amd/compat.json", "opensr-amd/aco/gfx1201/b.osra" },
+                    new[] { pe64, dummySpv, osrV2Compat, dummySpv });
+                bool osrNoAcoRejected = false;
+                try { stageOpenSrMethod.Invoke(osrMgr, new object[] { osrNoAcoZip, "9.9.1", (string)shaMethod.Invoke(null, new object[] { osrNoAcoZip }), "2026-12-27" }); }
+                catch (TargetInvocationException tex) { osrNoAcoRejected = tex.InnerException is InvalidDataException; }
+                Check(osrNoAcoRejected, "StageOpenSrZip rejects layoutSchema 2 archive missing gfx1200 .osra");
+
+                var osrV3Zip = BuildSmokeZip(
+                    new[] { "OptiScaler/plugins/opensr-amd.asi", "opensr-amd/shaders/s.spv", "opensr-amd/compat.json" },
+                    new[] { pe64, dummySpv, osrV3Compat });
+                bool osrV3Rejected = false;
+                try { stageOpenSrMethod.Invoke(osrMgr, new object[] { osrV3Zip, "9.9.2", (string)shaMethod.Invoke(null, new object[] { osrV3Zip }), "2026-12-27" }); }
+                catch (TargetInvocationException tex) { osrV3Rejected = tex.InnerException is InvalidDataException; }
+                Check(osrV3Rejected, "StageOpenSrZip rejects unsupported layoutSchema 3");
+                if (osrMgr is IDisposable) ((IDisposable)osrMgr).Dispose();
 
                 var orrZip = BuildSmokeZip(new[] { "OptiScaler/plugins/openrr-amd.asi", "openrr-amd/shaders/s.spv" }, new[] { pe64, dummySpv });
                 var orrSha = (string)shaMethod.Invoke(null, new object[] { orrZip });
@@ -2041,7 +2232,7 @@ static class LauncherSmoke
     static void CheckCommunityLinks()
     {
         var names = new[] { "GithubButton", "MochizukiAuthorButton", "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "BilibiliButton", "OverclockersButton" };
-        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OtterRR", "https://github.com/TheAutomatic/OpenSR", "https://github.com/D-PhoebeFOX/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088", "https://github.com/Overclockers" };
+        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OtterRR", "https://github.com/TheAutomatic/OpenSR-ACO", "https://github.com/D-PhoebeFOX/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088", "https://github.com/Overclockers" };
         var panel = (Panel)VisualTreeHelper.GetParent((Button)Find(names[0]));
         Check(panel.Children.Count == names.Length && _window.FindName("OpenRrAuthorButton") == null, "community links replace the old OpenRR button");
         for (int i = 0; i < names.Length; i++) {
