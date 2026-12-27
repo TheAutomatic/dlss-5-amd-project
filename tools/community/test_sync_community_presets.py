@@ -293,35 +293,50 @@ class CommunityPresetsSyncTests(unittest.TestCase):
             self.assertEqual(rec["game"], "wuwa")
             self.assertEqual(rec["gameNameZh"], "鸣潮")
 
-        # Unrecognized generic exe, unknown non-generic EXEs, and malicious substring attempts are quarantined
+        # Unrecognized generic exe, unknown non-generic EXEs (even with whitelisted title),
+        # rejected nicknames on generic EXEs, and malicious substring attempts are ALL quarantined.
         other = {"exe": "Client-Win64-Shipping", "game": "Client-Win64-Shipping", "gameName": "Other UE Game"}
         self.assertFalse(scp.apply_game_alias(other, aliases))
 
         spam_a = {"exe": "a", "game": "a", "gameName": "badword1"}
+        spam_a_spoof = {"exe": "a", "game": "a", "gameName": "鸣潮"}
         spam_b = {"exe": "b", "game": "b", "gameName": "Foo: Bar/Baz"}
         bypass = {"exe": "Client-Win64-Shipping", "game": "Client-Win64-Shipping", "gameName": "badword鸣潮"}
-        for rec in (spam_a, spam_b, bypass):
-            self.assertFalse(scp.apply_game_alias(rec, aliases))
+        for rec in (spam_a, spam_a_spoof, spam_b, bypass):
+            self.assertFalse(scp.apply_game_alias(rec, aliases), rec)
 
-        # Exact normalized nicknames resolve to canonical entries on server
-        for exe, nick, expected_canon, expected_zh in (
-            ("Game", "ZZZ", "ZenlessZoneZero", "绝区零"),
-            ("Client-Win64-Shipping", "WuWa", "wuwa", "鸣潮"),
-            ("Client-Win64-Shipping", "鸣朝", "wuwa", "鸣潮"),
-            ("Game", "黑猴", "b1-Win64-Shipping", "黑神话：悟空"),
-            ("Game", "老头环", "eldenring", "艾尔登法环"),
+        # User-rejected nicknames on generic EXEs must NOT be auto-published server-side
+        for exe, nick in (
+            ("Game", "ZZZ"),
+            ("Client-Win64-Shipping", "WuWa"),
+            ("Client-Win64-Shipping", "鸣朝"),
+            ("Game", "黑猴"),
+            ("Game", "老头环"),
+            ("Game", "暗黑4"),
+            ("Game", "RDR2"),
         ):
             rec = {"exe": exe, "game": exe, "gameName": nick}
-            self.assertTrue(scp.apply_game_alias(rec, aliases))
+            self.assertFalse(scp.apply_game_alias(rec, aliases), f"nickname should require review: {exe}/{nick}")
+
+        # Accepted canonical/official names on generic EXEs DO auto-publish
+        for exe, official, expected_canon, expected_zh in (
+            ("Game", "Zenless Zone Zero", "ZenlessZoneZero", "绝区零"),
+            ("Game", "绝区零", "ZenlessZoneZero", "绝区零"),
+            ("Client-Win64-Shipping", "Wuthering Waves", "wuwa", "鸣潮"),
+            ("Client-Win64-Shipping", "鸣潮", "wuwa", "鸣潮"),
+            ("Game", "Diablo 4", "Diablo IV", "暗黑破坏神 4"),
+            ("Game", "暗黑破坏神 IV", "Diablo IV", "暗黑破坏神 4"),
+            ("Game", "剑星", "SB-Win64-Shipping", "剑星"),
+        ):
+            rec = {"exe": exe, "game": exe, "gameName": official}
+            self.assertTrue(scp.apply_game_alias(rec, aliases), f"canonical should pass: {exe}/{official}")
             self.assertEqual(rec["game"], expected_canon)
             self.assertEqual(rec["gameNameZh"], expected_zh)
 
-        # Fallback display-name matching from aliases resolves unambiguous localized title
-        by_zh = {"exe": "Game", "game": "Game", "gameName": "剑星"}
-        self.assertTrue(scp.apply_game_alias(by_zh, aliases))
-        self.assertEqual(by_zh["exe"], "Game")
-        self.assertEqual(by_zh["game"], "SB-Win64-Shipping")
-        self.assertEqual(by_zh["gameNameEn"], "Stellar Blade")
+        # Fail-closed when whitelist is missing or empty
+        for empty_doc in (None, {}, {"schema": 1, "aliases": {}}):
+            sample = {"exe": "Cyberpunk2077", "game": "Cyberpunk2077", "gameName": "Cyberpunk 2077"}
+            self.assertFalse(scp.apply_game_alias(sample, empty_doc))
 
         # Ambiguous display names shared across distinct canonicalExe entries are quarantined
         ambiguous_aliases = {
@@ -424,30 +439,20 @@ class CommunityPresetsSyncTests(unittest.TestCase):
         ):
             self.assertEqual(scp.normalize_name_key(raw), expected, raw)
 
-        # Verify shipped aliases resolve Diablo IV variants & have zero normalized collisions
+        # Verify shipped aliases fold compact Roman & CJK edition suffixes and have zero collisions
+        self.assertEqual(scp.normalize_name_key("生化危机四重制版"), "生化危机4重制版")
+        self.assertEqual(scp.normalize_name_key("FFVII Rebirth"), "ff7rebirth")
+
         aliases_path = Path(__file__).resolve().parents[2] / "assets" / "community" / "game-aliases.json"
         aliases = json.loads(aliases_path.read_text(encoding="utf-8"))
-        for variant in ("暗黑4", "暗黑 4", "暗黑 IV", "暗黑IV", "暗黑四", "暗黑 ４", "Diablo 4", "暗黑破坏神 IV"):
+        for variant in ("Diablo 4", "暗黑破坏神 IV", "暗黑破坏神 4", "暗黑破坏神四"):
             rec = {"exe": "Game", "game": "Game", "gameName": variant}
             self.assertTrue(scp.apply_game_alias(rec, aliases), variant)
             self.assertEqual(rec["game"], "Diablo IV", variant)
             self.assertEqual(rec["gameNameZh"], "暗黑破坏神 4", variant)
-
-        # Verify common English abbreviations resolve to canonical entries
-        for nick, expected_canon in (
-            ("RDR2", "RDR2"),
-            ("PBZ", "PBZ"),
-            ("GoWR", "GoWR"),
-            ("AC Shadows", "ACShadows"),
-            ("Endfield", "Endfield"),
-            ("DD2", "DD2"),
-            ("Spider-Man 2", "Spider-Man2"),
-            ("Dying Light 2", "DyingLightGame_x64_rwdi"),
-            ("RE Village", "re8"),
-        ):
-            rec = {"exe": "Game", "game": "Game", "gameName": nick}
-            self.assertTrue(scp.apply_game_alias(rec, aliases), nick)
-            self.assertEqual(rec["game"], expected_canon, nick)
+        for unique_exe in ("Diablo IV", "RDR2", "PBZ", "ZenlessZoneZero", "YuanShen"):
+            rec = {"exe": unique_exe, "game": unique_exe, "gameName": unique_exe}
+            self.assertTrue(scp.apply_game_alias(rec, aliases), unique_exe)
 
         seen: dict[str, str] = {}
         for k, rule in aliases["aliases"].items():
@@ -462,7 +467,7 @@ class CommunityPresetsSyncTests(unittest.TestCase):
                 seen[nk] = canon
         for rule in aliases.get("nameAliases", []):
             canon = rule["canonicalExe"].lower()
-            for nm in [rule.get("displayName", ""), rule.get("displayNameZh", ""), rule.get("displayNameEn", "")] + list(rule.get("names", [])):
+            for nm in [rule.get("displayName", ""), rule.get("displayNameZh", ""), rule.get("displayNameEn", "")] + list(rule.get("names", [])) + list(rule.get("nicknames", [])):
                 nk = scp.normalize_name_key(nm)
                 if not nk:
                     continue
@@ -470,7 +475,81 @@ class CommunityPresetsSyncTests(unittest.TestCase):
                     self.assertEqual(seen[nk], canon, f"collision for {nm!r} ({nk}): {seen[nk]} vs {canon}")
                 seen[nk] = canon
 
+    def test_main_fail_closed_and_redacted_pending_logs(self) -> None:
+        import io
+        from contextlib import redirect_stdout, redirect_stderr
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "assets" / "community").mkdir(parents=True)
+            (root / "assets" / "updates").mkdir(parents=True)
+            presets_path = root / "assets" / "community" / "presets.json"
+            existing = {"schema": 1, "generated": "2026-12-27T00:00:00Z", "nextId": 1, "presets": []}
+            presets_path.write_text(json.dumps(existing), encoding="utf-8")
+            (root / "assets" / "updates" / "manifest.json").write_text(json.dumps({"schema": 1}), encoding="utf-8")
+
+            # Missing game-aliases.json -> non-zero exit & presets.json untouched
+            err = io.StringIO()
+            with redirect_stderr(err):
+                rc = scp.main(["--repo-root", str(root), "--skip-inbox", "--skip-relay-probe"])
+            self.assertNotEqual(rc, 0)
+            self.assertEqual(json.loads(presets_path.read_text(encoding="utf-8")), existing)
+
+            # Empty aliases -> non-zero exit
+            (root / "assets" / "community" / "game-aliases.json").write_text(
+                json.dumps({"schema": 1, "aliases": {}}), encoding="utf-8"
+            )
+            with redirect_stderr(io.StringIO()):
+                rc2 = scp.main(["--repo-root", str(root), "--skip-inbox", "--skip-relay-probe"])
+            self.assertNotEqual(rc2, 0)
+
+            # Valid whitelist + pending submission -> stdout prints relayId only, NEVER exe or gameName
+            (root / "assets" / "community" / "game-aliases.json").write_text(
+                json.dumps({
+                    "schema": 1,
+                    "aliases": {
+                        "Cyberpunk2077": {
+                            "canonicalExe": "Cyberpunk2077",
+                            "displayName": "Cyberpunk 2077",
+                            "displayNameZh": "赛博朋克 2077",
+                            "displayNameEn": "Cyberpunk 2077",
+                        }
+                    },
+                }),
+                encoding="utf-8",
+            )
+            inbox = root / "inbox"
+            sub = inbox / "submissions"
+            sub.mkdir(parents=True)
+            (sub / "bad.json").write_text(
+                json.dumps({
+                    "relayId": "relay-secret-123",
+                    "exe": "SecretBadExe",
+                    "game": "SecretBadExe",
+                    "gameName": "SecretBadTitle",
+                    "code": make_mz5("SecretBadExe"),
+                }),
+                encoding="utf-8",
+            )
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc3 = scp.main(["--repo-root", str(root), "--inbox-dir", str(inbox), "--skip-relay-probe"])
+            self.assertEqual(rc3, 0)
+            printed = out.getvalue()
+            self.assertIn("relay-secret-123", printed)
+            self.assertNotIn("SecretBadExe", printed)
+            self.assertNotIn("SecretBadTitle", printed)
+            self.assertEqual(json.loads(presets_path.read_text(encoding="utf-8"))["presets"], [])
+
     def test_merge_dedup_id_stability_and_blocklist(self) -> None:
+        aliases = {
+            "schema": 1,
+            "aliases": {
+                "Cyberpunk2077": {"canonicalExe": "Cyberpunk2077", "displayName": "Cyberpunk 2077", "displayNameZh": "赛博朋克 2077", "displayNameEn": "Cyberpunk 2077"},
+                "AlanWake2": {"canonicalExe": "AlanWake2", "displayName": "Alan Wake 2", "displayNameZh": "心灵杀手 2", "displayNameEn": "Alan Wake 2"},
+                "DevilMayCry5": {"canonicalExe": "DevilMayCry5", "displayName": "Devil May Cry 5", "displayNameZh": "鬼泣 5", "displayNameEn": "Devil May Cry 5"},
+            },
+        }
         code1 = make_mz5("Cyberpunk2077", lines=["G\tRenoDX\tNRIntensity\t0.85"])
         code2 = make_mz5("AlanWake2", lines=["G\tRenoDX\tNRIntensity\t0.70"])
         c1 = scp.normalize_candidate(
@@ -481,7 +560,7 @@ class CommunityPresetsSyncTests(unittest.TestCase):
             {"game": "AlanWake2", "gameName": "Alan Wake 2", "code": code2, "createdAt": "2026-12-15T02:00:00Z", "useCount": 7, "relayId": "sub2.json"},
             "inbox",
         )
-        merged1 = scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [c1, c2], {})
+        merged1 = scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [c1, c2], {}, aliases)
         self.assertEqual(len(merged1["presets"]), 2)
         # External useCount from inbox is always ignored (forced to 0) to prevent spoofing
         for p in merged1["presets"]:
@@ -490,18 +569,26 @@ class CommunityPresetsSyncTests(unittest.TestCase):
         merged1["presets"][0]["useCount"] = 5
         target_game = merged1["presets"][0]["game"]
         c1_spoof = dict(c1, useCount=999999)
-        merged2 = scp.merge_presets(merged1, [c1_spoof], {})
+        merged2 = scp.merge_presets(merged1, [c1_spoof], {}, aliases)
         kept = [p for p in merged2["presets"] if p["game"] == target_game][0]
         self.assertEqual(kept["useCount"], 5)
 
         # Surge protection aborts when new presets exceed max_new_per_sync
         with self.assertRaises(scp.ValidationError):
-            scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [c1, c2], {}, max_new_per_sync=1)
+            scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [c1, c2], {}, aliases, max_new_per_sync=1)
 
-        merged3 = scp.merge_presets(merged2, [], {"blockedPresetIds": ["1"], "blockedRelayIds": ["sub2.json"]})
+        merged3 = scp.merge_presets(merged2, [], {"blockedPresetIds": ["1"], "blockedRelayIds": ["sub2.json"]}, aliases)
         self.assertEqual(merged3["presets"], [])
 
     def test_merge_skips_blocked_future_preset_ids_without_dropping_candidate(self) -> None:
+        aliases = {
+            "schema": 1,
+            "aliases": {
+                "Cyberpunk2077": {"canonicalExe": "Cyberpunk2077", "displayName": "Cyberpunk 2077", "displayNameZh": "赛博朋克 2077", "displayNameEn": "Cyberpunk 2077"},
+                "AlanWake2": {"canonicalExe": "AlanWake2", "displayName": "Alan Wake 2", "displayNameZh": "心灵杀手 2", "displayNameEn": "Alan Wake 2"},
+                "DevilMayCry5": {"canonicalExe": "DevilMayCry5", "displayName": "Devil May Cry 5", "displayNameZh": "鬼泣 5", "displayNameEn": "Devil May Cry 5"},
+            },
+        }
         code1 = make_mz5("Cyberpunk2077", lines=["G\tRenoDX\tNRIntensity\t0.85"])
         code2 = make_mz5("AlanWake2", lines=["G\tRenoDX\tNRIntensity\t0.70"])
         code3 = make_mz5("DevilMayCry5", lines=["G\tRenoDX\tNRIntensity\t0.65"])
@@ -512,6 +599,7 @@ class CommunityPresetsSyncTests(unittest.TestCase):
             {"schema": 1, "nextId": 3, "presets": []},
             [c1, c2, c3],
             {"blockedPresetIds": ["1", "2", "5"]},
+            aliases,
         )
         self.assertEqual(len(merged["presets"]), 3)
         self.assertEqual(sorted(p["id"] for p in merged["presets"]), ["3", "4", "6"])

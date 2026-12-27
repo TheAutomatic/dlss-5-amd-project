@@ -371,7 +371,7 @@ namespace OptScalerNR.Launcher
                         bool isBottom = string.Equals(pair.Key, "unclassified", StringComparison.OrdinalIgnoreCase);
                         bool isCurrent = !isBottom && !string.IsNullOrEmpty(gameTag) &&
                             pair.Value.Any(e =>
-                                CommunityPresetClient.MatchesCurrentGame(e.Preset, selectedGame, gameTag, detectedCategory, resolvedGameName));
+                                CommunityPresetClient.MatchesCurrentGame(e.Preset, selectedGame, gameTag, detectedCategory, resolvedGameName, gameCatalog));
                         list.Add(new PresetBrowserCategory {
                             Key = pair.Key,
                             Label = sample.Preset.DisplayName(zh),
@@ -846,7 +846,7 @@ namespace OptScalerNR.Launcher
                             if (!string.IsNullOrEmpty(gameTag))
                             {
                                 var match = entries.FirstOrDefault(e =>
-                                    CommunityPresetClient.MatchesCurrentGame(e.Preset, selectedGame, gameTag, detectedCategory, resolvedGameName));
+                                    CommunityPresetClient.MatchesCurrentGame(e.Preset, selectedGame, gameTag, detectedCategory, resolvedGameName, gameCatalog));
                                 activeCategory = match != null ? match.GameKey : "all";
                             }
                             else
@@ -1444,7 +1444,7 @@ namespace OptScalerNR.Launcher
                 if (match.Kind == CommunityGameMatchKind.Exact)
                 {
                     finalGameName = match.Entry.DisplayName;
-                    finalWhitelisted = true;
+                    finalWhitelisted = isGenericExe || exeEntry != null;
                     dialog.DialogResult = true;
                     return;
                 }
@@ -1455,18 +1455,18 @@ namespace OptScalerNR.Launcher
                     if (decision == true)
                     {
                         finalGameName = match.Entry.DisplayName;
-                        finalWhitelisted = true;
+                        finalWhitelisted = isGenericExe || exeEntry != null;
                     }
                     else
                     {
                         finalGameName = typed;
-                        finalWhitelisted = exeEntry != null;
+                        finalWhitelisted = !isGenericExe && exeEntry != null;
                     }
                     dialog.DialogResult = true;
                     return;
                 }
                 finalGameName = typed;
-                finalWhitelisted = exeEntry != null;
+                finalWhitelisted = !isGenericExe && exeEntry != null;
                 dialog.DialogResult = true;
             };
             refreshScopePreview();

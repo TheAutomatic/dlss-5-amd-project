@@ -388,6 +388,12 @@ def code_sha256(code: str) -> str:
     return hashlib.sha256(code.strip().encode("utf-8")).hexdigest()
 
 
+_COMPACT_ROMAN_LONG_RE = re.compile(
+    r"(?<![a-z0-9])(ff|dmc|gow|gta|tes|kcd|tlou|civ|mgs)(xviii|xvii|xvi|xiv|xix|xiii|xii|viii|vii|iii|xx|xv|xi|ix|vi|iv|ii|x|v|i)(?=$|[\s:\-·：_\u4e00-\u9fff])"
+)
+_COMPACT_ROMAN_SHORT_RE = re.compile(
+    r"(?<![a-z0-9])(re|sh|ds|ac)(xviii|xvii|xvi|xiv|xix|xiii|xii|viii|vii|iii|xx|xv|xi|ix|vi|iv|ii)(?=$|[\s:\-·：_\u4e00-\u9fff])"
+)
 _ROMAN_NUM_RE = re.compile(
     r"(?<=[\s:\-·：_\u4e00-\u9fff])(xviii|xvii|xvi|xiv|xix|xiii|xii|viii|vii|iii|xx|xv|xi|ix|vi|iv|ii|x|v|i)(?=$|[\s:\-·：_\u4e00-\u9fff])"
 )
@@ -397,18 +403,29 @@ _ROMAN_TO_DIGIT = {
     "xi": "11", "xii": "12", "xiii": "13", "xiv": "14", "xv": "15",
     "xvi": "16", "xvii": "17", "xviii": "18", "xix": "19", "xx": "20",
 }
-_CJK_NUM_RE = re.compile(r"([\u4e00-\u9fff])[ \t]*([二三四五六七八九])(?=$|[\s:\-·：_])")
+_CJK_NUM_RE = re.compile(
+    r"([\u4e00-\u9fff])[ \t]*([二三四五六七八九])(?=$|[\s:\-·：_]|重制|重製|重置|年度|豪华|豪華|终极|終極|完全|完整|高清|加强|加強|典藏|导演|導演|特别|特別|版|pc|端游|端遊)"
+)
 _CJK_TO_DIGIT = {"二": "2", "三": "3", "四": "4", "五": "5", "六": "6", "七": "7", "八": "8", "九": "9"}
 
 
-def normalize_name_key(value: Any) -> str:
+def fold_numerals(value: Any) -> str:
     text = sanitize_text(value, 120)
     if not text:
         return ""
     text = unicodedata.normalize("NFKC", text).lower()
+    text = _COMPACT_ROMAN_LONG_RE.sub(lambda m: m.group(1) + _ROMAN_TO_DIGIT[m.group(2)], text)
+    text = _COMPACT_ROMAN_SHORT_RE.sub(lambda m: m.group(1) + _ROMAN_TO_DIGIT[m.group(2)], text)
     text = _ROMAN_NUM_RE.sub(lambda m: _ROMAN_TO_DIGIT[m.group(1)], text)
     text = _CJK_NUM_RE.sub(lambda m: m.group(1) + _CJK_TO_DIGIT[m.group(2)], text)
-    return "".join(ch for ch in text if ch.isalnum())
+    return text
+
+
+def normalize_name_key(value: Any) -> str:
+    folded = fold_numerals(value)
+    if not folded:
+        return ""
+    return "".join(ch for ch in folded if ch.isalnum())
 
 
 def _apply_alias_rule(record: dict[str, Any], rule: dict[str, Any], raw_exe: str) -> None:
@@ -429,8 +446,10 @@ def _apply_alias_rule(record: dict[str, Any], rule: dict[str, Any], raw_exe: str
 def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any]]) -> bool:
     """Apply canonical exe grouping & unified display name from game-aliases.json.
 
-    Returns True if the record matches the curated whitelist (or no alias rules were supplied),
-    False if it must be quarantined in the private inbox awaiting manual whitelist review.
+    Fail-closed: returns True ONLY if the record matches a curated rule in a valid whitelist.
+    Tier 3 (canonical name matching) applies ONLY to generic EXEs and indexes ONLY official
+    names (never `nicknames`), so arbitrary filenames cannot leak into public presets.json and
+    user-rejected nickname suggestions remain quarantined for manual review.
     """
     raw_exe = normalize_game_tag(str(record.get("exe") or record.get("game") or ""))
     if not raw_exe:
@@ -439,7 +458,7 @@ def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any
     if not isinstance(aliases_doc, dict) or not (
         aliases_doc.get("aliases") or aliases_doc.get("nameAliases") or aliases_doc.get("presetOverrides")
     ):
-        return True
+        return False
 
     # 1. Per-submission override (keyed by relayId or "id:<presetId>")
     preset_overrides = aliases_doc.get("presetOverrides")
@@ -467,22 +486,16 @@ def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any
         if rule:
             _apply_alias_rule(record, rule, raw_exe)
             return True
+        # Non-generic unlisted EXEs (e.g. a.exe or custom filenames) must stay in private review.
+        return False
 
-    # 3. Exact normalized name/nickname match (never substring/fuzzy on server)
+    # 3. Generic EXE only: exact normalized canonical/official name match (never `nicknames`, never fuzzy)
     name_index: dict[str, Optional[dict[str, Any]]] = {}
     name_canon: dict[str, str] = {}
     for entry_key, rule in lookup.items():
         canon = normalize_game_tag(str(rule.get("canonicalExe") or entry_key)).lower()
-        entry_names: list[Any] = [
-            rule.get("displayName", ""),
-            rule.get("displayNameZh", ""),
-            rule.get("displayNameEn", ""),
-        ]
-        for list_key in ("nicknames", "names"):
-            if isinstance(rule.get(list_key), list):
-                entry_names.extend(rule[list_key])
-        for nm in entry_names:
-            nkey = normalize_name_key(nm)
+        for field in ("displayName", "displayNameZh", "displayNameEn"):
+            nkey = normalize_name_key(rule.get(field, ""))
             if len(nkey) < 2:
                 continue
             if nkey in name_index:
@@ -502,9 +515,8 @@ def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any
                 rule.get("displayNameZh", ""),
                 rule.get("displayNameEn", ""),
             ]
-            for list_key in ("names", "nicknames"):
-                if isinstance(rule.get(list_key), list):
-                    candidates_names.extend(rule[list_key])
+            if isinstance(rule.get("names"), list):
+                candidates_names.extend(rule["names"])
             for nm in candidates_names:
                 nkey = normalize_name_key(nm)
                 if len(nkey) >= 2:
@@ -864,9 +876,25 @@ def main(argv: Optional[list[str]] = None) -> int:
     relay_cfg_path = root / "assets" / "community" / "relay-config.json"
     manifest_path = root / "assets" / "updates" / "manifest.json"
 
+    if not aliases_path.is_file():
+        print(f"[error] missing game-aliases.json: {aliases_path}", file=sys.stderr)
+        return 1
+    try:
+        aliases_doc = json.loads(aliases_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"[error] unreadable game-aliases.json: {exc}", file=sys.stderr)
+        return 1
+    if (
+        not isinstance(aliases_doc, dict)
+        or aliases_doc.get("schema") != 1
+        or not isinstance(aliases_doc.get("aliases"), dict)
+        or len(aliases_doc["aliases"]) == 0
+    ):
+        print("[error] invalid or empty game-aliases.json; aborting sync to fail closed.", file=sys.stderr)
+        return 1
+
     existing_doc = json.loads(presets_path.read_text(encoding="utf-8")) if presets_path.exists() else {}
     blocklist = json.loads(blocklist_path.read_text(encoding="utf-8")) if blocklist_path.exists() else {}
-    aliases_doc = json.loads(aliases_path.read_text(encoding="utf-8")) if aliases_path.exists() else {}
     tags_doc = json.loads(tags_path.read_text(encoding="utf-8")) if tags_path.exists() else {}
     relay_cfg = json.loads(relay_cfg_path.read_text(encoding="utf-8")) if relay_cfg_path.exists() else {}
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -891,11 +919,9 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if pending:
         print(f"[pending] count={len(pending)} (quarantined awaiting game-aliases.json whitelist review)")
-        for item in pending:
-            print(
-                f"[pending] relayId={item['relayId'] or '-'} exe={item['exe']} "
-                f"gameName={item['gameName']} createdAt={item['createdAt']}"
-            )
+        relay_ids = [item["relayId"] for item in pending if item["relayId"]]
+        if relay_ids:
+            print("[pending] relayIds=" + ", ".join(relay_ids))
 
     if args.dry_run:
         print(

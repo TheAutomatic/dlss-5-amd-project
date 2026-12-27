@@ -20,14 +20,14 @@
       "displayName": "Phantom Blade Zero",
       "displayNameZh": "影之刃零",
       "displayNameEn": "Phantom Blade Zero",
-      "nicknames": ["PBZ", "PB0", "影之刃0", "影之刃", "PhantomBladeZero"]
+      "nicknames": ["PBZ", "PB0", "影之刃0", "PhantomBladeZero"]
     },
     "PBZ-Win64-Shipping": {
       "canonicalExe": "PBZ",
       "displayName": "Phantom Blade Zero",
       "displayNameZh": "影之刃零",
       "displayNameEn": "Phantom Blade Zero",
-      "nicknames": ["PBZ", "PB0", "影之刃0", "影之刃", "PhantomBladeZero"]
+      "nicknames": ["PBZ", "PB0", "影之刃0", "PhantomBladeZero"]
     },
     "DevilMayCry5": {
       "canonicalExe": "DevilMayCry5",
@@ -132,7 +132,7 @@
       "displayName": "Black Myth: Wukong",
       "displayNameZh": "黑神话：悟空",
       "displayNameEn": "Black Myth: Wukong",
-      "nicknames": ["BMW", "Wukong", "黑神话", "黑神話悟空", "黑猴", "黑猴子", "黑悟空", "黑神话悟空"]
+      "nicknames": ["BMW", "Wukong", "黑神話悟空", "黑猴", "黑猴子", "黑悟空", "黑神话悟空"]
     },
     "AlanWake2": {
       "canonicalExe": "AlanWake2",
@@ -146,7 +146,7 @@
       "displayName": "Red Dead Redemption 2",
       "displayNameZh": "荒野大镖客：救赎 2",
       "displayNameEn": "Red Dead Redemption 2",
-      "nicknames": ["RDR2", "RDR 2", "大表哥2", "大表哥", "荒野大镖客2", "碧血狂殺2", "碧血狂杀2"]
+      "nicknames": ["RDR2", "RDR 2", "大表哥2", "荒野大镖客2", "碧血狂殺2", "碧血狂杀2"]
     },
     "eldenring": {
       "canonicalExe": "eldenring",
@@ -222,7 +222,7 @@
       "displayName": "Marvel's Spider-Man Remastered",
       "displayNameZh": "漫威蜘蛛侠：重制版",
       "displayNameEn": "Marvel's Spider-Man Remastered",
-      "nicknames": ["Spider-Man", "Spider-Man Remastered", "蜘蛛侠重制版", "漫威蜘蛛侠1", "MSM1"]
+      "nicknames": ["Spider-Man 1", "Spider-Man Remastered", "蜘蛛侠重制版", "漫威蜘蛛侠1", "MSM1"]
     },
     "Spider-Man2": {
       "canonicalExe": "Spider-Man2",
@@ -445,7 +445,7 @@
       "displayName": "The Last of Us Part I",
       "displayNameZh": "最后生还者 第一部",
       "displayNameEn": "The Last of Us Part I",
-      "nicknames": ["TLOU1", "TLOU", "The Last of Us", "The Last of Us 1", "最后生还者1", "美國末日1", "美国末日1", "最后生还者第一部"]
+      "nicknames": ["TLOU1", "TLOU", "The Last of Us 1", "最后生还者1", "美國末日1", "美国末日1", "最后生还者第一部"]
     },
     "tlou-ii": {
       "canonicalExe": "tlou-ii",
@@ -599,8 +599,10 @@
         "WutheringWaves",
         "Wuthering Waves Game",
         "鸣潮",
-        "鳴潮",
-        "wuwa",
+        "鳴潮"
+      ],
+      "nicknames": [
+        "WuWa",
         "鸣朝",
         "库洛鸣潮"
       ]
@@ -611,11 +613,13 @@
       "displayNameZh": "异环",
       "displayNameEn": "Neverness to Everness",
       "names": [
-        "NTE",
         "Neverness to Everness",
         "NevernessToEverness",
         "异环",
-        "異環",
+        "異環"
+      ],
+      "nicknames": [
+        "NTE",
         "异幻"
       ]
     },
@@ -628,10 +632,12 @@
         "The Witcher 3",
         "The Witcher 3: Wild Hunt",
         "Witcher 3",
-        "TW3",
         "巫师 3",
         "巫师 3：狂猎",
-        "巫師3",
+        "巫師 3"
+      ],
+      "nicknames": [
+        "TW3",
         "狂猎"
       ]
     },
@@ -644,7 +650,9 @@
         "Silver Palace",
         "SilverPalace",
         "白银之城",
-        "白銀之城",
+        "白銀之城"
+      ],
+      "nicknames": [
         "白银城"
       ]
     },
@@ -658,7 +666,9 @@
         "AI-LIMIT",
         "AILimit",
         "无限机兵",
-        "無限機兵",
+        "無限機兵"
+      ],
+      "nicknames": [
         "无限机冰"
       ]
     },
@@ -668,10 +678,12 @@
       "displayNameZh": "尘白禁区",
       "displayNameEn": "Snowbreak: Containment Zone",
       "names": [
-        "Snowbreak",
         "Snowbreak: Containment Zone",
         "尘白禁区",
-        "塵白禁區",
+        "塵白禁區"
+      ],
+      "nicknames": [
+        "Snowbreak",
         "尘白"
       ]
     },
@@ -693,10 +705,12 @@
       "displayNameEn": "Path of Exile 2",
       "names": [
         "Path of Exile 2",
+        "流放之路 2",
+        "流亡黯道 2"
+      ],
+      "nicknames": [
         "PoE2",
-        "PoE 2",
-        "流放之路2",
-        "流亡黯道2"
+        "PoE 2"
       ]
     },
     {
@@ -706,7 +720,9 @@
       "displayNameEn": "Justice Online",
       "names": [
         "Justice Online",
-        "逆水寒",
+        "逆水寒"
+      ],
+      "nicknames": [
         "逆水寒端游"
       ]
     },
@@ -717,9 +733,11 @@
       "displayNameEn": "JX3",
       "names": [
         "JX3",
-        "剑网3",
+        "剑网 3",
+        "劍網 3"
+      ],
+      "nicknames": [
         "剑网三",
-        "劍網3",
         "剑侠情缘3"
       ]
     }

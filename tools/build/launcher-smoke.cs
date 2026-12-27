@@ -2631,18 +2631,18 @@ static class LauncherSmoke
         var wuwaPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
             "{\"id\":\"9\",\"exe\":\"Client-Win64-Shipping\",\"game\":\"wuwa\",\"gameName\":\"Wuthering Waves\",\"gameNameZh\":\"鸣潮\",\"gameNameEn\":\"Wuthering Waves\",\"code\":\"placeholder\"}"
         });
-        Check((bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves" }),
+        Check((bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves", null }),
             "MatchesCurrentGame matches WuWa community preset for WuWa game");
-        Check(!(bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, otherGeneric, "Client-Win64-Shipping", "", "Client-Win64-Shipping" }),
+        Check(!(bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, otherGeneric, "Client-Win64-Shipping", "", "Client-Win64-Shipping", null }),
             "MatchesCurrentGame does not star WuWa for unrelated Client-Win64-Shipping game");
         var otherGenericWithTitle = makeGame("Some Other UE Game", "", @"D:\Some Other UE Game\Client\Binaries\Win64\Client-Win64-Shipping.exe", @"D:\Some Other UE Game");
-        Check(!(bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, otherGenericWithTitle, "Client-Win64-Shipping", "", "Some Other UE Game" }),
+        Check(!(bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, otherGenericWithTitle, "Client-Win64-Shipping", "", "Some Other UE Game", null }),
             "MatchesCurrentGame does not star WuWa for differently named generic UE game");
         var nteGame = makeGame("异环", "", @"D:\NTE\Game.exe", @"D:\NTE");
         var ntePreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
             "{\"id\":\"20\",\"exe\":\"Game\",\"game\":\"HT-Win64-Shipping\",\"gameName\":\"Neverness to Everness\",\"gameNameZh\":\"异环\",\"gameNameEn\":\"Neverness to Everness\",\"code\":\"placeholder\"}"
         });
-        Check((bool)matchesCurrent.Invoke(null, new object[] { ntePreset, nteGame, "Game", "nte", "NTE" }),
+        Check((bool)matchesCurrent.Invoke(null, new object[] { ntePreset, nteGame, "Game", "nte", "NTE", null }),
             "MatchesCurrentGame matches NTE generic-EXE preset to HT-Win64-Shipping archive entry");
         var rawGenericPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
             "{\"id\":\"21\",\"exe\":\"Client-Win64-Shipping\",\"game\":\"Client-Win64-Shipping\",\"gameName\":\"Client-Win64-Shipping\",\"code\":\"placeholder\"}"
@@ -2650,9 +2650,9 @@ static class LauncherSmoke
         var uncatGenericPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
             "{\"id\":\"22\",\"exe\":\"Client-Win64-Shipping\",\"game\":\"unclassified\",\"gameName\":\"Uncategorized\",\"gameNameZh\":\"未分类\",\"gameNameEn\":\"Uncategorized\",\"code\":\"placeholder\"}"
         });
-        Check(!(bool)matchesCurrent.Invoke(null, new object[] { rawGenericPreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves" }),
+        Check(!(bool)matchesCurrent.Invoke(null, new object[] { rawGenericPreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves", null }),
             "MatchesCurrentGame does not star unclassified generic-EXE preset for WuWa");
-        Check(!(bool)matchesCurrent.Invoke(null, new object[] { uncatGenericPreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves" }),
+        Check(!(bool)matchesCurrent.Invoke(null, new object[] { uncatGenericPreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves", null }),
             "MatchesCurrentGame does not star unclassified bucket preset for WuWa");
 
         var catType = asm.GetType("OptScalerNR.Launcher.PresetBrowserCategory", true);
@@ -2770,6 +2770,55 @@ static class LauncherSmoke
                 (string)Member(Member(m, "Entry"), "DisplayName") == "Diablo IV",
                 "CommunityGameCatalog exact-matches Diablo IV canonical variant: " + v);
         }
+
+        // Sequel-number guard, compact Roman prefix, CJK edition suffix, unified catalog match, and null Exe guard
+        var seqDoc = json.MakeGenericMethod(aliasDocType).Invoke(null, new object[] {
+            "{\"schema\":1,\"aliases\":{" +
+            "\"tlou-i\":{\"canonicalExe\":\"tlou-i\",\"displayName\":\"The Last of Us Part I\",\"displayNameZh\":\"最后生还者 第一部\",\"displayNameEn\":\"The Last of Us Part I\",\"nicknames\":[\"TLOU1\",\"The Last of Us 1\"]}," +
+            "\"tlou-ii\":{\"canonicalExe\":\"tlou-ii\",\"displayName\":\"The Last of Us Part II Remastered\",\"displayNameZh\":\"最后生还者 第二部 重制版\",\"displayNameEn\":\"The Last of Us Part II Remastered\",\"nicknames\":[\"TLOU2\",\"The Last of Us Part 2\"]}," +
+            "\"Spider-Man\":{\"canonicalExe\":\"Spider-Man\",\"displayName\":\"Marvel's Spider-Man Remastered\",\"displayNameZh\":\"漫威蜘蛛侠：重制版\",\"displayNameEn\":\"Marvel's Spider-Man Remastered\",\"nicknames\":[\"Spider-Man 1\",\"Spider-Man Remastered\"]}," +
+            "\"Spider-Man2\":{\"canonicalExe\":\"Spider-Man2\",\"displayName\":\"Marvel's Spider-Man 2\",\"displayNameZh\":\"漫威蜘蛛侠 2\",\"displayNameEn\":\"Marvel's Spider-Man 2\",\"nicknames\":[\"Spider-Man 2\"]}," +
+            "\"DeathStranding\":{\"canonicalExe\":\"DeathStranding\",\"displayName\":\"Death Stranding\",\"displayNameZh\":\"死亡搁浅\",\"displayNameEn\":\"Death Stranding\",\"nicknames\":[\"DeathStranding\"]}," +
+            "\"re4\":{\"canonicalExe\":\"re4\",\"displayName\":\"Resident Evil 4\",\"displayNameZh\":\"生化危机 4 重制版\",\"displayNameEn\":\"Resident Evil 4\",\"nicknames\":[\"RE4\",\"生化危机4重制版\"]}," +
+            "\"ff7rebirth_\":{\"canonicalExe\":\"ff7rebirth_\",\"displayName\":\"FINAL FANTASY VII REBIRTH\",\"displayNameZh\":\"最终幻想 7：重生\",\"displayNameEn\":\"FINAL FANTASY VII REBIRTH\",\"nicknames\":[\"FF7Rebirth\"]}," +
+            "\"b1-Win64-Shipping\":{\"canonicalExe\":\"b1-Win64-Shipping\",\"displayName\":\"Black Myth: Wukong\",\"displayNameZh\":\"黑神话：悟空\",\"displayNameEn\":\"Black Myth: Wukong\",\"nicknames\":[\"BMW\",\"Wukong\",\"黑猴\",\"黑神话悟空\"]}," +
+            "\"GenshinImpact\":{\"canonicalExe\":\"GenshinImpact\",\"displayName\":\"Genshin Impact\",\"displayNameZh\":\"原神\",\"displayNameEn\":\"Genshin Impact\",\"nicknames\":[\"Genshin\"]}," +
+            "\"YuanShen\":{\"canonicalExe\":\"GenshinImpact\",\"displayName\":\"Genshin Impact\",\"displayNameZh\":\"原神\",\"displayNameEn\":\"Genshin Impact\",\"nicknames\":[\"YuanShen\"]}," +
+            "\"ZenlessZoneZero\":{\"canonicalExe\":\"ZenlessZoneZero\",\"displayName\":\"Zenless Zone Zero\",\"displayNameZh\":\"绝区零\",\"displayNameEn\":\"Zenless Zone Zero\",\"nicknames\":[\"ZZZ\"]}" +
+            "}}"
+        });
+        var seqCat = gameCatalogType.GetMethod("FromDocument", staticMethods).Invoke(null, new[] { seqDoc });
+        Func<string, string> seqMatchName = input => {
+            var m = matchMethod.Invoke(seqCat, new object[] { input, "Game" });
+            var e = Member(m, "Entry");
+            return e == null ? "" : (string)Member(e, "DisplayName");
+        };
+        Check(seqMatchName("The Last of Us Part II PC") == "The Last of Us Part II Remastered" &&
+            seqMatchName("Spider-Man II PC") == "Marvel's Spider-Man 2" &&
+            seqMatchName("Death Stranding 2") == "" &&
+            seqMatchName("生化危机20") == "" &&
+            seqMatchName("黑神话：钟馗") == "" &&
+            seqMatchName("生化危机四重制版") == "Resident Evil 4" &&
+            seqMatchName("FFVII Rebirth") == "FINAL FANTASY VII REBIRTH",
+            "CommunityGameCatalog enforces sequel-number guard and folds compact Roman/CJK edition forms");
+
+        var yuanGame = makeGame("原神", "", @"D:\Games\YuanShen.exe", @"D:\Games");
+        var genshinPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"30\",\"exe\":\"GenshinImpact\",\"game\":\"GenshinImpact\",\"gameName\":\"Genshin Impact\",\"code\":\"placeholder\"}"
+        });
+        Check((bool)matchesCurrent.Invoke(null, new object[] { genshinPreset, yuanGame, "YuanShen", "", "Genshin Impact", seqCat }),
+            "MatchesCurrentGame matches YuanShen to GenshinImpact via shared catalog");
+        var zzzLocal = makeGame("ZZZ", "", @"D:\Games\Game.exe", @"D:\Games");
+        var zzzPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"31\",\"exe\":\"ZenlessZoneZero\",\"game\":\"ZenlessZoneZero\",\"gameNameZh\":\"绝区零\",\"code\":\"placeholder\"}"
+        });
+        Check((bool)matchesCurrent.Invoke(null, new object[] { zzzPreset, zzzLocal, "Game", "", "ZZZ", seqCat }),
+            "MatchesCurrentGame matches local ZZZ to ZenlessZoneZero via shared catalog");
+        var nullExePreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"32\",\"game\":\"wuwa\",\"gameName\":\"Wuthering Waves\",\"code\":\"placeholder\"}"
+        });
+        Check((bool)matchesCurrent.Invoke(null, new object[] { nullExePreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves", seqCat }),
+            "MatchesCurrentGame handles legacy preset with null Exe without NullReferenceException");
     }
 
     static void CheckGameBitness(string settingsDirectory)
