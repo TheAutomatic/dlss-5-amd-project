@@ -1565,13 +1565,16 @@ def apply_upscaler_options(pkg: Package, game_dir: Path, opts: dict, log: Callab
     fg_enabled = _fg_ini_token(_read_ini_value(ini, "FrameGen", "Enabled"))
     if fg_enabled in ("", "auto"):
         _set_ini_key(ini, "FrameGen", "Enabled", "true")
+    xefg_count = _fg_ini_token(_read_ini_value(ini, "XeFG", "InterpolationCount"))
+    if xefg_count in ("", "auto"):
+        _set_ini_key(ini, "XeFG", "InterpolationCount", "1")
     log("out", "Unified OptiScaler configured: default upscaler FSR 4.1.2; in game press Insert to switch "
                "upscaler (OpenSR K / L / M, FSR, XeSS in the Upscaler list), plugins (OpenSR / OtterRR tabs) "
                "and frame generation; End opens NR Control.")
     if plugin_deployed:
         log("out", "XeFG multi-frame unlock active (2X-6X): Insert > Frame Generation, FG Output = XeFG, "
                    "pick any multiplier from 2X to 6X.")
-        log("out", "Frame generation preset: FG Input = Upscaler -> FG Output = XeFG "
+        log("out", "Frame generation preset: FG Input = Upscaler -> FG Output = XeFG, default 2X "
                    "(avoids the dilated motion vectors reported by Streamline DLSSG).")
         log("out", "8 GB VRAM tip: 3X needs about 1 GB more VRAM than 2X; if the frame rate collapses "
                    "after opening heavy menus, drop to 2X or lower texture quality / turn NR off.")

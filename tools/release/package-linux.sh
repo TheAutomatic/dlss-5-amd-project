@@ -431,6 +431,31 @@ with zipfile.ZipFile(src) as z:
             shutil.copyfileobj(r, w)
 PY
 
+    # DLSSNR defaults: Neural Rendering off at first start ([RenoDX] NeuralUplift = 0); the player can
+    # switch it on in game (NR Control -> Neural Rendering, or NRToggleKey). Keep upstream comments intact.
+    python3 - "$stage/ini/dlssnr-amd-optiscaler-renodx.ini" "$stage/ini/dlssnr-amd-optiscaler.ini" <<'PY'
+import re, sys
+for path in sys.argv[1:]:
+    raw = open(path, "rb").read().decode("utf-8", errors="surrogateescape")
+    nl = "\r\n" if "\r\n" in raw else "\n"
+    lines = raw.split(nl)
+    sec = None
+    hits = 0
+    for i, line in enumerate(lines):
+        m = re.match(r"^\s*\[([^\]]+)\]", line.lstrip("\ufeff"))
+        if m:
+            sec = m.group(1).casefold()
+            continue
+        if sec == "renodx":
+            e = re.match(r"^(\s*NeuralUplift\s*=\s*)(\S*)(.*)$", line, re.I)
+            if e:
+                lines[i] = e.group(1) + "0" + e.group(3)
+                hits += 1
+    if hits != 1:
+        sys.exit("unexpected [RenoDX] NeuralUplift count in %s: %d" % (path, hits))
+    open(path, "wb").write(nl.join(lines).encode("utf-8", errors="surrogateescape"))
+PY
+
     # Official OptiScaler nightly (Plugin API v3 for OpenRR v0.1.7.1plus+) + OpenRR + RTX Remix MC + OptiPatcher
     # for 64-bit OptiScaler routes (Linux Wine / Proton, Mesa RADV >= 26.3).
     # Windows-only openrr-amd/aco/ (amdxc64.dll D3D12 ELFs) is omitted on Linux.
