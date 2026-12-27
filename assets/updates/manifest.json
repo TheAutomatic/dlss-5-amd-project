@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-26",
+  "generated": "2026-12-27",
   "launcher": {
     "stable": {
       "version": "2.3.7",
@@ -81,7 +81,7 @@
     "version": "0.1.5m2",
     "layoutSchema": 1,
     "updated": "2026-12-26",
-    "url": "https://github.com/TheAutomatic/OpenSR/releases/download/v0.1.5m2/OpenSR-v0.1.5m2-OptiScaler.zip",
+    "url": "https://github.com/TheAutomatic/OpenSR-ACO/releases/download/v0.1.5m2/OpenSR-v0.1.5m2-OptiScaler.zip",
     "sha256": "95481970607c4843296d04c2be0a66b0ca8e58051ed6621a208b61d22d23feef",
     "releaseUrl": "https://github.com/TheAutomatic/OpenSR/releases/tag/v0.1.5m2",
     "minLauncherVersion": "2.1.1-alpha6"
