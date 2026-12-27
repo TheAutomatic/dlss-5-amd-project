@@ -2591,8 +2591,15 @@ static class LauncherSmoke
         var isGenericTag = client.GetMethod("IsGenericExeTag", staticMethods);
         Check((bool)isGenericTag.Invoke(null, new object[] { "Client-Win64-Shipping" }) &&
             (bool)isGenericTag.Invoke(null, new object[] { "Client-Win64-Shipping.exe" }) &&
-            !(bool)isGenericTag.Invoke(null, new object[] { "SilverPalaceClient-Win64-Shipping" }),
-            "IsGenericExeTag matches generic engine exe names only");
+            !(bool)isGenericTag.Invoke(null, new object[] { "SilverPalaceClient-Win64-Shipping" }) &&
+            !(bool)isGenericTag.Invoke(null, new object[] { "Game | 4K" }) &&
+            !(bool)isGenericTag.Invoke(null, new object[] { "Game \"Test\"" }),
+            "IsGenericExeTag matches generic engine exe names only and handles invalid path chars");
+
+        var isUsableName = client.GetMethod("IsUsableCustomGameName", staticMethods);
+        Check((bool)isUsableName.Invoke(null, new object[] { "Game | 4K", "Client-Win64-Shipping" }) &&
+            (bool)isUsableName.Invoke(null, new object[] { "Game \"Test\"", "Client-Win64-Shipping" }),
+            "IsUsableCustomGameName accepts titles containing pipe or quotes without throwing");
 
         var gameInfoType = asm.GetType("OptScalerNR.Launcher.GameInfo", true);
         var resolveName = client.GetMethod("ResolvePublishGameName", staticMethods);
@@ -2614,6 +2621,9 @@ static class LauncherSmoke
         var customRenamed = makeGame("Client-Win64-Shipping", "My Custom WuWa", @"D:\鸣潮\Wuthering Waves Game\Client\Binaries\Win64\Client-Win64-Shipping.exe", @"D:\鸣潮");
         Check((string)resolveName.Invoke(null, new object[] { customRenamed, "Client-Win64-Shipping" }) == "My Custom WuWa",
             "ResolvePublishGameName prefers non-generic CustomName");
+        var specialCharCustom = makeGame("Client-Win64-Shipping", "Game | 4K", @"D:\Games\Client-Win64-Shipping.exe", @"D:\Games");
+        Check((string)resolveName.Invoke(null, new object[] { specialCharCustom, "Client-Win64-Shipping" }) == "Game | 4K",
+            "ResolvePublishGameName handles CustomName with pipe character without throwing");
         var otherGeneric = makeGame("Client-Win64-Shipping", "", @"D:\Games\Client-Win64-Shipping.exe", @"D:\Games");
         Check((string)resolveName.Invoke(null, new object[] { otherGeneric, "Client-Win64-Shipping" }) == "Client-Win64-Shipping",
             "ResolvePublishGameName does not false-identify unrelated Client-Win64-Shipping game");
@@ -2628,6 +2638,97 @@ static class LauncherSmoke
         var otherGenericWithTitle = makeGame("Some Other UE Game", "", @"D:\Some Other UE Game\Client\Binaries\Win64\Client-Win64-Shipping.exe", @"D:\Some Other UE Game");
         Check(!(bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, otherGenericWithTitle, "Client-Win64-Shipping", "", "Some Other UE Game" }),
             "MatchesCurrentGame does not star WuWa for differently named generic UE game");
+        var nteGame = makeGame("异环", "", @"D:\NTE\Game.exe", @"D:\NTE");
+        var ntePreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"20\",\"exe\":\"Game\",\"game\":\"HT-Win64-Shipping\",\"gameName\":\"Neverness to Everness\",\"gameNameZh\":\"异环\",\"gameNameEn\":\"Neverness to Everness\",\"code\":\"placeholder\"}"
+        });
+        Check((bool)matchesCurrent.Invoke(null, new object[] { ntePreset, nteGame, "Game", "nte", "NTE" }),
+            "MatchesCurrentGame matches NTE generic-EXE preset to HT-Win64-Shipping archive entry");
+        var rawGenericPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"21\",\"exe\":\"Client-Win64-Shipping\",\"game\":\"Client-Win64-Shipping\",\"gameName\":\"Client-Win64-Shipping\",\"code\":\"placeholder\"}"
+        });
+        var uncatGenericPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"22\",\"exe\":\"Client-Win64-Shipping\",\"game\":\"unclassified\",\"gameName\":\"Uncategorized\",\"gameNameZh\":\"未分类\",\"gameNameEn\":\"Uncategorized\",\"code\":\"placeholder\"}"
+        });
+        Check(!(bool)matchesCurrent.Invoke(null, new object[] { rawGenericPreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves" }),
+            "MatchesCurrentGame does not star unclassified generic-EXE preset for WuWa");
+        Check(!(bool)matchesCurrent.Invoke(null, new object[] { uncatGenericPreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves" }),
+            "MatchesCurrentGame does not star unclassified bucket preset for WuWa");
+
+        var catType = asm.GetType("OptScalerNR.Launcher.PresetBrowserCategory", true);
+        var chromeType = asm.GetType("OptScalerNR.Launcher.PresetBrowserChrome", true);
+        var cats = Array.CreateInstance(catType, 3);
+        var catAll = Activator.CreateInstance(catType); SetMember(catAll, "Key", "all"); SetMember(catAll, "Label", "全部");
+        var catUncat = Activator.CreateInstance(catType); SetMember(catUncat, "Key", "unclassified"); SetMember(catUncat, "Label", "AAA 未分类"); SetMember(catUncat, "IsBottom", true);
+        var catZ = Activator.CreateInstance(catType); SetMember(catZ, "Key", "zzz"); SetMember(catZ, "Label", "ZZZ");
+        cats.SetValue(catUncat, 0); cats.SetValue(catZ, 1); cats.SetValue(catAll, 2);
+        var ordered = (Array)chromeType.GetMethod("OrderCategories", staticMethods).Invoke(null, new object[] { cats });
+        Check((string)Member(ordered.GetValue(0), "Key") == "all" &&
+            (string)Member(ordered.GetValue(1), "Key") == "zzz" &&
+            (string)Member(ordered.GetValue(2), "Key") == "unclassified",
+            "OrderCategories keeps unclassified bucket at the bottom");
+
+        // CommunityGameCatalog deserialization, exact/regex/nickname/typo matching, and locale prompt labels
+        var aliasDocType = asm.GetType("OptScalerNR.Launcher.CommunityAliasDocument", true);
+        var gameCatalogType = asm.GetType("OptScalerNR.Launcher.CommunityGameCatalog", true);
+        var aliasJson =
+            "{\"schema\":1,\"aliases\":{" +
+            "\"ZenlessZoneZero\":{\"canonicalExe\":\"ZenlessZoneZero\",\"displayName\":\"Zenless Zone Zero\",\"displayNameZh\":\"绝区零\",\"displayNameEn\":\"Zenless Zone Zero\",\"nicknames\":[\"ZZZ\",\"绝区0\"]}," +
+            "\"b1-Win64-Shipping\":{\"canonicalExe\":\"b1-Win64-Shipping\",\"displayName\":\"Black Myth: Wukong\",\"displayNameZh\":\"黑神话：悟空\",\"displayNameEn\":\"Black Myth: Wukong\",\"nicknames\":[\"BMW\",\"Wukong\",\"黑猴\"]}," +
+            "\"HT-Win64-Shipping\":{\"canonicalExe\":\"HT-Win64-Shipping\",\"displayName\":\"Neverness to Everness\",\"displayNameZh\":\"异环\",\"displayNameEn\":\"Neverness to Everness\",\"nicknames\":[\"NTE\"]}," +
+            "\"SilverPalaceClient-Win64-Shipping\":{\"canonicalExe\":\"SilverPalaceClient-Win64-Shipping\",\"displayName\":\"Silver Palace\",\"displayNameZh\":\"白银之城\",\"displayNameEn\":\"Silver Palace\",\"nicknames\":[\"白银城\"]}," +
+            "\"re2\":{\"canonicalExe\":\"re2\",\"displayName\":\"Resident Evil 2\",\"displayNameZh\":\"生化危机 2 重制版\",\"displayNameEn\":\"Resident Evil 2\",\"nicknames\":[\"RE2\",\"生化危机2\"]}," +
+            "\"re3\":{\"canonicalExe\":\"re3\",\"displayName\":\"Resident Evil 3\",\"displayNameZh\":\"生化危机 3 重制版\",\"displayNameEn\":\"Resident Evil 3\",\"nicknames\":[\"RE3\",\"生化危机3\"]}" +
+            "},\"nameAliases\":[" +
+            "{\"canonicalExe\":\"wuwa\",\"displayName\":\"Wuthering Waves\",\"displayNameZh\":\"鸣潮\",\"displayNameEn\":\"Wuthering Waves\",\"names\":[\"Wuthering Waves\",\"鸣潮\",\"WuWa\",\"鸣朝\"]}" +
+            "]}";
+        var aliasDoc = json.MakeGenericMethod(aliasDocType).Invoke(null, new object[] { aliasJson });
+        var gameCat = gameCatalogType.GetMethod("FromDocument", staticMethods).Invoke(null, new[] { aliasDoc });
+        var matchMethod = gameCatalogType.GetMethod("Match", BindingFlags.Instance | BindingFlags.NonPublic);
+        Func<string, string, Tuple<string, string, string, string>> runMatch = (input, exe) => {
+            var m = matchMethod.Invoke(gameCat, new object[] { input, exe });
+            var kind = Member(m, "Kind").ToString();
+            var entry = Member(m, "Entry");
+            if (entry == null) return Tuple.Create(kind, "", "", "");
+            var prompt = entry.GetType().GetMethod("PromptLabel", BindingFlags.Instance | BindingFlags.NonPublic);
+            return Tuple.Create(
+                kind,
+                (string)Member(entry, "DisplayName"),
+                (string)prompt.Invoke(entry, new object[] { true }),
+                (string)prompt.Invoke(entry, new object[] { false }));
+        };
+        var mWuwaExact = runMatch("鸣潮", "Client-Win64-Shipping");
+        Check(mWuwaExact.Item1 == "Exact" && mWuwaExact.Item2 == "Wuthering Waves", "CommunityGameCatalog exact matches 鸣潮");
+        var mWuwaEnExact = runMatch("Wuthering Waves", "Client-Win64-Shipping");
+        Check(mWuwaEnExact.Item1 == "Exact" && mWuwaEnExact.Item2 == "Wuthering Waves", "CommunityGameCatalog exact matches Wuthering Waves");
+        var mZzzExact = runMatch("绝区零", "ZenlessZoneZero");
+        Check(mZzzExact.Item1 == "Exact" && mZzzExact.Item2 == "Zenless Zone Zero", "CommunityGameCatalog exact matches 绝区零");
+        var mWuwaFuzzy = runMatch("鸣潮a", "Client-Win64-Shipping");
+        Check(mWuwaFuzzy.Item1 == "Fuzzy" && mWuwaFuzzy.Item2 == "Wuthering Waves" &&
+            mWuwaFuzzy.Item3 == "鸣潮（Wuthering Waves）" && mWuwaFuzzy.Item4 == "Wuthering Waves",
+            "CommunityGameCatalog fuzzy matches 鸣潮a and formats localized prompt labels without English parens");
+        var mZzzNick = runMatch("ZZZ", "Game");
+        var mZzzVer = runMatch("zzz 1.5", "Game");
+        Check(mZzzNick.Item1 == "Fuzzy" && mZzzNick.Item2 == "Zenless Zone Zero" &&
+            mZzzVer.Item1 == "Fuzzy" && mZzzVer.Item2 == "Zenless Zone Zero",
+            "CommunityGameCatalog fuzzy matches ZZZ and zzz 1.5");
+        var mWukongNick = runMatch("黑猴", "Game");
+        Check(mWukongNick.Item1 == "Fuzzy" && mWukongNick.Item2 == "Black Myth: Wukong",
+            "CommunityGameCatalog fuzzy matches 黑猴 nickname");
+        var mSpTypo = runMatch("白银之诚", "Game");
+        var mWuwaTypo = runMatch("Wutherng Waves", "Game");
+        Check(mSpTypo.Item1 == "Fuzzy" && mSpTypo.Item2 == "Silver Palace" &&
+            mWuwaTypo.Item1 == "Fuzzy" && mWuwaTypo.Item2 == "Wuthering Waves",
+            "CommunityGameCatalog fuzzy matches single-char CJK and Latin typos");
+        Check(runMatch("content", "Game").Item1 == "None" &&
+            runMatch("Random Unlisted Indie", "Game").Item1 == "None" &&
+            runMatch("Game | 4K", "Game").Item1 == "None",
+            "CommunityGameCatalog does not false-match content/unlisted/special-char titles");
+        Check(runMatch("生化危机2", "re3").Item2 == "Resident Evil 2",
+            "CommunityGameCatalog distinguishes sequel numbers cleanly");
+        var mExactSeq = runMatch("生化危机2", "Game");
+        Check(mExactSeq.Item1 == "Fuzzy" && mExactSeq.Item2 == "Resident Evil 2",
+            "CommunityGameCatalog never confuses 生化危机2 with 生化危机3");
     }
 
     static void CheckGameBitness(string settingsDirectory)

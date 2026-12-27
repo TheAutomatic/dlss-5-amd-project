@@ -20,6 +20,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "enabled")] public bool Enabled { get; set; }
         [DataMember(Name = "indexUrls")] public string[] IndexUrls { get; set; }
         [DataMember(Name = "tagsUrl")] public string TagsUrl { get; set; }
+        [DataMember(Name = "aliasesUrl")] public string AliasesUrl { get; set; }
         [DataMember(Name = "relayEndpoint")] public string RelayEndpoint { get; set; }
         [DataMember(Name = "minLauncherVersion")] public string MinLauncherVersion { get; set; }
 
@@ -178,6 +179,365 @@ namespace OptScalerNR.Launcher
         }
     }
 
+    [DataContract]
+    internal sealed class CommunityAliasRule
+    {
+        [DataMember(Name = "canonicalExe")] public string CanonicalExe;
+        [DataMember(Name = "displayName")] public string DisplayName;
+        [DataMember(Name = "displayNameZh")] public string DisplayNameZh;
+        [DataMember(Name = "displayNameEn")] public string DisplayNameEn;
+        [DataMember(Name = "nicknames")] public string[] Nicknames;
+        [DataMember(Name = "names")] public string[] Names;
+    }
+
+    [DataContract]
+    internal sealed class CommunityAliasDocument
+    {
+        [DataMember(Name = "schema")] public int Schema;
+        [DataMember(Name = "aliases")] public Dictionary<string, CommunityAliasRule> Aliases;
+        [DataMember(Name = "nameAliases")] public CommunityAliasRule[] NameAliases;
+    }
+
+    internal enum CommunityGameMatchKind
+    {
+        None,
+        Exact,
+        Fuzzy
+    }
+
+    internal sealed class CommunityGameEntry
+    {
+        internal string CanonicalExe;
+        internal string DisplayName;
+        internal string DisplayNameZh;
+        internal string DisplayNameEn;
+        internal HashSet<string> Exes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal HashSet<string> CanonicalKeys = new HashSet<string>(StringComparer.Ordinal);
+        internal List<string> CanonicalTerms = new List<string>();
+        internal List<string> NicknameTerms = new List<string>();
+
+        internal string LocalizedLabel(bool chinese)
+        {
+            var preferred = CommunityPresetClient.DisplayText(chinese ? DisplayNameZh : DisplayNameEn, 120);
+            if (preferred.Length != 0) return preferred;
+            var fallback = CommunityPresetClient.DisplayText(DisplayName, 120);
+            if (fallback.Length != 0) return fallback;
+            var other = CommunityPresetClient.DisplayText(chinese ? DisplayNameEn : DisplayNameZh, 120);
+            return other.Length != 0 ? other : CanonicalExe;
+        }
+
+        internal string PromptLabel(bool chinese)
+        {
+            var zh = CommunityPresetClient.DisplayText(DisplayNameZh, 120);
+            var en = CommunityPresetClient.DisplayText(DisplayNameEn, 120);
+            if (en.Length == 0) en = CommunityPresetClient.DisplayText(DisplayName, 120);
+            if (!chinese) return en.Length != 0 ? en : (zh.Length != 0 ? zh : CanonicalExe);
+            if (zh.Length != 0 && en.Length != 0 && !string.Equals(zh, en, StringComparison.OrdinalIgnoreCase))
+                return zh + "（" + en + "）";
+            return zh.Length != 0 ? zh : (en.Length != 0 ? en : CanonicalExe);
+        }
+    }
+
+    internal sealed class CommunityGameMatch
+    {
+        internal CommunityGameMatchKind Kind;
+        internal CommunityGameEntry Entry;
+        internal static readonly CommunityGameMatch None = new CommunityGameMatch { Kind = CommunityGameMatchKind.None };
+    }
+
+    internal sealed class CommunityGameCatalog
+    {
+        static readonly Regex AsciiWordTermRegex = new Regex(@"^[a-z0-9][a-z0-9 \-]*$", RegexOptions.Compiled);
+        const string CjkNumerals = "一二三四五六七八九十";
+        readonly List<CommunityGameEntry> _entries;
+        readonly Dictionary<string, CommunityGameEntry> _byExe;
+
+        internal static readonly CommunityGameCatalog Default = BuildDefault();
+
+        CommunityGameCatalog(List<CommunityGameEntry> entries)
+        {
+            _entries = entries;
+            _byExe = new Dictionary<string, CommunityGameEntry>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                foreach (var exe in entries[i].Exes)
+                {
+                    if (!string.IsNullOrEmpty(exe) && !CommunityPresetClient.IsGenericExeTag(exe) && !_byExe.ContainsKey(exe))
+                        _byExe[exe] = entries[i];
+                }
+            }
+        }
+
+        static CommunityGameCatalog BuildDefault()
+        {
+            var map = new Dictionary<string, CommunityGameEntry>(StringComparer.OrdinalIgnoreCase);
+            Action<string, string, string, string[], string[]> add = delegate (string canon, string zh, string en, string[] exes, string[] nicks)
+            {
+                var rule = new CommunityAliasRule {
+                    CanonicalExe = canon,
+                    DisplayName = en,
+                    DisplayNameZh = zh,
+                    DisplayNameEn = en,
+                    Nicknames = nicks
+                };
+                MergeRule(map, rule, exes);
+            };
+            add("ZenlessZoneZero", "绝区零", "Zenless Zone Zero", new[] { "ZenlessZoneZero" }, new[] { "ZZZ", "绝区0", "絕區零", "绝区灵" });
+            add("wuwa", "鸣潮", "Wuthering Waves", null, new[] { "Wuthering Waves", "WutheringWaves", "Wuthering Waves Game", "WuWa", "鳴潮", "鸣朝", "库洛鸣潮" });
+            add("b1-Win64-Shipping", "黑神话：悟空", "Black Myth: Wukong", new[] { "b1-Win64-Shipping" }, new[] { "BMW", "Wukong", "黑神话", "黑猴", "黑猴子", "黑悟空", "黑神话悟空" });
+            add("Cyberpunk2077", "赛博朋克 2077", "Cyberpunk 2077", new[] { "Cyberpunk2077" }, new[] { "CP2077", "2077", "赛博朋克", "賽博龐克2077", "赛博朋客2077" });
+            add("wwm", "燕云十六声", "Where Winds Meet", new[] { "yysls", "wwm" }, new[] { "WWM", "YYSLS", "燕云", "燕雲十六聲", "燕云16声", "燕云十六生" });
+            add("HT-Win64-Shipping", "异环", "Neverness to Everness", new[] { "HT-Win64-Shipping" }, new[] { "NTE", "異環", "异幻", "NevernessToEverness" });
+            add("SilverPalaceClient-Win64-Shipping", "白银之城", "Silver Palace", new[] { "SilverPalaceClient-Win64-Shipping" }, new[] { "白銀之城", "白银城", "SilverPalace" });
+            add("Endfield", "明日方舟：终末地", "Arknights: Endfield", new[] { "Endfield" }, new[] { "终末地", "終末地", "方舟终末地" });
+            add("AI-LIMIT", "无限机兵", "AI LIMIT", new[] { "AI-LIMIT" }, new[] { "無限機兵", "无限机冰", "AILimit" });
+            add("GenshinImpact", "原神", "Genshin Impact", new[] { "GenshinImpact", "YuanShen" }, new[] { "Genshin", "YuanShen", "GenshinImpact" });
+            add("StarRail", "崩坏：星穹铁道", "Honkai: Star Rail", new[] { "StarRail", "HonkaiStarRail" }, new[] { "HSR", "星铁", "崩铁", "星穹铁道" });
+            add("SB-Win64-Shipping", "剑星", "Stellar Blade", new[] { "SB-Win64-Shipping" }, new[] { "劍星", "星刃", "StellarBlade" });
+            add("PBZ", "影之刃零", "Phantom Blade Zero", new[] { "PBZ", "PBZ-Win64-Shipping" }, new[] { "PB0", "影之刃0", "影之刃", "PhantomBladeZero" });
+            add("DevilMayCry5", "鬼泣 5", "Devil May Cry 5", new[] { "DevilMayCry5" }, new[] { "DMC5", "DMC 5", "鬼泣5", "惡魔獵人5" });
+            add("eldenring", "艾尔登法环", "ELDEN RING", new[] { "eldenring" }, new[] { "法环", "老头环", "艾爾登法環", "老頭環", "艾尔登" });
+            add("RDR2", "荒野大镖客：救赎 2", "Red Dead Redemption 2", new[] { "RDR2" }, new[] { "大表哥2", "大表哥", "荒野大镖客2", "碧血狂殺2" });
+            add("witcher3", "巫师 3：狂猎", "The Witcher 3: Wild Hunt", new[] { "witcher3" }, new[] { "TW3", "巫师3", "巫師3", "狂猎", "The Witcher 3", "Witcher 3" });
+            add("MonsterHunterWilds", "怪物猎人：荒野", "Monster Hunter Wilds", new[] { "MonsterHunterWilds" }, new[] { "MHWilds", "MHWS", "怪猎荒野", "怪物猎人荒野" });
+            add("bg3", "博德之门 3", "Baldur's Gate 3", new[] { "bg3", "bg3_dx11" }, new[] { "BG3", "博德3", "柏德之門3", "博得之门3", "博德之门3" });
+            add("ForzaHorizon5", "极限竞速：地平线 5", "Forza Horizon 5", new[] { "ForzaHorizon5" }, new[] { "FH5", "地平线5" });
+            add("ForzaHorizon6", "极限竞速：地平线 6", "Forza Horizon 6", new[] { "ForzaHorizon6", "ForzaHorizon6_loader" }, new[] { "FH6", "地平线6" });
+            add("CrimsonDesert", "红色沙漠", "Crimson Desert", new[] { "CrimsonDesert" }, new[] { "紅色沙漠", "红沙" });
+            add("FallenDoll-Win64-Shipping", "堕落玩偶", "Fallen Doll", new[] { "FallenDoll-Win64-Shipping", "FallenDoll", "FallenDollLauncher" }, new[] { "墮落玩偶", "堕落人偶", "Operation Lovecraft" });
+            return new CommunityGameCatalog(new List<CommunityGameEntry>(map.Values));
+        }
+
+        static void AddUniqueTerm(List<string> list, string raw)
+        {
+            var text = CommunityPresetClient.DisplayText(raw, 120);
+            if (text.Length == 0) return;
+            for (int i = 0; i < list.Count; i++)
+                if (string.Equals(list[i], text, StringComparison.OrdinalIgnoreCase)) return;
+            list.Add(text);
+        }
+
+        static void MergeRule(Dictionary<string, CommunityGameEntry> map, CommunityAliasRule rule, string[] exeKeys)
+        {
+            if (rule == null) return;
+            var canon = CommunityPresetClient.DisplayText(rule.CanonicalExe, 80);
+            if (canon.Length == 0 && exeKeys != null && exeKeys.Length > 0)
+                canon = CommunityPresetClient.DisplayText(exeKeys[0], 80);
+            if (canon.Length == 0) return;
+
+            CommunityGameEntry entry;
+            if (!map.TryGetValue(canon, out entry))
+            {
+                entry = new CommunityGameEntry { CanonicalExe = canon };
+                map[canon] = entry;
+            }
+            var dn = CommunityPresetClient.DisplayText(rule.DisplayName, 120);
+            var dz = CommunityPresetClient.DisplayText(rule.DisplayNameZh, 120);
+            var de = CommunityPresetClient.DisplayText(rule.DisplayNameEn, 120);
+            if (entry.DisplayName == null && dn.Length != 0) entry.DisplayName = dn;
+            if (entry.DisplayNameZh == null && dz.Length != 0) entry.DisplayNameZh = dz;
+            if (entry.DisplayNameEn == null && de.Length != 0) entry.DisplayNameEn = de;
+            if (exeKeys != null)
+            {
+                for (int i = 0; i < exeKeys.Length; i++)
+                {
+                    var exe = MochizukiShareCode.NormalizeGameTag(exeKeys[i]);
+                    if (exe.Length != 0 && !CommunityPresetClient.IsGenericExeTag(exe))
+                        entry.Exes.Add(exe);
+                }
+            }
+            string[] canonicals = { dn, dz, de };
+            for (int i = 0; i < canonicals.Length; i++)
+            {
+                if (canonicals[i].Length == 0) continue;
+                var nk = CommunityPresetClient.NormalizeNameKey(canonicals[i]);
+                if (nk.Length >= 2) entry.CanonicalKeys.Add(nk);
+                AddUniqueTerm(entry.CanonicalTerms, canonicals[i]);
+            }
+            if (rule.Nicknames != null)
+                for (int i = 0; i < rule.Nicknames.Length; i++) AddUniqueTerm(entry.NicknameTerms, rule.Nicknames[i]);
+            if (rule.Names != null)
+                for (int i = 0; i < rule.Names.Length; i++) AddUniqueTerm(entry.NicknameTerms, rule.Names[i]);
+        }
+
+        internal static CommunityGameCatalog FromDocument(CommunityAliasDocument doc)
+        {
+            if (doc == null || doc.Schema != 1)
+                throw new InvalidDataException("The game aliases catalog uses an unsupported format.");
+            var map = new Dictionary<string, CommunityGameEntry>(StringComparer.OrdinalIgnoreCase);
+            if (doc.Aliases != null)
+            {
+                foreach (var pair in doc.Aliases)
+                {
+                    if (string.IsNullOrWhiteSpace(pair.Key) || pair.Value == null) continue;
+                    var rule = pair.Value;
+                    if (string.IsNullOrWhiteSpace(rule.CanonicalExe)) rule.CanonicalExe = pair.Key;
+                    MergeRule(map, rule, new[] { pair.Key });
+                }
+            }
+            if (doc.NameAliases != null)
+            {
+                for (int i = 0; i < doc.NameAliases.Length; i++)
+                    MergeRule(map, doc.NameAliases[i], null);
+            }
+            if (map.Count == 0)
+                throw new InvalidDataException("The game aliases catalog contains no usable entries.");
+            return new CommunityGameCatalog(new List<CommunityGameEntry>(map.Values));
+        }
+
+        internal CommunityGameEntry FindByExe(string exeTag)
+        {
+            var norm = MochizukiShareCode.NormalizeGameTag(exeTag);
+            if (norm.Length == 0 || CommunityPresetClient.IsGenericExeTag(norm)) return null;
+            CommunityGameEntry entry;
+            return _byExe.TryGetValue(norm, out entry) ? entry : null;
+        }
+
+        static bool IsCjkChar(char ch)
+        {
+            return (ch >= '\u4E00' && ch <= '\u9FFF') ||
+                   (ch >= '\u3400' && ch <= '\u4DBF') ||
+                   (ch >= '\uF900' && ch <= '\uFAFF');
+        }
+
+        static int CountCjk(string s)
+        {
+            int count = 0;
+            for (int i = 0; i < s.Length; i++)
+                if (IsCjkChar(s[i])) count++;
+            return count;
+        }
+
+        static bool IsNumericPair(char a, char b)
+        {
+            if (char.IsDigit(a) || char.IsDigit(b)) return true;
+            return CjkNumerals.IndexOf(a) >= 0 && CjkNumerals.IndexOf(b) >= 0;
+        }
+
+        static bool IsWithinOneEdit(string a, string b)
+        {
+            int la = a.Length, lb = b.Length;
+            if (la == lb)
+            {
+                int diff = -1;
+                for (int i = 0; i < la; i++)
+                {
+                    if (a[i] != b[i])
+                    {
+                        if (diff >= 0 || IsNumericPair(a[i], b[i])) return false;
+                        diff = i;
+                    }
+                }
+                return diff >= 0;
+            }
+            if (Math.Abs(la - lb) != 1) return false;
+            string s = la < lb ? a : b;
+            string l = la < lb ? b : a;
+            int si = 0, li = 0;
+            bool skipped = false;
+            while (si < s.Length && li < l.Length)
+            {
+                if (s[si] == l[li]) { si++; li++; continue; }
+                if (skipped || char.IsDigit(l[li])) return false;
+                skipped = true;
+                li++;
+            }
+            if (!skipped && li < l.Length && char.IsDigit(l[li])) return false;
+            return true;
+        }
+
+        static int ScoreTerm(string rawLower, string normInput, string term, bool isNickname)
+        {
+            var termNorm = CommunityPresetClient.NormalizeNameKey(term);
+            if (termNorm.Length < 2) return 0;
+            if (isNickname && normInput == termNorm)
+                return 1000 + termNorm.Length;
+
+            int best = 0;
+            var termLower = term.ToLowerInvariant();
+            if (AsciiWordTermRegex.IsMatch(termLower))
+            {
+                var pattern = @"(?<![a-z0-9])" + Regex.Escape(termLower) + @"(?![a-z0-9])";
+                if (Regex.IsMatch(rawLower, pattern, RegexOptions.CultureInvariant))
+                {
+                    int score = 700 + termNorm.Length * 10;
+                    if (score > best) best = score;
+                }
+            }
+            int cjkCount = CountCjk(termNorm);
+            if ((cjkCount >= 2 || termNorm.Length >= 5) && normInput.IndexOf(termNorm, StringComparison.Ordinal) >= 0)
+            {
+                int score = 500 + termNorm.Length * 10;
+                if (score > best) best = score;
+            }
+            bool typoEligible = (cjkCount >= 3 && normInput.Length >= 3) ||
+                                (cjkCount == 0 && termNorm.Length >= 5 && normInput.Length >= 4);
+            if (typoEligible && Math.Abs(normInput.Length - termNorm.Length) <= 1 && IsWithinOneEdit(normInput, termNorm))
+            {
+                int score = 300 + termNorm.Length * 10;
+                if (score > best) best = score;
+            }
+            return best;
+        }
+
+        internal CommunityGameMatch Match(string input, string exeTag)
+        {
+            var raw = CommunityPresetClient.DisplayText(input, 120);
+            var normInput = CommunityPresetClient.NormalizeNameKey(raw);
+            if (normInput.Length == 0) return CommunityGameMatch.None;
+            var normExe = MochizukiShareCode.NormalizeGameTag(exeTag);
+
+            // 1. Exact canonical match (no confirmation prompt needed)
+            CommunityGameEntry exact = null;
+            bool exactExeMatch = false;
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                var entry = _entries[i];
+                if (!entry.CanonicalKeys.Contains(normInput)) continue;
+                bool exeHit = normExe.Length != 0 && entry.Exes.Contains(normExe);
+                if (exact == null || (exeHit && !exactExeMatch))
+                {
+                    exact = entry;
+                    exactExeMatch = exeHit;
+                }
+            }
+            if (exact != null)
+                return new CommunityGameMatch { Kind = CommunityGameMatchKind.Exact, Entry = exact };
+
+            // 2. Fuzzy / regex / nickname / typo match
+            var rawLower = raw.ToLowerInvariant();
+            CommunityGameEntry bestEntry = null;
+            int bestScore = 0;
+            bool bestExeMatch = false;
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                var entry = _entries[i];
+                int score = 0;
+                for (int j = 0; j < entry.CanonicalTerms.Count; j++)
+                {
+                    int s = ScoreTerm(rawLower, normInput, entry.CanonicalTerms[j], false);
+                    if (s > score) score = s;
+                }
+                for (int j = 0; j < entry.NicknameTerms.Count; j++)
+                {
+                    int s = ScoreTerm(rawLower, normInput, entry.NicknameTerms[j], true);
+                    if (s > score) score = s;
+                }
+                if (score <= 0) continue;
+                bool exeHit = normExe.Length != 0 && entry.Exes.Contains(normExe);
+                if (bestEntry == null || score > bestScore || (score == bestScore && exeHit && !bestExeMatch))
+                {
+                    bestEntry = entry;
+                    bestScore = score;
+                    bestExeMatch = exeHit;
+                }
+            }
+            if (bestEntry != null)
+                return new CommunityGameMatch { Kind = CommunityGameMatchKind.Fuzzy, Entry = bestEntry };
+            return CommunityGameMatch.None;
+        }
+    }
+
     internal sealed class CommunityPresetServiceException : IOException
     {
         public HttpStatusCode StatusCode { get; private set; }
@@ -295,6 +655,24 @@ namespace OptScalerNR.Launcher
             return CommunityTagCatalog.Default;
         }
 
+        internal async Task<CommunityGameCatalog> LoadAliasesAsync(CancellationToken cancellationToken)
+        {
+            var uri = CommunityPresetManifest.HttpsUrl(_manifest.AliasesUrl, false);
+            if (uri != null)
+            {
+                try
+                {
+                    var doc = await SendAsync<CommunityAliasDocument>(uri, null, cancellationToken).ConfigureAwait(false);
+                    return CommunityGameCatalog.FromDocument(doc);
+                }
+                catch (Exception ex)
+                {
+                    if (!IsRequestFailure(ex)) throw;
+                }
+            }
+            return CommunityGameCatalog.Default;
+        }
+
         internal Task<string> PublishAsync(string game, string gameName, string code,
             CommunityPresetHardware hardware, string[] tags, CommunityPresetVersions versions, CancellationToken cancellationToken)
         {
@@ -402,6 +780,12 @@ namespace OptScalerNR.Launcher
             "nvremixbridge"
         };
 
+        static string StripExeSuffix(string value)
+        {
+            var text = (value ?? "").Trim();
+            return text.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? text.Substring(0, text.Length - 4) : text;
+        }
+
         internal static bool IsGenericExeTag(string tag)
         {
             var norm = MochizukiShareCode.NormalizeGameTag(tag);
@@ -422,10 +806,11 @@ namespace OptScalerNR.Launcher
         {
             var text = DisplayText(candidate, 120);
             if (text.Length == 0) return false;
-            var normTag = MochizukiShareCode.NormalizeGameTag(gameTag);
+            var normTag = StripExeSuffix(MochizukiShareCode.NormalizeGameTag(gameTag));
             if (!string.IsNullOrEmpty(normTag) && string.Equals(text, normTag, StringComparison.OrdinalIgnoreCase))
                 return false;
-            if (IsGenericExeTag(text)) return false;
+            var stripped = StripExeSuffix(text);
+            if (stripped.Length > 0 && GenericExeTags.Contains(stripped)) return false;
             if (GamePaths.IsGenericSubdirName(text)) return false;
             return true;
         }
@@ -464,8 +849,43 @@ namespace OptScalerNR.Launcher
             CommunityPreset preset, GameInfo selectedGame, string gameTag, string detectedCategory, string resolvedGameName)
         {
             if (preset == null || string.IsNullOrEmpty(gameTag)) return false;
-            if (!string.IsNullOrEmpty(detectedCategory) && MatchesGameTag(preset.Game, detectedCategory))
-                return true;
+            if (string.Equals(preset.Game, "unclassified", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!string.IsNullOrEmpty(detectedCategory))
+            {
+                if (MatchesGameTag(preset.Game, detectedCategory))
+                    return true;
+                var cat = BuiltInAsiPresets.FindCategory(detectedCategory);
+                if (cat != null)
+                {
+                    var keyEn = NormalizeNameKey(cat.LabelEn);
+                    var keyZh = NormalizeNameKey(cat.LabelZh);
+                    string[] presetNames = { preset.GameName, preset.GameNameEn, preset.GameNameZh, preset.Game };
+                    for (int i = 0; i < presetNames.Length; i++)
+                    {
+                        var pk = NormalizeNameKey(presetNames[i]);
+                        if (pk.Length < 2) continue;
+                        if ((keyEn.Length >= 2 && pk == keyEn) || (keyZh.Length >= 2 && pk == keyZh))
+                            return true;
+                    }
+                }
+                var presetExe = IsGenericExeTag(preset.Exe) ? "" : preset.Exe;
+                if (presetExe.Length > 0)
+                {
+                    var presetExeCat = BuiltInAsiPresets.DetectCategory("", presetExe, "", "");
+                    if (string.Equals(presetExeCat, detectedCategory, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                string[] titleCandidates = { preset.GameName, preset.GameNameEn, preset.GameNameZh };
+                for (int i = 0; i < titleCandidates.Length; i++)
+                {
+                    var title = DisplayText(titleCandidates[i], 120);
+                    if (title.Length == 0) continue;
+                    var presetTitleCat = BuiltInAsiPresets.DetectCategory("", "", "", title);
+                    if (string.Equals(presetTitleCat, detectedCategory, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
             if (!IsGenericExeTag(gameTag))
                 return MatchesGameTag(preset.Exe, gameTag) || MatchesGameTag(preset.Game, gameTag);
             if (IsUsableCustomGameName(resolvedGameName, gameTag))
@@ -480,9 +900,7 @@ namespace OptScalerNR.Launcher
                         return true;
                 }
             }
-            bool unclassified = string.IsNullOrWhiteSpace(preset.Game) ||
-                                MatchesGameTag(preset.Game, preset.Exe);
-            return unclassified && MatchesGameTag(preset.Exe, gameTag);
+            return false;
         }
 
         static DateTimeOffset ParseDate(string value)

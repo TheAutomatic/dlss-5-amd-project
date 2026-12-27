@@ -5,139 +5,162 @@
       "canonicalExe": "ZenlessZoneZero",
       "displayName": "Zenless Zone Zero",
       "displayNameZh": "绝区零",
-      "displayNameEn": "Zenless Zone Zero"
+      "displayNameEn": "Zenless Zone Zero",
+      "nicknames": ["ZZZ", "绝区0", "絕區零", "绝区灵"]
     },
     "SB-Win64-Shipping": {
       "canonicalExe": "SB-Win64-Shipping",
       "displayName": "Stellar Blade",
       "displayNameZh": "剑星",
-      "displayNameEn": "Stellar Blade"
+      "displayNameEn": "Stellar Blade",
+      "nicknames": ["劍星", "星刃", "StellarBlade"]
     },
     "PBZ": {
       "canonicalExe": "PBZ",
       "displayName": "Phantom Blade Zero",
       "displayNameZh": "影之刃零",
-      "displayNameEn": "Phantom Blade Zero"
+      "displayNameEn": "Phantom Blade Zero",
+      "nicknames": ["PB0", "影之刃0", "影之刃", "PhantomBladeZero"]
     },
     "PBZ-Win64-Shipping": {
       "canonicalExe": "PBZ",
       "displayName": "Phantom Blade Zero",
       "displayNameZh": "影之刃零",
-      "displayNameEn": "Phantom Blade Zero"
+      "displayNameEn": "Phantom Blade Zero",
+      "nicknames": ["PB0", "影之刃0", "影之刃", "PhantomBladeZero"]
     },
     "DevilMayCry5": {
       "canonicalExe": "DevilMayCry5",
       "displayName": "Devil May Cry 5",
       "displayNameZh": "鬼泣 5",
-      "displayNameEn": "Devil May Cry 5"
+      "displayNameEn": "Devil May Cry 5",
+      "nicknames": ["DMC5", "DMC 5", "鬼泣5", "惡魔獵人5", "恶魔猎人5"]
     },
     "SWGR-Win64-Shipping": {
       "canonicalExe": "SWGR-Win64-Shipping",
       "displayName": "STAR WARS: Galactic Racer",
       "displayNameZh": "星球大战：银河赛车手",
-      "displayNameEn": "STAR WARS: Galactic Racer"
+      "displayNameEn": "STAR WARS: Galactic Racer",
+      "nicknames": ["SWGR", "星战银河赛车手", "银河赛车手"]
     },
     "CrimsonDesert": {
       "canonicalExe": "CrimsonDesert",
       "displayName": "Crimson Desert",
       "displayNameZh": "红色沙漠",
-      "displayNameEn": "Crimson Desert"
+      "displayNameEn": "Crimson Desert",
+      "nicknames": ["紅色沙漠", "红沙"]
     },
     "Cyberpunk2077": {
       "canonicalExe": "Cyberpunk2077",
       "displayName": "Cyberpunk 2077",
       "displayNameZh": "赛博朋克 2077",
-      "displayNameEn": "Cyberpunk 2077"
+      "displayNameEn": "Cyberpunk 2077",
+      "nicknames": ["CP2077", "2077", "赛博朋克", "賽博龐克2077", "电驭叛客2077", "電馭叛客2077", "赛博朋客2077"]
     },
     "HT-Win64-Shipping": {
       "canonicalExe": "HT-Win64-Shipping",
       "displayName": "Neverness to Everness",
       "displayNameZh": "异环",
-      "displayNameEn": "Neverness to Everness"
+      "displayNameEn": "Neverness to Everness",
+      "nicknames": ["NTE", "異環", "异幻", "NevernessToEverness"]
     },
     "ForzaHorizon6": {
       "canonicalExe": "ForzaHorizon6",
       "displayName": "Forza Horizon 6",
       "displayNameZh": "极限竞速：地平线 6",
-      "displayNameEn": "Forza Horizon 6"
+      "displayNameEn": "Forza Horizon 6",
+      "nicknames": ["FH6", "地平线6", "極限競速地平線6"]
     },
     "ForzaHorizon6_loader": {
       "canonicalExe": "ForzaHorizon6",
       "displayName": "Forza Horizon 6",
       "displayNameZh": "极限竞速：地平线 6",
-      "displayNameEn": "Forza Horizon 6"
+      "displayNameEn": "Forza Horizon 6",
+      "nicknames": ["FH6", "地平线6", "極限競速地平線6"]
     },
     "ForzaHorizon5": {
       "canonicalExe": "ForzaHorizon5",
       "displayName": "Forza Horizon 5",
       "displayNameZh": "极限竞速：地平线 5",
-      "displayNameEn": "Forza Horizon 5"
+      "displayNameEn": "Forza Horizon 5",
+      "nicknames": ["FH5", "地平线5", "極限競速地平線5"]
     },
     "yysls": {
       "canonicalExe": "wwm",
       "displayName": "Where Winds Meet",
       "displayNameZh": "燕云十六声",
-      "displayNameEn": "Where Winds Meet"
+      "displayNameEn": "Where Winds Meet",
+      "nicknames": ["WWM", "YYSLS", "燕云", "燕雲十六聲", "燕云16声", "燕云十六生"]
     },
     "wwm": {
       "canonicalExe": "wwm",
       "displayName": "Where Winds Meet",
       "displayNameZh": "燕云十六声",
-      "displayNameEn": "Where Winds Meet"
+      "displayNameEn": "Where Winds Meet",
+      "nicknames": ["WWM", "YYSLS", "燕云", "燕雲十六聲", "燕云16声", "燕云十六生"]
     },
     "FallenDoll-Win64-Shipping": {
       "canonicalExe": "FallenDoll-Win64-Shipping",
       "displayName": "Fallen Doll",
       "displayNameZh": "堕落玩偶",
-      "displayNameEn": "Fallen Doll"
+      "displayNameEn": "Fallen Doll",
+      "nicknames": ["墮落玩偶", "堕落人偶", "Operation Lovecraft"]
     },
     "FallenDoll": {
       "canonicalExe": "FallenDoll-Win64-Shipping",
       "displayName": "Fallen Doll",
       "displayNameZh": "堕落玩偶",
-      "displayNameEn": "Fallen Doll"
+      "displayNameEn": "Fallen Doll",
+      "nicknames": ["墮落玩偶", "堕落人偶", "Operation Lovecraft"]
     },
     "FallenDollLauncher": {
       "canonicalExe": "FallenDoll-Win64-Shipping",
       "displayName": "Fallen Doll",
       "displayNameZh": "堕落玩偶",
-      "displayNameEn": "Fallen Doll"
+      "displayNameEn": "Fallen Doll",
+      "nicknames": ["墮落玩偶", "堕落人偶", "Operation Lovecraft"]
     },
     "witcher3": {
       "canonicalExe": "witcher3",
       "displayName": "The Witcher 3: Wild Hunt",
       "displayNameZh": "巫师 3：狂猎",
-      "displayNameEn": "The Witcher 3: Wild Hunt"
+      "displayNameEn": "The Witcher 3: Wild Hunt",
+      "nicknames": ["TW3", "巫师3", "巫師3", "狂猎", "The Witcher 3", "Witcher 3"]
     },
     "b1-Win64-Shipping": {
       "canonicalExe": "b1-Win64-Shipping",
       "displayName": "Black Myth: Wukong",
       "displayNameZh": "黑神话：悟空",
-      "displayNameEn": "Black Myth: Wukong"
+      "displayNameEn": "Black Myth: Wukong",
+      "nicknames": ["BMW", "Wukong", "黑神话", "黑神話悟空", "黑猴", "黑猴子", "黑悟空", "黑神话悟空"]
     },
     "AlanWake2": {
       "canonicalExe": "AlanWake2",
       "displayName": "Alan Wake 2",
       "displayNameZh": "心灵杀手 2",
-      "displayNameEn": "Alan Wake 2"
+      "displayNameEn": "Alan Wake 2",
+      "nicknames": ["AW2", "心灵杀手2", "心靈殺手2"]
     },
     "RDR2": {
       "canonicalExe": "RDR2",
       "displayName": "Red Dead Redemption 2",
       "displayNameZh": "荒野大镖客：救赎 2",
-      "displayNameEn": "Red Dead Redemption 2"
+      "displayNameEn": "Red Dead Redemption 2",
+      "nicknames": ["大表哥2", "大表哥", "荒野大镖客2", "碧血狂殺2", "碧血狂杀2"]
     },
     "eldenring": {
       "canonicalExe": "eldenring",
       "displayName": "ELDEN RING",
       "displayNameZh": "艾尔登法环",
-      "displayNameEn": "ELDEN RING"
+      "displayNameEn": "ELDEN RING",
+      "nicknames": ["法环", "老头环", "艾爾登法環", "老頭環", "艾尔登"]
     },
     "MonsterHunterWilds": {
       "canonicalExe": "MonsterHunterWilds",
       "displayName": "Monster Hunter Wilds",
       "displayNameZh": "怪物猎人：荒野",
-      "displayNameEn": "Monster Hunter Wilds"
+      "displayNameEn": "Monster Hunter Wilds",
+      "nicknames": ["MHWilds", "MHWS", "怪猎荒野", "怪物猎人荒野", "魔物獵人荒野"]
     },
     "Starfield": {
       "canonicalExe": "Starfield",
@@ -149,91 +172,106 @@
       "canonicalExe": "re4",
       "displayName": "Resident Evil 4",
       "displayNameZh": "生化危机 4 重制版",
-      "displayNameEn": "Resident Evil 4"
+      "displayNameEn": "Resident Evil 4",
+      "nicknames": ["RE4", "RE4R", "生化4", "生化危机4", "生化危机4重制版", "惡靈古堡4", "恶灵古堡4"]
     },
     "re2": {
       "canonicalExe": "re2",
       "displayName": "Resident Evil 2",
       "displayNameZh": "生化危机 2 重制版",
-      "displayNameEn": "Resident Evil 2"
+      "displayNameEn": "Resident Evil 2",
+      "nicknames": ["RE2", "RE2R", "生化2", "生化危机2", "生化危机2重制版", "惡靈古堡2", "恶灵古堡2"]
     },
     "re3": {
       "canonicalExe": "re3",
       "displayName": "Resident Evil 3",
       "displayNameZh": "生化危机 3 重制版",
-      "displayNameEn": "Resident Evil 3"
+      "displayNameEn": "Resident Evil 3",
+      "nicknames": ["RE3", "RE3R", "生化3", "生化危机3", "生化危机3重制版", "惡靈古堡3", "恶灵古堡3"]
     },
     "re8": {
       "canonicalExe": "re8",
       "displayName": "Resident Evil Village",
       "displayNameZh": "生化危机 8：村庄",
-      "displayNameEn": "Resident Evil Village"
+      "displayNameEn": "Resident Evil Village",
+      "nicknames": ["RE8", "生化8", "生化危机8", "生化危机村庄", "惡靈古堡8", "恶灵古堡8"]
     },
     "SHProto-Win64-Shipping": {
       "canonicalExe": "SHProto-Win64-Shipping",
       "displayName": "SILENT HILL 2",
       "displayNameZh": "寂静岭 2 重制版",
-      "displayNameEn": "SILENT HILL 2"
+      "displayNameEn": "SILENT HILL 2",
+      "nicknames": ["SH2", "SH2R", "寂静岭2", "寂靜嶺2", "沉默之丘2", "Silent Hill 2 Remake"]
     },
     "ff7rebirth_": {
       "canonicalExe": "ff7rebirth_",
       "displayName": "FINAL FANTASY VII REBIRTH",
       "displayNameZh": "最终幻想 7：重生",
-      "displayNameEn": "FINAL FANTASY VII REBIRTH"
+      "displayNameEn": "FINAL FANTASY VII REBIRTH",
+      "nicknames": ["FF7RB", "FF7Rebirth", "FF7重生", "最终幻想7重生", "最終幻想7重生"]
     },
     "GoWR": {
       "canonicalExe": "GoWR",
       "displayName": "God of War Ragnarök",
       "displayNameZh": "战神：诸神黄昏",
-      "displayNameEn": "God of War Ragnarök"
+      "displayNameEn": "God of War Ragnarök",
+      "nicknames": ["GOW5", "战神5", "战神诸神黄昏", "戰神諸神黃昏", "God of War Ragnarok"]
     },
     "Spider-Man": {
       "canonicalExe": "Spider-Man",
       "displayName": "Marvel's Spider-Man Remastered",
       "displayNameZh": "漫威蜘蛛侠：重制版",
-      "displayNameEn": "Marvel's Spider-Man Remastered"
+      "displayNameEn": "Marvel's Spider-Man Remastered",
+      "nicknames": ["蜘蛛侠重制版", "漫威蜘蛛侠1", "MSM1"]
     },
     "Spider-Man2": {
       "canonicalExe": "Spider-Man2",
       "displayName": "Marvel's Spider-Man 2",
       "displayNameZh": "漫威蜘蛛侠 2",
-      "displayNameEn": "Marvel's Spider-Man 2"
+      "displayNameEn": "Marvel's Spider-Man 2",
+      "nicknames": ["蜘蛛侠2", "漫威蜘蛛侠2", "MSM2"]
     },
     "HorizonForbiddenWest": {
       "canonicalExe": "HorizonForbiddenWest",
       "displayName": "Horizon Forbidden West",
       "displayNameZh": "地平线：西之绝境",
-      "displayNameEn": "Horizon Forbidden West"
+      "displayNameEn": "Horizon Forbidden West",
+      "nicknames": ["HFW", "西之绝境", "地平线西之绝境", "地平線西域禁地"]
     },
     "GhostOfTsushima": {
       "canonicalExe": "GhostOfTsushima",
       "displayName": "Ghost of Tsushima",
       "displayNameZh": "对马岛之魂",
-      "displayNameEn": "Ghost of Tsushima"
+      "displayNameEn": "Ghost of Tsushima",
+      "nicknames": ["GoT", "对马岛", "對馬戰鬼", "对马战鬼"]
     },
     "bg3": {
       "canonicalExe": "bg3",
       "displayName": "Baldur's Gate 3",
       "displayNameZh": "博德之门 3",
-      "displayNameEn": "Baldur's Gate 3"
+      "displayNameEn": "Baldur's Gate 3",
+      "nicknames": ["BG3", "博德3", "柏德之門3", "博得之门3", "博德之门3"]
     },
     "bg3_dx11": {
       "canonicalExe": "bg3",
       "displayName": "Baldur's Gate 3",
       "displayNameZh": "博德之门 3",
-      "displayNameEn": "Baldur's Gate 3"
+      "displayNameEn": "Baldur's Gate 3",
+      "nicknames": ["BG3", "博德3", "柏德之門3", "博得之门3", "博德之门3"]
     },
     "TheGreatCircle": {
       "canonicalExe": "TheGreatCircle",
       "displayName": "Indiana Jones and the Great Circle",
       "displayNameZh": "夺宝奇兵：古老之圈",
-      "displayNameEn": "Indiana Jones and the Great Circle"
+      "displayNameEn": "Indiana Jones and the Great Circle",
+      "nicknames": ["夺宝奇兵", "古老之圈", "印第安纳琼斯", "Indiana Jones"]
     },
     "DOOMTheDarkAges": {
       "canonicalExe": "DOOMTheDarkAges",
       "displayName": "DOOM: The Dark Ages",
       "displayNameZh": "毁灭战士：黑暗时代",
-      "displayNameEn": "DOOM: The Dark Ages"
+      "displayNameEn": "DOOM: The Dark Ages",
+      "nicknames": ["毁灭战士黑暗时代", "DOOM Dark Ages"]
     },
     "Control_DX12": {
       "canonicalExe": "Control_DX12",
@@ -245,91 +283,281 @@
       "canonicalExe": "MetroExodus",
       "displayName": "Metro Exodus",
       "displayNameZh": "地铁：离去",
-      "displayNameEn": "Metro Exodus"
+      "displayNameEn": "Metro Exodus",
+      "nicknames": ["地铁离去", "地鐵離去", "地铁离乡"]
     },
     "ACShadows": {
       "canonicalExe": "ACShadows",
       "displayName": "Assassin's Creed Shadows",
       "displayNameZh": "刺客信条：影",
-      "displayNameEn": "Assassin's Creed Shadows"
+      "displayNameEn": "Assassin's Creed Shadows",
+      "nicknames": ["刺客信条影", "刺客教條暗影者", "刺客影"]
     },
     "KCD2": {
       "canonicalExe": "KCD2",
       "displayName": "Kingdom Come: Deliverance II",
       "displayNameZh": "天国：拯救 2",
-      "displayNameEn": "Kingdom Come: Deliverance II"
+      "displayNameEn": "Kingdom Come: Deliverance II",
+      "nicknames": ["KCD2", "天国拯救2", "天國降臨救贖2", "Kingdom Come Deliverance 2"]
     },
     "SandFall-Win64-Shipping": {
       "canonicalExe": "SandFall-Win64-Shipping",
       "displayName": "Clair Obscur: Expedition 33",
       "displayNameZh": "光与影：33号远征队",
-      "displayNameEn": "Clair Obscur: Expedition 33"
+      "displayNameEn": "Clair Obscur: Expedition 33",
+      "nicknames": ["33号远征队", "光与影", "远征队33", "33號遠征隊", "Expedition 33", "Clair Obscur"]
     },
     "SandFall-WinGDK-Shipping": {
       "canonicalExe": "SandFall-Win64-Shipping",
       "displayName": "Clair Obscur: Expedition 33",
       "displayNameZh": "光与影：33号远征队",
-      "displayNameEn": "Clair Obscur: Expedition 33"
+      "displayNameEn": "Clair Obscur: Expedition 33",
+      "nicknames": ["33号远征队", "光与影", "远征队33", "33號遠征隊", "Expedition 33", "Clair Obscur"]
     },
     "Expedition33-Win64-Shipping": {
       "canonicalExe": "SandFall-Win64-Shipping",
       "displayName": "Clair Obscur: Expedition 33",
       "displayNameZh": "光与影：33号远征队",
-      "displayNameEn": "Clair Obscur: Expedition 33"
+      "displayNameEn": "Clair Obscur: Expedition 33",
+      "nicknames": ["33号远征队", "光与影", "远征队33", "33號遠征隊", "Expedition 33", "Clair Obscur"]
     },
     "Wuchang-Win64-Shipping": {
       "canonicalExe": "Wuchang-Win64-Shipping",
       "displayName": "WUCHANG: Fallen Feathers",
       "displayNameZh": "明末：渊虚之羽",
-      "displayNameEn": "WUCHANG: Fallen Feathers"
+      "displayNameEn": "WUCHANG: Fallen Feathers",
+      "nicknames": ["明末", "渊虚之羽", "明末渊虚之羽", "明末淵虛之羽", "Wuchang"]
     },
     "DeltaForceClient-Win64-Shipping": {
       "canonicalExe": "DeltaForceClient-Win64-Shipping",
       "displayName": "Delta Force",
       "displayNameZh": "三角洲行动",
-      "displayNameEn": "Delta Force"
+      "displayNameEn": "Delta Force",
+      "nicknames": ["三角洲", "三角洲行動", "DeltaForce"]
     },
     "GenshinImpact": {
       "canonicalExe": "GenshinImpact",
       "displayName": "Genshin Impact",
       "displayNameZh": "原神",
-      "displayNameEn": "Genshin Impact"
+      "displayNameEn": "Genshin Impact",
+      "nicknames": ["Genshin", "YuanShen", "GenshinImpact"]
     },
     "YuanShen": {
       "canonicalExe": "GenshinImpact",
       "displayName": "Genshin Impact",
       "displayNameZh": "原神",
-      "displayNameEn": "Genshin Impact"
+      "displayNameEn": "Genshin Impact",
+      "nicknames": ["Genshin", "YuanShen", "GenshinImpact"]
     },
     "StarRail": {
       "canonicalExe": "StarRail",
       "displayName": "Honkai: Star Rail",
       "displayNameZh": "崩坏：星穹铁道",
-      "displayNameEn": "Honkai: Star Rail"
+      "displayNameEn": "Honkai: Star Rail",
+      "nicknames": ["HSR", "星铁", "崩铁", "星穹铁道", "崩壞星穹鐵道"]
     },
     "HonkaiStarRail": {
       "canonicalExe": "StarRail",
       "displayName": "Honkai: Star Rail",
       "displayNameZh": "崩坏：星穹铁道",
-      "displayNameEn": "Honkai: Star Rail"
+      "displayNameEn": "Honkai: Star Rail",
+      "nicknames": ["HSR", "星铁", "崩铁", "星穹铁道", "崩壞星穹鐵道"]
     },
     "Endfield": {
       "canonicalExe": "Endfield",
       "displayName": "Arknights: Endfield",
       "displayNameZh": "明日方舟：终末地",
-      "displayNameEn": "Arknights: Endfield"
+      "displayNameEn": "Arknights: Endfield",
+      "nicknames": ["终末地", "終末地", "方舟终末地", "明日方舟终末地"]
     },
     "SilverPalaceClient-Win64-Shipping": {
       "canonicalExe": "SilverPalaceClient-Win64-Shipping",
       "displayName": "Silver Palace",
       "displayNameZh": "白银之城",
-      "displayNameEn": "Silver Palace"
+      "displayNameEn": "Silver Palace",
+      "nicknames": ["白銀之城", "白银城", "SilverPalace"]
     },
     "AI-LIMIT": {
       "canonicalExe": "AI-LIMIT",
       "displayName": "AI LIMIT",
       "displayNameZh": "无限机兵",
-      "displayNameEn": "AI LIMIT"
+      "displayNameEn": "AI LIMIT",
+      "nicknames": ["無限機兵", "无限机冰", "AILimit"]
+    },
+    "X6Game-Win64-Shipping": {
+      "canonicalExe": "X6Game-Win64-Shipping",
+      "displayName": "Infinity Nikki",
+      "displayNameZh": "无限暖暖",
+      "displayNameEn": "Infinity Nikki",
+      "nicknames": ["無限暖暖", "暖暖", "InfinityNikki"]
+    },
+    "Marvel-Win64-Shipping": {
+      "canonicalExe": "Marvel-Win64-Shipping",
+      "displayName": "Marvel Rivals",
+      "displayNameZh": "漫威争锋",
+      "displayNameEn": "Marvel Rivals",
+      "nicknames": ["漫威爭鋒", "MarvelRivals"]
+    },
+    "MonsterHunterWorld": {
+      "canonicalExe": "MonsterHunterWorld",
+      "displayName": "Monster Hunter: World",
+      "displayNameZh": "怪物猎人：世界",
+      "displayNameEn": "Monster Hunter: World",
+      "nicknames": ["MHW", "MHWorld", "怪猎世界", "怪物猎人世界", "魔物獵人世界"]
+    },
+    "MonsterHunterRise": {
+      "canonicalExe": "MonsterHunterRise",
+      "displayName": "Monster Hunter Rise",
+      "displayNameZh": "怪物猎人：崛起",
+      "displayNameEn": "Monster Hunter Rise",
+      "nicknames": ["MHR", "MHRise", "怪猎崛起", "怪物猎人崛起", "魔物獵人崛起"]
+    },
+    "Warhammer 40000 Space Marine 2 - Retail": {
+      "canonicalExe": "Warhammer 40000 Space Marine 2 - Retail",
+      "displayName": "Warhammer 40,000: Space Marine 2",
+      "displayNameZh": "战锤 40K：星际战士 2",
+      "displayNameEn": "Warhammer 40,000: Space Marine 2",
+      "nicknames": ["SM2", "星际战士2", "战锤40K星际战士2", "Space Marine 2"]
+    },
+    "HogwartsLegacy": {
+      "canonicalExe": "HogwartsLegacy",
+      "displayName": "Hogwarts Legacy",
+      "displayNameZh": "霍格沃茨之遗",
+      "displayNameEn": "Hogwarts Legacy",
+      "nicknames": ["霍格華茲的傳承", "霍格沃兹之遗", "霍格沃茨"]
+    },
+    "DD2": {
+      "canonicalExe": "DD2",
+      "displayName": "Dragon's Dogma 2",
+      "displayNameZh": "龙之信条 2",
+      "displayNameEn": "Dragon's Dogma 2",
+      "nicknames": ["龍族教義2", "龙信2", "Dragons Dogma 2"]
+    },
+    "Stalker2-Win64-Shipping": {
+      "canonicalExe": "Stalker2-Win64-Shipping",
+      "displayName": "S.T.A.L.K.E.R. 2: Heart of Chornobyl",
+      "displayNameZh": "潜行者 2：切尔诺贝利之心",
+      "displayNameEn": "S.T.A.L.K.E.R. 2: Heart of Chornobyl",
+      "nicknames": ["Stalker 2", "STALKER2", "潜行者2", "浩劫殺陣2"]
+    },
+    "tlou-i": {
+      "canonicalExe": "tlou-i",
+      "displayName": "The Last of Us Part I",
+      "displayNameZh": "最后生还者 第一部",
+      "displayNameEn": "The Last of Us Part I",
+      "nicknames": ["TLOU1", "TLOU", "最后生还者1", "美國末日1", "美国末日1", "最后生还者第一部"]
+    },
+    "tlou-ii": {
+      "canonicalExe": "tlou-ii",
+      "displayName": "The Last of Us Part II Remastered",
+      "displayNameZh": "最后生还者 第二部 重制版",
+      "displayNameEn": "The Last of Us Part II Remastered",
+      "nicknames": ["TLOU2", "最后生还者2", "美國末日2", "美国末日2", "最后生还者第二部"]
+    },
+    "sekiro": {
+      "canonicalExe": "sekiro",
+      "displayName": "Sekiro: Shadows Die Twice",
+      "displayNameZh": "只狼：影逝二度",
+      "displayNameEn": "Sekiro: Shadows Die Twice",
+      "nicknames": ["只狼", "隻狼", "Sekiro"]
+    },
+    "NarakaBladepoint": {
+      "canonicalExe": "NarakaBladepoint",
+      "displayName": "NARAKA: BLADEPOINT",
+      "displayNameZh": "永劫无间",
+      "displayNameEn": "NARAKA: BLADEPOINT",
+      "nicknames": ["永劫", "永劫無間", "Naraka"]
+    },
+    "Palworld-Win64-Shipping": {
+      "canonicalExe": "Palworld-Win64-Shipping",
+      "displayName": "Palworld",
+      "displayNameZh": "幻兽帕鲁",
+      "displayNameEn": "Palworld",
+      "nicknames": ["幻獸帕魯", "帕鲁"]
+    },
+    "helldivers2": {
+      "canonicalExe": "helldivers2",
+      "displayName": "HELLDIVERS 2",
+      "displayNameZh": "绝地潜兵 2",
+      "displayNameEn": "HELLDIVERS 2",
+      "nicknames": ["HD2", "絕地戰兵2", "地狱潜兵2", "地狱潜者2", "绝地潜兵2"]
+    },
+    "DyingLightGame_x64_rwdi": {
+      "canonicalExe": "DyingLightGame_x64_rwdi",
+      "displayName": "Dying Light 2 Stay Human",
+      "displayNameZh": "消逝的光芒 2",
+      "displayNameEn": "Dying Light 2 Stay Human",
+      "nicknames": ["DL2", "消光2", "消逝的光芒2", "垂死之光2"]
+    },
+    "ds": {
+      "canonicalExe": "DeathStranding",
+      "displayName": "Death Stranding",
+      "displayNameZh": "死亡搁浅",
+      "displayNameEn": "Death Stranding",
+      "nicknames": ["死亡擱淺", "DeathStranding"]
+    },
+    "DeathStranding": {
+      "canonicalExe": "DeathStranding",
+      "displayName": "Death Stranding",
+      "displayNameZh": "死亡搁浅",
+      "displayNameEn": "Death Stranding",
+      "nicknames": ["死亡擱淺", "DeathStranding"]
+    },
+    "ff7remake_": {
+      "canonicalExe": "ff7remake_",
+      "displayName": "FINAL FANTASY VII REMAKE",
+      "displayNameZh": "最终幻想 7：重制版",
+      "displayNameEn": "FINAL FANTASY VII REMAKE",
+      "nicknames": ["FF7RE", "FF7Remake", "FF7重制版", "最终幻想7重制版", "最終幻想7重製版"]
+    },
+    "ffxvi": {
+      "canonicalExe": "ffxvi",
+      "displayName": "FINAL FANTASY XVI",
+      "displayNameZh": "最终幻想 16",
+      "displayNameEn": "FINAL FANTASY XVI",
+      "nicknames": ["FF16", "FFXVI", "最终幻想16", "最終幻想16"]
+    },
+    "GoW": {
+      "canonicalExe": "GoW",
+      "displayName": "God of War",
+      "displayNameZh": "战神 4",
+      "displayNameEn": "God of War",
+      "nicknames": ["GOW4", "战神4", "戰神4"]
+    },
+    "HorizonZeroDawn": {
+      "canonicalExe": "HorizonZeroDawn",
+      "displayName": "Horizon Zero Dawn",
+      "displayNameZh": "地平线：零之曙光",
+      "displayNameEn": "Horizon Zero Dawn",
+      "nicknames": ["HZD", "零之曙光", "地平线零之曙光", "地平線期待黎明"]
+    },
+    "DarkSoulsIII": {
+      "canonicalExe": "DarkSoulsIII",
+      "displayName": "DARK SOULS III",
+      "displayNameZh": "黑暗之魂 3",
+      "displayNameEn": "DARK SOULS III",
+      "nicknames": ["DS3", "黑魂3", "黑暗靈魂3", "黑暗之魂3"]
+    },
+    "ArmoredCore6": {
+      "canonicalExe": "ArmoredCore6",
+      "displayName": "ARMORED CORE VI FIRES OF RUBICON",
+      "displayNameZh": "装甲核心 6",
+      "displayNameEn": "ARMORED CORE VI FIRES OF RUBICON",
+      "nicknames": ["AC6", "裝甲核心6", "装甲核心6", "Armored Core 6"]
+    },
+    "LiesofP-Win64-Shipping": {
+      "canonicalExe": "LiesofP-Win64-Shipping",
+      "displayName": "Lies of P",
+      "displayNameZh": "匹诺曹的谎言",
+      "displayNameEn": "Lies of P",
+      "nicknames": ["匹諾曹的謊言", "皮诺曹的谎言", "LiesofP"]
+    },
+    "EM-Win64-Shipping": {
+      "canonicalExe": "EM-Win64-Shipping",
+      "displayName": "Duet Night Abyss",
+      "displayNameZh": "二重螺旋",
+      "displayNameEn": "Duet Night Abyss",
+      "nicknames": ["DNA", "二重螺旋"]
     }
   },
   "nameAliases": [
@@ -344,7 +572,9 @@
         "Wuthering Waves Game",
         "鸣潮",
         "鳴潮",
-        "wuwa"
+        "wuwa",
+        "鸣朝",
+        "库洛鸣潮"
       ]
     },
     {
@@ -357,7 +587,8 @@
         "Neverness to Everness",
         "NevernessToEverness",
         "异环",
-        "異環"
+        "異環",
+        "异幻"
       ]
     },
     {
@@ -368,8 +599,12 @@
       "names": [
         "The Witcher 3",
         "The Witcher 3: Wild Hunt",
+        "Witcher 3",
+        "TW3",
         "巫师 3",
-        "巫师 3：狂猎"
+        "巫师 3：狂猎",
+        "巫師3",
+        "狂猎"
       ]
     },
     {
@@ -381,7 +616,8 @@
         "Silver Palace",
         "SilverPalace",
         "白银之城",
-        "白銀之城"
+        "白銀之城",
+        "白银城"
       ]
     },
     {
@@ -392,8 +628,71 @@
       "names": [
         "AI LIMIT",
         "AI-LIMIT",
+        "AILimit",
         "无限机兵",
-        "無限機兵"
+        "無限機兵",
+        "无限机冰"
+      ]
+    },
+    {
+      "canonicalExe": "Snowbreak",
+      "displayName": "Snowbreak: Containment Zone",
+      "displayNameZh": "尘白禁区",
+      "displayNameEn": "Snowbreak: Containment Zone",
+      "names": [
+        "Snowbreak",
+        "Snowbreak: Containment Zone",
+        "尘白禁区",
+        "塵白禁區",
+        "尘白"
+      ]
+    },
+    {
+      "canonicalExe": "WorldOfJadeDynasty",
+      "displayName": "World of Jade Dynasty",
+      "displayNameZh": "诛仙世界",
+      "displayNameEn": "World of Jade Dynasty",
+      "names": [
+        "World of Jade Dynasty",
+        "诛仙世界",
+        "誅仙世界"
+      ]
+    },
+    {
+      "canonicalExe": "PathOfExile2",
+      "displayName": "Path of Exile 2",
+      "displayNameZh": "流放之路 2",
+      "displayNameEn": "Path of Exile 2",
+      "names": [
+        "Path of Exile 2",
+        "PoE2",
+        "PoE 2",
+        "流放之路2",
+        "流亡黯道2"
+      ]
+    },
+    {
+      "canonicalExe": "JusticeOnline",
+      "displayName": "Justice Online",
+      "displayNameZh": "逆水寒",
+      "displayNameEn": "Justice Online",
+      "names": [
+        "Justice Online",
+        "逆水寒",
+        "逆水寒端游"
+      ]
+    },
+    {
+      "canonicalExe": "JX3",
+      "displayName": "JX3",
+      "displayNameZh": "剑网 3",
+      "displayNameEn": "JX3",
+      "names": [
+        "JX3",
+        "剑网3",
+        "剑网三",
+        "劍網3",
+        "剑侠情缘3"
       ]
     }
   ],

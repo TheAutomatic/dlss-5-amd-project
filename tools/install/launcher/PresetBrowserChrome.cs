@@ -17,6 +17,7 @@ namespace OptScalerNR.Launcher
         internal int Count;
         internal bool IsCurrentGame;
         internal bool IsPinned;
+        internal bool IsBottom;
         internal bool UseSparkle;
     }
 
@@ -87,6 +88,7 @@ namespace OptScalerNR.Launcher
                 .OrderBy(item => string.Equals(item.Key, "all", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
                 .ThenBy(item => item.IsCurrentGame ? 0 : 1)
                 .ThenBy(item => item.IsPinned ? 0 : 1)
+                .ThenBy(item => item.IsBottom ? 1 : 0)
                 .ThenBy(item => item.Label ?? "", StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
                 .ToArray();

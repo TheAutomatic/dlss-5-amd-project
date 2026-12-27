@@ -39,6 +39,9 @@ CANONICAL_INDEX_URL = (
 CANONICAL_TAGS_URL = (
     f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}/v2.0/assets/community/tags.json"
 )
+CANONICAL_ALIASES_URL = (
+    f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}/v2.0/assets/community/game-aliases.json"
+)
 USER_AGENT = "RedOtter-CommunityPresetsSync/1.0"
 MAX_FILE_BYTES = 1 * 1024 * 1024
 MAX_CODE_CHARS = 65536
@@ -407,14 +410,20 @@ def _apply_alias_rule(record: dict[str, Any], rule: dict[str, Any], raw_exe: str
         record["gameNameEn"] = display_en
 
 
-def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any]]) -> None:
-    """Apply canonical exe grouping & unified display name from game-aliases.json."""
+def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any]]) -> bool:
+    """Apply canonical exe grouping & unified display name from game-aliases.json.
+
+    Returns True if the record matches the curated whitelist (or no alias rules were supplied),
+    False if it must be quarantined in the private inbox awaiting manual whitelist review.
+    """
     raw_exe = normalize_game_tag(str(record.get("exe") or record.get("game") or ""))
     if not raw_exe:
-        return
+        return False
     record["exe"] = raw_exe
-    if not isinstance(aliases_doc, dict):
-        return
+    if not isinstance(aliases_doc, dict) or not (
+        aliases_doc.get("aliases") or aliases_doc.get("nameAliases") or aliases_doc.get("presetOverrides")
+    ):
+        return True
 
     # 1. Per-submission override (keyed by relayId or "id:<presetId>")
     preset_overrides = aliases_doc.get("presetOverrides")
@@ -430,7 +439,7 @@ def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any
         )
         if rule:
             _apply_alias_rule(record, rule, raw_exe)
-            return
+            return True
 
     aliases_map = aliases_doc.get("aliases") if isinstance(aliases_doc.get("aliases"), dict) else {}
     lookup = {k.lower(): v for k, v in aliases_map.items() if isinstance(k, str) and isinstance(v, dict)}
@@ -441,15 +450,23 @@ def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any
         rule = lookup.get(raw_exe.lower())
         if rule:
             _apply_alias_rule(record, rule, raw_exe)
-            return
+            return True
 
-    # 3. Name-based match using display names from aliases (unambiguous) + explicit nameAliases
+    # 3. Exact normalized name/nickname match (never substring/fuzzy on server)
     name_index: dict[str, Optional[dict[str, Any]]] = {}
     name_canon: dict[str, str] = {}
     for entry_key, rule in lookup.items():
         canon = normalize_game_tag(str(rule.get("canonicalExe") or entry_key)).lower()
-        for field in ("displayName", "displayNameZh", "displayNameEn"):
-            nkey = normalize_name_key(rule.get(field, ""))
+        entry_names: list[Any] = [
+            rule.get("displayName", ""),
+            rule.get("displayNameZh", ""),
+            rule.get("displayNameEn", ""),
+        ]
+        for list_key in ("nicknames", "names"):
+            if isinstance(rule.get(list_key), list):
+                entry_names.extend(rule[list_key])
+        for nm in entry_names:
+            nkey = normalize_name_key(nm)
             if len(nkey) < 2:
                 continue
             if nkey in name_index:
@@ -469,8 +486,9 @@ def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any
                 rule.get("displayNameZh", ""),
                 rule.get("displayNameEn", ""),
             ]
-            if isinstance(rule.get("names"), list):
-                candidates_names.extend(rule["names"])
+            for list_key in ("names", "nicknames"):
+                if isinstance(rule.get(list_key), list):
+                    candidates_names.extend(rule[list_key])
             for nm in candidates_names:
                 nkey = normalize_name_key(nm)
                 if len(nkey) >= 2:
@@ -489,19 +507,17 @@ def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any
         matched = name_index.get(nkey)
         if matched:
             _apply_alias_rule(record, matched, raw_exe)
-            return
+            return True
 
-    # 4. Isolate unrecognized generic exe entries by sanitized gameName so different games don't collide
-    if is_generic:
-        game_name = sanitize_text(record.get("gameName", ""), 120)
-        if (
-            game_name
-            and game_name.lower() != raw_exe.lower()
-            and normalize_game_tag(game_name).lower() not in GENERIC_EXE_TAGS
-        ):
-            isolated = sanitize_text(re.sub(r"[/\\:]+", " ", game_name), 80)
-            if isolated:
-                record["game"] = isolated
+    # 4. Strict whitelist quarantine: non-matching submissions stay in private inbox awaiting review.
+    return False
+
+
+def preset_dedup_key(record: dict[str, Any], code_hash: str) -> tuple[str, ...]:
+    exe_l = str(record.get("exe", "")).lower()
+    if exe_l in GENERIC_EXE_TAGS:
+        return (exe_l, str(record.get("game", "")).lower(), code_hash)
+    return (exe_l, code_hash)
 
 
 def normalize_candidate(
@@ -613,6 +629,7 @@ def merge_presets(
     aliases_doc: Optional[dict[str, Any]] = None,
     *,
     max_new_per_sync: int = 50,
+    pending_out: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, Any]:
     blocked_ids = set(str(x) for x in blocklist.get("blockedPresetIds", []))
     blocked_hashes = set(str(x).lower() for x in blocklist.get("blockedCodeSha256", []))
@@ -620,7 +637,24 @@ def merge_presets(
 
     existing_presets = existing_doc.get("presets", []) if isinstance(existing_doc, dict) else []
     next_id = int(existing_doc.get("nextId", 1)) if isinstance(existing_doc, dict) else 1
-    by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    by_key: dict[tuple[str, ...], dict[str, Any]] = {}
+    by_relay: dict[str, tuple[str, ...]] = {}
+    pending_seen: set[tuple[str, str]] = set()
+
+    def record_pending(item: dict[str, Any], code_hash: str) -> None:
+        if pending_out is None:
+            return
+        rid_val = item.get("relayId") if isinstance(item.get("relayId"), str) else ""
+        dedup = ("relay", rid_val) if rid_val else (str(item.get("exe", "")).lower(), code_hash)
+        if dedup in pending_seen:
+            return
+        pending_seen.add(dedup)
+        pending_out.append({
+            "relayId": rid_val,
+            "exe": str(item.get("exe", "")),
+            "gameName": str(item.get("gameName", "")),
+            "createdAt": str(item.get("createdAt", "")),
+        })
 
     for item in existing_presets:
         if not isinstance(item, dict):
@@ -637,26 +671,54 @@ def merge_presets(
         record = dict(item)
         record.setdefault("kind", "dlssnr-mz5")
         record.setdefault("exe", normalize_game_tag(str(record.get("game", ""))))
-        apply_game_alias(record, aliases_doc)
-        key = (str(record.get("exe", "")).lower(), h)
+        if not apply_game_alias(record, aliases_doc):
+            record_pending(record, h)
+            continue
+        key = preset_dedup_key(record, h)
         by_key[key] = record
+        rid = record.get("relayId")
+        if isinstance(rid, str) and rid:
+            by_relay[rid] = key
 
     added_count = 0
     for cand in candidates:
         h = code_sha256(cand["code"])
         if h in blocked_hashes:
             continue
-        if isinstance(cand.get("relayId"), str) and cand["relayId"] in blocked_relay_ids:
+        rid = cand.get("relayId")
+        if isinstance(rid, str) and rid in blocked_relay_ids:
             continue
-        key = (cand["exe"].lower(), h)
-        existing = by_key.get(key)
+        resolved = dict(cand)
+        if not apply_game_alias(resolved, aliases_doc):
+            record_pending(resolved, h)
+            continue
+        cand_key = preset_dedup_key(resolved, h)
+        existing = by_key.get(cand_key)
+        if existing is None and isinstance(rid, str) and rid in by_relay:
+            old_key = by_relay[rid]
+            old_rec = by_key.get(old_key)
+            if (
+                old_rec is not None
+                and str(old_rec.get("exe", "")).lower() == str(resolved.get("exe", "")).lower()
+                and code_sha256(str(old_rec.get("code", ""))) == h
+            ):
+                # Promote an existing archived entry (e.g. from unclassified -> newly aliased game) in place.
+                for field in ("game", "gameName", "gameNameZh", "gameNameEn"):
+                    if field in resolved:
+                        old_rec[field] = resolved[field]
+                    else:
+                        old_rec.pop(field, None)
+                by_key.pop(old_key, None)
+                by_key[cand_key] = old_rec
+                by_relay[rid] = cand_key
+                existing = old_rec
         if existing is not None:
             # Preserve archived useCount; never allow untrusted inbox entries to inflate it.
-            if cand.get("tags") and not existing.get("tags"):
-                existing["tags"] = cand["tags"]
-            if cand.get("versions"):
+            if resolved.get("tags") and not existing.get("tags"):
+                existing["tags"] = resolved["tags"]
+            if resolved.get("versions"):
                 merged_ver = dict(existing.get("versions") or {})
-                for vk, vv in cand["versions"].items():
+                for vk, vv in resolved["versions"].items():
                     if vv and not merged_ver.get(vk):
                         merged_ver[vk] = vv
                 existing["versions"] = merged_ver
@@ -674,23 +736,27 @@ def merge_presets(
         next_id += 1
         record = {
             "id": pid,
-            "kind": cand["kind"],
-            "exe": cand["exe"],
-            "game": cand["game"],
-            "gameName": cand["gameName"],
-            "code": cand["code"],
-            "createdAt": cand["createdAt"],
-            "hardware": cand["hardware"],
-            "tags": cand["tags"],
-            "launcherVersion": cand["launcherVersion"],
-            "versions": cand["versions"],
+            "kind": resolved["kind"],
+            "exe": resolved["exe"],
+            "game": resolved["game"],
+            "gameName": resolved["gameName"],
+            "code": resolved["code"],
+            "createdAt": resolved["createdAt"],
+            "hardware": resolved["hardware"],
+            "tags": resolved["tags"],
+            "launcherVersion": resolved["launcherVersion"],
+            "versions": resolved["versions"],
             "useCount": 0,
-            "source": cand["source"],
+            "source": resolved["source"],
         }
-        if "relayId" in cand:
-            record["relayId"] = cand["relayId"]
-        apply_game_alias(record, aliases_doc)
-        by_key[key] = record
+        if "gameNameZh" in resolved:
+            record["gameNameZh"] = resolved["gameNameZh"]
+        if "gameNameEn" in resolved:
+            record["gameNameEn"] = resolved["gameNameEn"]
+        if isinstance(rid, str) and rid:
+            record["relayId"] = rid
+            by_relay[rid] = cand_key
+        by_key[cand_key] = record
         added_count += 1
 
     ordered = sorted(
@@ -715,6 +781,7 @@ def update_relay_circuit_breaker(
     cp.setdefault("schema", 1)
     cp.setdefault("enabled", False)
     cp["tagsUrl"] = CANONICAL_TAGS_URL
+    cp["aliasesUrl"] = CANONICAL_ALIASES_URL
     cp.setdefault("minLauncherVersion", "2.3.3")
 
     configured_endpoint = validate_https_endpoint(relay_cfg.get("relayEndpoint", ""), allow_empty=True)
@@ -802,18 +869,30 @@ def main(argv: Optional[list[str]] = None) -> int:
         relay_ok = probe_relay_health(relay_cfg)
 
     max_new = 0 if args.allow_surge else max(1, int(relay_cfg.get("maxNewPresetsPerSync", 50)))
-    merged = merge_presets(existing_doc, candidates, blocklist, aliases_doc, max_new_per_sync=max_new)
+    pending: list[dict[str, Any]] = []
+    merged = merge_presets(existing_doc, candidates, blocklist, aliases_doc, max_new_per_sync=max_new, pending_out=pending)
     update_relay_circuit_breaker(manifest, relay_cfg, relay_ok)
 
+    if pending:
+        print(f"[pending] count={len(pending)} (quarantined awaiting game-aliases.json whitelist review)")
+        for item in pending:
+            print(
+                f"[pending] relayId={item['relayId'] or '-'} exe={item['exe']} "
+                f"gameName={item['gameName']} createdAt={item['createdAt']}"
+            )
+
     if args.dry_run:
-        print(f"[dry-run] presets={len(merged['presets'])}, relayStatus={manifest['communityPresets'].get('relayStatus')}")
+        print(
+            f"[dry-run] presets={len(merged['presets'])}, pending={len(pending)}, "
+            f"relayStatus={manifest['communityPresets'].get('relayStatus')}"
+        )
         return 0
 
     changed_presets = write_json_if_changed(presets_path, merged, ignore_keys=("generated",))
     changed_relay = write_json_if_changed(relay_cfg_path, relay_cfg)
     changed_manifest = write_json_if_changed(manifest_path, manifest)
     print(
-        f"[sync] presets={len(merged['presets'])} (changed={changed_presets}), "
+        f"[sync] presets={len(merged['presets'])} (changed={changed_presets}), pending={len(pending)}, "
         f"relay_cfg_changed={changed_relay}, manifest_changed={changed_manifest}"
     )
     return 0

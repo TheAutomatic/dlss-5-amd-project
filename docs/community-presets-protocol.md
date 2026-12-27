@@ -14,6 +14,7 @@ The launcher MUST NOT hardcode any third-party preset service URL. Read `communi
     "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/community/presets.json"
   ],
   "tagsUrl": "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/community/tags.json",
+  "aliasesUrl": "https://raw.githubusercontent.com/TheAutomatic/dlss-5-amd-project/v2.0/assets/community/game-aliases.json",
   "relayEndpoint": "",
   "relayStatus": "disabled",
   "minLauncherVersion": "2.3.3"
@@ -23,6 +24,7 @@ The launcher MUST NOT hardcode any third-party preset service URL. Read `communi
 - **`enabled: false` (or block absent)**: Hide the top-bar "Shared Presets / 参数分享" entry.
 - **`indexUrls`**: Ordered read-only JSON index URLs. Try in order and fall back on network/HTTP error.
 - **`tagsUrl`**: Canonical tag catalog (`assets/community/tags.json`, grouped bilingual tags including `other`). Clients fall back to built-in defaults if offline and dynamically render newly added tags without requiring a launcher update.
+- **`aliasesUrl`**: Canonical game whitelist & nickname catalog (`assets/community/game-aliases.json`). Clients load it dynamically for local exact/regex/fuzzy title confirmation (falling back to a built-in subset when offline).
 - **`relayEndpoint`**: Optional HTTPS (standard port 443 only) submission endpoint. Empty string means relay is disabled or tripped by the automated watchdog; disable publishing gracefully while keeping browsing/applying from `indexUrls` functional.
 
 ## 2. Private Inbox Contract (`TheAutomatic/RedOtter-Community-Inbox`)
@@ -75,5 +77,7 @@ Backward-compatible with `PresetList` (`{"presets": [...]}`), with explicit `dls
 - **Exe Grouping & Name Unification (`assets/community/game-aliases.json`)**: Editing `game-aliases.json` triggers the workflow to immediately unify `game` grouping and `gameName` / `gameNameZh` / `gameNameEn`. Besides exact `aliases` keyed by unique exe name (generic engine names such as `Client-Win64-Shipping` are excluded), the file also supports:
   - `nameAliases`: array of `{canonicalExe, displayName, displayNameZh, displayNameEn, names[]}` rules matched by normalized game title when an exe is generic or unlisted (display names from `aliases` are also indexed as fallback when unambiguous).
   - `presetOverrides`: map keyed by `relayId` (or `"id:<presetId>"`) for single-submission curation without polluting generic exe aliases.
-  - Unrecognized generic exe submissions keep their original `exe` (preserving share-code `GameTag` validation) while isolating `game` by sanitized `gameName` so unrelated games do not collapse into the same bucket.
+  - Strict whitelist quarantine: any submission that does not match a curated rule in `game-aliases.json` (`presetOverrides`, exact non-generic `aliases`, or exact normalized display name / `nicknames` / `names`) is NOT written to public `presets.json`. Instead, it remains in the private inbox and is logged as `[pending]` during sync so unreviewed `gameName` strings and arbitrary filenames (`a.exe`, profanity, etc.) can never leak publicly. Once a curated rule is added to `game-aliases.json`, the next sync automatically publishes the pending submission.
+  - Server-side matching is exact-only after normalization (never substring/fuzzy), preventing bypasses such as `"badword鸣潮"`. Client-side regex/fuzzy suggestions only run locally inside the launcher to offer a confirmation prompt before submission.
+  - For generic engine exes, deduplication includes the resolved `game` key (`(exe, game, code_sha256)`) so identical parameter codes submitted for different whitelisted games do not collapse into one entry.
 - **Moderation (`assets/community/blocklist.json`)**: Adding a preset ID, code SHA-256, or `relayId` (inbox submission filename) immediately strips it from `presets.json`.

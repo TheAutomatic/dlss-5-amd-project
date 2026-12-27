@@ -94,26 +94,39 @@ namespace OptScalerNR.Launcher
             return !string.IsNullOrWhiteSpace(name) && LibraryContainers.Contains(name.Trim());
         }
 
+        static string LeafName(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            var trimmed = path.Trim().TrimEnd('\\', '/');
+            if (trimmed.Length == 0 || trimmed.EndsWith(":", StringComparison.Ordinal)) return "";
+            int sep = trimmed.LastIndexOfAny(new[] { '\\', '/' });
+            return sep >= 0 ? trimmed.Substring(sep + 1) : trimmed;
+        }
+
+        static string ParentDir(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            var trimmed = path.Trim().TrimEnd('\\', '/');
+            if (trimmed.Length == 0 || trimmed.EndsWith(":", StringComparison.Ordinal)) return "";
+            int sep = trimmed.LastIndexOfAny(new[] { '\\', '/' });
+            if (sep <= 0) return "";
+            var parent = trimmed.Substring(0, sep).TrimEnd('\\', '/');
+            return (parent.Length == 0 || parent.EndsWith(":", StringComparison.Ordinal)) ? "" : parent;
+        }
+
         public static string InferGameRootFromDir(string dir)
         {
             if (string.IsNullOrWhiteSpace(dir)) return "";
-            string cur;
-            try { cur = dir.Trim().TrimEnd('\\', '/'); }
-            catch { return ""; }
-            if (string.IsNullOrEmpty(cur) || cur.EndsWith(":", StringComparison.Ordinal)) return "";
+            var cur = dir.Trim().TrimEnd('\\', '/');
+            if (cur.Length == 0 || cur.EndsWith(":", StringComparison.Ordinal)) return "";
             for (int depth = 0; depth <= 4; depth++)
             {
-                var leaf = Path.GetFileName(cur);
-                if (string.IsNullOrEmpty(leaf)) return "";
+                var leaf = LeafName(cur);
+                if (leaf.Length == 0) return "";
                 if (!IsGenericSubdirName(leaf))
                     return IsLibraryContainerName(leaf) ? "" : cur;
-                string parent;
-                try { parent = Path.GetDirectoryName(cur); }
-                catch { return ""; }
-                if (string.IsNullOrEmpty(parent)) return "";
-                parent = parent.TrimEnd('\\', '/');
-                if (string.IsNullOrEmpty(parent) || parent.EndsWith(":", StringComparison.Ordinal) ||
-                    string.Equals(parent, cur, StringComparison.OrdinalIgnoreCase))
+                var parent = ParentDir(cur);
+                if (parent.Length == 0 || string.Equals(parent, cur, StringComparison.OrdinalIgnoreCase))
                     return "";
                 cur = parent;
             }
@@ -124,34 +137,26 @@ namespace OptScalerNR.Launcher
         {
             if (!string.IsNullOrWhiteSpace(exePath))
             {
-                try
+                var inferred = InferGameRootFromDir(ParentDir(exePath));
+                if (inferred.Length != 0)
                 {
-                    var inferred = InferGameRootFromDir(Path.GetDirectoryName(exePath));
-                    if (!string.IsNullOrEmpty(inferred))
-                    {
-                        var leaf = Path.GetFileName(inferred);
-                        if (!string.IsNullOrEmpty(leaf)) return leaf;
-                    }
+                    var leaf = LeafName(inferred);
+                    if (leaf.Length != 0) return leaf;
                 }
-                catch { }
             }
             if (!string.IsNullOrWhiteSpace(rootDir))
             {
-                try
+                var inferred = InferGameRootFromDir(rootDir);
+                if (inferred.Length != 0)
                 {
-                    var inferred = InferGameRootFromDir(rootDir);
-                    if (!string.IsNullOrEmpty(inferred))
-                    {
-                        var leaf = Path.GetFileName(inferred);
-                        if (!string.IsNullOrEmpty(leaf)) return leaf;
-                    }
+                    var leaf = LeafName(inferred);
+                    if (leaf.Length != 0) return leaf;
                 }
-                catch { }
             }
             if (!string.IsNullOrWhiteSpace(exePath))
             {
-                try { return Path.GetFileNameWithoutExtension(exePath) ?? ""; }
-                catch { return ""; }
+                var leaf = LeafName(exePath);
+                return leaf.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? leaf.Substring(0, leaf.Length - 4) : leaf;
             }
             return "";
         }

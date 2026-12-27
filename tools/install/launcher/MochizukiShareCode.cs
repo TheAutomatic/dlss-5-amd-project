@@ -207,7 +207,9 @@ namespace OptScalerNR.Launcher
         public static string NormalizeGameTag(string game)
         {
             if (string.IsNullOrEmpty(game)) return "";
-            var name = Path.GetFileName(game);
+            var trimmed = game.Trim();
+            int sep = trimmed.LastIndexOfAny(new[] { '\\', '/' });
+            var name = sep >= 0 ? trimmed.Substring(sep + 1) : trimmed;
             return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
         }
         public static string SanitizeNote(string note)

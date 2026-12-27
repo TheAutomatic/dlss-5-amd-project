@@ -293,26 +293,37 @@ class CommunityPresetsSyncTests(unittest.TestCase):
             self.assertEqual(rec["game"], "wuwa")
             self.assertEqual(rec["gameNameZh"], "鸣潮")
 
-        # Unrecognized generic exe submission does not false-match WuWa and isolates grouping key
+        # Unrecognized generic exe, unknown non-generic EXEs, and malicious substring attempts are quarantined
         other = {"exe": "Client-Win64-Shipping", "game": "Client-Win64-Shipping", "gameName": "Other UE Game"}
-        scp.apply_game_alias(other, aliases)
-        self.assertEqual(other["exe"], "Client-Win64-Shipping")
-        self.assertEqual(other["game"], "Other UE Game")
-        self.assertNotIn("gameNameZh", other)
+        self.assertFalse(scp.apply_game_alias(other, aliases))
 
-        # Path separators/colons are sanitized in isolated generic game keys
-        other_path = {"exe": "Client-Win64-Shipping", "game": "Client-Win64-Shipping", "gameName": "Foo: Bar/Baz"}
-        scp.apply_game_alias(other_path, aliases)
-        self.assertEqual(other_path["game"], "Foo Bar Baz")
+        spam_a = {"exe": "a", "game": "a", "gameName": "badword1"}
+        spam_b = {"exe": "b", "game": "b", "gameName": "Foo: Bar/Baz"}
+        bypass = {"exe": "Client-Win64-Shipping", "game": "Client-Win64-Shipping", "gameName": "badword鸣潮"}
+        for rec in (spam_a, spam_b, bypass):
+            self.assertFalse(scp.apply_game_alias(rec, aliases))
+
+        # Exact normalized nicknames resolve to canonical entries on server
+        for exe, nick, expected_canon, expected_zh in (
+            ("Game", "ZZZ", "ZenlessZoneZero", "绝区零"),
+            ("Client-Win64-Shipping", "WuWa", "wuwa", "鸣潮"),
+            ("Client-Win64-Shipping", "鸣朝", "wuwa", "鸣潮"),
+            ("Game", "黑猴", "b1-Win64-Shipping", "黑神话：悟空"),
+            ("Game", "老头环", "eldenring", "艾尔登法环"),
+        ):
+            rec = {"exe": exe, "game": exe, "gameName": nick}
+            self.assertTrue(scp.apply_game_alias(rec, aliases))
+            self.assertEqual(rec["game"], expected_canon)
+            self.assertEqual(rec["gameNameZh"], expected_zh)
 
         # Fallback display-name matching from aliases resolves unambiguous localized title
         by_zh = {"exe": "Game", "game": "Game", "gameName": "剑星"}
-        scp.apply_game_alias(by_zh, aliases)
+        self.assertTrue(scp.apply_game_alias(by_zh, aliases))
         self.assertEqual(by_zh["exe"], "Game")
         self.assertEqual(by_zh["game"], "SB-Win64-Shipping")
         self.assertEqual(by_zh["gameNameEn"], "Stellar Blade")
 
-        # Ambiguous display names shared across distinct canonicalExe entries are dropped
+        # Ambiguous display names shared across distinct canonicalExe entries are quarantined
         ambiguous_aliases = {
             "schema": 1,
             "aliases": {
@@ -321,9 +332,72 @@ class CommunityPresetsSyncTests(unittest.TestCase):
             },
         }
         amb_rec = {"exe": "Game", "game": "Game", "gameName": "Shared Title"}
-        scp.apply_game_alias(amb_rec, ambiguous_aliases)
-        self.assertEqual(amb_rec["game"], "Shared Title")
-        self.assertNotIn("gameNameZh", amb_rec)
+        self.assertFalse(scp.apply_game_alias(amb_rec, ambiguous_aliases))
+
+    def test_generic_exe_dedup_and_strict_whitelist_quarantine(self) -> None:
+        aliases_path = Path(__file__).resolve().parents[2] / "assets" / "community" / "game-aliases.json"
+        aliases = json.loads(aliases_path.read_text(encoding="utf-8"))
+        shared_code = make_mz5("Client-Win64-Shipping", lines=["G\tRenoDX\tNRIntensity\t0.90"])
+
+        # Same generic EXE + same share code, two DIFFERENT whitelisted games -> BOTH must be kept
+        c_wuwa = scp.normalize_candidate(
+            {"game": "Client-Win64-Shipping", "gameName": "鸣潮", "code": shared_code, "createdAt": "2026-12-27T01:00:00Z", "relayId": "r-wuwa"},
+            "inbox",
+        )
+        c_nte = scp.normalize_candidate(
+            {"game": "Client-Win64-Shipping", "gameName": "异环", "code": shared_code, "createdAt": "2026-12-27T02:00:00Z", "relayId": "r-nte"},
+            "inbox",
+        )
+        c_other = scp.normalize_candidate(
+            {"game": "Client-Win64-Shipping", "gameName": "Other UE Game", "code": shared_code, "createdAt": "2026-12-27T03:00:00Z", "relayId": "r-other"},
+            "inbox",
+        )
+        c_spam = scp.normalize_candidate(
+            {"game": "a", "gameName": "badword", "code": make_mz5("a"), "createdAt": "2026-12-27T04:00:00Z", "relayId": "r-spam"},
+            "inbox",
+        )
+        c_bypass = scp.normalize_candidate(
+            {"game": "Client-Win64-Shipping", "gameName": "badword鸣潮", "code": shared_code, "createdAt": "2026-12-27T05:00:00Z", "relayId": "r-bypass"},
+            "inbox",
+        )
+        pending: list[dict[str, object]] = []
+        merged = scp.merge_presets(
+            {"schema": 1, "nextId": 1, "presets": []},
+            [c_wuwa, c_nte, c_other, c_spam, c_bypass],
+            {},
+            aliases,
+            pending_out=pending,
+        )
+        self.assertEqual(len(merged["presets"]), 2)
+        by_relay = {p["relayId"]: p for p in merged["presets"]}
+        self.assertEqual(by_relay["r-wuwa"]["game"], "wuwa")
+        self.assertEqual(by_relay["r-nte"]["game"], "HT-Win64-Shipping")
+        self.assertEqual({p["relayId"] for p in pending}, {"r-other", "r-spam", "r-bypass"})
+
+        # Once a quarantined game is added to game-aliases.json, the next sync publishes it automatically
+        promoted_aliases = dict(aliases)
+        promoted_aliases["nameAliases"] = list(aliases["nameAliases"]) + [
+            {
+                "canonicalExe": "OtherUE",
+                "displayName": "Other UE Game",
+                "displayNameZh": "其他虚幻游戏",
+                "displayNameEn": "Other UE Game",
+                "names": ["Other UE Game"],
+            }
+        ]
+        pending_after: list[dict[str, object]] = []
+        resynced = scp.merge_presets(
+            merged,
+            [c_wuwa, c_nte, c_other, c_spam, c_bypass],
+            {},
+            promoted_aliases,
+            pending_out=pending_after,
+        )
+        self.assertEqual(len(resynced["presets"]), 3)
+        by_relay_after = {p["relayId"]: p for p in resynced["presets"]}
+        self.assertEqual(by_relay_after["r-other"]["game"], "OtherUE")
+        self.assertEqual(by_relay_after["r-other"]["gameNameZh"], "其他虚幻游戏")
+        self.assertEqual({p["relayId"] for p in pending_after}, {"r-spam", "r-bypass"})
 
     def test_merge_dedup_id_stability_and_blocklist(self) -> None:
         code1 = make_mz5("Cyberpunk2077", lines=["G\tRenoDX\tNRIntensity\t0.85"])
