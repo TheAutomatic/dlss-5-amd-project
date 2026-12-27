@@ -433,6 +433,22 @@ class CommunityPresetsSyncTests(unittest.TestCase):
             self.assertEqual(rec["game"], "Diablo IV", variant)
             self.assertEqual(rec["gameNameZh"], "暗黑破坏神 4", variant)
 
+        # Verify common English abbreviations resolve to canonical entries
+        for nick, expected_canon in (
+            ("RDR2", "RDR2"),
+            ("PBZ", "PBZ"),
+            ("GoWR", "GoWR"),
+            ("AC Shadows", "ACShadows"),
+            ("Endfield", "Endfield"),
+            ("DD2", "DD2"),
+            ("Spider-Man 2", "Spider-Man2"),
+            ("Dying Light 2", "DyingLightGame_x64_rwdi"),
+            ("RE Village", "re8"),
+        ):
+            rec = {"exe": "Game", "game": "Game", "gameName": nick}
+            self.assertTrue(scp.apply_game_alias(rec, aliases), nick)
+            self.assertEqual(rec["game"], expected_canon, nick)
+
         seen: dict[str, str] = {}
         for k, rule in aliases["aliases"].items():
             self.assertNotIn(k.lower(), scp.GENERIC_EXE_TAGS)

@@ -20,14 +20,14 @@
       "displayName": "Phantom Blade Zero",
       "displayNameZh": "影之刃零",
       "displayNameEn": "Phantom Blade Zero",
-      "nicknames": ["PB0", "影之刃0", "影之刃", "PhantomBladeZero"]
+      "nicknames": ["PBZ", "PB0", "影之刃0", "影之刃", "PhantomBladeZero"]
     },
     "PBZ-Win64-Shipping": {
       "canonicalExe": "PBZ",
       "displayName": "Phantom Blade Zero",
       "displayNameZh": "影之刃零",
       "displayNameEn": "Phantom Blade Zero",
-      "nicknames": ["PB0", "影之刃0", "影之刃", "PhantomBladeZero"]
+      "nicknames": ["PBZ", "PB0", "影之刃0", "影之刃", "PhantomBladeZero"]
     },
     "DevilMayCry5": {
       "canonicalExe": "DevilMayCry5",
@@ -55,7 +55,7 @@
       "displayName": "Cyberpunk 2077",
       "displayNameZh": "赛博朋克 2077",
       "displayNameEn": "Cyberpunk 2077",
-      "nicknames": ["CP2077", "2077", "赛博朋克", "賽博龐克2077", "电驭叛客2077", "電馭叛客2077", "赛博朋客2077"]
+      "nicknames": ["CP2077", "2077", "Cyberpunk", "赛博朋克", "賽博龐克2077", "电驭叛客2077", "電馭叛客2077", "赛博朋客2077"]
     },
     "HT-Win64-Shipping": {
       "canonicalExe": "HT-Win64-Shipping",
@@ -146,7 +146,7 @@
       "displayName": "Red Dead Redemption 2",
       "displayNameZh": "荒野大镖客：救赎 2",
       "displayNameEn": "Red Dead Redemption 2",
-      "nicknames": ["大表哥2", "大表哥", "荒野大镖客2", "碧血狂殺2", "碧血狂杀2"]
+      "nicknames": ["RDR2", "RDR 2", "大表哥2", "大表哥", "荒野大镖客2", "碧血狂殺2", "碧血狂杀2"]
     },
     "eldenring": {
       "canonicalExe": "eldenring",
@@ -173,28 +173,28 @@
       "displayName": "Resident Evil 4",
       "displayNameZh": "生化危机 4 重制版",
       "displayNameEn": "Resident Evil 4",
-      "nicknames": ["RE4", "RE4R", "生化4", "生化危机4", "生化危机4重制版", "惡靈古堡4", "恶灵古堡4"]
+      "nicknames": ["RE4", "RE4R", "Resident Evil 4 Remake", "生化4", "生化危机4", "生化危机4重制版", "惡靈古堡4", "恶灵古堡4"]
     },
     "re2": {
       "canonicalExe": "re2",
       "displayName": "Resident Evil 2",
       "displayNameZh": "生化危机 2 重制版",
       "displayNameEn": "Resident Evil 2",
-      "nicknames": ["RE2", "RE2R", "生化2", "生化危机2", "生化危机2重制版", "惡靈古堡2", "恶灵古堡2"]
+      "nicknames": ["RE2", "RE2R", "Resident Evil 2 Remake", "生化2", "生化危机2", "生化危机2重制版", "惡靈古堡2", "恶灵古堡2"]
     },
     "re3": {
       "canonicalExe": "re3",
       "displayName": "Resident Evil 3",
       "displayNameZh": "生化危机 3 重制版",
       "displayNameEn": "Resident Evil 3",
-      "nicknames": ["RE3", "RE3R", "生化3", "生化危机3", "生化危机3重制版", "惡靈古堡3", "恶灵古堡3"]
+      "nicknames": ["RE3", "RE3R", "Resident Evil 3 Remake", "生化3", "生化危机3", "生化危机3重制版", "惡靈古堡3", "恶灵古堡3"]
     },
     "re8": {
       "canonicalExe": "re8",
       "displayName": "Resident Evil Village",
       "displayNameZh": "生化危机 8：村庄",
       "displayNameEn": "Resident Evil Village",
-      "nicknames": ["RE8", "生化8", "生化危机8", "生化危机村庄", "惡靈古堡8", "恶灵古堡8"]
+      "nicknames": ["RE8", "RE Village", "Resident Evil 8", "生化8", "生化危机8", "生化危机村庄", "惡靈古堡8", "恶灵古堡8"]
     },
     "SHProto-Win64-Shipping": {
       "canonicalExe": "SHProto-Win64-Shipping",
@@ -215,21 +215,21 @@
       "displayName": "God of War Ragnarök",
       "displayNameZh": "战神：诸神黄昏",
       "displayNameEn": "God of War Ragnarök",
-      "nicknames": ["GOW5", "战神5", "战神诸神黄昏", "戰神諸神黃昏", "God of War Ragnarok"]
+      "nicknames": ["GoWR", "GOW5", "GOW Ragnarok", "战神5", "战神诸神黄昏", "戰神諸神黃昏", "God of War Ragnarok"]
     },
     "Spider-Man": {
       "canonicalExe": "Spider-Man",
       "displayName": "Marvel's Spider-Man Remastered",
       "displayNameZh": "漫威蜘蛛侠：重制版",
       "displayNameEn": "Marvel's Spider-Man Remastered",
-      "nicknames": ["蜘蛛侠重制版", "漫威蜘蛛侠1", "MSM1"]
+      "nicknames": ["Spider-Man", "Spider-Man Remastered", "蜘蛛侠重制版", "漫威蜘蛛侠1", "MSM1"]
     },
     "Spider-Man2": {
       "canonicalExe": "Spider-Man2",
       "displayName": "Marvel's Spider-Man 2",
       "displayNameZh": "漫威蜘蛛侠 2",
       "displayNameEn": "Marvel's Spider-Man 2",
-      "nicknames": ["蜘蛛侠2", "漫威蜘蛛侠2", "MSM2"]
+      "nicknames": ["Spider-Man 2", "蜘蛛侠2", "漫威蜘蛛侠2", "MSM2"]
     },
     "HorizonForbiddenWest": {
       "canonicalExe": "HorizonForbiddenWest",
@@ -291,7 +291,7 @@
       "displayName": "Assassin's Creed Shadows",
       "displayNameZh": "刺客信条：影",
       "displayNameEn": "Assassin's Creed Shadows",
-      "nicknames": ["刺客信条影", "刺客教條暗影者", "刺客影"]
+      "nicknames": ["AC Shadows", "ACShadows", "刺客信条影", "刺客教條暗影者", "刺客影"]
     },
     "KCD2": {
       "canonicalExe": "KCD2",
@@ -305,21 +305,21 @@
       "displayName": "Clair Obscur: Expedition 33",
       "displayNameZh": "光与影：33号远征队",
       "displayNameEn": "Clair Obscur: Expedition 33",
-      "nicknames": ["33号远征队", "光与影", "远征队33", "33號遠征隊", "Expedition 33", "Clair Obscur"]
+      "nicknames": ["E33", "33号远征队", "光与影", "远征队33", "33號遠征隊", "Expedition 33", "Clair Obscur"]
     },
     "SandFall-WinGDK-Shipping": {
       "canonicalExe": "SandFall-Win64-Shipping",
       "displayName": "Clair Obscur: Expedition 33",
       "displayNameZh": "光与影：33号远征队",
       "displayNameEn": "Clair Obscur: Expedition 33",
-      "nicknames": ["33号远征队", "光与影", "远征队33", "33號遠征隊", "Expedition 33", "Clair Obscur"]
+      "nicknames": ["E33", "33号远征队", "光与影", "远征队33", "33號遠征隊", "Expedition 33", "Clair Obscur"]
     },
     "Expedition33-Win64-Shipping": {
       "canonicalExe": "SandFall-Win64-Shipping",
       "displayName": "Clair Obscur: Expedition 33",
       "displayNameZh": "光与影：33号远征队",
       "displayNameEn": "Clair Obscur: Expedition 33",
-      "nicknames": ["33号远征队", "光与影", "远征队33", "33號遠征隊", "Expedition 33", "Clair Obscur"]
+      "nicknames": ["E33", "33号远征队", "光与影", "远征队33", "33號遠征隊", "Expedition 33", "Clair Obscur"]
     },
     "Wuchang-Win64-Shipping": {
       "canonicalExe": "Wuchang-Win64-Shipping",
@@ -368,7 +368,7 @@
       "displayName": "Arknights: Endfield",
       "displayNameZh": "明日方舟：终末地",
       "displayNameEn": "Arknights: Endfield",
-      "nicknames": ["终末地", "終末地", "方舟终末地", "明日方舟终末地"]
+      "nicknames": ["Endfield", "终末地", "終末地", "方舟终末地", "明日方舟终末地"]
     },
     "SilverPalaceClient-Win64-Shipping": {
       "canonicalExe": "SilverPalaceClient-Win64-Shipping",
@@ -431,7 +431,7 @@
       "displayName": "Dragon's Dogma 2",
       "displayNameZh": "龙之信条 2",
       "displayNameEn": "Dragon's Dogma 2",
-      "nicknames": ["龍族教義2", "龙信2", "Dragons Dogma 2"]
+      "nicknames": ["DD2", "龍族教義2", "龙信2", "Dragons Dogma 2"]
     },
     "Stalker2-Win64-Shipping": {
       "canonicalExe": "Stalker2-Win64-Shipping",
@@ -445,14 +445,14 @@
       "displayName": "The Last of Us Part I",
       "displayNameZh": "最后生还者 第一部",
       "displayNameEn": "The Last of Us Part I",
-      "nicknames": ["TLOU1", "TLOU", "最后生还者1", "美國末日1", "美国末日1", "最后生还者第一部"]
+      "nicknames": ["TLOU1", "TLOU", "The Last of Us", "The Last of Us 1", "最后生还者1", "美國末日1", "美国末日1", "最后生还者第一部"]
     },
     "tlou-ii": {
       "canonicalExe": "tlou-ii",
       "displayName": "The Last of Us Part II Remastered",
       "displayNameZh": "最后生还者 第二部 重制版",
       "displayNameEn": "The Last of Us Part II Remastered",
-      "nicknames": ["TLOU2", "最后生还者2", "美國末日2", "美国末日2", "最后生还者第二部"]
+      "nicknames": ["TLOU2", "The Last of Us Part 2", "The Last of Us 2", "最后生还者2", "美國末日2", "美国末日2", "最后生还者第二部"]
     },
     "sekiro": {
       "canonicalExe": "sekiro",
@@ -487,7 +487,7 @@
       "displayName": "Dying Light 2 Stay Human",
       "displayNameZh": "消逝的光芒 2",
       "displayNameEn": "Dying Light 2 Stay Human",
-      "nicknames": ["DL2", "消光2", "消逝的光芒2", "垂死之光2"]
+      "nicknames": ["DL2", "Dying Light 2", "消光2", "消逝的光芒2", "垂死之光2"]
     },
     "ds": {
       "canonicalExe": "DeathStranding",
@@ -522,7 +522,7 @@
       "displayName": "God of War",
       "displayNameZh": "战神 4",
       "displayNameEn": "God of War",
-      "nicknames": ["GOW4", "战神4", "戰神4"]
+      "nicknames": ["GoW", "GOW4", "GoW 2018", "战神4", "戰神4"]
     },
     "HorizonZeroDawn": {
       "canonicalExe": "HorizonZeroDawn",
@@ -585,7 +585,7 @@
       "displayName": "The Elder Scrolls V: Skyrim Special Edition",
       "displayNameZh": "上古卷轴 5：天际",
       "displayNameEn": "The Elder Scrolls V: Skyrim Special Edition",
-      "nicknames": ["Skyrim", "上古卷轴5", "老滚5", "天际", "TES5"]
+      "nicknames": ["Skyrim", "Skyrim SE", "Elder Scrolls 5", "上古卷轴5", "老滚5", "天际", "TES5"]
     }
   },
   "nameAliases": [
