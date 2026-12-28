@@ -336,6 +336,7 @@ $recordedProxy = $null
 $recordedPluginDir = $null
 $recordedExternalPlugins = @{}
 $recordedCameraFiltersDataDir = $null
+$recordedCameraFiltersDataFiles = New-Object System.Collections.Generic.List[string]
 $recordedCameraFiltersExtFiles = @{}
 $installMark = Join-Path $game 'amd-presr-install.txt'
 if ((Test-UninstallPath $installMark) -and (Test-Path -LiteralPath $installMark -PathType Leaf)) {
@@ -347,6 +348,14 @@ if ((Test-UninstallPath $installMark) -and (Test-Path -LiteralPath $installMark 
             elseif ($cleanLine -match '^(?i)cameraFiltersDataDir=(.+)$') {
                 $cfDirRaw = $Matches[1].Trim()
                 if ($cfDirRaw) { $recordedCameraFiltersDataDir = [IO.Path]::GetFullPath($cfDirRaw) }
+            }
+            elseif ($cleanLine -match '^(?i)cameraFiltersDataFile=(.+)$') {
+                $cfRel = $Matches[1].Trim().Replace('\', '/').TrimStart('/')
+                if ($cfRel -and $cfRel -notmatch '(^|/)\.\.(/|$)' -and $cfRel -notmatch '[:]' -and -not [IO.Path]::IsPathRooted($cfRel.Replace('/', '\'))) {
+                    $recordedCameraFiltersDataFiles.Add($cfRel)
+                } else {
+                    $kept.Add("ignored invalid cameraFiltersDataFile receipt entry: $($Matches[1].Trim())")
+                }
             }
             elseif ($cleanLine -match '^(?i)cameraFiltersExtFile=([a-f0-9]{64})\|(.+)$') {
                 $cfExtSha = $Matches[1].ToLowerInvariant()
@@ -377,6 +386,7 @@ if ((Test-UninstallPath $installMark) -and (Test-Path -LiteralPath $installMark 
         $recordedPluginDir = $null
         $recordedExternalPlugins = @{}
         $recordedCameraFiltersDataDir = $null
+        $recordedCameraFiltersDataFiles = New-Object System.Collections.Generic.List[string]
         $recordedCameraFiltersExtFiles = @{}
     }
 }
@@ -395,6 +405,7 @@ if ((Test-UninstallPath $storage) -and (Test-Path -LiteralPath $storage -PathTyp
 }
 
 $customPluginFiles = New-Object System.Collections.Generic.List[string]
+$customPluginDataFiles = New-Object System.Collections.Generic.List[string]
 $customPluginDataDirs = New-Object System.Collections.Generic.List[string]
 $customExternalDataFiles = New-Object System.Collections.Generic.List[string]
 $legacyLogPaths = New-Object System.Collections.Generic.List[string]
@@ -494,14 +505,33 @@ foreach ($root in $roots) {
         if ($recordedCameraFiltersDataDir -and ($candidateDataDirs -notcontains $recordedCameraFiltersDataDir)) {
             $candidateDataDirs.Add($recordedCameraFiltersDataDir)
         }
+        $recCfDirNorm = if ($recordedCameraFiltersDataDir) { $recordedCameraFiltersDataDir.TrimEnd('\', '/') } else { $null }
         foreach ($candDataDir in $candidateDataDirs) {
-            if ($candDataDir.StartsWith($defaultOptiRoot, [StringComparison]::OrdinalIgnoreCase)) { continue }
-            if (-not $candDataDir.StartsWith($baseRootForCustom + '\', [StringComparison]::OrdinalIgnoreCase)) { continue }
-            if ((Test-Path -LiteralPath $candDataDir -PathType Container) -and (Test-UninstallPath $candDataDir)) {
-                if ($customPluginDataDirs -notcontains $candDataDir) {
-                    $planned.Add("$candDataDir  (CameraFilters companion data)")
-                    $customPluginDataDirs.Add($candDataDir)
+            $candNorm = [IO.Path]::GetFullPath($candDataDir).TrimEnd('\', '/')
+            if ($candNorm.StartsWith($defaultOptiRoot, [StringComparison]::OrdinalIgnoreCase)) { continue }
+            if (-not $candNorm.StartsWith($baseRootForCustom + '\', [StringComparison]::OrdinalIgnoreCase)) { continue }
+            if (-not (Test-Path -LiteralPath $candNorm -PathType Container)) { continue }
+            if (-not (Test-UninstallPath $candNorm)) { continue }
+            if ($recCfDirNorm -and ($candNorm -ieq $recCfDirNorm) -and ($recordedCameraFiltersDataFiles.Count -gt 0)) {
+                $dirPrefix = $candNorm + '\'
+                foreach ($cfRel in $recordedCameraFiltersDataFiles) {
+                    $normRel = $cfRel.Replace('/', '\').TrimStart('\')
+                    if (-not $normRel -or [IO.Path]::IsPathRooted($normRel) -or $normRel -match '(^|\\)\.\.(\\|$)' -or $normRel -match '[:]') { continue }
+                    $cfFile = [IO.Path]::GetFullPath((Join-Path $candNorm $normRel))
+                    if (-not $cfFile.StartsWith($dirPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+                    if ((Test-Path -LiteralPath $cfFile -PathType Leaf) -and (Test-UninstallPath $cfFile)) {
+                        if ($customPluginDataFiles -notcontains $cfFile) {
+                            $planned.Add("$cfFile  (CameraFilters companion data)")
+                            $customPluginDataFiles.Add($cfFile)
+                        }
+                    }
                 }
+                if ($customPluginDataDirs -notcontains $candNorm) {
+                    $customPluginDataDirs.Add($candNorm)
+                }
+            } else {
+                $keptNote = "CameraFilters data without install receipt kept: $candNorm"
+                if ($kept -notcontains $keptNote) { $kept.Add($keptNote) }
             }
         }
         foreach ($extCfFile in $recordedCameraFiltersExtFiles.Keys) {
@@ -1085,30 +1115,41 @@ foreach ($path in ($customPluginFiles | Select-Object -Unique)) {
         }
     }
 }
+foreach ($cfFilePath in ($customPluginDataFiles | Select-Object -Unique)) {
+    try {
+        if (-not (Test-UninstallPath $cfFilePath)) { continue }
+        if (-not (Test-Path -LiteralPath $cfFilePath -PathType Leaf)) { continue }
+        $fi = Get-Item -LiteralPath $cfFilePath -Force -ErrorAction Stop
+        if ($fi.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            $kept.Add("linked CameraFilters data path: $cfFilePath")
+            continue
+        }
+        if ($fi.IsReadOnly) { $fi.IsReadOnly = $false }
+        Remove-Item -LiteralPath $cfFilePath -Force -ErrorAction Stop
+        $deleted.Add("$cfFilePath  (CameraFilters companion data)")
+    } catch {
+        $errors.Add("$cfFilePath : $($_.Exception.Message)")
+    }
+}
 foreach ($dataDirPath in ($customPluginDataDirs | Select-Object -Unique)) {
-    $fullDataDir = [IO.Path]::GetFullPath($dataDirPath)
-    if (-not (Get-Item -LiteralPath $fullDataDir -Force -ErrorAction SilentlyContinue)) { continue }
+    $fullDataDir = [IO.Path]::GetFullPath($dataDirPath).TrimEnd('\', '/')
+    if (-not (Test-Path -LiteralPath $fullDataDir -PathType Container)) { continue }
     try {
         if (-not (Test-UninstallPath $fullDataDir)) { throw 'Unsafe CameraFilters data path.' }
-        $longPath = if ($fullDataDir.StartsWith('\\')) { '\\?\UNC\' + $fullDataDir.Substring(2) } else { '\\?\' + $fullDataDir }
-        $readOnlyFiles = [Collections.Generic.List[IO.FileInfo]]::new()
-        $dirs = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
-        $dirs.Push([IO.DirectoryInfo]::new($longPath))
-        while ($dirs.Count) {
-            foreach ($entry in $dirs.Pop().EnumerateFileSystemInfos()) {
-                if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-                    throw "Linked path inside CameraFilters data: $($entry.FullName)"
-                }
-                if ($entry -is [IO.DirectoryInfo]) {
-                    $dirs.Push($entry)
-                } elseif ($entry.IsReadOnly) {
-                    $readOnlyFiles.Add($entry)
-                }
+        $rootItem = Get-Item -LiteralPath $fullDataDir -Force -ErrorAction SilentlyContinue
+        if (-not $rootItem -or ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+        $subDirs = @(Get-ChildItem -LiteralPath $fullDataDir -Directory -Recurse -Force -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length } -Descending)
+        foreach ($sd in $subDirs) {
+            if ($sd.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            if (-not (Test-UninstallPath $sd.FullName)) { continue }
+            if (@(Get-ChildItem -LiteralPath $sd.FullName -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+                [IO.Directory]::Delete($sd.FullName, $false)
             }
         }
-        foreach ($file in $readOnlyFiles) { $file.IsReadOnly = $false }
-        [IO.Directory]::Delete($longPath, $true)
-        $deleted.Add("$fullDataDir  (CameraFilters companion data)")
+        if (@(Get-ChildItem -LiteralPath $fullDataDir -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+            [IO.Directory]::Delete($fullDataDir, $false)
+            $deleted.Add("$fullDataDir  (empty CameraFilters data folder)")
+        }
     } catch {
         $errors.Add("$fullDataDir : $($_.Exception.Message)")
     }
@@ -1123,6 +1164,8 @@ foreach ($extCfPath in ($customExternalDataFiles | Select-Object -Unique)) {
         }
         $actualCfSha = (Get-CrtHash $safeExtCf).Replace('-', '').ToLowerInvariant()
         if ($expectedCfSha -and $actualCfSha -eq $expectedCfSha) {
+            $fi = Get-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
+            if ($fi -and $fi.IsReadOnly) { $fi.IsReadOnly = $false }
             Remove-Item -LiteralPath $safeExtCf -Force -ErrorAction Stop
             $deleted.Add("$safeExtCf  (CameraFilters companion data)")
         } else {

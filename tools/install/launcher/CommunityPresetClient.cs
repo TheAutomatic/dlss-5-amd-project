@@ -247,6 +247,12 @@ namespace OptScalerNR.Launcher
         internal static readonly CommunityGameMatch None = new CommunityGameMatch { Kind = CommunityGameMatchKind.None };
     }
 
+    internal sealed class CommunityPresetDuplicate
+    {
+        internal CommunityPreset Preset;
+        internal bool IsSameGame;
+    }
+
     internal sealed class CommunityGameCatalog
     {
         static readonly Regex AsciiWordTermRegex = new Regex(@"^[a-z0-9][a-z0-9 \-]*$", RegexOptions.Compiled);
@@ -988,6 +994,174 @@ namespace OptScalerNR.Launcher
             return !string.IsNullOrEmpty(normTag) ? normTag : "";
         }
 
+        internal static string ScopeBadge(string kind, bool chinese)
+        {
+            if (string.Equals(kind, PresetKindCombined, StringComparison.OrdinalIgnoreCase))
+                return chinese ? "NR + 滤镜" : "NR + CF";
+            if (string.Equals(kind, PresetKindCameraFilters, StringComparison.OrdinalIgnoreCase))
+                return chinese ? "仅滤镜" : "CF Only";
+            return null;
+        }
+
+        static readonly Regex ExactIdTokenRegex = new Regex(@"^#[0-9]+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        internal static bool MatchesSearch(CommunityPreset preset, string query, CommunityTagCatalog tagCatalog, bool chinese)
+        {
+            if (string.IsNullOrWhiteSpace(query)) return true;
+            if (preset == null) return false;
+            var idText = preset.Id ?? "";
+            var exactIdTag = idText.Length > 0 ? "#" + idText : "";
+            var tokens = query.Trim().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            var remaining = new List<string>(tokens.Length);
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                var token = tokens[i];
+                if (ExactIdTokenRegex.IsMatch(token))
+                {
+                    if (!string.Equals(token, exactIdTag, StringComparison.Ordinal))
+                        return false;
+                }
+                else
+                {
+                    remaining.Add(token);
+                }
+            }
+            if (remaining.Count == 0) return true;
+            var catalog = tagCatalog ?? CommunityTagCatalog.Default;
+            var tagTexts = (preset.Tags ?? new string[0])
+                .SelectMany(id => new[] { id, catalog.Label(id, chinese) ?? "", catalog.Label(id, !chinese) ?? "" })
+                .ToArray();
+            var fields = new List<string>(tagTexts.Length + 12) {
+                idText,
+                exactIdTag,
+                preset.DisplayName(chinese), preset.DisplayName(!chinese),
+                preset.GameName, preset.GameNameZh, preset.GameNameEn,
+                preset.Game, preset.Exe, preset.Kind,
+                ScopeBadge(preset.Kind, chinese) ?? "",
+                ScopeBadge(preset.Kind, !chinese) ?? ""
+            };
+            fields.AddRange(tagTexts);
+            return PresetBrowserChrome.MatchesQuery(string.Join(" ", remaining.ToArray()), fields.ToArray());
+        }
+
+        static string ResolvePresetCanonical(CommunityPreset preset, CommunityGameCatalog catalog)
+        {
+            if (preset == null) return null;
+            var presetExeRaw = preset.Exe ?? "";
+            var presetGameRaw = preset.Game ?? "";
+            if (!string.IsNullOrEmpty(presetExeRaw) && !IsGenericExeTag(presetExeRaw))
+            {
+                var pByExe = catalog.FindByExe(presetExeRaw);
+                if (pByExe != null) return pByExe.CanonicalExe;
+            }
+            if (!string.IsNullOrEmpty(presetGameRaw))
+            {
+                var pByGame = catalog.FindByCanonicalOrExe(presetGameRaw);
+                if (pByGame != null) return pByGame.CanonicalExe;
+            }
+            string[] pTitles = { preset.GameName, preset.GameNameEn, preset.GameNameZh };
+            for (int i = 0; i < pTitles.Length; i++)
+            {
+                var pByTitle = catalog.MatchDeterministic(pTitles[i], presetExeRaw);
+                if (pByTitle != null) return pByTitle.CanonicalExe;
+            }
+            return null;
+        }
+
+        static bool IsSameGameForPublish(
+            CommunityPreset preset,
+            string gameTag,
+            string typedGameName,
+            GameInfo selectedGame,
+            string detectedCategory,
+            string resolvedGameName,
+            CommunityGameCatalog catalog)
+        {
+            if (preset == null) return false;
+            if (string.Equals(preset.Game, "unclassified", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var normTag = MochizukiShareCode.NormalizeGameTag(gameTag);
+            bool isGeneric = IsGenericExeTag(normTag);
+            var typed = DisplayText(typedGameName, 120);
+
+            string targetCanon = null;
+            if (!isGeneric && normTag.Length != 0)
+            {
+                var byExe = catalog.FindByExe(normTag);
+                if (byExe != null) targetCanon = byExe.CanonicalExe;
+            }
+            if (string.IsNullOrEmpty(targetCanon) && typed.Length != 0)
+            {
+                var exact = catalog.Match(typed, normTag);
+                if (exact.Kind == CommunityGameMatchKind.Exact && exact.Entry != null)
+                    targetCanon = exact.Entry.CanonicalExe;
+            }
+
+            var presetCanon = ResolvePresetCanonical(preset, catalog);
+            if (!string.IsNullOrEmpty(targetCanon) && !string.IsNullOrEmpty(presetCanon))
+                return string.Equals(targetCanon, presetCanon, StringComparison.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(targetCanon) || !string.IsNullOrEmpty(presetCanon))
+            {
+                if (typed.Length == 0 && normTag.Length != 0)
+                    return MatchesCurrentGame(preset, selectedGame, normTag, detectedCategory, resolvedGameName, catalog);
+                return false;
+            }
+
+            if (!isGeneric && normTag.Length != 0)
+            {
+                if (MatchesGameTag(preset.Exe, normTag) || MatchesGameTag(preset.Game, normTag))
+                    return true;
+                if (typed.Length == 0)
+                    return MatchesCurrentGame(preset, selectedGame, normTag, detectedCategory, resolvedGameName, catalog);
+                return false;
+            }
+
+            if (typed.Length != 0)
+            {
+                if (!IsUsableCustomGameName(typed, normTag)) return false;
+                var key = NormalizeNameKey(typed);
+                if (key.Length < 2) return false;
+                var presetGame = preset.Game ?? "";
+                return NormalizeNameKey(preset.GameName) == key ||
+                       NormalizeNameKey(preset.GameNameEn) == key ||
+                       NormalizeNameKey(preset.GameNameZh) == key ||
+                       (!IsGenericExeTag(presetGame) && NormalizeNameKey(presetGame) == key);
+            }
+
+            return normTag.Length != 0 &&
+                   MatchesCurrentGame(preset, selectedGame, normTag, detectedCategory, resolvedGameName, catalog);
+        }
+
+        internal static CommunityPresetDuplicate FindDuplicatePreset(
+            CommunityPreset[] presets,
+            string[] fingerprints,
+            string fingerprint,
+            string gameTag,
+            string typedGameName,
+            GameInfo selectedGame,
+            string detectedCategory,
+            string resolvedGameName,
+            CommunityGameCatalog gameCatalog = null)
+        {
+            if (presets == null || fingerprints == null || string.IsNullOrEmpty(fingerprint))
+                return null;
+            var catalog = gameCatalog ?? CommunityGameCatalog.Default;
+            int count = Math.Min(presets.Length, fingerprints.Length);
+            CommunityPreset crossGame = null;
+            for (int i = 0; i < count; i++)
+            {
+                var preset = presets[i];
+                if (preset == null || !string.Equals(fingerprints[i], fingerprint, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (IsSameGameForPublish(preset, gameTag, typedGameName, selectedGame, detectedCategory, resolvedGameName, catalog))
+                    return new CommunityPresetDuplicate { Preset = preset, IsSameGame = true };
+                if (crossGame == null)
+                    crossGame = preset;
+            }
+            return crossGame != null ? new CommunityPresetDuplicate { Preset = crossGame, IsSameGame = false } : null;
+        }
+
         internal static bool MatchesCurrentGame(
             CommunityPreset preset, GameInfo selectedGame, string gameTag, string detectedCategory, string resolvedGameName, CommunityGameCatalog gameCatalog = null)
         {
@@ -1030,26 +1204,7 @@ namespace OptScalerNR.Launcher
                 }
             }
 
-            string presetCanon = null;
-            if (!string.IsNullOrEmpty(presetExeRaw) && !IsGenericExeTag(presetExeRaw))
-            {
-                var pByExe = catalog.FindByExe(presetExeRaw);
-                if (pByExe != null) presetCanon = pByExe.CanonicalExe;
-            }
-            if (string.IsNullOrEmpty(presetCanon) && !string.IsNullOrEmpty(presetGameRaw))
-            {
-                var pByGame = catalog.FindByCanonicalOrExe(presetGameRaw);
-                if (pByGame != null) presetCanon = pByGame.CanonicalExe;
-            }
-            if (string.IsNullOrEmpty(presetCanon))
-            {
-                string[] pTitles = { preset.GameName, preset.GameNameEn, preset.GameNameZh };
-                for (int i = 0; i < pTitles.Length; i++)
-                {
-                    var pByTitle = catalog.MatchDeterministic(pTitles[i], presetExeRaw);
-                    if (pByTitle != null) { presetCanon = pByTitle.CanonicalExe; break; }
-                }
-            }
+            string presetCanon = ResolvePresetCanonical(preset, catalog);
             if (!string.IsNullOrEmpty(localCanon) && !string.IsNullOrEmpty(presetCanon))
                 return string.Equals(localCanon, presetCanon, StringComparison.OrdinalIgnoreCase);
 

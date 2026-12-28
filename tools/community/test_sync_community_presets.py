@@ -623,6 +623,316 @@ class CommunityPresetsSyncTests(unittest.TestCase):
         scp.update_relay_circuit_breaker(manifest, relay_cfg, True)
         self.assertEqual(manifest["communityPresets"]["relayStatus"], "healthy")
 
+    def test_preset_content_sha256_parity_and_normalization(self) -> None:
+        # Fixed known SHA-256 parity vector shared verbatim with launcher-smoke.cs (C# MochizukiShareCode.ContentFingerprint)
+        expected_vector = "3b94370b4d92c6f4c9e48bd7b6dcd175bd711d94eab4e91c15b59b72bd3fdf3b"
+        unsorted_mixed = make_mz6(
+            "yysls",
+            lines=[
+                "L\t2\tNRStyle\t1",
+                "G\tRenoDX\tNRIntensity\t0.85",
+                "C\tCameraFilters\tCasEnable\tTrue",
+                "L\t1\tProcessing\tRenoDX",
+                "G\tNetwork\tModel\tCC_SMALL_FP8_OPTIMIZED",
+            ],
+        )
+        reordered_lower = make_mz6(
+            "wwm",
+            lines=[
+                "C\tcamerafilters\tcasenable\ttrue",
+                "G\tnetwork\tmodel\tcc_small_fp8_optimized",
+                "G\trenodx\tnrintensity\t0.85",
+                "L\t01\tprocessing\trenodx",
+                "L\t2\tnrstyle\t1",
+            ],
+        )
+        self.assertEqual(scp.preset_content_sha256(unsorted_mixed), expected_vector)
+        self.assertEqual(scp.preset_content_sha256(reordered_lower), expected_vector)
+
+        # MZ5 vs MZ6 with identical NR parameters and different game tags produce identical content hash
+        mz5_code = make_mz5("yysls", lines=["G\tRenoDX\tNRIntensity\t0.85", "L\t1\tEnabled\t1"])
+        mz6_code = make_mz6("wwm", lines=["L\t1\tenabled\t1", "G\trenodx\tnrintensity\t0.85"])
+        self.assertEqual(scp.preset_content_sha256(mz5_code), scp.preset_content_sha256(mz6_code))
+
+        # Empty valid MZ5 hashes empty canonical payload
+        empty_mz5 = make_mz5("Cyberpunk2077", lines=[])
+        self.assertEqual(
+            scp.preset_content_sha256(empty_mz5),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        )
+
+        # Malformed codes fall back to raw code_sha256
+        for bad in ("not-a-code", "MZ5:1|Game||!!!;0000", "MZ5:broken"):
+            self.assertEqual(scp.preset_content_sha256(bad), scp.code_sha256(bad))
+
+    def test_content_dedup_mz5_mz6_aliases_order_case_and_generic_exe(self) -> None:
+        aliases_path = Path(__file__).resolve().parents[2] / "assets" / "community" / "game-aliases.json"
+        aliases = json.loads(aliases_path.read_text(encoding="utf-8"))
+
+        # 1. MZ5 vs MZ6 same game + same params -> deduplicated to 1
+        cp_mz5 = make_mz5("Cyberpunk2077", lines=["G\tRenoDX\tNRIntensity\t0.85", "L\t1\tEnabled\t1"])
+        cp_mz6 = make_mz6("Cyberpunk2077", lines=["L\t1\tenabled\t1", "G\trenodx\tnrintensity\t0.85"])
+        c_cp5 = scp.normalize_candidate(
+            {"kind": "dlssnr-mz5", "game": "Cyberpunk2077", "code": cp_mz5, "createdAt": "2026-12-27T01:00:00Z", "relayId": "r-cp5"},
+            "inbox",
+        )
+        c_cp6 = scp.normalize_candidate(
+            {"kind": "dlssnr-mz6", "game": "Cyberpunk2077", "code": cp_mz6, "createdAt": "2026-12-27T02:00:00Z", "relayId": "r-cp6"},
+            "inbox",
+        )
+
+        # 2. EXE aliases (yysls vs wwm) + row-order / case differences -> deduplicated to 1 under game="wwm"
+        wwm_yysls = make_mz6(
+            "yysls",
+            lines=[
+                "G\tRenoDX\tNRIntensity\t1.00",
+                "L\t1\tProcessing\tRenoDX",
+                "C\tCameraFilters\tCasEnable\tTrue",
+            ],
+        )
+        wwm_global = make_mz6(
+            "wwm",
+            lines=[
+                "C\tcamerafilters\tcasenable\ttrue",
+                "L\t1\tprocessing\trenodx",
+                "G\trenodx\tnrintensity\t1.00",
+            ],
+        )
+        c_yysls = scp.normalize_candidate(
+            {"kind": "dlssnr-cf-mz6", "game": "yysls", "code": wwm_yysls, "createdAt": "2026-12-27T03:00:00Z", "relayId": "r-yysls"},
+            "inbox",
+        )
+        c_wwm = scp.normalize_candidate(
+            {"kind": "dlssnr-cf-mz6", "game": "wwm", "code": wwm_global, "createdAt": "2026-12-27T04:00:00Z", "relayId": "r-wwm"},
+            "inbox",
+        )
+
+        # 3. Generic EXE (Client-Win64-Shipping) cross-game (WuWa vs NTE) with identical params -> BOTH kept
+        shared_ue = make_mz5("Client-Win64-Shipping", lines=["G\tRenoDX\tNRIntensity\t0.92"])
+        c_wuwa = scp.normalize_candidate(
+            {"game": "Client-Win64-Shipping", "gameName": "鸣潮", "code": shared_ue, "createdAt": "2026-12-27T05:00:00Z", "relayId": "r-wuwa"},
+            "inbox",
+        )
+        c_nte = scp.normalize_candidate(
+            {"game": "Client-Win64-Shipping", "gameName": "异环", "code": shared_ue, "createdAt": "2026-12-27T06:00:00Z", "relayId": "r-nte"},
+            "inbox",
+        )
+        # Same generic EXE + same canonical game (Wuthering Waves == 鸣潮) + same params -> deduplicated
+        c_wuwa_dup = scp.normalize_candidate(
+            {"game": "Client-Win64-Shipping", "gameName": "Wuthering Waves", "code": shared_ue, "createdAt": "2026-12-27T07:00:00Z", "relayId": "r-wuwa-dup"},
+            "inbox",
+        )
+
+        merged = scp.merge_presets(
+            {"schema": 1, "nextId": 1, "presets": []},
+            [c_cp5, c_cp6, c_yysls, c_wwm, c_wuwa, c_nte, c_wuwa_dup],
+            {},
+            aliases,
+        )
+        self.assertEqual(len(merged["presets"]), 4)
+        games = sorted(p["game"] for p in merged["presets"])
+        self.assertEqual(games, ["Cyberpunk2077", "HT-Win64-Shipping", "wuwa", "wwm"])
+
+        # Raw code_sha256 blocklist still blocks exact raw code without needing content hash
+        blocked = scp.merge_presets(
+            merged,
+            [],
+            {"blockedCodeSha256": [scp.code_sha256(cp_mz5)]},
+            aliases,
+        )
+        self.assertEqual(len(blocked["presets"]), 3)
+        self.assertNotIn("Cyberpunk2077", [p["game"] for p in blocked["presets"]])
+
+    def test_shipped_presets_json_preserved_without_unintended_merges(self) -> None:
+        community_dir = Path(__file__).resolve().parents[2] / "assets" / "community"
+        existing_doc = json.loads((community_dir / "presets.json").read_text(encoding="utf-8"))
+        aliases = json.loads((community_dir / "game-aliases.json").read_text(encoding="utf-8"))
+        blocklist = json.loads((community_dir / "blocklist.json").read_text(encoding="utf-8"))
+        merged = scp.merge_presets(existing_doc, [], blocklist, aliases)
+        existing_ids = sorted(p["id"] for p in existing_doc["presets"])
+        merged_ids = sorted(p["id"] for p in merged["presets"])
+        self.assertEqual(len(merged_ids), len(existing_ids))
+        self.assertEqual(merged_ids, existing_ids)
+
+    def test_strict_whitelist_validation_and_curated_gamename_overwrite(self) -> None:
+        import io
+        from contextlib import redirect_stderr
+
+        malformed_docs = [
+            {"schema": 1, "aliases": {"Cyberpunk2077": None}},
+            {"schema": 1, "aliases": {"Cyberpunk2077": {"canonicalExe": "Cyberpunk2077"}}},
+            {"schema": 1, "aliases": {"Cyberpunk2077": {"canonicalExe": "", "displayName": "CP"}}},
+            {"schema": 1, "aliases": {"Client-Win64-Shipping": {"canonicalExe": "wuwa", "displayName": "WuWa"}}},
+            {
+                "schema": 1,
+                "aliases": {"Cyberpunk2077": {"canonicalExe": "Cyberpunk2077", "displayName": "CP 2077"}},
+                "nameAliases": [{"canonicalExe": "wuwa", "displayName": "WuWa", "names": []}],
+            },
+            {
+                "schema": 1,
+                "aliases": {"Cyberpunk2077": {"canonicalExe": "Cyberpunk2077", "displayName": "CP 2077"}},
+                "nameAliases": "not-a-list",
+            },
+            {
+                "schema": 1,
+                "aliases": {"Cyberpunk2077": {"canonicalExe": "Cyberpunk2077", "displayName": "CP 2077"}},
+                "presetOverrides": {"r1": {"canonicalExe": "wuwa"}},
+            },
+            {
+                "schema": 1,
+                "aliases": {"Cyberpunk2077": {"canonicalExe": "Cyberpunk2077", "displayName": "CP 2077"}},
+                "presetOverrides": "not-a-dict",
+            },
+        ]
+        for bad_doc in malformed_docs:
+            with self.assertRaises(scp.ValidationError, msg=repr(bad_doc)):
+                scp.validate_aliases_doc(bad_doc)
+            with self.assertRaises(scp.ValidationError, msg=repr(bad_doc)):
+                scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [], {}, bad_doc)
+
+        # main() aborts with non-zero exit and leaves existing presets.json intact on malformed whitelist
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "assets" / "community").mkdir(parents=True)
+            (root / "assets" / "updates").mkdir(parents=True)
+            presets_path = root / "assets" / "community" / "presets.json"
+            existing = {"schema": 1, "generated": "2026-12-28T00:00:00Z", "nextId": 2, "presets": [{"id": "1"}]}
+            presets_path.write_text(json.dumps(existing), encoding="utf-8")
+            (root / "assets" / "updates" / "manifest.json").write_text(json.dumps({"schema": 1}), encoding="utf-8")
+            for bad_doc in malformed_docs[:4]:
+                (root / "assets" / "community" / "game-aliases.json").write_text(
+                    json.dumps(bad_doc), encoding="utf-8"
+                )
+                with redirect_stderr(io.StringIO()):
+                    rc = scp.main(["--repo-root", str(root), "--skip-inbox", "--skip-relay-probe"])
+                self.assertNotEqual(rc, 0)
+                self.assertEqual(json.loads(presets_path.read_text(encoding="utf-8")), existing)
+
+        # _apply_alias_rule always overwrites untrusted gameName with curated whitelist name
+        zh_only_aliases = {
+            "schema": 1,
+            "aliases": {
+                "Cyberpunk2077": {
+                    "canonicalExe": "Cyberpunk2077",
+                    "displayNameZh": "赛博朋克 2077",
+                }
+            },
+        }
+        cand = scp.normalize_candidate(
+            {
+                "game": "Cyberpunk2077",
+                "gameName": "UNTRUSTED_SPAM_TITLE",
+                "code": make_mz5("Cyberpunk2077"),
+                "createdAt": "2026-12-28T00:00:00Z",
+            },
+            "inbox",
+        )
+        merged = scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [cand], {}, zh_only_aliases)
+        self.assertEqual(merged["presets"][0]["gameName"], "赛博朋克 2077")
+        self.assertEqual(merged["presets"][0]["gameNameZh"], "赛博朋克 2077")
+        self.assertNotIn("gameNameEn", merged["presets"][0])
+
+    def test_redacted_skip_logs_never_leak_unreviewed_fields(self) -> None:
+        import io
+        from contextlib import redirect_stderr
+
+        with tempfile.TemporaryDirectory() as tmp:
+            inbox = Path(tmp)
+            sub = inbox / "submissions"
+            sub.mkdir(parents=True)
+            (sub / "tag_mismatch.json").write_text(
+                json.dumps({
+                    "relayId": "relay-mismatch-1",
+                    "game": "SecretExpectedExe",
+                    "gameName": "SecretGameTitle",
+                    "code": make_mz5("SecretActualExe"),
+                }),
+                encoding="utf-8",
+            )
+            (sub / "bad_cf_key.json").write_text(
+                json.dumps({
+                    "relayId": "relay-badkey-2",
+                    "kind": "camerafilters-mz6",
+                    "game": "Cyberpunk2077",
+                    "code": make_mz6("Cyberpunk2077", lines=["C\tCameraFilters\tLutPath\t1"]),
+                }),
+                encoding="utf-8",
+            )
+            (sub / "broken.json").write_text("{SecretBrokenPayloadToken", encoding="utf-8")
+
+            err = io.StringIO()
+            with redirect_stderr(err):
+                items = scp.load_inbox_candidates(inbox, "submissions")
+            self.assertEqual(items, [])
+            stderr_text = err.getvalue()
+            self.assertIn("relay-mismatch-1: game_tag_mismatch", stderr_text)
+            self.assertIn("relay-badkey-2: disallowed_key", stderr_text)
+            self.assertIn("broken.json: JSONDecodeError", stderr_text)
+            for secret in ("SecretExpectedExe", "SecretActualExe", "SecretGameTitle", "LutPath", "SecretBrokenPayloadToken"):
+                self.assertNotIn(secret, stderr_text)
+
+    def test_mz4_and_legacy_migration_content_sha256_parity(self) -> None:
+        def make_mz4(game: str, lines: list[str]) -> str:
+            b64 = base64.b64encode("\n".join(lines).encode("utf-8")).decode("ascii")
+            payload = f"1|{game}||{b64}"
+            return f"MZ4:{payload};{scp.crc16_ccitt(payload):04X}"
+
+        # Exact fixed SHA-256 parity vectors shared verbatim with launcher-smoke.cs
+        expected_mz4_fast = "327a38b5242da7b2044f27008755c0f0d1aa85a56220df0745895c89eef7869d"
+        expected_legacy_model = "0f6ca1b2acbba694bca03978af869ab5142cbcc796aaae055d5cd53643813694"
+        expected_opt_layers = "dde33e5acce1cc5c099b33b23a89776bfc037beb54b1b0b0379646ef677160d4"
+
+        mz4_fast = make_mz4("Cyberpunk2077", ["G\tRenoDX\tNRFastMethod\t0", "L\t1\tFastMethod\t4"])
+        mz5_fast_migrated = make_mz5("Cyberpunk2077", lines=["G\tRenoDX\tNRFastMethod\t1", "L\t1\tFastMethod\t0"])
+        mz5_fast_raw = make_mz5("Cyberpunk2077", lines=["G\tRenoDX\tNRFastMethod\t0", "L\t1\tFastMethod\t4"])
+        self.assertEqual(scp.preset_content_sha256(mz4_fast), expected_mz4_fast)
+        self.assertEqual(scp.preset_content_sha256(mz5_fast_migrated), expected_mz4_fast)
+        self.assertNotEqual(scp.preset_content_sha256(mz4_fast), scp.preset_content_sha256(mz5_fast_raw))
+
+        exp_model = make_mz5(
+            "Cyberpunk2077",
+            lines=["G\tNetwork\tModel\tCC_SMALL_FP8_EXPERIMENTAL", "L\t1\tNetwork\tCC_SMALL_FP8_EXPERIMENTAL"],
+        )
+        opt_model = make_mz5(
+            "Cyberpunk2077",
+            lines=["G\tNetwork\tModel\tCC_SMALL_FP8_OPTIMIZED", "L\t1\tNetwork\tCC_SMALL_FP8_OPTIMIZED"],
+        )
+        self.assertEqual(scp.preset_content_sha256(exp_model), expected_legacy_model)
+        self.assertEqual(scp.preset_content_sha256(opt_model), expected_legacy_model)
+
+        opt_layers_solo = make_mz5("Cyberpunk2077", lines=["G\tNetwork\tOptimizedLayers\t2"])
+        silver_layers_solo = make_mz5("Cyberpunk2077", lines=["G\tCC_SILVER_AARDWOLD_OPTIMIZED\tLayers\t2"])
+        opt_layers_both = make_mz5(
+            "Cyberpunk2077",
+            lines=["G\tNetwork\tOptimizedLayers\t1", "G\tCC_SILVER_AARDWOLD_OPTIMIZED\tLayers\t2"],
+        )
+        self.assertEqual(scp.preset_content_sha256(opt_layers_solo), expected_opt_layers)
+        self.assertEqual(scp.preset_content_sha256(silver_layers_solo), expected_opt_layers)
+        self.assertEqual(scp.preset_content_sha256(opt_layers_both), expected_opt_layers)
+
+        # End-to-end dedup: MZ4 FastMethod=0 deduplicates with MZ5 FastMethod=1 in merge_presets
+        aliases = {
+            "schema": 1,
+            "aliases": {
+                "Cyberpunk2077": {
+                    "canonicalExe": "Cyberpunk2077",
+                    "displayName": "Cyberpunk 2077",
+                    "displayNameZh": "赛博朋克 2077",
+                    "displayNameEn": "Cyberpunk 2077",
+                }
+            },
+        }
+        c4 = scp.normalize_candidate(
+            {"game": "Cyberpunk2077", "code": mz4_fast, "createdAt": "2026-12-27T01:00:00Z", "relayId": "r-mz4"},
+            "inbox",
+        )
+        c5 = scp.normalize_candidate(
+            {"game": "Cyberpunk2077", "code": mz5_fast_migrated, "createdAt": "2026-12-27T02:00:00Z", "relayId": "r-mz5"},
+            "inbox",
+        )
+        merged = scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [c4, c5], {}, aliases)
+        self.assertEqual(len(merged["presets"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

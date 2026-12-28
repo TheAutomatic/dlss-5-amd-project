@@ -121,7 +121,11 @@ GENERIC_EXE_TAGS = frozenset({
 
 
 class ValidationError(ValueError):
-    """Raised when a preset submission fails schema or MZ5 validation."""
+    """Raised when a preset submission or whitelist fails validation."""
+
+    def __init__(self, message: str, category: str = "validation_failed") -> None:
+        super().__init__(message)
+        self.category = category
 
 
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -244,58 +248,61 @@ def validate_https_endpoint(url: str, *, allow_empty: bool = True) -> str:
     if not text:
         if allow_empty:
             return ""
-        raise ValidationError("Empty endpoint URL")
+        raise ValidationError("Empty endpoint URL", category="invalid_endpoint")
     parsed = urllib.parse.urlparse(text)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-        raise ValidationError(f"Endpoint must be a clean HTTPS URL: {url}")
+        raise ValidationError(f"Endpoint must be a clean HTTPS URL: {url}", category="invalid_endpoint")
     if parsed.port not in (None, 443):
-        raise ValidationError(f"Relay endpoint must use standard HTTPS port 443: {url}")
+        raise ValidationError(f"Relay endpoint must use standard HTTPS port 443: {url}", category="invalid_endpoint")
     if parsed.query or parsed.fragment:
-        raise ValidationError(f"Endpoint must not contain query or fragment: {url}")
+        raise ValidationError(f"Endpoint must not contain query or fragment: {url}", category="invalid_endpoint")
     return text
 
 
 def validate_share_code(code: str, expected_game: str, expected_kind: str = "dlssnr-mz5") -> tuple[str, str]:
     """Validate an MZ4/MZ5/MZ6 share code and return (normalized_code, decoded_game_tag)."""
     if not isinstance(code, str):
-        raise ValidationError("Share code must be a string")
+        raise ValidationError("Share code must be a string", category="invalid_share_code")
     text = code.strip()
     if not text or len(text) > MAX_CODE_CHARS:
-        raise ValidationError("Share code is empty or exceeds maximum length")
+        raise ValidationError("Share code is empty or exceeds maximum length", category="invalid_share_code")
     m = MZ_PREFIX_RE.match(text)
     if not m:
-        raise ValidationError("Missing MZ version prefix")
+        raise ValidationError("Missing MZ version prefix", category="invalid_share_code")
     version = int(m.group(1))
     if version not in (4, 5, 6):
-        raise ValidationError(f"Unsupported MZ version: {version}")
+        raise ValidationError(f"Unsupported MZ version: {version}", category="invalid_share_code")
 
     end = text.rfind(";")
     if end < len(m.group(0)) or len(text) != end + 5:
-        raise ValidationError("Invalid CRC trailer format")
+        raise ValidationError("Invalid CRC trailer format", category="invalid_share_code")
     crc_hex = text[end + 1 :]
     if not HEX4_RE.match(crc_hex):
-        raise ValidationError("Invalid CRC hex digits")
+        raise ValidationError("Invalid CRC hex digits", category="invalid_share_code")
     payload = text[len(m.group(0)) : end]
     if crc16_ccitt(payload) != int(crc_hex, 16):
-        raise ValidationError("Share code CRC mismatch")
+        raise ValidationError("Share code CRC mismatch", category="crc_mismatch")
 
     parts = payload.split("|", 3)
     if len(parts) != 4 or parts[0] != "1":
-        raise ValidationError("Invalid MZ payload schema version")
+        raise ValidationError("Invalid MZ payload schema version", category="invalid_share_code")
     game_tag = unescape_field(parts[1])
     note = unescape_field(parts[2])
     if note:
-        raise ValidationError("Community preset share codes must not include embedded notes")
+        raise ValidationError("Community preset share codes must not include embedded notes", category="embedded_note")
     if not game_tag:
-        raise ValidationError("Share code is missing game tag")
+        raise ValidationError("Share code is missing game tag", category="invalid_share_code")
     if expected_game and game_tag.lower() != expected_game.lower():
-        raise ValidationError(f"Game tag mismatch: expected '{expected_game}', got '{game_tag}'")
+        raise ValidationError(
+            f"Game tag mismatch: expected '{expected_game}', got '{game_tag}'",
+            category="game_tag_mismatch",
+        )
 
     try:
         raw_bytes = base64.b64decode(parts[3], validate=True)
         decoded_text = raw_bytes.decode("utf-8", errors="strict")
     except Exception as exc:
-        raise ValidationError(f"Invalid base64/UTF-8 payload: {exc}") from exc
+        raise ValidationError(f"Invalid base64/UTF-8 payload: {exc}", category="invalid_share_code") from exc
 
     nr_count = 0
     cf_count = 0
@@ -307,85 +314,170 @@ def validate_share_code(code: str, expected_game: str, expected_kind: str = "dls
             continue
         cols = line.split("\t")
         if len(cols) != 4:
-            raise ValidationError("Malformed TSV entry in share code")
+            raise ValidationError("Malformed TSV entry in share code", category="invalid_share_code")
         for col in cols:
             if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in col):
-                raise ValidationError("Control character forbidden in share code field")
+                raise ValidationError("Control character forbidden in share code field", category="invalid_share_code")
         row_kind = cols[0]
         if row_kind == "G":
             if not cols[1] or not cols[2] or not cols[3]:
-                raise ValidationError("Empty global entry column")
+                raise ValidationError("Empty global entry column", category="invalid_share_code")
             key_lower = cols[2].lower()
             if version < 6 and key_lower in MZ6_ONLY_NR_KEYS:
-                raise ValidationError(f"Key '{cols[2]}' requires MZ6")
+                raise ValidationError(f"Key '{cols[2]}' requires MZ6", category="version_mismatch")
             g_id = (cols[1].lower(), key_lower)
             if g_id in seen_globals:
-                raise ValidationError(f"Duplicate global key: {cols[1]}.{cols[2]}")
+                raise ValidationError(f"Duplicate global key: {cols[1]}.{cols[2]}", category="duplicate_key")
             seen_globals.add(g_id)
             nr_count += 1
         elif row_kind == "L":
             if not LAYER_NUM_RE.match(cols[1]) or not cols[2] or not cols[3]:
-                raise ValidationError("Invalid layer entry in share code")
+                raise ValidationError("Invalid layer entry in share code", category="invalid_share_code")
             layer_no = int(cols[1])
             key_lower = cols[2].lower()
             if version < 6 and key_lower in MZ6_ONLY_NR_KEYS:
-                raise ValidationError(f"Key '{cols[2]}' requires MZ6")
+                raise ValidationError(f"Key '{cols[2]}' requires MZ6", category="version_mismatch")
             l_id = (layer_no, key_lower)
             if l_id in seen_layers:
-                raise ValidationError(f"Duplicate layer key: Layer{layer_no}.{cols[2]}")
+                raise ValidationError(f"Duplicate layer key: Layer{layer_no}.{cols[2]}", category="duplicate_key")
             seen_layers.add(l_id)
             nr_count += 1
         elif row_kind == "C":
             if version < 6:
-                raise ValidationError("CameraFilters rows require MZ6")
+                raise ValidationError("CameraFilters rows require MZ6", category="version_mismatch")
             if cols[1].lower() != "camerafilters":
-                raise ValidationError(f"Invalid CameraFilters section: {cols[1]}")
+                raise ValidationError(f"Invalid CameraFilters section: {cols[1]}", category="invalid_share_code")
             key = cols[2]
             if not CF_KEY_RE.match(key) or key.lower() in DISALLOWED_CF_KEYS:
-                raise ValidationError(f"Disallowed CameraFilters key: {key}")
+                raise ValidationError(f"Disallowed CameraFilters key: {key}", category="disallowed_key")
             val = cols[3]
             if not val or len(val) > 32:
-                raise ValidationError(f"Invalid CameraFilters value for {key}")
+                raise ValidationError(f"Invalid CameraFilters value for {key}", category="invalid_value")
             if val.lower() not in ("true", "false"):
                 if not CF_NUM_RE.match(val):
-                    raise ValidationError(f"Invalid CameraFilters value for {key}")
+                    raise ValidationError(f"Invalid CameraFilters value for {key}", category="invalid_value")
                 try:
                     num = Decimal(val)
                 except InvalidOperation as exc:
-                    raise ValidationError(f"Invalid CameraFilters decimal for {key}") from exc
+                    raise ValidationError(f"Invalid CameraFilters decimal for {key}", category="invalid_value") from exc
                 if not num.is_finite() or num.copy_abs() > DOTNET_DECIMAL_MAX:
-                    raise ValidationError(f"Out-of-range CameraFilters value for {key}")
+                    raise ValidationError(f"Out-of-range CameraFilters value for {key}", category="invalid_value")
             key_lower = key.lower()
             if key_lower in seen_cf_keys:
-                raise ValidationError(f"Duplicate CameraFilters key: {key}")
+                raise ValidationError(f"Duplicate CameraFilters key: {key}", category="duplicate_key")
             seen_cf_keys.add(key_lower)
             cf_count += 1
             if cf_count > MAX_CF_ENTRIES:
-                raise ValidationError("Too many CameraFilters entries")
+                raise ValidationError("Too many CameraFilters entries", category="too_many_entries")
         else:
-            raise ValidationError(f"Unknown entry kind: {row_kind}")
+            raise ValidationError(f"Unknown entry kind: {row_kind}", category="invalid_share_code")
 
     norm_kind = (expected_kind or "dlssnr-mz5").strip().lower()
     if norm_kind == "dlssnr-mz5":
         if version not in (4, 5) or cf_count != 0:
-            raise ValidationError("dlssnr-mz5 must use MZ4/MZ5 without CameraFilters rows")
+            raise ValidationError("dlssnr-mz5 must use MZ4/MZ5 without CameraFilters rows", category="kind_mismatch")
     elif norm_kind == "dlssnr-mz6":
         if version != 6 or nr_count == 0 or cf_count != 0:
-            raise ValidationError("dlssnr-mz6 must use MZ6 with DLSSNR rows only")
+            raise ValidationError("dlssnr-mz6 must use MZ6 with DLSSNR rows only", category="kind_mismatch")
     elif norm_kind == "dlssnr-cf-mz6":
         if version != 6 or nr_count == 0 or cf_count == 0:
-            raise ValidationError("dlssnr-cf-mz6 must use MZ6 with both DLSSNR and CameraFilters rows")
+            raise ValidationError("dlssnr-cf-mz6 must use MZ6 with both DLSSNR and CameraFilters rows", category="kind_mismatch")
     elif norm_kind == "camerafilters-mz6":
         if version != 6 or nr_count != 0 or cf_count == 0:
-            raise ValidationError("camerafilters-mz6 must use MZ6 with CameraFilters rows only")
+            raise ValidationError("camerafilters-mz6 must use MZ6 with CameraFilters rows only", category="kind_mismatch")
     else:
-        raise ValidationError(f"Unsupported preset kind: {norm_kind}")
+        raise ValidationError(f"Unsupported preset kind: {norm_kind}", category="unsupported_kind")
 
     return text, game_tag
 
 
 def code_sha256(code: str) -> str:
     return hashlib.sha256(code.strip().encode("utf-8")).hexdigest()
+
+
+_MZ4_FAST_METHOD_MAP = {"0": "1", "1": "2", "2": "3", "3": "4", "4": "0"}
+
+
+def preset_content_sha256(code: str) -> str:
+    """Compute canonical parameter SHA-256 matching C# MochizukiShareCode.ContentFingerprint."""
+    text = (code or "").strip()
+    m = MZ_PREFIX_RE.match(text)
+    if not m:
+        return code_sha256(text)
+    version = int(m.group(1))
+    end = text.rfind(";")
+    if end < len(m.group(0)) or len(text) != end + 5:
+        return code_sha256(text)
+    payload = text[len(m.group(0)) : end]
+    parts = payload.split("|", 3)
+    if len(parts) != 4 or parts[0] != "1":
+        return code_sha256(text)
+    try:
+        decoded_text = base64.b64decode(parts[3], validate=True).decode("utf-8", errors="strict")
+    except Exception:
+        return code_sha256(text)
+    g_rows: list[tuple[str, str, str]] = []
+    l_rows: list[tuple[int, str, str]] = []
+    c_rows: list[tuple[str, str]] = []
+    for line in decoded_text.split("\n"):
+        if not line:
+            continue
+        cols = line.split("\t")
+        if len(cols) != 4:
+            return code_sha256(text)
+        row_kind = cols[0]
+        if row_kind == "G":
+            sec = cols[1].strip().lower()
+            key = cols[2].strip().lower()
+            val = cols[3].strip().lower()
+            if version == 4 and key in ("nrfastmethod", "fastmethod"):
+                val = _MZ4_FAST_METHOD_MAP.get(val, val)
+            if sec == "network" and key == "model" and val == "cc_small_fp8_experimental":
+                val = "cc_small_fp8_optimized"
+            g_rows.append((sec, key, val))
+        elif row_kind == "L":
+            layer_str = cols[1].strip()
+            if not layer_str.isascii() or not layer_str.isdigit():
+                return code_sha256(text)
+            layer_no = int(layer_str)
+            if layer_no <= 0:
+                return code_sha256(text)
+            key = cols[2].strip().lower()
+            val = cols[3].strip().lower()
+            if version == 4 and key in ("nrfastmethod", "fastmethod"):
+                val = _MZ4_FAST_METHOD_MAP.get(val, val)
+            if key == "network" and val == "cc_small_fp8_experimental":
+                val = "cc_small_fp8_optimized"
+            l_rows.append((layer_no, key, val))
+        elif row_kind == "C":
+            if cols[1].strip().lower() != "camerafilters":
+                return code_sha256(text)
+            c_rows.append((cols[2].strip().lower(), cols[3].strip().lower()))
+        else:
+            return code_sha256(text)
+
+    # Mirror C# MochizukiShareCode.MigrateLegacyOptimizedLayers
+    has_silver_layers = any(
+        sec == "cc_silver_aardwold_optimized" and key == "layers"
+        for sec, key, _ in g_rows
+    )
+    migrated_g_rows: list[tuple[str, str, str]] = []
+    for sec, key, val in reversed(g_rows):
+        if sec == "network" and key == "optimizedlayers":
+            if has_silver_layers:
+                continue
+            migrated_g_rows.append(("cc_silver_aardwold_optimized", "layers", val))
+            has_silver_layers = True
+        else:
+            migrated_g_rows.append((sec, key, val))
+
+    rows = (
+        [f"G\t{sec}\t{key}\t{val}" for sec, key, val in migrated_g_rows]
+        + [f"L\t{layer_no}\t{key}\t{val}" for layer_no, key, val in l_rows]
+        + [f"C\tcamerafilters\t{key}\t{val}" for key, val in c_rows]
+    )
+    rows.sort()
+    return hashlib.sha256("\n".join(rows).encode("utf-8")).hexdigest()
 
 
 _COMPACT_ROMAN_LONG_RE = re.compile(
@@ -428,19 +520,148 @@ def normalize_name_key(value: Any) -> str:
     return "".join(ch for ch in folded if ch.isalnum())
 
 
+def _validate_alias_rule(
+    rule: Any,
+    context: str,
+    *,
+    require_canonical_exe: bool,
+    require_names: bool,
+    default_canonical: str = "",
+) -> None:
+    if not isinstance(rule, dict):
+        raise ValidationError(f"Invalid alias rule in {context}: must be an object", category="invalid_aliases_whitelist")
+    if "canonicalExe" in rule:
+        canon_raw = rule["canonicalExe"]
+        if not isinstance(canon_raw, str) or not normalize_game_tag(canon_raw):
+            raise ValidationError(
+                f"Invalid canonicalExe in {context}: must be a non-empty string",
+                category="invalid_aliases_whitelist",
+            )
+    elif require_canonical_exe or not default_canonical:
+        raise ValidationError(f"Missing canonicalExe in {context}", category="invalid_aliases_whitelist")
+
+    display_values: list[str] = []
+    for field in ("displayName", "displayNameZh", "displayNameEn"):
+        if field in rule:
+            val = rule[field]
+            if not isinstance(val, str):
+                raise ValidationError(
+                    f"Invalid {field} in {context}: must be a string",
+                    category="invalid_aliases_whitelist",
+                )
+            clean = sanitize_text(val, 120)
+            if clean:
+                display_values.append(clean)
+    if not display_values:
+        raise ValidationError(
+            f"Missing non-empty display name in {context}",
+            category="invalid_aliases_whitelist",
+        )
+
+    if require_names:
+        names = rule.get("names")
+        if not isinstance(names, list) or len(names) == 0:
+            raise ValidationError(
+                f"Missing non-empty names list in {context}",
+                category="invalid_aliases_whitelist",
+            )
+        for item in names:
+            if not isinstance(item, str) or not sanitize_text(item, 120):
+                raise ValidationError(
+                    f"Invalid names entry in {context}: must be a non-empty string",
+                    category="invalid_aliases_whitelist",
+                )
+
+    if "nicknames" in rule:
+        nicks = rule["nicknames"]
+        if not isinstance(nicks, list):
+            raise ValidationError(
+                f"Invalid nicknames in {context}: must be a list",
+                category="invalid_aliases_whitelist",
+            )
+        for item in nicks:
+            if not isinstance(item, str) or not sanitize_text(item, 120):
+                raise ValidationError(
+                    f"Invalid nicknames entry in {context}: must be a non-empty string",
+                    category="invalid_aliases_whitelist",
+                )
+
+
+def validate_aliases_doc(doc: Any) -> dict[str, Any]:
+    """Fail-closed validation of game-aliases.json whitelist schema and entries."""
+    if not isinstance(doc, dict):
+        raise ValidationError("Aliases whitelist must be a JSON object", category="invalid_aliases_whitelist")
+    schema = doc.get("schema")
+    if isinstance(schema, bool) or schema != 1:
+        raise ValidationError("Aliases whitelist must declare schema == 1", category="invalid_aliases_whitelist")
+
+    aliases_map = doc.get("aliases")
+    if not isinstance(aliases_map, dict) or len(aliases_map) == 0:
+        raise ValidationError("Aliases whitelist must have a non-empty aliases map", category="invalid_aliases_whitelist")
+    for k, rule in aliases_map.items():
+        if not isinstance(k, str):
+            raise ValidationError("Aliases key must be a string", category="invalid_aliases_whitelist")
+        clean_k = normalize_game_tag(k)
+        if not clean_k or k.strip().lower() in GENERIC_EXE_TAGS or clean_k.lower() in GENERIC_EXE_TAGS:
+            raise ValidationError(
+                f"Invalid or generic aliases key: {k!r}",
+                category="invalid_aliases_whitelist",
+            )
+        _validate_alias_rule(
+            rule,
+            f"aliases[{k!r}]",
+            require_canonical_exe=False,
+            require_names=False,
+            default_canonical=clean_k,
+        )
+
+    if "nameAliases" in doc:
+        name_aliases = doc["nameAliases"]
+        if not isinstance(name_aliases, list):
+            raise ValidationError("nameAliases must be a list", category="invalid_aliases_whitelist")
+        for idx, rule in enumerate(name_aliases):
+            _validate_alias_rule(
+                rule,
+                f"nameAliases[{idx}]",
+                require_canonical_exe=True,
+                require_names=True,
+            )
+
+    if "presetOverrides" in doc:
+        overrides = doc["presetOverrides"]
+        if not isinstance(overrides, dict):
+            raise ValidationError("presetOverrides must be a dict", category="invalid_aliases_whitelist")
+        for k, rule in overrides.items():
+            if not isinstance(k, str) or not sanitize_text(k, 120):
+                raise ValidationError("presetOverrides key must be a non-empty string", category="invalid_aliases_whitelist")
+            _validate_alias_rule(
+                rule,
+                f"presetOverrides[{k!r}]",
+                require_canonical_exe=True,
+                require_names=False,
+            )
+
+    return doc
+
+
 def _apply_alias_rule(record: dict[str, Any], rule: dict[str, Any], raw_exe: str) -> None:
     canonical = normalize_game_tag(str(rule.get("canonicalExe") or raw_exe))
     if canonical:
         record["game"] = canonical
     display = sanitize_text(rule.get("displayName", ""), 120)
-    if display:
-        record["gameName"] = display
     display_zh = sanitize_text(rule.get("displayNameZh", ""), 120)
     display_en = sanitize_text(rule.get("displayNameEn", ""), 120)
+    curated_name = display or display_en or display_zh
+    if curated_name:
+        record["gameName"] = curated_name
     if display_zh:
         record["gameNameZh"] = display_zh
+    else:
+        record.pop("gameNameZh", None)
     if display_en:
         record["gameNameEn"] = display_en
+    else:
+        record.pop("gameNameEn", None)
 
 
 def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any]]) -> bool:
@@ -541,11 +762,8 @@ def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any
     return False
 
 
-def preset_dedup_key(record: dict[str, Any], code_hash: str) -> tuple[str, ...]:
-    exe_l = str(record.get("exe", "")).lower()
-    if exe_l in GENERIC_EXE_TAGS:
-        return (exe_l, str(record.get("game", "")).lower(), code_hash)
-    return (exe_l, code_hash)
+def preset_dedup_key(record: dict[str, Any], content_hash: str) -> tuple[str, ...]:
+    return (str(record.get("game") or record.get("exe") or "").lower(), content_hash)
 
 
 def normalize_candidate(
@@ -558,7 +776,7 @@ def normalize_candidate(
     """Validate and normalize a preset submission from the private inbox."""
     kind = sanitize_text(raw.get("kind") or "dlssnr-mz5", 32).lower()
     if kind not in SUPPORTED_KINDS:
-        raise ValidationError(f"Unsupported preset kind: {kind}")
+        raise ValidationError(f"Unsupported preset kind: {kind}", category="unsupported_kind")
 
     game = normalize_game_tag(raw.get("exe") or raw.get("game", ""))
     code, decoded_game = validate_share_code(raw.get("code", ""), game, expected_kind=kind)
@@ -615,7 +833,7 @@ def load_inbox_candidates(
                 continue
             payload = json.loads(path.read_text(encoding="utf-8"))
         except Exception as exc:
-            print(f"[skip] unreadable inbox file {path.name}: {exc}", file=sys.stderr)
+            print(f"[skip] unreadable inbox file {path.name}: {type(exc).__name__}", file=sys.stderr)
             continue
 
         rel_id = path.relative_to(target).as_posix()
@@ -629,7 +847,7 @@ def load_inbox_candidates(
             try:
                 candidates.append(normalize_candidate(raw, "inbox", allowed_tags=allowed_tags, max_tags=max_tags))
             except ValidationError as exc:
-                print(f"[skip] inbox item {raw['relayId']}: {exc}", file=sys.stderr)
+                print(f"[skip] inbox item {raw['relayId']}: {exc.category}", file=sys.stderr)
     return candidates
 
 
@@ -659,6 +877,7 @@ def merge_presets(
     max_new_per_sync: int = 50,
     pending_out: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, Any]:
+    validate_aliases_doc(aliases_doc)
     blocked_ids = set(str(x) for x in blocklist.get("blockedPresetIds", []))
     blocked_hashes = set(str(x).lower() for x in blocklist.get("blockedCodeSha256", []))
     blocked_relay_ids = set(str(x) for x in blocklist.get("blockedRelayIds", []))
@@ -691,8 +910,9 @@ def merge_presets(
         if not pid.isdigit() or int(pid) <= 0:
             continue
         next_id = max(next_id, int(pid) + 1)
-        h = code_sha256(str(item.get("code", "")))
-        if pid in blocked_ids or h in blocked_hashes:
+        code_str = str(item.get("code", ""))
+        raw_h = code_sha256(code_str)
+        if pid in blocked_ids or raw_h in blocked_hashes:
             continue
         if isinstance(item.get("relayId"), str) and item["relayId"] in blocked_relay_ids:
             continue
@@ -700,9 +920,10 @@ def merge_presets(
         record.setdefault("kind", "dlssnr-mz5")
         record.setdefault("exe", normalize_game_tag(str(record.get("game", ""))))
         if not apply_game_alias(record, aliases_doc):
-            record_pending(record, h)
+            record_pending(record, raw_h)
             continue
-        key = preset_dedup_key(record, h)
+        content_h = preset_content_sha256(code_str)
+        key = preset_dedup_key(record, content_h)
         by_key[key] = record
         rid = record.get("relayId")
         if isinstance(rid, str) and rid:
@@ -710,17 +931,18 @@ def merge_presets(
 
     added_count = 0
     for cand in candidates:
-        h = code_sha256(cand["code"])
-        if h in blocked_hashes:
+        raw_h = code_sha256(cand["code"])
+        if raw_h in blocked_hashes:
             continue
         rid = cand.get("relayId")
         if isinstance(rid, str) and rid in blocked_relay_ids:
             continue
         resolved = dict(cand)
         if not apply_game_alias(resolved, aliases_doc):
-            record_pending(resolved, h)
+            record_pending(resolved, raw_h)
             continue
-        cand_key = preset_dedup_key(resolved, h)
+        content_h = preset_content_sha256(resolved["code"])
+        cand_key = preset_dedup_key(resolved, content_h)
         existing = by_key.get(cand_key)
         if existing is None and isinstance(rid, str) and rid in by_relay:
             old_key = by_relay[rid]
@@ -728,7 +950,7 @@ def merge_presets(
             if (
                 old_rec is not None
                 and str(old_rec.get("exe", "")).lower() == str(resolved.get("exe", "")).lower()
-                and code_sha256(str(old_rec.get("code", ""))) == h
+                and preset_content_sha256(str(old_rec.get("code", ""))) == content_h
             ):
                 # Promote an existing archived entry (e.g. from unclassified -> newly aliased game) in place.
                 for field in ("game", "gameName", "gameNameZh", "gameNameEn"):
@@ -756,7 +978,8 @@ def merge_presets(
             continue
         if max_new_per_sync > 0 and added_count >= max_new_per_sync:
             raise ValidationError(
-                f"New preset surge detected: exceeded maxNewPresetsPerSync ({max_new_per_sync}); aborting sync for manual review."
+                f"New preset surge detected: exceeded maxNewPresetsPerSync ({max_new_per_sync}); aborting sync for manual review.",
+                category="surge_limit",
             )
         while str(next_id) in blocked_ids:
             next_id += 1
@@ -881,16 +1104,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 1
     try:
         aliases_doc = json.loads(aliases_path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        print(f"[error] unreadable game-aliases.json: {exc}", file=sys.stderr)
+        validate_aliases_doc(aliases_doc)
+    except ValidationError as exc:
+        print(f"[error] invalid game-aliases.json ({exc.category}): {exc}; aborting sync to fail closed.", file=sys.stderr)
         return 1
-    if (
-        not isinstance(aliases_doc, dict)
-        or aliases_doc.get("schema") != 1
-        or not isinstance(aliases_doc.get("aliases"), dict)
-        or len(aliases_doc["aliases"]) == 0
-    ):
-        print("[error] invalid or empty game-aliases.json; aborting sync to fail closed.", file=sys.stderr)
+    except Exception as exc:
+        print(f"[error] unreadable game-aliases.json: {type(exc).__name__}", file=sys.stderr)
         return 1
 
     existing_doc = json.loads(presets_path.read_text(encoding="utf-8")) if presets_path.exists() else {}

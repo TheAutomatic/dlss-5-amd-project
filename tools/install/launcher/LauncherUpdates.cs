@@ -221,6 +221,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "sha256", EmitDefaultValue = false)] public string Sha256;
         [DataMember(Name = "updated", EmitDefaultValue = false)] public string Updated;
         [DataMember(Name = "installedAt", EmitDefaultValue = false)] public long InstalledAt;
+        [DataMember(Name = "layoutSchema", EmitDefaultValue = false)] public int LayoutSchema;
         [DataMember(Name = "source", EmitDefaultValue = false)] public string Source;
         [DataMember(Name = "bundledAtInstall", EmitDefaultValue = false)] public string BundledAtInstall;
     }
@@ -1948,7 +1949,7 @@ namespace OptScalerNR.Launcher
             if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024)) return null;
             try
             {
-                if (VerifyArchiveCompatJson(root, "cameraFilters") >= 2 &&
+                if (VerifyArchiveCompatJson(root, "cameraFilters", ptr.LayoutSchema) >= 2 &&
                     string.IsNullOrEmpty(FindStagedCameraFiltersDataDir(root)))
                     return null;
             }
@@ -4144,7 +4145,7 @@ namespace OptScalerNR.Launcher
                     if (hasSha && !string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("CameraFilters archive SHA-256 mismatch.");
                     cancellation.ThrowIfCancellationRequested();
-                    return StageCameraFiltersZip(zip, spec.Version, actual, spec.Updated ?? "", spec.Source ?? "", beforeCommit);
+                    return StageCameraFiltersZip(zip, spec.Version, actual, spec.Updated ?? "", spec.Source ?? "", beforeCommit, isDirect ? 0 : spec.LayoutSchema);
                 }
 
                 if (target == "dlssnr")
@@ -4272,26 +4273,51 @@ namespace OptScalerNR.Launcher
             return true;
         }
 
-        int VerifyArchiveCompatJson(string stageDir, string component)
+        int VerifyArchiveCompatJson(string stageDir, string component, int expectedLayoutSchema = 0)
         {
-            var path = Path.Combine(stageDir, "compat.json");
-            if (!File.Exists(path))
+            string path = null;
+            if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase))
             {
-                string subPath = null;
-                if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase))
-                    subPath = Path.Combine(stageDir, "opensr-amd", "compat.json");
-                else if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase))
-                    subPath = Path.Combine(stageDir, "OtterRR", "compat.json");
-                else if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase))
-                    subPath = Path.Combine(stageDir, "components", "dlssnr", "compat.json");
-                else if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase))
+                var cfCandidates = new[]
                 {
-                    subPath = Path.Combine(stageDir, "CameraFilters", "compat.json");
-                    if (!File.Exists(subPath)) subPath = Path.Combine(stageDir, "OptiScaler", "plugins", "CameraFilters", "compat.json");
+                    Path.Combine(stageDir, "compat.json"),
+                    Path.Combine(stageDir, "OptiScaler", "plugins", "compat.json"),
+                    Path.Combine(stageDir, "plugins", "compat.json"),
+                    Path.Combine(stageDir, "CameraFilters", "compat.json"),
+                    Path.Combine(stageDir, "OptiScaler", "plugins", "CameraFilters", "compat.json"),
+                    Path.Combine(stageDir, "plugins", "CameraFilters", "compat.json")
+                };
+                for (var i = 0; i < cfCandidates.Length; i++)
+                {
+                    if (File.Exists(cfCandidates[i]) || IsReparsePoint(cfCandidates[i]))
+                    {
+                        path = cfCandidates[i];
+                        break;
+                    }
                 }
-                if (subPath != null && File.Exists(subPath)) path = subPath;
-                else return 1;
             }
+            else
+            {
+                var rootCompat = Path.Combine(stageDir, "compat.json");
+                if (File.Exists(rootCompat) || IsReparsePoint(rootCompat))
+                {
+                    path = rootCompat;
+                }
+                else
+                {
+                    string subPath = null;
+                    if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase))
+                        subPath = Path.Combine(stageDir, "opensr-amd", "compat.json");
+                    else if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase))
+                        subPath = Path.Combine(stageDir, "OtterRR", "compat.json");
+                    else if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase))
+                        subPath = Path.Combine(stageDir, "components", "dlssnr", "compat.json");
+                    if (subPath != null && (File.Exists(subPath) || IsReparsePoint(subPath)))
+                        path = subPath;
+                }
+            }
+            if (path == null)
+                return expectedLayoutSchema > 0 ? Math.Max(1, expectedLayoutSchema) : 1;
             if (IsReparsePoint(path)) throw new InvalidDataException(component + " archive contains symlinked compat.json.");
             var info = new FileInfo(path);
             if (info.Length <= 0 || info.Length > 16384)
@@ -4303,12 +4329,15 @@ namespace OptScalerNR.Launcher
             if (meta == null) throw new InvalidDataException(component + " archive compat.json empty.");
             if (!string.IsNullOrWhiteSpace(meta.Component) && !string.Equals(meta.Component.Trim(), component, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Archive compat.json component mismatch: expected " + component + ", got " + meta.Component + ".");
-            var effSchema = meta.LayoutSchema > 0 ? meta.LayoutSchema : 1;
-            if (meta.LayoutSchema > 0 && !IsLayoutSchemaSupported(component, meta.LayoutSchema))
+            var hasExplicitSchema = meta.LayoutSchema > 0;
+            var compatSchema = hasExplicitSchema ? meta.LayoutSchema : 1;
+            if (hasExplicitSchema && !IsLayoutSchemaSupported(component, meta.LayoutSchema))
                 throw new InvalidDataException(component + " archive layoutSchema " + meta.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
+            if (hasExplicitSchema && expectedLayoutSchema > 0 && compatSchema != expectedLayoutSchema)
+                throw new InvalidDataException(component + " archive layoutSchema " + compatSchema.ToString(CultureInfo.InvariantCulture) + " does not match manifest layoutSchema " + expectedLayoutSchema.ToString(CultureInfo.InvariantCulture) + ".");
             if (!string.IsNullOrWhiteSpace(meta.MinLauncherVersion) && !MeetsMinVersion(meta.MinLauncherVersion))
                 throw new InvalidDataException(component + " archive requires launcher >= " + meta.MinLauncherVersion + ".");
-            return effSchema;
+            return expectedLayoutSchema > 0 ? Math.Max(compatSchema, expectedLayoutSchema) : compatSchema;
         }
 
         public bool StageOpenRrZip(byte[] zipBytes, string version, string sha256Hex, string updated)
@@ -4457,7 +4486,7 @@ namespace OptScalerNR.Launcher
             return null;
         }
 
-        bool StageCameraFiltersZip(byte[] zipBytes, string version, string sha256Hex, string updated, string source, Action beforeCommit)
+        bool StageCameraFiltersZip(byte[] zipBytes, string version, string sha256Hex, string updated, string source, Action beforeCommit, int expectedLayoutSchema = 0)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_cameraFiltersRoot);
@@ -4465,13 +4494,13 @@ namespace OptScalerNR.Launcher
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
-                var compatSchema = VerifyArchiveCompatJson(stage, "cameraFilters");
+                var effectiveSchema = VerifyArchiveCompatJson(stage, "cameraFilters", expectedLayoutSchema);
                 CopyNormalizedFirst(stage, stage, new[] { "OptiScaler/plugins/CameraFilters.asi", "plugins/CameraFilters.asi", "CameraFilters.asi" }, "OptiScaler/plugins/CameraFilters.asi", false);
                 var asi = Path.Combine(stage, "OptiScaler", "plugins", "CameraFilters.asi");
                 if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024))
                     throw new InvalidDataException("CameraFilters archive missing valid 64-bit CameraFilters.asi.");
                 var dataDir = FindStagedCameraFiltersDataDir(stage);
-                if (compatSchema >= 2 && string.IsNullOrEmpty(dataDir))
+                if (effectiveSchema >= 2 && string.IsNullOrEmpty(dataDir))
                     throw new InvalidDataException("CameraFilters layoutSchema 2 archive missing CameraFilters/ data directory.");
                 if (!string.IsNullOrEmpty(dataDir))
                 {
@@ -4492,6 +4521,7 @@ namespace OptScalerNR.Launcher
                         Sha256 = sha256Hex.ToLowerInvariant(),
                         Updated = updated ?? "",
                         InstalledAt = NowUnix(),
+                        LayoutSchema = effectiveSchema,
                         Source = source ?? "",
                         BundledAtInstall = !string.IsNullOrWhiteSpace(source) ? GetBundledVersion("cameraFilters") : null
                     };

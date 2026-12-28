@@ -1637,6 +1637,52 @@ class TestUpdates(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mgr._stage_camera_filters_archive(cf_v3_zip.getvalue(), "6.0.0", hashlib.sha256(cf_v3_zip.getvalue()).hexdigest(), "2026-12-28")
 
+            # Nested OptiScaler/plugins/CameraFilters/compat.json (layoutSchema 2) without companion data must be rejected
+            cf_nested_nodata = _io.BytesIO()
+            with zipfile.ZipFile(cf_nested_nodata, "w") as zf:
+                zf.writestr("OptiScaler/plugins/CameraFilters.asi", pe64)
+                zf.writestr("OptiScaler/plugins/CameraFilters/compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 2}))
+            with self.assertRaises(ValueError):
+                mgr._stage_camera_filters_archive(
+                    cf_nested_nodata.getvalue(), "5.1.1", hashlib.sha256(cf_nested_nodata.getvalue()).hexdigest(), "2026-12-28"
+                )
+
+            # Nested plugins/CameraFilters/compat.json (layoutSchema 2) WITH companion data succeeds
+            cf_plugins_compat = _io.BytesIO()
+            with zipfile.ZipFile(cf_plugins_compat, "w") as zf:
+                zf.writestr("plugins/CameraFilters.asi", pe64 + b"CFPL")
+                zf.writestr("plugins/CameraFilters/compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 2}))
+                zf.writestr("plugins/CameraFilters/GameHDR.cfpak", b"CFPAK2")
+            cf_pl_bytes = cf_plugins_compat.getvalue()
+            self.assertTrue(
+                mgr._stage_camera_filters_archive(cf_pl_bytes, "5.1.1", hashlib.sha256(cf_pl_bytes).hexdigest(), "2026-12-28", expected_layout_schema=2)
+            )
+            cf_pl_ov = mgr.active_camera_filters_override()
+            self.assertIsNotNone(cf_pl_ov)
+            self.assertEqual(cf_pl_ov["layoutSchema"], 2)
+            self.assertEqual((cf_pl_ov["dataDir"] / "GameHDR.cfpak").read_bytes(), b"CFPAK2")
+            mgr.reset("cameraFilters")
+
+            # Manifest expected_layout_schema=2 rejects archive missing companion data and rejects explicit schema 1 mismatch
+            cf_no_compat_nodata = _io.BytesIO()
+            with zipfile.ZipFile(cf_no_compat_nodata, "w") as zf:
+                zf.writestr("CameraFilters.asi", pe64)
+            with self.assertRaises(ValueError):
+                mgr._stage_camera_filters_archive(
+                    cf_no_compat_nodata.getvalue(), "5.1.2", hashlib.sha256(cf_no_compat_nodata.getvalue()).hexdigest(), "2026-12-28",
+                    expected_layout_schema=2,
+                )
+            cf_schema1_mismatch = _io.BytesIO()
+            with zipfile.ZipFile(cf_schema1_mismatch, "w") as zf:
+                zf.writestr("CameraFilters.asi", pe64)
+                zf.writestr("CameraFilters/GameHDR.cfpak", b"CFPAK")
+                zf.writestr("compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 1}))
+            with self.assertRaises(ValueError):
+                mgr._stage_camera_filters_archive(
+                    cf_schema1_mismatch.getvalue(), "5.1.2", hashlib.sha256(cf_schema1_mismatch.getvalue()).hexdigest(), "2026-12-28",
+                    expected_layout_schema=2,
+                )
+
             osr_buf = _io.BytesIO()
             with zipfile.ZipFile(osr_buf, "w") as zf:
                 zf.writestr("OptiScaler/plugins/opensr-amd.asi", pe64)

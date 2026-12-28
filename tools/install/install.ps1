@@ -4390,40 +4390,27 @@ function Prune-EmptyDirectoriesSafe([string]$dir, [string]$stopAt) {
 }
 
 # Remove bundled CameraFilters/ companion data on toggle-off while preserving user .ini and .flag files.
+# Strictly ownership-based: without an explicit receipt list, never delete files.
 function Remove-CameraFiltersDataOnToggleOff([string]$targetDir, [string[]]$recordedRel) {
     if (-not $targetDir -or -not (Test-Path -LiteralPath $targetDir -PathType Container)) { return }
+    if (-not $recordedRel -or $recordedRel.Count -eq 0) { return }
     $fullTarget = [IO.Path]::GetFullPath($targetDir).TrimEnd('\', '/')
     if (-not $fullTarget.StartsWith($gameRootPrefixForExt, [StringComparison]::OrdinalIgnoreCase)) { return }
     try {
         $safeTarget = Assert-LmxxfUnlinkedPath $fullTarget
         $targetPrefix = $safeTarget.TrimEnd('\', '/') + '\'
-        if ($recordedRel -and $recordedRel.Count -gt 0) {
-            foreach ($rel in $recordedRel) {
-                $normRel = $rel.Replace('/', '\').TrimStart('\')
-                if (-not $normRel -or $normRel -match '(^|\\)\.\.(\\|$)') { continue }
-                $cand = [IO.Path]::GetFullPath((Join-Path $safeTarget $normRel))
-                if (-not $cand.StartsWith($targetPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
-                if (Test-CameraFiltersUserStateFile ([IO.Path]::GetFileName($cand))) { continue }
-                if (Test-Path -LiteralPath $cand -PathType Leaf) {
-                    $fi = Get-Item -LiteralPath $cand -Force -ErrorAction SilentlyContinue
-                    if ($fi -and -not ($fi.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-                        if ($fi.IsReadOnly) { $fi.IsReadOnly = $false }
-                        Remove-Item -LiteralPath $cand -Force -ErrorAction SilentlyContinue
-                    }
-                }
-            }
-        } else {
-            $stack = [Collections.Generic.Stack[string]]::new()
-            $stack.Push($safeTarget)
-            while ($stack.Count -gt 0) {
-                foreach ($entry in Get-ChildItem -LiteralPath $stack.Pop() -Force -ErrorAction SilentlyContinue) {
-                    if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
-                    if ($entry.PSIsContainer) {
-                        $stack.Push($entry.FullName)
-                    } elseif (-not (Test-CameraFiltersUserStateFile $entry.Name)) {
-                        if ($entry.IsReadOnly) { $entry.IsReadOnly = $false }
-                        Remove-Item -LiteralPath $entry.FullName -Force -ErrorAction SilentlyContinue
-                    }
+        foreach ($rel in $recordedRel) {
+            if (-not $rel) { continue }
+            $normRel = $rel.Replace('/', '\').TrimStart('\')
+            if (-not $normRel -or [IO.Path]::IsPathRooted($normRel) -or $normRel -match '(^|\\)\.\.(\\|$)' -or $normRel -match '[:]') { continue }
+            $cand = [IO.Path]::GetFullPath((Join-Path $safeTarget $normRel))
+            if (-not $cand.StartsWith($targetPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+            if (Test-CameraFiltersUserStateFile ([IO.Path]::GetFileName($cand))) { continue }
+            if (Test-Path -LiteralPath $cand -PathType Leaf) {
+                $fi = Get-Item -LiteralPath $cand -Force -ErrorAction SilentlyContinue
+                if ($fi -and -not ($fi.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    if ($fi.IsReadOnly) { $fi.IsReadOnly = $false }
+                    Remove-Item -LiteralPath $cand -Force -ErrorAction SilentlyContinue
                 }
             }
         }
@@ -4467,13 +4454,43 @@ if ($wantCameraFilters) {
             [void](Remove-PluginFileChecked $staleCfAsi)
         }
     }
-    foreach ($staleCfDataDir in @(
+    $staleCfDataDirs = New-Object System.Collections.Generic.List[string]
+    foreach ($staleCand in @(
         (Join-Path $game 'OptiScaler\plugins\CameraFilters'),
         (Join-Path $game 'plugins\CameraFilters')
     )) {
-        if ([IO.Path]::GetFullPath($staleCfDataDir) -ine $camFiltersDataTargetFull -and (Test-Path -LiteralPath $staleCfDataDir -PathType Container)) {
-            Remove-CameraFiltersDataOnToggleOff $staleCfDataDir $null
+        $staleNorm = [IO.Path]::GetFullPath($staleCand).TrimEnd('\', '/')
+        if ($staleCfDataDirs -notcontains $staleNorm) { $staleCfDataDirs.Add($staleNorm) }
+    }
+    if ($priorCameraFiltersDataDir) {
+        $priorNorm = $priorCameraFiltersDataDir.TrimEnd('\', '/')
+        if ($staleCfDataDirs -notcontains $priorNorm) { $staleCfDataDirs.Add($priorNorm) }
+    }
+    $targetDataNorm = $camFiltersDataTargetFull.TrimEnd('\', '/')
+    foreach ($staleCfDataDir in $staleCfDataDirs) {
+        if ($staleCfDataDir -ine $targetDataNorm -and (Test-Path -LiteralPath $staleCfDataDir -PathType Container)) {
+            $staleRec = if ($priorCameraFiltersDataDir -and $staleCfDataDir -ieq $priorCameraFiltersDataDir.TrimEnd('\', '/') -and $priorCameraFiltersDataFiles.Count -gt 0) {
+                $priorCameraFiltersDataFiles.ToArray()
+            } else { $null }
+            Remove-CameraFiltersDataOnToggleOff $staleCfDataDir $staleRec
         }
+    }
+    if ($priorCameraFiltersExtFiles.Count -gt 0 -and $priorCameraFiltersDataDir -and
+        $priorCameraFiltersDataDir.TrimEnd('\', '/') -ine $targetDataNorm -and
+        -not $priorCameraFiltersDataDir.StartsWith($gameRootPrefixForExt, [StringComparison]::OrdinalIgnoreCase)) {
+        foreach ($extCfPath in @($priorCameraFiltersExtFiles.Keys)) {
+            if (Test-CameraFiltersUserStateFile ([IO.Path]::GetFileName($extCfPath))) { continue }
+            if (-not (Test-Path -LiteralPath $extCfPath -PathType Leaf)) { continue }
+            try {
+                $safeExtCf = Assert-LmxxfUnlinkedPath $extCfPath
+                if ((Get-Sha256 $safeExtCf).ToLowerInvariant() -eq $priorCameraFiltersExtFiles[$extCfPath]) {
+                    $fi = Get-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
+                    if ($fi -and $fi.IsReadOnly) { $fi.IsReadOnly = $false }
+                    Remove-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
+                }
+            } catch { }
+        }
+        Prune-EmptyDirectoriesSafe $priorCameraFiltersDataDir $null
     }
     if ($camFiltersAsiSrc -and (Test-ValidPePlugin $camFiltersAsiSrc)) {
         $cfData = Join-Path (Split-Path -Parent $camFiltersAsiSrc) 'CameraFilters'
@@ -4539,7 +4556,7 @@ if ($wantCameraFilters) {
         $cfDirsToClean.Add($priorCameraFiltersDataDir)
     }
     foreach ($cleanDir in $cfDirsToClean) {
-        $recList = if ($priorCameraFiltersDataDir -and $cleanDir -ieq $priorCameraFiltersDataDir -and $priorCameraFiltersDataFiles.Count -gt 0) {
+        $recList = if ($priorCameraFiltersDataDir -and $cleanDir.TrimEnd('\', '/') -ieq $priorCameraFiltersDataDir.TrimEnd('\', '/') -and $priorCameraFiltersDataFiles.Count -gt 0) {
             $priorCameraFiltersDataFiles.ToArray()
         } else { $null }
         Remove-CameraFiltersDataOnToggleOff $cleanDir $recList
@@ -4551,6 +4568,8 @@ if ($wantCameraFilters) {
             try {
                 $safeExtCf = Assert-LmxxfUnlinkedPath $extCfPath
                 if ((Get-Sha256 $safeExtCf).ToLowerInvariant() -eq $priorCameraFiltersExtFiles[$extCfPath]) {
+                    $fi = Get-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
+                    if ($fi -and $fi.IsReadOnly) { $fi.IsReadOnly = $false }
                     Remove-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
                 }
             } catch { }

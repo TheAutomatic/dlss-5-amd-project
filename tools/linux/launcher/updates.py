@@ -3247,7 +3247,11 @@ class UpdateManager:
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if has_sha and actual_sha != expected_sha:
                 raise ValueError("CameraFilters archive SHA-256 mismatch.")
-            return self._stage_camera_filters_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source, transfer=transfer)
+            expected_schema = 0 if is_direct else int(spec.get("layoutSchema") or 0)
+            return self._stage_camera_filters_archive(
+                data, remote_ver, actual_sha, str(spec.get("updated") or ""),
+                source=spec_source, transfer=transfer, expected_layout_schema=expected_schema,
+            )
 
         if item_key == "rtxRemixMc":
             if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_rtx_remix_mc):
@@ -3339,19 +3343,32 @@ class UpdateManager:
             return False
         return val in allowed
 
-    def _verify_archive_compat(self, stage: Path, component: str) -> int:
-        compat_path = stage / "compat.json"
-        if not compat_path.exists():
-            sub_map = {
-                "opensr": stage / "opensr-amd" / "compat.json",
-                "openrr": stage / "OtterRR" / "compat.json",
-                "cameraFilters": stage / "CameraFilters" / "compat.json",
-            }
-            fallback = sub_map.get(component)
-            if fallback is not None and fallback.exists():
-                compat_path = fallback
+    def _verify_archive_compat(self, stage: Path, component: str, *, expected_layout_schema: int = 0) -> int:
+        compat_path: Optional[Path] = None
+        if component == "cameraFilters":
+            cf_candidates = (
+                stage / "compat.json",
+                stage / "OptiScaler" / "plugins" / "compat.json",
+                stage / "plugins" / "compat.json",
+                stage / "CameraFilters" / "compat.json",
+                stage / "OptiScaler" / "plugins" / "CameraFilters" / "compat.json",
+                stage / "plugins" / "CameraFilters" / "compat.json",
+            )
+            compat_path = next((p for p in cf_candidates if p.exists() or p.is_symlink()), None)
+        else:
+            root_compat = stage / "compat.json"
+            if root_compat.exists() or root_compat.is_symlink():
+                compat_path = root_compat
             else:
-                return 1
+                sub_map = {
+                    "opensr": stage / "opensr-amd" / "compat.json",
+                    "openrr": stage / "OtterRR" / "compat.json",
+                }
+                fallback = sub_map.get(component)
+                if fallback is not None and (fallback.exists() or fallback.is_symlink()):
+                    compat_path = fallback
+        if compat_path is None:
+            return max(1, int(expected_layout_schema)) if expected_layout_schema > 0 else 1
         if compat_path.is_symlink() or not compat_path.is_file() or compat_path.stat().st_size > 16384:
             raise ValueError(f"{component} archive contains invalid compat.json.")
         try:
@@ -3369,9 +3386,13 @@ class UpdateManager:
         if min_ver and not self._min_version_ok(min_ver):
             raise ValueError(f"{component} archive requires launcher >= {min_ver}.")
         raw_schema = doc.get("layoutSchema")
-        if raw_schema is None or raw_schema == "":
-            return 1
-        return int(raw_schema)
+        has_explicit = raw_schema is not None and raw_schema != ""
+        compat_schema = int(raw_schema) if has_explicit else 1
+        if has_explicit and expected_layout_schema > 0 and compat_schema != expected_layout_schema:
+            raise ValueError(
+                f"{component} archive layoutSchema {compat_schema} does not match manifest layoutSchema {expected_layout_schema}."
+            )
+        return max(compat_schema, int(expected_layout_schema)) if expected_layout_schema > 0 else compat_schema
 
     def _stage_rtx_mc_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, transfer=None) -> bool:
         sha12 = sha256_hex[:12]
@@ -3487,19 +3508,22 @@ class UpdateManager:
             shutil.rmtree(stage, ignore_errors=True)
             raise
 
-    def _stage_camera_filters_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "", transfer=None) -> bool:
+    def _stage_camera_filters_archive(
+        self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str,
+        source: str = "", transfer=None, expected_layout_schema: int = 0,
+    ) -> bool:
         sha12 = sha256_hex[:12]
         self._camera_filters_root.mkdir(parents=True, exist_ok=True)
         stage = self._camera_filters_root / f".stage-{sha12}-{secrets.token_hex(4)}"
         final_dir = self._camera_filters_root / sha12
         try:
             safe_extract_zip(zip_bytes, stage, strip_single_root=True)
-            compat_schema = self._verify_archive_compat(stage, "cameraFilters")
+            effective_schema = self._verify_archive_compat(stage, "cameraFilters", expected_layout_schema=expected_layout_schema)
             found = self._find_camera_filters_stage_layout(stage)
             if not found:
                 raise ValueError("CameraFilters archive missing valid 64-bit CameraFilters.asi.")
             _asi, data_dir = found
-            if compat_schema >= 2 and data_dir is None:
+            if effective_schema >= 2 and data_dir is None:
                 raise ValueError("CameraFilters layoutSchema 2 archive missing CameraFilters/ data directory.")
             with self._lock:
                 _begin_update_commit(transfer)
@@ -3512,7 +3536,7 @@ class UpdateManager:
                     "sha256": sha256_hex,
                     "updated": updated,
                     "installedAt": int(time.time()),
-                    "layoutSchema": compat_schema,
+                    "layoutSchema": effective_schema,
                     "source": source or "",
                     "bundledAtInstall": self.pkg.camera_filters_version if source else "",
                 }

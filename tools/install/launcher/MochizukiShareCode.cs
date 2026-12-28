@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -788,6 +789,40 @@ namespace OptScalerNR.Launcher
         public static int TotalEntryCount(DecodedCode decoded)
         {
             return decoded == null ? 0 : decoded.Entries.Count + decoded.CameraFiltersEntries.Count;
+        }
+        public static string ContentFingerprint(DecodedCode decoded)
+        {
+            if (decoded == null) return "";
+            var rows = new List<string>(decoded.Entries.Count + decoded.CameraFiltersEntries.Count);
+            for (int i = 0; i < decoded.Entries.Count; i++)
+            {
+                var e = decoded.Entries[i];
+                if (e == null) continue;
+                var key = (e.Key ?? "").Trim().ToLowerInvariant();
+                var val = (e.Value ?? "").Trim().ToLowerInvariant();
+                if (e.Layer > 0)
+                    rows.Add("L\t" + e.Layer.ToString(Invariant) + "\t" + key + "\t" + val);
+                else
+                    rows.Add("G\t" + (e.Section ?? "").Trim().ToLowerInvariant() + "\t" + key + "\t" + val);
+            }
+            for (int i = 0; i < decoded.CameraFiltersEntries.Count; i++)
+            {
+                var e = decoded.CameraFiltersEntries[i];
+                if (e == null) continue;
+                var key = (e.Key ?? "").Trim().ToLowerInvariant();
+                var val = (e.Value ?? "").Trim().ToLowerInvariant();
+                rows.Add("C\tcamerafilters\t" + key + "\t" + val);
+            }
+            rows.Sort(StringComparer.Ordinal);
+            var canonical = string.Join("\n", rows.ToArray());
+            using (var sha = SHA256.Create())
+            {
+                var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(canonical));
+                var sb = new StringBuilder(hash.Length * 2);
+                for (int i = 0; i < hash.Length; i++)
+                    sb.Append(hash[i].ToString("x2", Invariant));
+                return sb.ToString();
+            }
         }
         static string PlacementText(string placement)
         {
