@@ -78,11 +78,11 @@
     "minLauncherVersion": "2.3.1-alpha1"
   },
   "opensr": {
-    "version": "0.1.6-preview2",
+    "version": "0.1.7-alpha",
     "layoutSchema": 2,
     "updated": "2026-12-28",
-    "url": "https://github.com/mochuan-dev/dlss-5-amd-project/releases/download/v2.4.0-rdna3-test/OpenSR-v0.1.6-preview2-linux1-OptiScaler.zip",
-    "sha256": "220ac5d8d695c35324239c521eda61d9fb2fb02c91d3a524c1ce833a9b2d2d5b",
+    "url": "https://github.com/mochuan-dev/dlss-5-amd-project/releases/download/v2.4.0-rdna3-test/OpenSR-v0.1.7-alpha-linux1-OptiScaler.zip",
+    "sha256": "8316dc00fe090941eb7f8cdc7e9b5015acac1d744ee64e90fdc9e32e67891898",
     "releaseUrl": "https://github.com/mochuan-dev/dlss-5-amd-project/releases/tag/v2.4.0-rdna3-test",
     "minLauncherVersion": "2.4.0"
   },
@@ -116,7 +116,7 @@
   "components": {
     "dlssnr": "0.1.2m1",
     "openrr": "2.1.1",
-    "opensr": "0.1.6-preview2",
+    "opensr": "0.1.7-alpha",
     "cameraFilters": "5.1.0",
     "optiscaler": "v10.0.1-pre1_20261227_7e008081",
     "rtxRemixMc": "0.1.1-amd.4",
