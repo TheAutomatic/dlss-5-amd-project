@@ -3327,7 +3327,17 @@ class TestAddons(unittest.TestCase):
             # User-created .flag and .ini inside CameraFilters/ must survive uninstall while bundled files are removed
             (dst_cf / "user_keep.flag").write_bytes(b"USERFLAG")
             (dst_cf / "user_custom.ini").write_bytes(b"[Custom]\n")
-            install_sh = Path(__file__).resolve().parents[2] / "install" / "install.sh"
+            install_sh = next(
+                (
+                    cand for cand in (
+                        Path(__file__).resolve().parents[1] / "install.sh",
+                        Path(__file__).resolve().parents[2] / "install" / "install.sh",
+                    )
+                    if cand.is_file()
+                ),
+                None,
+            )
+            self.assertIsNotNone(install_sh, "install.sh not found in package or repository")
             proc = subprocess.run(["bash", str(install_sh), str(game), "remove"], capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertFalse((game / "OptiScaler" / "plugins" / "CameraFilters.asi").exists())
