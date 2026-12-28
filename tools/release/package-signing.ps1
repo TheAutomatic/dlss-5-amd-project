@@ -138,8 +138,13 @@ function Invoke-PackageSigning {
     if (@($items | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) {
         throw 'Refusing to sign through a reparse point.'
     }
-    $files = @($items | Where-Object { !$_.PSIsContainer -and $_.Length -gt 0 -and $_.Extension -in @('.dll', '.exe', '.asi', '.ocx') } |
-        Sort-Object FullName)
+    # CameraFilters/ companion data (e.g. Native82/runtime/ReShade-Addons.dll) is SHA-256 verified
+    # against CameraFilters/Native82/catalog.ini by CameraFilters.asi; never re-sign files inside it.
+    $cfDataPrefix = (Join-Path $Stage 'OptiScaler\plugins\CameraFilters').TrimEnd('\', '/') + '\'
+    $files = @($items | Where-Object {
+        !$_.PSIsContainer -and $_.Length -gt 0 -and $_.Extension -in @('.dll', '.exe', '.asi', '.ocx') -and
+        -not $_.FullName.StartsWith($cfDataPrefix, [StringComparison]::OrdinalIgnoreCase)
+    } | Sort-Object FullName)
     if (!$files.Count) { throw 'No release binaries to sign.' }
     Initialize-PackageTrustVerifier
     $cert = Get-PackageSigningCertificate -Thumbprint $Thumbprint

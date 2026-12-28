@@ -89,12 +89,12 @@
   },
   "cameraFilters": {
     "version": "5.1.1",
-    "layoutSchema": 1,
+    "layoutSchema": 2,
     "updated": "2026-12-28",
     "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.1.1/CameraFilters-v5.1.1-win64.zip",
     "sha256": "5acc164cf7db7c66dc80f48178d5b5b9ad77d1bbaae06907ffea4c6908441b41",
     "releaseUrl": "https://github.com/D-PhoebeFOX/CameraFilters/releases/tag/v5.1.1",
-    "minLauncherVersion": "2.2.0-alpha"
+    "minLauncherVersion": "2.4.1"
   },
   "rtxRemixMc": {
     "version": "0.1.1-amd.4",
