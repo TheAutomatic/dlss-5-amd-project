@@ -599,7 +599,7 @@ if ((Test-Path -LiteralPath $sharedCjkFont -PathType Leaf) -and (Test-Path -Lite
 }
 Get-ChildItem -LiteralPath (Join-Path $openSrPayload 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
 
-# 7d. Stage ASI 4: CameraFilters.asi + licenses
+# 7d. Stage ASI 4: CameraFilters.asi + optional v5 CameraFilters/ data + licenses
 Copy-Item -LiteralPath $cameraFiltersAsiSrc -Destination (Join-Path $optiPluginDst 'CameraFilters.asi') -Force
 $cfData = Join-Path (Split-Path -Parent $cameraFiltersAsiSrc) 'CameraFilters'
 if (Test-Path -LiteralPath $cfData -PathType Container) {

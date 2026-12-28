@@ -701,6 +701,70 @@ class TestSyncManifest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sm.validate_opensr_zip(wrong_schema, 2)
 
+    def test_validate_camera_filters_schema2_checks_compat_and_data(self):
+        pe = make_pe64(b"CF51")
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            v1_zip = tdp / "v1.zip"
+            v1_zip.write_bytes(make_zip({
+                "CameraFilters.asi": pe,
+                "LICENSE": b"MIT",
+            }))
+            sm.validate_camera_filters_zip(v1_zip, 1)
+            with self.assertRaises(ValueError):
+                sm.validate_camera_filters_zip(v1_zip, 2)
+
+            v2_good = tdp / "v2_good.zip"
+            v2_good.write_bytes(make_zip({
+                "CameraFilters.asi": pe,
+                "compat.json": json.dumps({"component": "cameraFilters", "layoutSchema": 2, "minLauncherVersion": "2.4.1"}).encode(),
+                "CameraFilters/GameHDR.cfpak": b"CFPAK",
+                "CameraFilters/Native82/catalog.ini": b"[Games]\n",
+            }))
+            sm.validate_camera_filters_zip(v2_good, 2)
+            with self.assertRaises(ValueError):
+                sm.validate_camera_filters_zip(v2_good, 1)
+
+            v2_missing_data = tdp / "v2_missing_data.zip"
+            v2_missing_data.write_bytes(make_zip({
+                "CameraFilters.asi": pe,
+                "compat.json": json.dumps({"component": "cameraFilters", "layoutSchema": 2}).encode(),
+            }))
+            with self.assertRaises(ValueError):
+                sm.validate_camera_filters_zip(v2_missing_data, 2)
+
+            v2_wrong_schema = tdp / "v2_wrong_schema.zip"
+            v2_wrong_schema.write_bytes(make_zip({
+                "CameraFilters.asi": pe,
+                "compat.json": json.dumps({"component": "cameraFilters", "layoutSchema": 1}).encode(),
+                "CameraFilters/GameHDR.cfpak": b"CFPAK",
+            }))
+            with self.assertRaises(ValueError):
+                sm.validate_camera_filters_zip(v2_wrong_schema, 2)
+
+            # Verify sync_component defaults minLauncherVersion to 2.4.1 for cameraFilters layoutSchema 2.
+            client = self._build_fixture(tdp)
+            v2_url = "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.1.1/CameraFilters-v5.1.1-win64.zip"
+            v2_bytes = v2_good.read_bytes()
+            client.bin_map[v2_url] = v2_bytes
+            client.json_map["https://api.github.com/repos/D-PhoebeFOX/CameraFilters/releases?per_page=10"] = [{
+                "tag_name": "v5.1.1", "draft": False, "prerelease": False, "published_at": "2026-12-28T00:00:00Z",
+                "assets": [{
+                    "name": "CameraFilters-v5.1.1-win64.zip",
+                    "browser_download_url": v2_url,
+                    "digest": "sha256:" + hashlib.sha256(v2_bytes).hexdigest(),
+                }],
+            }]
+            mf0 = base_manifest()
+            mf0["cameraFilters"]["layoutSchema"] = 2
+            mf0["cameraFilters"].pop("minLauncherVersion", None)
+            mf1, changed, errs = sm.sync_manifest(mf0, client, tdp, component="cameraFilters", today="2026-12-28")
+            self.assertEqual(errs, [])
+            self.assertEqual(changed, ["cameraFilters"])
+            self.assertEqual(mf1["cameraFilters"]["layoutSchema"], 2)
+            self.assertEqual(mf1["cameraFilters"]["minLauncherVersion"], "2.4.1")
+            self.assertEqual(mf1["components"]["cameraFilters"], "5.1.1")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -335,6 +335,8 @@ function Get-FlagsRemainder([string]$path) {
 $recordedProxy = $null
 $recordedPluginDir = $null
 $recordedExternalPlugins = @{}
+$recordedCameraFiltersDataDir = $null
+$recordedCameraFiltersExtFiles = @{}
 $installMark = Join-Path $game 'amd-presr-install.txt'
 if ((Test-UninstallPath $installMark) -and (Test-Path -LiteralPath $installMark -PathType Leaf)) {
     try {
@@ -342,6 +344,21 @@ if ((Test-UninstallPath $installMark) -and (Test-Path -LiteralPath $installMark 
             $cleanLine = $line.TrimStart([char]0xFEFF).Trim()
             if ($cleanLine -match '^(?i)proxy=(.+)$') { $recordedProxy = $Matches[1].Trim() }
             elseif ($cleanLine -match '^(?i)pluginDir=(.+)$') { $recordedPluginDir = $Matches[1].Trim() }
+            elseif ($cleanLine -match '^(?i)cameraFiltersDataDir=(.+)$') {
+                $cfDirRaw = $Matches[1].Trim()
+                if ($cfDirRaw) { $recordedCameraFiltersDataDir = [IO.Path]::GetFullPath($cfDirRaw) }
+            }
+            elseif ($cleanLine -match '^(?i)cameraFiltersExtFile=([a-f0-9]{64})\|(.+)$') {
+                $cfExtSha = $Matches[1].ToLowerInvariant()
+                $cfExtPath = [IO.Path]::GetFullPath($Matches[2].Trim())
+                $baseRootForExt = [IO.Path]::GetFullPath($game).TrimEnd('\')
+                if ($cfExtPath -ine $baseRootForExt -and
+                    -not $cfExtPath.StartsWith($baseRootForExt + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                    $recordedCameraFiltersExtFiles[$cfExtPath] = $cfExtSha
+                } else {
+                    $kept.Add("ignored invalid cameraFiltersExtFile receipt entry: $cfExtPath")
+                }
+            }
             elseif ($cleanLine -match '^(?i)extPlugin=([a-f0-9]{64})\|(.+)$') {
                 $extSha = $Matches[1].ToLowerInvariant()
                 $extPath = [IO.Path]::GetFullPath($Matches[2].Trim())
@@ -355,7 +372,13 @@ if ((Test-UninstallPath $installMark) -and (Test-Path -LiteralPath $installMark 
                 }
             }
         }
-    } catch { $recordedProxy = $null; $recordedPluginDir = $null; $recordedExternalPlugins = @{} }
+    } catch {
+        $recordedProxy = $null
+        $recordedPluginDir = $null
+        $recordedExternalPlugins = @{}
+        $recordedCameraFiltersDataDir = $null
+        $recordedCameraFiltersExtFiles = @{}
+    }
 }
 if ($recordedProxy -and $proxyNames -notcontains $recordedProxy -and $recordedProxy -ine 'OptiScaler.dll') {
     $kept.Add("ignored invalid proxy name in install record: $recordedProxy")
@@ -372,6 +395,8 @@ if ((Test-UninstallPath $storage) -and (Test-Path -LiteralPath $storage -PathTyp
 }
 
 $customPluginFiles = New-Object System.Collections.Generic.List[string]
+$customPluginDataDirs = New-Object System.Collections.Generic.List[string]
+$customExternalDataFiles = New-Object System.Collections.Generic.List[string]
 $legacyLogPaths = New-Object System.Collections.Generic.List[string]
 $dlssnrManifestByRoot = @{}
 foreach ($root in $roots) {
@@ -454,11 +479,46 @@ foreach ($root in $roots) {
             $pluginDirsToCheck.Add($fallbackRootPlugins)
         }
         $defaultOptiPlugins = [IO.Path]::GetFullPath((Join-Path $root 'OptiScaler\plugins'))
+        $defaultOptiRoot = [IO.Path]::GetFullPath((Join-Path $root 'OptiScaler')).TrimEnd('\') + '\'
+        $baseRootForCustom = [IO.Path]::GetFullPath($game).TrimEnd('\')
+        $candidateDataDirs = New-Object System.Collections.Generic.List[string]
         foreach ($pDir in $pluginDirsToCheck) {
             if ([IO.Path]::GetFullPath($pDir) -ieq $defaultOptiPlugins) { continue }
             foreach ($pluginOwned in $ownedPluginNames) {
                 $cand = Join-Path $pDir $pluginOwned
                 if ($candidatePlugins -notcontains $cand) { $candidatePlugins.Add($cand) }
+            }
+            $candCfData = [IO.Path]::GetFullPath((Join-Path $pDir 'CameraFilters'))
+            if ($candidateDataDirs -notcontains $candCfData) { $candidateDataDirs.Add($candCfData) }
+        }
+        if ($recordedCameraFiltersDataDir -and ($candidateDataDirs -notcontains $recordedCameraFiltersDataDir)) {
+            $candidateDataDirs.Add($recordedCameraFiltersDataDir)
+        }
+        foreach ($candDataDir in $candidateDataDirs) {
+            if ($candDataDir.StartsWith($defaultOptiRoot, [StringComparison]::OrdinalIgnoreCase)) { continue }
+            if (-not $candDataDir.StartsWith($baseRootForCustom + '\', [StringComparison]::OrdinalIgnoreCase)) { continue }
+            if ((Test-Path -LiteralPath $candDataDir -PathType Container) -and (Test-UninstallPath $candDataDir)) {
+                if ($customPluginDataDirs -notcontains $candDataDir) {
+                    $planned.Add("$candDataDir  (CameraFilters companion data)")
+                    $customPluginDataDirs.Add($candDataDir)
+                }
+            }
+        }
+        foreach ($extCfFile in $recordedCameraFiltersExtFiles.Keys) {
+            if (-not (Test-Path -LiteralPath $extCfFile -PathType Leaf)) { continue }
+            try {
+                $safeExtCf = Assert-LmxxfUnlinkedPath $extCfFile
+                $actualCfSha = (Get-CrtHash $safeExtCf).Replace('-', '').ToLowerInvariant()
+                if ($actualCfSha -eq $recordedCameraFiltersExtFiles[$extCfFile]) {
+                    if ($customExternalDataFiles -notcontains $safeExtCf) {
+                        $planned.Add("$safeExtCf  (CameraFilters companion data)")
+                        $customExternalDataFiles.Add($safeExtCf)
+                    }
+                } else {
+                    $kept.Add("external CameraFilters file without matching receipt kept: $safeExtCf")
+                }
+            } catch {
+                $kept.Add("linked external CameraFilters path: $extCfFile")
             }
         }
         foreach ($recExt in $recordedExternalPlugins.Keys) {
@@ -1024,6 +1084,70 @@ foreach ($path in ($customPluginFiles | Select-Object -Unique)) {
             $errors.Add("$path : $($_.Exception.Message)")
         }
     }
+}
+foreach ($dataDirPath in ($customPluginDataDirs | Select-Object -Unique)) {
+    $fullDataDir = [IO.Path]::GetFullPath($dataDirPath)
+    if (-not (Get-Item -LiteralPath $fullDataDir -Force -ErrorAction SilentlyContinue)) { continue }
+    try {
+        if (-not (Test-UninstallPath $fullDataDir)) { throw 'Unsafe CameraFilters data path.' }
+        $longPath = if ($fullDataDir.StartsWith('\\')) { '\\?\UNC\' + $fullDataDir.Substring(2) } else { '\\?\' + $fullDataDir }
+        $readOnlyFiles = [Collections.Generic.List[IO.FileInfo]]::new()
+        $dirs = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+        $dirs.Push([IO.DirectoryInfo]::new($longPath))
+        while ($dirs.Count) {
+            foreach ($entry in $dirs.Pop().EnumerateFileSystemInfos()) {
+                if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                    throw "Linked path inside CameraFilters data: $($entry.FullName)"
+                }
+                if ($entry -is [IO.DirectoryInfo]) {
+                    $dirs.Push($entry)
+                } elseif ($entry.IsReadOnly) {
+                    $readOnlyFiles.Add($entry)
+                }
+            }
+        }
+        foreach ($file in $readOnlyFiles) { $file.IsReadOnly = $false }
+        [IO.Directory]::Delete($longPath, $true)
+        $deleted.Add("$fullDataDir  (CameraFilters companion data)")
+    } catch {
+        $errors.Add("$fullDataDir : $($_.Exception.Message)")
+    }
+}
+foreach ($extCfPath in ($customExternalDataFiles | Select-Object -Unique)) {
+    try {
+        $safeExtCf = Assert-LmxxfUnlinkedPath $extCfPath
+        if (-not (Test-Path -LiteralPath $safeExtCf -PathType Leaf)) { continue }
+        $expectedCfSha = $null
+        foreach ($k in $recordedCameraFiltersExtFiles.Keys) {
+            if ($k -ieq $safeExtCf) { $expectedCfSha = $recordedCameraFiltersExtFiles[$k]; break }
+        }
+        $actualCfSha = (Get-CrtHash $safeExtCf).Replace('-', '').ToLowerInvariant()
+        if ($expectedCfSha -and $actualCfSha -eq $expectedCfSha) {
+            Remove-Item -LiteralPath $safeExtCf -Force -ErrorAction Stop
+            $deleted.Add("$safeExtCf  (CameraFilters companion data)")
+        } else {
+            $kept.Add("external CameraFilters file modified or unowned during uninstall: $safeExtCf")
+        }
+    } catch {
+        $errors.Add("$extCfPath : $($_.Exception.Message)")
+    }
+}
+if ($recordedCameraFiltersDataDir -and $customExternalDataFiles.Count -gt 0) {
+    try {
+        $safeExtRoot = Assert-LmxxfUnlinkedPath $recordedCameraFiltersDataDir
+        if (Test-Path -LiteralPath $safeExtRoot -PathType Container) {
+            $subDirs = @(Get-ChildItem -LiteralPath $safeExtRoot -Directory -Recurse -Force -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length } -Descending)
+            foreach ($sd in $subDirs) {
+                if ($sd.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+                if (@(Get-ChildItem -LiteralPath $sd.FullName -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+                    [IO.Directory]::Delete($sd.FullName, $false)
+                }
+            }
+            if (@(Get-ChildItem -LiteralPath $safeExtRoot -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+                [IO.Directory]::Delete($safeExtRoot, $false)
+            }
+        }
+    } catch { }
 }
 foreach ($path in $legacyLogPaths) { Remove-SafeFile $path 'legacy-backend-log' }
 

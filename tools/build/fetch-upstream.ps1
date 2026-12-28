@@ -1126,11 +1126,11 @@ function Stage-CameraFiltersPayload([string]$DestDir, [bool]$CustomMode) {
                 $leaf = [IO.Path]::GetFileName($rel)
                 if ($leaf -ieq 'CameraFilters.asi') {
                     Write-ZipEntryToFile -Entry $entry -DestPath (Join-RelPath $stageTmp 'OptiScaler/plugins/CameraFilters.asi')
-                } elseif ($leaf -ieq 'LICENSE') {
+                } elseif ($leaf -ieq 'LICENSE' -and $rel -notmatch '(?i)(^|/)THIRD_PARTY/') {
                     Write-ZipEntryToFile -Entry $entry -DestPath (Join-Path $cfLicDir 'CameraFilters_LICENSE.txt')
-                } elseif ($leaf -ieq 'THIRD_PARTY_NOTICES.md') {
+                } elseif ($leaf -ieq 'THIRD_PARTY_NOTICES.md' -and $rel -notmatch '(?i)(^|/)THIRD_PARTY/') {
                     Write-ZipEntryToFile -Entry $entry -DestPath (Join-Path $cfLicDir 'CameraFilters_THIRD_PARTY_NOTICES.md')
-                } elseif ($leaf -ieq 'CREDITS.md') {
+                } elseif ($leaf -ieq 'CREDITS.md' -and $rel -notmatch '(?i)(^|/)THIRD_PARTY/') {
                     Write-ZipEntryToFile -Entry $entry -DestPath (Join-Path $cfLicDir 'CameraFilters_CREDITS.md')
                 }
             }

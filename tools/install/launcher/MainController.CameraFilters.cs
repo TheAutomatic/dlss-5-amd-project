@@ -83,6 +83,21 @@ namespace OptScalerNR.Launcher
             return text.ToString();
         }
 
+        static void PruneLegacyTempBackups(string path)
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(path);
+                string name = Path.GetFileName(path);
+                if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(name) || !Directory.Exists(dir)) return;
+                foreach (string stale in Directory.GetFiles(dir, name + ".*.tmp.bak"))
+                {
+                    try { File.Delete(stale); } catch { }
+                }
+            }
+            catch { }
+        }
+
         internal static void Append(string path, string snapshot, Dictionary<string,string> row)
         {
             var rows = Parse(snapshot);
@@ -93,16 +108,18 @@ namespace OptScalerNR.Launcher
                 throw new InvalidDataException();
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string backup = path + ".bak";
             try
             {
                 File.WriteAllText(temp, next, Utf8);
                 if (File.Exists(path))
                 {
                     if (Read(path, 1048576) != snapshot) throw new IOException();
-                    File.Replace(temp, path, temp + ".bak");
+                    File.Replace(temp, path, backup);
                 }
                 else if (snapshot.Length == 0) File.Move(temp, path);
                 else throw new IOException();
+                PruneLegacyTempBackups(path);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }

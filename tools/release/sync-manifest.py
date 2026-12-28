@@ -431,12 +431,25 @@ def validate_opensr_zip(path: Path, expected_schema: int = 1) -> None:
         zf.close()
 
 
-def validate_camera_filters_zip(path: Path) -> None:
+def validate_camera_filters_zip(path: Path, expected_schema: int = 1) -> None:
     by_lower, zf = _zip_entries(path)
     try:
+        compat_schema = _read_compat_schema(by_lower, zf)
+        if compat_schema is not None and compat_schema != expected_schema:
+            raise ValueError(f"cameraFilters compat.json layoutSchema={compat_schema} != expected {expected_schema}")
         asi_key = next((k for k in by_lower if k.endswith("/camerafilters.asi") or k == "camerafilters.asi"), None)
         if not asi_key or not is_valid_pe64(zf.read(by_lower[asi_key])):
             raise ValueError("cameraFilters zip missing valid AMD64 CameraFilters.asi")
+        if expected_schema >= 2:
+            if compat_schema is None:
+                raise ValueError("cameraFilters layoutSchema 2 archive missing compat.json")
+            has_data = any(
+                (k.startswith("camerafilters/") or k.startswith("plugins/camerafilters/") or k.startswith("optiscaler/plugins/camerafilters/"))
+                and not k.endswith("/compat.json")
+                for k in by_lower
+            )
+            if not has_data:
+                raise ValueError("cameraFilters layoutSchema 2 archive missing CameraFilters/ data directory")
     finally:
         zf.close()
 
@@ -635,8 +648,8 @@ def sync_single_zip_component(
         default_min = "2.4.0" if expected_schema >= 2 else "2.1.1-alpha6"
     elif comp == "cameraFilters":
         pat = r"^CameraFilters-.*-win64\.zip$"
-        validator = validate_camera_filters_zip
-        default_min = "2.2.0-alpha"
+        validator = lambda p: validate_camera_filters_zip(p, expected_schema)
+        default_min = "2.4.1" if expected_schema >= 2 else "2.2.0-alpha"
     elif comp == "rtxRemixMc":
         pat = r"^rtx-remix-minecraft-.*-amd-patch\.zip$"
         validator = validate_rtx_mc_zip

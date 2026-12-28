@@ -1603,12 +1603,39 @@ class TestUpdates(unittest.TestCase):
             mgr.reset("cameraFilters")
             self.assertIsNone(mgr.active_camera_filters_override())
 
+            # Schema 2 CameraFilters without CameraFilters/ data dir must fail closed
             bad_cf_zip = _io.BytesIO()
             with zipfile.ZipFile(bad_cf_zip, "w") as zf:
                 zf.writestr("CameraFilters.asi", pe64)
                 zf.writestr("compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 2}))
             with self.assertRaises(ValueError):
-                mgr._stage_camera_filters_archive(bad_cf_zip.getvalue(), "1.2.0", hashlib.sha256(bad_cf_zip.getvalue()).hexdigest(), "2026-12-02")
+                mgr._stage_camera_filters_archive(bad_cf_zip.getvalue(), "5.1.0", hashlib.sha256(bad_cf_zip.getvalue()).hexdigest(), "2026-12-28")
+
+            # Schema 2 CameraFilters with CameraFilters/ companion data stages and exposes dataDir
+            cf_v2_zip = _io.BytesIO()
+            with zipfile.ZipFile(cf_v2_zip, "w") as zf:
+                zf.writestr("CameraFilters.asi", pe64 + b"CF51")
+                zf.writestr("compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 2}))
+                zf.writestr("CameraFilters/GameHDR.cfpak", b"CFPAK")
+                zf.writestr("CameraFilters/Native82/catalog.ini", b"[Games]\n")
+            cf_v2_bytes = cf_v2_zip.getvalue()
+            self.assertTrue(mgr._stage_camera_filters_archive(cf_v2_bytes, "5.1.0", hashlib.sha256(cf_v2_bytes).hexdigest(), "2026-12-28"))
+            cf_v2_ov = mgr.active_camera_filters_override()
+            self.assertIsNotNone(cf_v2_ov)
+            self.assertEqual(cf_v2_ov["layoutSchema"], 2)
+            self.assertIsNotNone(cf_v2_ov["dataDir"])
+            self.assertEqual((cf_v2_ov["dataDir"] / "GameHDR.cfpak").read_bytes(), b"CFPAK")
+            mgr.reset("cameraFilters")
+            self.assertIsNone(mgr.active_camera_filters_override())
+
+            # Schema 3 CameraFilters must be rejected
+            cf_v3_zip = _io.BytesIO()
+            with zipfile.ZipFile(cf_v3_zip, "w") as zf:
+                zf.writestr("CameraFilters.asi", pe64)
+                zf.writestr("CameraFilters/GameHDR.cfpak", b"CFPAK")
+                zf.writestr("compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 3}))
+            with self.assertRaises(ValueError):
+                mgr._stage_camera_filters_archive(cf_v3_zip.getvalue(), "6.0.0", hashlib.sha256(cf_v3_zip.getvalue()).hexdigest(), "2026-12-28")
 
             osr_buf = _io.BytesIO()
             with zipfile.ZipFile(osr_buf, "w") as zf:
@@ -1749,9 +1776,10 @@ class TestUpdates(unittest.TestCase):
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", 1))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", 2))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 1))
+            self.assertTrue(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 2))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 1))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("openrr", 3))
-            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 2))
+            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 3))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 2))
 
             # Linux schema 2 archive without int4/ succeeds, while schema 2 containing int4/ is rejected.
@@ -3248,6 +3276,90 @@ class TestAddons(unittest.TestCase):
             self.assertTrue(st["cameraFilters"])
             self.assertFalse(st["openrr"])
             self.assertFalse(st["nr"])
+
+    def test_camera_filters_v5_companion_data_install_and_uninstall(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = d / "pkg"
+            game = d / "game"
+            (root / "optiscaler" / "release" / "OptiScaler").mkdir(parents=True)
+            (root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI_DLL")
+            (root / "optiscaler" / "release" / "OptiScaler.ini").write_bytes(
+                b"[Plugins]\r\nLoadAsiPlugins=auto\r\n"
+                b"[Menu]\r\nUseHQFont=auto\r\nFontSize=auto\r\nTTFFontPath=auto\r\n"
+            )
+            (root / "optiscaler" / "asi").mkdir(parents=True)
+            cf_bytes = make_pe(root / "optiscaler" / "asi" / "CameraFilters.asi", 64, 4096).read_bytes()
+            cf_data = root / "optiscaler" / "asi" / "CameraFilters"
+            (cf_data / "Native82" / "runtime").mkdir(parents=True)
+            (cf_data / "GameHDR.cfpak").write_bytes(b"CFPAK-DATA")
+            (cf_data / "Native82" / "catalog.ini").write_bytes(b"[Games]\n")
+            (cf_data / "Native82" / "runtime" / "ReShade-Addons.dll").write_bytes(b"RSADDON")
+            # Runtime/user state files in source must be skipped
+            (cf_data / "should_skip.flag").write_bytes(b"SKIP")
+            (cf_data / "CameraFilters.ini").write_bytes(b"[CameraFilters]\n")
+
+            pkg = Package(root)
+            logs = []
+            self.assertEqual(addons.install_optiscaler_only(pkg, game, lambda s, t: logs.append((s, t))), 0, logs)
+            self.assertEqual(
+                addons.apply_optiscaler_addons(
+                    pkg, game, want_nr=False, want_openrr=False, openrr_spoof="auto",
+                    want_optipatcher=False, dlssd_path=None, log=lambda s, t: logs.append((s, t)),
+                    lang="en", want_camera_filters=True,
+                ),
+                0,
+                logs,
+            )
+            dst_cf = game / "OptiScaler" / "plugins" / "CameraFilters"
+            self.assertEqual((game / "OptiScaler" / "plugins" / "CameraFilters.asi").read_bytes(), cf_bytes)
+            self.assertEqual((dst_cf / "GameHDR.cfpak").read_bytes(), b"CFPAK-DATA")
+            self.assertEqual((dst_cf / "Native82" / "catalog.ini").read_bytes(), b"[Games]\n")
+            self.assertEqual((dst_cf / "Native82" / "runtime" / "ReShade-Addons.dll").read_bytes(), b"RSADDON")
+            self.assertFalse((dst_cf / "should_skip.flag").exists())
+            self.assertFalse((dst_cf / "CameraFilters.ini").exists())
+
+            manifest_text = (game / addons.MANIFEST).read_text(encoding="utf-8")
+            self.assertIn("M OptiScaler/plugins/CameraFilters\n", manifest_text)
+            self.assertIn("F OptiScaler/plugins/CameraFilters/GameHDR.cfpak\n", manifest_text)
+            self.assertIn("F OptiScaler/plugins/CameraFilters/Native82/catalog.ini\n", manifest_text)
+
+            # User-created .flag and .ini inside CameraFilters/ must survive uninstall while bundled files are removed
+            (dst_cf / "user_keep.flag").write_bytes(b"USERFLAG")
+            (dst_cf / "user_custom.ini").write_bytes(b"[Custom]\n")
+            install_sh = Path(__file__).resolve().parents[2] / "install" / "install.sh"
+            proc = subprocess.run(["bash", str(install_sh), str(game), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertFalse((game / "OptiScaler" / "plugins" / "CameraFilters.asi").exists())
+            self.assertFalse((dst_cf / "GameHDR.cfpak").exists())
+            self.assertFalse((dst_cf / "Native82").exists())
+            self.assertEqual((dst_cf / "user_keep.flag").read_bytes(), b"USERFLAG")
+            self.assertEqual((dst_cf / "user_custom.ini").read_bytes(), b"[Custom]\n")
+
+            # Clean install (via camera_filters_override dataDir) + remove without user files removes CameraFilters/ and OptiScaler/ completely
+            game2 = d / "game2"
+            ov_root = d / "cf-override"
+            (ov_root / "CameraFilters" / "Native82").mkdir(parents=True)
+            ov_asi = make_pe(ov_root / "CameraFilters.asi", 64, 4096)
+            (ov_root / "CameraFilters" / "GameHDR.cfpak").write_bytes(b"OV-CFPAK")
+            (ov_root / "CameraFilters" / "Native82" / "catalog.ini").write_bytes(b"[Games]\n")
+            cf_ov = {"asiPath": ov_asi, "dataDir": ov_root / "CameraFilters", "version": "5.1.0", "layoutSchema": 2}
+            self.assertEqual(addons.install_optiscaler_only(pkg, game2, lambda s, t: logs.append((s, t))), 0, logs)
+            self.assertEqual(
+                addons.apply_optiscaler_addons(
+                    pkg, game2, want_nr=False, want_openrr=False, openrr_spoof="auto",
+                    want_optipatcher=False, dlssd_path=None, log=lambda s, t: logs.append((s, t)),
+                    lang="en", want_camera_filters=True, camera_filters_override=cf_ov,
+                ),
+                0,
+                logs,
+            )
+            dst_cf2 = game2 / "OptiScaler" / "plugins" / "CameraFilters"
+            self.assertEqual((dst_cf2 / "GameHDR.cfpak").read_bytes(), b"OV-CFPAK")
+            proc2 = subprocess.run(["bash", str(install_sh), str(game2), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc2.returncode, 0, proc2.stderr)
+            self.assertFalse(dst_cf2.exists())
+            self.assertFalse((game2 / "OptiScaler").exists())
 
 
 def _lspci_without_gpu():

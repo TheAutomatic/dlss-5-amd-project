@@ -1925,8 +1925,49 @@ class UpdateManager:
         ptr["asiPath"], ptr["assetsDir"] = found
         return ptr
 
+    @staticmethod
+    def _dir_has_regular_file(directory: Path) -> bool:
+        if not directory.is_dir() or directory.is_symlink():
+            return False
+        stack = [directory]
+        while stack:
+            cur = stack.pop()
+            try:
+                entries = list(os.scandir(cur))
+            except OSError:
+                continue
+            for item in entries:
+                if item.is_symlink():
+                    continue
+                if item.is_dir(follow_symlinks=False):
+                    stack.append(Path(item.path))
+                elif item.is_file(follow_symlinks=False) and item.name.lower() != "compat.json":
+                    return True
+        return False
+
+    @classmethod
+    def _find_camera_filters_stage_layout(cls, root: Path) -> Optional[tuple[Path, Optional[Path]]]:
+        asi = root / "OptiScaler" / "plugins" / "CameraFilters.asi"
+        if not asi.is_file():
+            asi = root / "plugins" / "CameraFilters.asi"
+        if not asi.is_file():
+            asi = root / "CameraFilters.asi"
+        if not _is_valid_pe_file(asi, bits=64):
+            return None
+        data_dir: Optional[Path] = None
+        for cand in (
+            asi.parent / "CameraFilters",
+            root / "OptiScaler" / "plugins" / "CameraFilters",
+            root / "plugins" / "CameraFilters",
+            root / "CameraFilters",
+        ):
+            if cls._dir_has_regular_file(cand):
+                data_dir = cand
+                break
+        return asi, data_dir
+
     def active_camera_filters_override(self) -> Optional[dict]:
-        """Return active hot-updated CameraFilters pointer ``{path, version, sha256, ...}`` if valid & newer than bundled."""
+        """Return active hot-updated CameraFilters pointer ``{path, version, sha256, asiPath, dataDir, layoutSchema, ...}`` if valid & newer than bundled."""
         if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_camera_filters):
             return None
         ptr = self._read_active_pointer(self._camera_filters_root)
@@ -1936,14 +1977,22 @@ class UpdateManager:
         if _superseded_by_bundled(ptr, bundled_ver):
             return None
         root = ptr["path"]
-        asi = root / "OptiScaler" / "plugins" / "CameraFilters.asi"
-        if not asi.is_file():
-            asi = root / "plugins" / "CameraFilters.asi"
-        if not asi.is_file():
-            asi = root / "CameraFilters.asi"
-        if not _is_valid_pe_file(asi, bits=64):
+        found = self._find_camera_filters_stage_layout(root)
+        if not found:
+            return None
+        asi, data_dir = found
+        try:
+            compat_schema = self._verify_archive_compat(root, "cameraFilters")
+        except ValueError:
+            return None
+        stored_schema = ptr.get("layoutSchema")
+        if isinstance(stored_schema, int) and stored_schema > compat_schema:
+            compat_schema = stored_schema
+        if compat_schema >= 2 and data_dir is None:
             return None
         ptr["asiPath"] = asi
+        ptr["dataDir"] = data_dir
+        ptr["layoutSchema"] = compat_schema
         return ptr
 
     def active_rtx_mc_override(self) -> Optional[dict]:
@@ -3273,7 +3322,7 @@ class UpdateManager:
         "dlssnr": (1, 2, 3),
         "openrr": (1, 2),
         "opensr": (1, 2),
-        "cameraFilters": (1,),
+        "cameraFilters": (1, 2),
         "rtxRemixMc": (1,),
     }
 
@@ -3296,6 +3345,7 @@ class UpdateManager:
             sub_map = {
                 "opensr": stage / "opensr-amd" / "compat.json",
                 "openrr": stage / "OtterRR" / "compat.json",
+                "cameraFilters": stage / "CameraFilters" / "compat.json",
             }
             fallback = sub_map.get(component)
             if fallback is not None and fallback.exists():
@@ -3444,14 +3494,13 @@ class UpdateManager:
         final_dir = self._camera_filters_root / sha12
         try:
             safe_extract_zip(zip_bytes, stage, strip_single_root=True)
-            self._verify_archive_compat(stage, "cameraFilters")
-            asi = stage / "OptiScaler" / "plugins" / "CameraFilters.asi"
-            if not asi.is_file():
-                asi = stage / "plugins" / "CameraFilters.asi"
-            if not asi.is_file():
-                asi = stage / "CameraFilters.asi"
-            if not _is_valid_pe_file(asi, bits=64):
+            compat_schema = self._verify_archive_compat(stage, "cameraFilters")
+            found = self._find_camera_filters_stage_layout(stage)
+            if not found:
                 raise ValueError("CameraFilters archive missing valid 64-bit CameraFilters.asi.")
+            _asi, data_dir = found
+            if compat_schema >= 2 and data_dir is None:
+                raise ValueError("CameraFilters layoutSchema 2 archive missing CameraFilters/ data directory.")
             with self._lock:
                 _begin_update_commit(transfer)
                 if final_dir.exists():
@@ -3463,6 +3512,7 @@ class UpdateManager:
                     "sha256": sha256_hex,
                     "updated": updated,
                     "installedAt": int(time.time()),
+                    "layoutSchema": compat_schema,
                     "source": source or "",
                     "bundledAtInstall": self.pkg.camera_filters_version if source else "",
                 }

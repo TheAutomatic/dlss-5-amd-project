@@ -92,13 +92,22 @@ respective licenses, with no additional restrictions imposed by this project.
      Imported CPU-only AMDGPU ISA hazard, EXEC-mask, and permlane static scanners
      under tools/isa-gates/.
 
-10. Proprietary Exclusions
+10. CameraFilters (CameraFilters.asi & optional CameraFilters/ companion data)
+   Source: https://github.com/D-PhoebeFOX/CameraFilters
+   Licenses (distributed as an independent aggregate):
+   - CameraFilters 4.x: MIT License (see Licenses/CameraFilters_LICENSE.txt)
+   - CameraFilters 5.x: CameraFilters Attribution and NonCommercial License 1.0
+     (LicenseRef-CameraFilters-BY-NC-1.0), together with bundled BSD-3-Clause
+     ReShade-Addons.dll and MIT RenoDX modules (see Licenses/CameraFilters_LICENSE.txt,
+     Licenses/CameraFilters_THIRD_PARTY_NOTICES.md, and CameraFilters/LICENSES/).
+
+11. Proprietary Exclusions
    Release archives exclude proprietary NVIDIA binaries (such as nvngx_dlssnr.dll and
    nvngx_dlssd.dll), extracted NVIDIA neural rendering weights, and closed-source runtimes.
    Users supply separately required files from their own legitimate copies under their
    applicable licenses.
 
-11. Trademark & Unofficial Project Notice
+12. Trademark & Unofficial Project Notice
     This is an independent, unofficial community launcher and compatibility patch
     distribution and is not affiliated with, endorsed by, or sponsored by NVIDIA
     Corporation, Advanced Micro Devices, Inc. (AMD), Valve Corporation, Microsoft

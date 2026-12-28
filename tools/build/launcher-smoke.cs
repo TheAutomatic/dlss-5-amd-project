@@ -757,9 +757,11 @@ static class LauncherSmoke
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "openrr", 3 }), "unsupported layoutSchema 3 rejected for openrr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "opensr", 1 }), "layoutSchema 1 supported for opensr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "opensr", 2 }), "layoutSchema 2 supported for opensr");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 1 }), "layoutSchema 1 supported for cameraFilters");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 2 }), "layoutSchema 2 supported for cameraFilters");
         Check((bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 1 }), "layoutSchema 1 supported for rtxRemixMc");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "opensr", 3 }), "unsupported layoutSchema 3 rejected for opensr");
-        Check(!(bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 2 }), "unsupported layoutSchema 2 rejected for cameraFilters");
+        Check(!(bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 3 }), "unsupported layoutSchema 3 rejected for cameraFilters");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 2 }), "unsupported layoutSchema 2 rejected for rtxRemixMc");
 
         var iniProfilesType = asm.GetType("OptScalerNR.Launcher.IniProfiles", true);
@@ -1639,6 +1641,37 @@ static class LauncherSmoke
                 catch (TargetInvocationException tex) { osrV3Rejected = tex.InnerException is InvalidDataException; }
                 Check(osrV3Rejected, "StageOpenSrZip rejects unsupported layoutSchema 3");
                 if (osrMgr is IDisposable) ((IDisposable)osrMgr).Dispose();
+
+                // Verify CameraFilters layoutSchema 2 staging (compat.json + CameraFilters/ companion dir normalized next to ASI)
+                var cfV2Compat = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"cameraFilters\",\"layoutSchema\":2,\"minLauncherVersion\":\"2.4.1\"}");
+                var cfV3Compat = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"cameraFilters\",\"layoutSchema\":3}");
+                var cfMgr = Activator.CreateInstance(updType, new object[] { Path.Combine(migRoot, "cf-v2"), "2.4.1" });
+                var cfV2Zip = BuildSmokeZip(
+                    new[] { "CameraFilters.asi", "compat.json", "CameraFilters/GameHDR.cfpak", "CameraFilters/Native82/catalog.ini" },
+                    new[] { pe64, cfV2Compat, dummySpv, dummySpv });
+                Check((bool)stageCfMethod.Invoke(cfMgr, new object[] { cfV2Zip, "9.9.0", (string)shaMethod.Invoke(null, new object[] { cfV2Zip }), "2026-12-28" }),
+                    "StageCameraFiltersZip accepts layoutSchema 2 archive with compat.json and CameraFilters/ data");
+                var cfV2Ptr = resolveCfMethod.Invoke(cfMgr, null);
+                var cfV2Bin = (string)updType.GetMethod("ResolveActiveBinaryPath", BindingFlags.Instance | BindingFlags.Public).Invoke(cfMgr, new object[] { "cameraFilters" });
+                Check(cfV2Ptr != null && !string.IsNullOrEmpty(cfV2Bin) && File.Exists(Path.Combine(Path.GetDirectoryName(cfV2Bin), "CameraFilters", "GameHDR.cfpak")),
+                    "StageCameraFiltersZip normalizes CameraFilters/ data beside OptiScaler/plugins/CameraFilters.asi");
+
+                var cfNoDataZip = BuildSmokeZip(
+                    new[] { "CameraFilters.asi", "compat.json" },
+                    new[] { pe64, cfV2Compat });
+                bool cfNoDataRejected = false;
+                try { stageCfMethod.Invoke(cfMgr, new object[] { cfNoDataZip, "9.9.1", (string)shaMethod.Invoke(null, new object[] { cfNoDataZip }), "2026-12-28" }); }
+                catch (TargetInvocationException tex) { cfNoDataRejected = tex.InnerException is InvalidDataException; }
+                Check(cfNoDataRejected, "StageCameraFiltersZip rejects layoutSchema 2 archive missing CameraFilters/ data");
+
+                var cfV3Zip = BuildSmokeZip(
+                    new[] { "CameraFilters.asi", "compat.json", "CameraFilters/GameHDR.cfpak" },
+                    new[] { pe64, cfV3Compat, dummySpv });
+                bool cfV3Rejected = false;
+                try { stageCfMethod.Invoke(cfMgr, new object[] { cfV3Zip, "9.9.2", (string)shaMethod.Invoke(null, new object[] { cfV3Zip }), "2026-12-28" }); }
+                catch (TargetInvocationException tex) { cfV3Rejected = tex.InnerException is InvalidDataException; }
+                Check(cfV3Rejected, "StageCameraFiltersZip rejects unsupported layoutSchema 3");
+                if (cfMgr is IDisposable) ((IDisposable)cfMgr).Dispose();
 
                 var orrZip = BuildSmokeZip(new[] { "OptiScaler/plugins/openrr-amd.asi", "openrr-amd/shaders/s.spv" }, new[] { pe64, dummySpv });
                 var orrSha = (string)shaMethod.Invoke(null, new object[] { orrZip });

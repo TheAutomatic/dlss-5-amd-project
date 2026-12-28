@@ -578,9 +578,9 @@ PY
             return 1
         fi
 
-        # CameraFilters (CameraFilters.asi + licenses)
+        # CameraFilters (CameraFilters.asi + optional v5 CameraFilters/ data + licenses)
         python3 - "$camera_filters_zip" "$stage" <<'PY'
-import os, shutil, sys, zipfile
+import os, re, shutil, sys, zipfile
 src, stage = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(src) as z:
     for info in z.infolist():
@@ -590,14 +590,28 @@ with zipfile.ZipFile(src) as z:
         parts = n.split("/")
         if n.startswith("/") or ".." in parts:
             sys.exit("unsafe entry in CameraFilters archive: %s" % n)
+        # Keep the v5 sidecar tree alongside CameraFilters.asi, including its own licenses.
+        m_side = re.match(r"^(?:OptiScaler/plugins/|plugins/)?(CameraFilters/(.+))$", n, re.IGNORECASE)
+        if m_side:
+            sub = m_side.group(2)
+            sub_parts = sub.split("/")
+            if ":" in sub or any(p in ("", ".", "..") or p.strip(". ") == "" for p in sub_parts):
+                sys.exit("unsafe CameraFilters sidecar entry: %s" % n)
+            side_target = os.path.join(stage, "optiscaler", "asi", "CameraFilters", *sub_parts)
+            os.makedirs(os.path.dirname(side_target), exist_ok=True)
+            with z.open(info) as r, open(side_target, "wb") as w:
+                shutil.copyfileobj(r, w)
+            if not re.match(r"^(LICENSE|THIRD_PARTY_NOTICES\.md|CREDITS\.md)$", sub, re.IGNORECASE):
+                continue
         leaf = os.path.basename(n)
+        in_third_party = "/third_party/" in ("/" + n.lower())
         if leaf.lower() == "camerafilters.asi":
             target = os.path.join(stage, "optiscaler", "asi", "CameraFilters.asi")
-        elif leaf == "LICENSE":
+        elif leaf == "LICENSE" and not in_third_party:
             target = os.path.join(stage, "licenses", "CameraFilters_LICENSE.txt")
-        elif leaf == "THIRD_PARTY_NOTICES.md":
+        elif leaf == "THIRD_PARTY_NOTICES.md" and not in_third_party:
             target = os.path.join(stage, "licenses", "CameraFilters_THIRD_PARTY_NOTICES.md")
-        elif leaf == "CREDITS.md":
+        elif leaf == "CREDITS.md" and not in_third_party:
             target = os.path.join(stage, "licenses", "CameraFilters_CREDITS.md")
         else:
             continue

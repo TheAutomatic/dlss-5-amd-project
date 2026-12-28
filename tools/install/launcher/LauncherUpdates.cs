@@ -1946,6 +1946,13 @@ namespace OptScalerNR.Launcher
             var asi = Path.Combine(root, "OptiScaler", "plugins", "CameraFilters.asi");
             if (!File.Exists(asi)) asi = Path.Combine(root, "CameraFilters.asi");
             if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024)) return null;
+            try
+            {
+                if (VerifyArchiveCompatJson(root, "cameraFilters") >= 2 &&
+                    string.IsNullOrEmpty(FindStagedCameraFiltersDataDir(root)))
+                    return null;
+            }
+            catch { return null; }
             return ptr;
         }
 
@@ -4259,7 +4266,7 @@ namespace OptScalerNR.Launcher
             if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2 || eff == 3;
             if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
             if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
-            if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase)) return eff == 1;
+            if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
             if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "redrt", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             return true;
@@ -4277,6 +4284,11 @@ namespace OptScalerNR.Launcher
                     subPath = Path.Combine(stageDir, "OtterRR", "compat.json");
                 else if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase))
                     subPath = Path.Combine(stageDir, "components", "dlssnr", "compat.json");
+                else if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase))
+                {
+                    subPath = Path.Combine(stageDir, "CameraFilters", "compat.json");
+                    if (!File.Exists(subPath)) subPath = Path.Combine(stageDir, "OptiScaler", "plugins", "CameraFilters", "compat.json");
+                }
                 if (subPath != null && File.Exists(subPath)) path = subPath;
                 else return 1;
             }
@@ -4401,6 +4413,50 @@ namespace OptScalerNR.Launcher
             return StageCameraFiltersZip(zipBytes, version, sha256Hex, updated, source, null);
         }
 
+        static bool HasNonEmptyRegularFile(string dir)
+        {
+            var stack = new Stack<string>();
+            stack.Push(dir);
+            while (stack.Count > 0)
+            {
+                var cur = stack.Pop();
+                foreach (var f in Directory.GetFiles(cur))
+                {
+                    if (IsReparsePoint(f)) continue;
+                    var leaf = Path.GetFileName(f);
+                    if (!string.Equals(leaf, "compat.json", StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                foreach (var sub in Directory.GetDirectories(cur))
+                {
+                    if (!IsReparsePoint(sub)) stack.Push(sub);
+                }
+            }
+            return false;
+        }
+
+        static string FindStagedCameraFiltersDataDir(string root)
+        {
+            if (string.IsNullOrWhiteSpace(root)) return null;
+            var candidates = new[]
+            {
+                Path.Combine(root, "OptiScaler", "plugins", "CameraFilters"),
+                Path.Combine(root, "plugins", "CameraFilters"),
+                Path.Combine(root, "CameraFilters")
+            };
+            for (var i = 0; i < candidates.Length; i++)
+            {
+                var dir = candidates[i];
+                if (!Directory.Exists(dir) || IsReparsePoint(dir)) continue;
+                try
+                {
+                    if (HasNonEmptyRegularFile(dir)) return dir;
+                }
+                catch { }
+            }
+            return null;
+        }
+
         bool StageCameraFiltersZip(byte[] zipBytes, string version, string sha256Hex, string updated, string source, Action beforeCommit)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
@@ -4409,11 +4465,25 @@ namespace OptScalerNR.Launcher
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
-                VerifyArchiveCompatJson(stage, "cameraFilters");
+                var compatSchema = VerifyArchiveCompatJson(stage, "cameraFilters");
                 CopyNormalizedFirst(stage, stage, new[] { "OptiScaler/plugins/CameraFilters.asi", "plugins/CameraFilters.asi", "CameraFilters.asi" }, "OptiScaler/plugins/CameraFilters.asi", false);
                 var asi = Path.Combine(stage, "OptiScaler", "plugins", "CameraFilters.asi");
                 if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024))
                     throw new InvalidDataException("CameraFilters archive missing valid 64-bit CameraFilters.asi.");
+                var dataDir = FindStagedCameraFiltersDataDir(stage);
+                if (compatSchema >= 2 && string.IsNullOrEmpty(dataDir))
+                    throw new InvalidDataException("CameraFilters layoutSchema 2 archive missing CameraFilters/ data directory.");
+                if (!string.IsNullOrEmpty(dataDir))
+                {
+                    var normalizedDataDir = Path.Combine(stage, "OptiScaler", "plugins", "CameraFilters");
+                    if (!string.Equals(Path.GetFullPath(dataDir).TrimEnd('\\', '/'), Path.GetFullPath(normalizedDataDir).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (Directory.Exists(normalizedDataDir)) Directory.Delete(normalizedDataDir, true);
+                        var parentDir = Path.GetDirectoryName(normalizedDataDir);
+                        if (!string.IsNullOrEmpty(parentDir)) Directory.CreateDirectory(parentDir);
+                        Directory.Move(dataDir, normalizedDataDir);
+                    }
+                }
                 lock (_gate)
                 {
                     var ptr = new ActiveComponentPointer
