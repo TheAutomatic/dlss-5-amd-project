@@ -367,8 +367,8 @@ namespace OptScalerNR.Launcher
         static readonly Regex Sha12Regex = new Regex(@"^[0-9a-f]{12}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
         static readonly Regex ForbiddenFileRegex = new Regex(
             @"^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|dlssnr(?:-int4|-small)?\.bin|" +
-            @"CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_INT4|SMALL_FP8_OPTIMIZED_INT4_SINK|" +
-            @"SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$",
+            @"CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_RDNA4|SMALL_FP8_OPTIMIZED_INT4|SMALL_FP8_OPTIMIZED_INT4_SINK|" +
+            @"SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_RDNA4|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         const string PrimaryLauncherExeName = "RedOtter.exe";
@@ -1454,7 +1454,8 @@ namespace OptScalerNR.Launcher
             }
             if (kind == "opensr")
             {
-                return url.StartsWith("https://github.com/" + RepoOwner + "/OpenSR/releases/download/", StringComparison.OrdinalIgnoreCase)
+                return url.StartsWith("https://github.com/" + RepoOwner + "/OpenSR-ACO/releases/download/", StringComparison.OrdinalIgnoreCase)
+                    || url.StartsWith("https://github.com/" + RepoOwner + "/OpenSR/releases/download/", StringComparison.OrdinalIgnoreCase)
                     || HasAllowedLauncherRepoPrefix(url, "https://github.com/", "/releases/download/");
             }
             if (kind == "cameraFilters")
@@ -2072,13 +2073,107 @@ namespace OptScalerNR.Launcher
             return null;
         }
 
+        static readonly string[] LegacyMigratableModelFiles = new[]
+        {
+            "CC_SMALL_FP8.bin",
+            "CC_SILVER_AARDWOLD.bin",
+            "CC_SMALL_FP8_OPTIMIZED.bin",
+            "CC_SMALL_FP8_OPTIMIZED_RDNA4.bin",
+            "CC_SMALL_FP8_OPTIMIZED_INT4.bin",
+            "CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin",
+            "CC_SILVER_AARDWOLD_OPTIMIZED.bin",
+            "CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin",
+            "CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin"
+        };
+
+        public static string NormalizeDlssnrRelPath(string relativePath)
+        {
+            if (string.IsNullOrWhiteSpace(relativePath)) return null;
+            var norm = relativePath.Trim().Replace('\\', '/');
+            while (norm.StartsWith("./", StringComparison.Ordinal)) norm = norm.Substring(2);
+            if (norm.StartsWith("components/dlssnr/", StringComparison.OrdinalIgnoreCase))
+                norm = norm.Substring("components/dlssnr/".Length);
+            norm = norm.TrimStart('/');
+            return string.IsNullOrEmpty(norm) ? null : norm;
+        }
+
+        public static int MigrateLegacyRootModels(string packageRoot)
+        {
+            if (string.IsNullOrWhiteSpace(packageRoot)) return 0;
+            int moved = 0;
+            try
+            {
+                var compDir = Path.Combine(packageRoot, "components", "dlssnr");
+                if (!Directory.Exists(compDir) || IsReparsePoint(compDir)) return 0;
+                var legacyDir = Path.Combine(packageRoot, "dlssnr-amd");
+                if (!Directory.Exists(legacyDir) || IsReparsePoint(legacyDir)) return 0;
+                var destDir = Path.Combine(compDir, "dlssnr-amd");
+                for (var i = 0; i < LegacyMigratableModelFiles.Length; i++)
+                {
+                    var name = LegacyMigratableModelFiles[i];
+                    var src = Path.Combine(legacyDir, name);
+                    if (!File.Exists(src) || IsReparsePoint(src)) continue;
+                    FileInfo fi;
+                    try { fi = new FileInfo(src); }
+                    catch { continue; }
+                    if (fi.Length <= 0) continue;
+                    var dst = Path.Combine(destDir, name);
+                    if (File.Exists(dst) || IsReparsePoint(dst)) continue;
+                    try
+                    {
+                        Directory.CreateDirectory(destDir);
+                        try
+                        {
+                            File.Move(src, dst);
+                            moved++;
+                        }
+                        catch (IOException)
+                        {
+                            if (!File.Exists(dst))
+                            {
+                                var tmp = dst + ".mig." + Guid.NewGuid().ToString("N").Substring(0, 8);
+                                try
+                                {
+                                    File.Copy(src, tmp, false);
+                                    File.Move(tmp, dst);
+                                    SafeDeleteFile(src);
+                                    moved++;
+                                }
+                                finally
+                                {
+                                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return moved;
+        }
+
+        public string GetActiveDlssnrDir()
+        {
+            try
+            {
+                var ptr = ResolveActiveDlssnr();
+                if (ptr == null) return null;
+                var dir = Path.Combine(_dlssnrRoot, ptr.Dir);
+                return Directory.Exists(dir) && !IsReparsePoint(dir) ? dir : null;
+            }
+            catch { return null; }
+        }
+
         public string ResolveActiveDlssnrFile(string relativePath)
         {
             try
             {
                 if (string.IsNullOrWhiteSpace(relativePath)) return null;
-                var norm = relativePath.Trim().Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
-                if (Path.IsPathRooted(norm)) return null;
+                if (Path.IsPathRooted(relativePath.Trim())) return null;
+                var cleaned = NormalizeDlssnrRelPath(relativePath);
+                if (string.IsNullOrEmpty(cleaned)) return null;
+                var norm = cleaned.Replace('/', Path.DirectorySeparatorChar);
                 var segs = norm.Split(new[] { Path.DirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
                 if (segs.Length == 0) return null;
                 for (var i = 0; i < segs.Length; i++)
@@ -4161,9 +4256,9 @@ namespace OptScalerNR.Launcher
         public static bool IsLayoutSchemaSupported(string component, int layoutSchema)
         {
             var eff = layoutSchema <= 0 ? 1 : layoutSchema;
-            if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
+            if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2 || eff == 3;
             if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
-            if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase)) return eff == 1;
+            if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
             if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "redrt", StringComparison.OrdinalIgnoreCase)) return eff == 1;
@@ -4173,7 +4268,18 @@ namespace OptScalerNR.Launcher
         int VerifyArchiveCompatJson(string stageDir, string component)
         {
             var path = Path.Combine(stageDir, "compat.json");
-            if (!File.Exists(path)) return 1;
+            if (!File.Exists(path))
+            {
+                string subPath = null;
+                if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase))
+                    subPath = Path.Combine(stageDir, "opensr-amd", "compat.json");
+                else if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase))
+                    subPath = Path.Combine(stageDir, "OtterRR", "compat.json");
+                else if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase))
+                    subPath = Path.Combine(stageDir, "components", "dlssnr", "compat.json");
+                if (subPath != null && File.Exists(subPath)) path = subPath;
+                else return 1;
+            }
             if (IsReparsePoint(path)) throw new InvalidDataException(component + " archive contains symlinked compat.json.");
             var info = new FileInfo(path);
             if (info.Length <= 0 || info.Length > 16384)
@@ -4247,13 +4353,23 @@ namespace OptScalerNR.Launcher
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
-                VerifyArchiveCompatJson(stage, "opensr");
+                var compatSchema = VerifyArchiveCompatJson(stage, "opensr");
                 var asi = Path.Combine(stage, "OptiScaler", "plugins", "opensr-amd.asi");
                 if (!File.Exists(asi)) asi = Path.Combine(stage, "opensr-amd.asi");
                 if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024))
                     throw new InvalidDataException("OpenSR archive missing valid 64-bit opensr-amd.asi.");
                 if (!Directory.Exists(Path.Combine(stage, "opensr-amd", "shaders")))
                     throw new InvalidDataException("OpenSR archive missing opensr-amd/shaders.");
+                if (compatSchema >= 2)
+                {
+                    var acoTargets = new[] { "gfx1200", "gfx1201" };
+                    for (var i = 0; i < acoTargets.Length; i++)
+                    {
+                        var acoDir = Path.Combine(stage, "opensr-amd", "aco", acoTargets[i]);
+                        if (!Directory.Exists(acoDir) || Directory.GetFiles(acoDir, "*.osra").Length == 0)
+                            throw new InvalidDataException("OpenSR layoutSchema 2 archive missing opensr-amd/aco/" + acoTargets[i] + "/*.osra.");
+                    }
+                }
                 lock (_gate)
                 {
                     var ptr = new ActiveComponentPointer
@@ -4488,21 +4604,56 @@ namespace OptScalerNR.Launcher
                     throw new InvalidDataException("DLSSNR-AMD archive missing shaders or aco directory.");
                 var hasRdna4V2 = File.Exists(Path.Combine(acoDir, "rdna4", "d3d12_outer.nra"));
                 var hasRdna4V1 = File.Exists(Path.Combine(acoDir, "d3d12_outer.nra"));
-                if (layoutSchema == 2)
+                if (layoutSchema >= 2)
                 {
                     if (!hasRdna4V2 || !File.Exists(Path.Combine(acoDir, "rdna3", "d3d12_outer.nra")))
-                        throw new InvalidDataException("DLSSNR-AMD layoutSchema 2 archive missing aco/rdna4 or aco/rdna3 d3d12_outer.nra.");
+                        throw new InvalidDataException("DLSSNR-AMD layoutSchema " + layoutSchema.ToString(CultureInfo.InvariantCulture) + " archive missing aco/rdna4 or aco/rdna3 d3d12_outer.nra.");
                     if (hasRdna4V1)
-                        throw new InvalidDataException("DLSSNR-AMD layoutSchema 2 archive contains legacy aco/d3d12_outer.nra alongside aco/rdna4.");
+                        throw new InvalidDataException("DLSSNR-AMD layoutSchema " + layoutSchema.ToString(CultureInfo.InvariantCulture) + " archive contains legacy aco/d3d12_outer.nra alongside aco/rdna4.");
                 }
                 else if (hasRdna4V2 && hasRdna4V1)
                 {
                     throw new InvalidDataException("DLSSNR-AMD archive mixes layoutSchema 1 (aco/d3d12_outer.nra) and layoutSchema 2 (aco/rdna4/d3d12_outer.nra).");
                 }
+                if (layoutSchema >= 3)
+                {
+                    var gpuIdsPath = Path.Combine(stage, "model-tools", "gpu-ids.txt");
+                    if (!File.Exists(gpuIdsPath) || new FileInfo(gpuIdsPath).Length <= 0)
+                        throw new InvalidDataException("DLSSNR-AMD layoutSchema 3 archive missing model-tools/gpu-ids.txt.");
+                    var reqSchema3 = new[]
+                    {
+                        "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta",
+                        "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256",
+                        "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta",
+                        "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.bin.sha256",
+                        "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta",
+                        "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256",
+                        "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta",
+                        "CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256"
+                    };
+                    for (var i = 0; i < reqSchema3.Length; i++)
+                    {
+                        var rp = Path.Combine(stage, reqSchema3[i].Replace('/', Path.DirectorySeparatorChar));
+                        if (!File.Exists(rp))
+                            throw new InvalidDataException("DLSSNR-AMD layoutSchema 3 archive missing " + reqSchema3[i] + ".");
+                    }
+                    var retiredRdna4Int4 = Path.Combine(acoDir, "rdna4", "int4");
+                    if (Directory.Exists(retiredRdna4Int4) || File.Exists(retiredRdna4Int4))
+                        throw new InvalidDataException("DLSSNR-AMD layoutSchema 3 archive must not contain retired dlssnr-amd/aco/rdna4/int4.");
+                    var retiredSmallPerf = Path.Combine(stage, "dlssnr-amd", "CC_SMALL_FP8_OPTIMIZED-performance");
+                    if (Directory.Exists(retiredSmallPerf) || File.Exists(retiredSmallPerf))
+                        throw new InvalidDataException("DLSSNR-AMD layoutSchema 3 archive must not contain retired dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-performance.");
+                }
 
                 // Preserve bundled CJK translations & NotoSansCJKsc font if absent in upstream archive
                 if (!string.IsNullOrEmpty(packageRoot))
-                    CopyDirMissingOnly(Path.Combine(packageRoot, "dlssnr-amd", "lang"), Path.Combine(stage, "dlssnr-amd", "lang"));
+                {
+                    var schemeALang = Path.Combine(packageRoot, "components", "dlssnr", "dlssnr-amd", "lang");
+                    var legacyLang = Path.Combine(packageRoot, "dlssnr-amd", "lang");
+                    var dstLang = Path.Combine(stage, "dlssnr-amd", "lang");
+                    CopyDirMissingOnly(schemeALang, dstLang);
+                    CopyDirMissingOnly(legacyLang, dstLang);
+                }
 
                 lock (_gate)
                 {

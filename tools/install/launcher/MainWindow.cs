@@ -289,7 +289,7 @@ namespace OptScalerNR.Launcher
             if (githubBtn != null) githubBtn.Click += (s, e) => OpenUrl("https://github.com/TheAutomatic/dlss-5-amd-project");
             var bilibiliBtn = window.FindName("BilibiliButton") as Button;
             if (bilibiliBtn != null) bilibiliBtn.Click += (s, e) => OpenUrl("https://space.bilibili.com/291088");
-            foreach (var name in new[] { "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "MochizukiAuthorButton" }) {
+            foreach (var name in new[] { "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "MochizukiAuthorButton", "OverclockersButton" }) {
                 var author = window.FindName(name) as Button;
                 if (author != null) author.Click += (s, e) => OpenUrl((string)((Button)s).ToolTip);
             }
@@ -1921,7 +1921,11 @@ namespace OptScalerNR.Launcher
             SelectProxy(null);
             _decisions.ForeignProxy.Clear();
             _resumeInstallAction = "";
-            if (game == null || _selectedGame == null || !SameLibraryGame(game, _selectedGame)) _decisions.ModelSourceDll = null;
+            if (game == null || _selectedGame == null || !SameLibraryGame(game, _selectedGame))
+            {
+                _decisions.ModelSourceDll = null;
+                _decisions.DlssnrGpu = null;
+            }
             _modeAppliedForKey = "";
             _lastPeInfo = null;
             InvalidateNativeDlssdCache();
@@ -2104,6 +2108,7 @@ namespace OptScalerNR.Launcher
             "\\openrr-amd\\",
             "\\opennr-rr\\",
             "\\opensr-amd\\",
+            "\\components\\dlssnr\\",
             "\\dlssnr-amd\\",
             "\\dlssnr-amd-backup\\",
             "\\lmxxf-modules\\",
@@ -2628,6 +2633,59 @@ namespace OptScalerNR.Launcher
             if (dialog.ShowDialog() != true) return;
             _decisions.XessGroups = dialog.Tag as string[];
             ExecuteAction(dialog.Uid == "keepXess" ? "keepXess" : restore ? "restoreXess" : "repairXess", false, fingerprint);
+        }
+
+        string SelectDlssnrGpuArch()
+        {
+            var dialog = new Window
+            {
+                Owner = _window.IsVisible ? _window : null,
+                Title = L("选择目标显卡架构", "Select Target GPU Architecture"),
+                Width = 460,
+                SizeToContent = SizeToContent.Height,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ResizeMode = ResizeMode.NoResize,
+                ShowInTaskbar = false,
+                Background = LauncherTheme.Brush("ThemeSurface"),
+                Foreground = LauncherTheme.Brush("ThemeInk")
+            };
+            DialogTheme.Apply(dialog, _window);
+            var panel = new StackPanel { Margin = new Thickness(24) };
+            panel.Children.Add(new TextBlock
+            {
+                Text = L("未能唯一识别用于运行该游戏的 AMD 显卡架构（检测到多张不同架构显卡或未匹配到 GPU ID）。请选择要生成和优化的模型版本：",
+                         "Could not uniquely determine the AMD GPU architecture for this game (multiple architectures detected or no matching GPU ID). Choose which model layout to install:"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 16)
+            });
+            var rdna4Btn = new Button
+            {
+                Content = L("RDNA 4（RX 9000 系列）", "RDNA 4 (RX 9000 series)"),
+                MinHeight = 36,
+                Margin = new Thickness(0, 0, 0, 8),
+                HorizontalContentAlignment = HorizontalAlignment.Center
+            };
+            var rdna3Btn = new Button
+            {
+                Content = L("RDNA 3 / 3.5（RX 7000 / 700M / 800M 系列）", "RDNA 3 / 3.5 (RX 7000 / 700M / 800M series)"),
+                MinHeight = 36,
+                Margin = new Thickness(0, 0, 0, 12),
+                HorizontalContentAlignment = HorizontalAlignment.Center
+            };
+            var cancelBtn = new Button
+            {
+                Content = L("取消", "Cancel"),
+                MinWidth = 88,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            rdna4Btn.Click += delegate { dialog.Tag = "rdna4"; dialog.DialogResult = true; };
+            rdna3Btn.Click += delegate { dialog.Tag = "rdna3"; dialog.DialogResult = true; };
+            cancelBtn.Click += delegate { dialog.DialogResult = false; };
+            panel.Children.Add(rdna4Btn);
+            panel.Children.Add(rdna3Btn);
+            panel.Children.Add(cancelBtn);
+            dialog.Content = panel;
+            return dialog.ShowDialog() == true ? dialog.Tag as string : null;
         }
 
         string SelectMochizukiModels(string action)
@@ -3298,6 +3356,35 @@ namespace OptScalerNR.Launcher
                 }
             }
 
+            _decisions.AmdSpoofing = "skip";
+            if (installing && isOptiMode && !isRtxMc && IsWwmGame(_selectedGame))
+            {
+                var iniPath = Path.Combine(dir, "OptiScaler.ini");
+                var destDir = UnlockerPlugin.DestinationDirectory(dir, UnlockerPlugin.ReadIni(iniPath));
+                var hasAmdSpoofing = Directory.Exists(destDir) && File.Exists(Path.Combine(destDir, AmdSpoofingFileName));
+                if (!hasAmdSpoofing)
+                {
+                    var wwmPrompt = L(
+                        "检测到《燕云十六声 / Where Winds Meet》，是否为其提供额外的 DLSS 支持（安装 AmdSpoofing.asi）？\n\n不保证是否存在反作弊影响，请自行决定是否使用。",
+                        "Detected Where Winds Meet (燕云十六声). Provide extra DLSS support (install AmdSpoofing.asi)?\n\nAnti-cheat impact is not guaranteed; use at your own discretion.");
+                    if (DialogTheme.Show(_window, wwmPrompt, _window.Title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                    {
+                        if (!string.IsNullOrEmpty(FindAmdSpoofingSourcePath(_packageRoot)))
+                        {
+                            _decisions.AmdSpoofing = "install";
+                        }
+                        else
+                        {
+                            var missingMsg = L(
+                                "当前安装包中未包含 AmdSpoofing.asi。是否打开发布页面手动下载？\n\n" + AmdSpoofingReleaseUrl,
+                                "AmdSpoofing.asi is not bundled in this package. Open the release page to download it manually?\n\n" + AmdSpoofingReleaseUrl);
+                            if (DialogTheme.Show(_window, missingMsg, _window.Title, MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                                OpenUrl(AmdSpoofingReleaseUrl);
+                        }
+                    }
+                }
+            }
+
             SetBusy(true, action);
             _pendingLog.Length = 0;
             if (_logView != null) _logView.Clear();
@@ -3620,6 +3707,16 @@ namespace OptScalerNR.Launcher
                 {
                     _decisions.MochizukiModels = SelectMochizukiModels(action);
                     if (string.IsNullOrEmpty(_decisions.MochizukiModels)) return false;
+                }
+                else if (d.Id == "dlssnrGpu")
+                {
+                    var pickedGpu = SelectDlssnrGpuArch();
+                    if (string.IsNullOrEmpty(pickedGpu))
+                    {
+                        if (_statusText != null) SetStatus("已取消。", "Cancelled.");
+                        return false;
+                    }
+                    _decisions.DlssnrGpu = pickedGpu;
                 }
                 else if (d.Id == "openRrDlssd")
                 {

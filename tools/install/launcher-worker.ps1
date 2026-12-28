@@ -394,10 +394,36 @@ if ($req.action -in @('repairXess','restoreXess','keepXess')) {
     Write-Event 'done' "$($req.action) complete; restart the game to test"
     Fail-Result 'success' $null 0
 }
+$hotDlssnrRoot = ''
+if ($pkg -and $req.PSObject.Properties['updatesDir'] -and $req.updatesDir) {
+    try {
+        $activeJson = Join-Path (Join-Path ([string]$req.updatesDir) 'dlssnr') 'active.json'
+        if (Test-Path -LiteralPath $activeJson -PathType Leaf) {
+            $ptr = Get-Content -LiteralPath $activeJson -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($ptr -and $ptr.dir -and ([string]$ptr.dir -match '^[0-9a-f]{12}$')) {
+                $candHot = Join-Path (Join-Path ([string]$req.updatesDir) 'dlssnr') ([string]$ptr.dir)
+                if (Test-Path -LiteralPath $candHot -PathType Container) { $hotDlssnrRoot = $candHot }
+            }
+        }
+    } catch { }
+}
+$capScript = Join-Path $here 'install-capabilities.ps1'
+if (-not (Test-Path -LiteralPath $capScript)) { $capScript = Find-Sibling 'install-capabilities.ps1' }
+$hasCapScript = [bool]($capScript -and (Test-Path -LiteralPath $capScript))
+if ($hasCapScript) { . $capScript }
 if ($pkg) {
-    $hasAsi = Test-Path -LiteralPath (Join-Path $pkg 'OptiScaler/plugins/dlssnr-amd.asi')
-    $hasExtract = Test-Path -LiteralPath (Join-Path $pkg 'model-tools/dlssnr_extract_model.exe')
-    $hasModel = (Test-Path -LiteralPath (Join-Path $pkg 'dlssnr-amd/CC_SILVER_AARDWOLD.bin')) -or
+    $hasAsi = (Test-Path -LiteralPath (Join-Path $pkg 'OptiScaler/plugins/dlssnr-amd.asi')) -or
+        (Test-Path -LiteralPath (Join-Path $pkg 'components/dlssnr/optiscaler/asi/dlssnr-amd.asi')) -or
+        ($hotDlssnrRoot -and (Test-Path -LiteralPath (Join-Path $hotDlssnrRoot 'OptiScaler/plugins/dlssnr-amd.asi')))
+    $hasExtract = if ($hasCapScript) {
+        [bool](Resolve-DlssnrPkgFile $pkg 'model-tools/dlssnr_extract_model.exe' $hotDlssnrRoot)
+    } else {
+        (Test-Path -LiteralPath (Join-Path $pkg 'components/dlssnr/model-tools/dlssnr_extract_model.exe')) -or
+        (Test-Path -LiteralPath (Join-Path $pkg 'model-tools/dlssnr_extract_model.exe'))
+    }
+    $hasModel = (Test-Path -LiteralPath (Join-Path $pkg 'components/dlssnr/dlssnr-amd/CC_SILVER_AARDWOLD.bin')) -or
+        (Test-Path -LiteralPath (Join-Path $pkg 'components/dlssnr/dlssnr-amd/CC_SMALL_FP8.bin')) -or
+        (Test-Path -LiteralPath (Join-Path $pkg 'dlssnr-amd/CC_SILVER_AARDWOLD.bin')) -or
         (Test-Path -LiteralPath (Join-Path $pkg 'dlssnr-amd/CC_SMALL_FP8.bin'))
     $hasNv = Test-Path -LiteralPath (Join-Path $pkg 'nvngx_dlssnr.dll')
     $script:notes += ('Mochizuki NR ASI present: {0}; extractor present: {1}.' -f $hasAsi, $hasExtract)
@@ -407,15 +433,12 @@ if ($pkg) {
 
 $script:recommend = $probe.recommend
 $script:backends = @()
-$capScript = Join-Path $here 'install-capabilities.ps1'
-if (-not (Test-Path -LiteralPath $capScript)) { $capScript = Find-Sibling 'install-capabilities.ps1' }
-if ($capScript -and (Test-Path -LiteralPath $capScript)) {
-    . $capScript
+if ($hasCapScript) {
     $sourceDll = [string]$req.explicitDecisions.modelSourceDll
     if ($sourceDll -and (-not [IO.Path]::IsPathRooted($sourceDll) -or -not (Test-Path -LiteralPath $sourceDll -PathType Leaf))) {
         Fail-Result 'failed' 'Select an existing nvngx_dlssnr.dll using an absolute path.' 1
     }
-    $script:backends = @(Get-OptScalerBackendCapabilities $script:packageRoot $script:gameDir $sourceDll)
+    $script:backends = @(Get-OptScalerBackendCapabilities $script:packageRoot $script:gameDir $sourceDll $hotDlssnrRoot)
 }
 
 
@@ -483,10 +506,15 @@ $mochiAvailable = @($script:backends | Where-Object { $_.id -eq 'mochizuki' -and
 $mochiSelected = if (-not $isOptiMode) { $true } elseif ($hasRequestedBackends) { @($req.backends) -contains 'mochizuki' } else {
     $backend -eq 'mochizuki' -or (($backend -in @('auto','all','')) -and $mochiAvailable)
 }
+$resolvedDlssnrGpu = ''
 if ($mochiSelected) {
     $modelChoice = if ($dec) { [string]$dec.mochizukiModels } else { '' }
     $networkChoice = if ($dec -and $dec.mochizukiNetworks) { @($dec.mochizukiNetworks | ForEach-Object { [string]$_ }) } else { @() }
     $activeChoice = if ($dec) { [string]$dec.mochizukiActiveModel } else { '' }
+    $explicitDlssnrGpu = if ($dec -and $dec.PSObject.Properties['dlssnrGpu'] -and $dec.dlssnrGpu) { ([string]$dec.dlssnrGpu).Trim().ToLowerInvariant() } else { '' }
+    if ($explicitDlssnrGpu -and $explicitDlssnrGpu -notin @('rdna4', 'rdna3')) {
+        Fail-Result 'failed' 'Invalid dlssnrGpu decision (must be rdna4 or rdna3).' 1
+    }
     if (@($networkChoice | Where-Object { $_ -notin @('small','experimental','original','int4','optimized') }).Count -gt 0) {
         Fail-Result 'failed' 'Invalid Mochizuki network selection.' 1
     }
@@ -501,6 +529,17 @@ if ($mochiSelected) {
     }
     if ($activeChoice -and $activeChoice -notin @('small','experimental','original','int4','optimized')) {
         Fail-Result 'failed' 'Invalid Mochizuki active network.' 1
+    }
+    if ($hasCapScript -and (Test-DlssnrSchema3 $script:packageRoot $hotDlssnrRoot)) {
+        $resolvedDlssnrGpu = if ($explicitDlssnrGpu) { $explicitDlssnrGpu } else { Get-DlssnrGameGpu $script:packageRoot $hotDlssnrRoot }
+        if (-not $resolvedDlssnrGpu) {
+            $script:needed += @{
+                id = 'dlssnrGpu'
+                reason = 'ambiguous-gpu'
+                prompt = 'Could not uniquely determine AMD GPU architecture. Select rdna4 (RX 9000) or rdna3 (RX 7000 / 700M / 800M).'
+                options = @('rdna4', 'rdna3')
+            }
+        }
     }
 }
 $openRrExplicitlyRequested = $isOptiMode -and $dec -and $dec.PSObject.Properties['openRr'] -and ([string]$dec.openRr -eq 'install')
@@ -576,17 +615,21 @@ $payload = @{
     language = if ($req.language -eq 'zh') { 'zh' } else { 'en' }
 }
 if ($dec) {
-    foreach ($name in @('existingInstall','existingIni','mochizukiModels','mochizukiNetworks','mochizukiActiveModel','shortFileContinue','optiPatcher','openRr','openRrSpoof','openSr','cameraFilters','foreignProxy','modelSourceDll','installMode','renoDX','lumenite','lumeniteZip')) {
+    foreach ($name in @('existingInstall','existingIni','mochizukiModels','mochizukiNetworks','mochizukiActiveModel','dlssnrGpu','shortFileContinue','optiPatcher','openRr','openRrSpoof','openSr','cameraFilters','amdSpoofing','foreignProxy','modelSourceDll','installMode','renoDX','lumenite','lumeniteZip')) {
         if ($dec.PSObject.Properties[$name] -and $null -ne $dec.$name) {
             if ($name -eq 'foreignProxy') { $payload[$name] = ConvertTo-ForeignProxyMap $dec.$name }
             else { $payload[$name] = $dec.$name }
         }
     }
 }
+if ($resolvedDlssnrGpu -and -not $payload.ContainsKey('dlssnrGpu')) {
+    $payload['dlssnrGpu'] = $resolvedDlssnrGpu
+}
 if (-not $isOptiMode) {
     $payload['openRr'] = 'skip'
     $payload['openSr'] = 'skip'
     $payload['cameraFilters'] = 'skip'
+    $payload['amdSpoofing'] = 'skip'
     $payload['optiPatcher'] = 'skip'
     $payload['backends'] = @('mochizuki')
     $payload['installMode'] = $installMode
@@ -595,6 +638,7 @@ if (-not $isOptiMode) {
         $payload['optiPatcher'] = 'skip'
         $payload['openSr'] = 'skip'
         $payload['cameraFilters'] = 'skip'
+        $payload['amdSpoofing'] = 'skip'
     }
     if ($hasRequestedBackends) {
         $payload['backends'] = @($req.backends)
@@ -607,6 +651,7 @@ $ErrorActionPreference = 'Continue'
 $proxyForSetup = if ($isRtxRemixMc) { 'dxgi.dll' } elseif ($script:resolved) { $script:resolved } else { 'dxgi.dll' }
 $modeArgs = @('-InstallMode', $installMode)
 if ($gameBitness -eq 32) { $modeArgs += @('-GameBitness', '32') }
+if ($resolvedDlssnrGpu) { $modeArgs += @('-Gpu', $resolvedDlssnrGpu) }
 if ($req.PSObject.Properties['updatesDir'] -and $req.updatesDir) {
     $modeArgs += @('-UpdatesDir', [string]$req.updatesDir)
 }

@@ -350,7 +350,7 @@ namespace OptScalerNR.Launcher
             if (ContainsHardwareText(name, "AMD") || ContainsHardwareText(name, "Radeon")) {
                 bool integrated = (ContainsHardwareText(name, "Vega") && !ContainsHardwareText(name, "RX Vega")) || ContainsHardwareText(name, "Radeon(TM) Graphics") ||
                     ContainsHardwareText(name, "Radeon Graphics") || ContainsHardwareText(name, "Ryzen") ||
-                    System.Text.RegularExpressions.Regex.IsMatch(name, @"\b(?:610M|660M|680M|740M|760M|780M|820M|840M|860M|880M|890M)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    System.Text.RegularExpressions.Regex.IsMatch(name, @"\b(?:610M|660M|680M|740M|760M|780M|820M|840M|860M|880M|890M|8040S|8050S|8060S)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 return integrated ? 1 : 0;
             }
             if (ContainsHardwareText(name, "Intel")) return ContainsHardwareText(name, "Arc A") || ContainsHardwareText(name, "Arc B") ||
@@ -696,6 +696,8 @@ namespace OptScalerNR.Launcher
                         string pkgMochiPath = updMgr != null ? updMgr.ResolveActiveBinaryPath("dlssnr") : null;
                         if (string.IsNullOrEmpty(pkgMochiPath) || !File.Exists(pkgMochiPath))
                             pkgMochiPath = Path.Combine(request.PackageRoot, @"OptiScaler\plugins\dlssnr-amd.asi");
+                        if (!File.Exists(pkgMochiPath))
+                            pkgMochiPath = Path.Combine(request.PackageRoot, @"components\dlssnr\optiscaler\asi\dlssnr-amd.asi");
                         if (File.Exists(pkgMochiPath)) using (var s = File.OpenRead(pkgMochiPath)) pkgMochiHash = hash.ComputeHash(s);
                         string pkgOpenRrPath = updMgr != null ? updMgr.ResolveActiveBinaryPath("openrr") : null;
                         if (string.IsNullOrEmpty(pkgOpenRrPath) || !File.Exists(pkgOpenRrPath)) {
@@ -722,14 +724,10 @@ namespace OptScalerNR.Launcher
                             : Path.Combine(request.PackageRoot, @"OptiScaler\plugins\OptiPatcher.asi");
                         if (!string.IsNullOrEmpty(pkgOptiPatcherPath) && File.Exists(pkgOptiPatcherPath) && new FileInfo(pkgOptiPatcherPath).Length > 0)
                             using (var s = File.OpenRead(pkgOptiPatcherPath)) pkgOptiPatcherHash = hash.ComputeHash(s);
-                        string pStandaloneDxgi = updMgr != null ? updMgr.ResolveActiveDlssnrFile(@"standalone\dxgi.dll") : null;
-                        if (string.IsNullOrEmpty(pStandaloneDxgi) || !File.Exists(pStandaloneDxgi))
-                            pStandaloneDxgi = Path.Combine(request.PackageRoot, @"standalone\dxgi.dll");
-                        if (File.Exists(pStandaloneDxgi)) using (var s = File.OpenRead(pStandaloneDxgi)) pkgStandaloneDxgiHash = hash.ComputeHash(s);
-                        string pVulkan = updMgr != null ? updMgr.ResolveActiveDlssnrFile(@"vulkan\vulkan-1.dll") : null;
-                        if (string.IsNullOrEmpty(pVulkan) || !File.Exists(pVulkan))
-                            pVulkan = Path.Combine(request.PackageRoot, @"vulkan\vulkan-1.dll");
-                        if (File.Exists(pVulkan)) using (var s = File.OpenRead(pVulkan)) pkgVulkanHash = hash.ComputeHash(s);
+                        string pStandaloneDxgi = ResolveDlssnrFile(updMgr, request.PackageRoot, @"standalone\dxgi.dll");
+                        if (!string.IsNullOrEmpty(pStandaloneDxgi) && File.Exists(pStandaloneDxgi)) using (var s = File.OpenRead(pStandaloneDxgi)) pkgStandaloneDxgiHash = hash.ComputeHash(s);
+                        string pVulkan = ResolveDlssnrFile(updMgr, request.PackageRoot, @"vulkan\vulkan-1.dll");
+                        if (!string.IsNullOrEmpty(pVulkan) && File.Exists(pVulkan)) using (var s = File.OpenRead(pVulkan)) pkgVulkanHash = hash.ComputeHash(s);
                         string pRemixBridge = updMgr != null ? updMgr.ResolveActiveBinaryPath("rtxRemixMc") : null;
                         if (string.IsNullOrEmpty(pRemixBridge) || !File.Exists(pRemixBridge))
                             pRemixBridge = Path.Combine(request.PackageRoot, @"rtx-remix-mc\remixbridge.dll");
@@ -739,10 +737,8 @@ namespace OptScalerNR.Launcher
                         Func<string, byte[]> routeHash = delegate(string relative) {
                             byte[] bytes;
                             if (!routeHashes.TryGetValue(relative, out bytes)) {
-                                var path = updMgr != null ? updMgr.ResolveActiveDlssnrFile(relative) : null;
-                                if (string.IsNullOrEmpty(path) || !File.Exists(path))
-                                    path = Path.Combine(request.PackageRoot, relative);
-                                if (File.Exists(path)) using (var s = File.OpenRead(path)) bytes = hash.ComputeHash(s);
+                                var path = ResolveDlssnrFile(updMgr, request.PackageRoot, relative);
+                                if (!string.IsNullOrEmpty(path) && File.Exists(path)) using (var s = File.OpenRead(path)) bytes = hash.ComputeHash(s);
                                 routeHashes[relative] = bytes;
                             }
                             return bytes;

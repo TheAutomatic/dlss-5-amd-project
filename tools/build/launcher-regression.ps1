@@ -102,7 +102,7 @@ try {
     $x86 = Join-Path $bitnessDir 'Game32.exe'
     $pkgFixture = Join-Path $work 'ReShadePackage'
     Put (Join-Path $pkgFixture 'OptiScaler.dll') 'test package'
-    Copy-Item -LiteralPath (Join-Path $install 'install.ps1'), (Join-Path $install 'uninstall.ps1') -Destination $pkgFixture
+    Copy-Item -LiteralPath (Join-Path $install 'install.ps1'), (Join-Path $install 'uninstall.ps1'), (Join-Path $install 'install-capabilities.ps1') -Destination $pkgFixture
     Assert ($peProbe::ReadGameBitness((Join-Path $pkgFixture 'OptiScaler.dll')) -eq 0) 'Invalid PE was not reported as unknown'
     foreach ($mode in 'optiscaler','standalone') {
         Put $req (@{schema=1;requestId='test';action='install';gameExe=$x86;packageRoot=$pkgFixture;installMode=$mode} | ConvertTo-Json)
@@ -177,7 +177,7 @@ try {
 
     $pkgFixtureV2 = Join-Path $work 'ReShadePackageV2'
     Put (Join-Path $pkgFixtureV2 'OptiScaler.dll') 'test package v2'
-    Copy-Item -LiteralPath (Join-Path $install 'install.ps1'), (Join-Path $install 'uninstall.ps1') -Destination $pkgFixtureV2
+    Copy-Item -LiteralPath (Join-Path $install 'install.ps1'), (Join-Path $install 'uninstall.ps1'), (Join-Path $install 'install-capabilities.ps1') -Destination $pkgFixtureV2
     foreach ($rel in 'OptiScaler/plugins/dlssnr-amd.asi','model-tools/dlssnr_extract_model.exe',
             'dlssnr-amd/shaders/fixture','dlssnr-amd/aco/rdna4/d3d12_outer.nra','dlssnr-amd/aco/rdna3/d3d12_outer.nra',
             'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx',
@@ -214,6 +214,124 @@ try {
     Assert ((Get-Content -LiteralPath (Join-Path $upgradeTarget 'dlssnr-amd/aco/rdna3/d3d12_outer.nra') -Raw) -eq 'v2:dlssnr-amd/aco/rdna3/d3d12_outer.nra') 'Schema-2 aco/rdna3/d3d12_outer.nra missing after upgrade'
     Assert ((Get-Content -LiteralPath (Join-Path $upgradeTarget 'dlssnr-amd/CC_SMALL_FP8.bin') -Raw) -eq 'preserved-small-model') 'CC_SMALL_FP8.bin was not preserved across schema-1 -> schema-2 upgrade'
     Write-Host 'PASS schema-1 & schema-2 capabilities and in-place schema-1 -> schema-2 game upgrade.'
+
+    # Verify Scheme A (components/dlssnr/) + schema-3 RDNA4 vs RDNA3 weight/INI split and legacy root model migration.
+    $pkgFixtureV3 = Join-Path $work 'ReShadePackageV3'
+    Put (Join-Path $pkgFixtureV3 'OptiScaler.dll') 'test package v3'
+    Copy-Item -LiteralPath (Join-Path $install 'install.ps1'), (Join-Path $install 'uninstall.ps1'), (Join-Path $install 'install-capabilities.ps1') -Destination $pkgFixtureV3
+    Put (Join-Path $pkgFixtureV3 'OptiScaler/plugins/dlssnr-amd.asi') 'v3:asi'
+    foreach ($rel in 'model-tools/dlssnr_extract_model.exe','model-tools/gpu-ids.txt',
+            'dlssnr-amd/shaders/fixture','dlssnr-amd/aco/rdna4/d3d12_outer.nra','dlssnr-amd/aco/rdna3/d3d12_outer.nra',
+            'dlssnr-amd/aco/rdna3/CC_SMALL_FP8_OPTIMIZED-performance/dummy',
+            'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-ultra/dummy',
+            'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx',
+            'reshade/ReShade32.dll','reshade/ReShade64.dll','reshade/dlssnr_amd.addon32','reshade/dlssnr_amd.addon64',
+            'reshade/vk-override/implicit_layer/ReShade32.json','reshade/vk-override/implicit_layer/ReShade64.json',
+            'dxvk/x86/d3d9.dll','dxvk/x86/dxgi.dll','vulkan/x86/vulkan-1.dll','vulkan/vulkan-1.dll') {
+        Put (Join-Path $pkgFixtureV3 "components/dlssnr/$rel") "v3:$rel"
+    }
+    Put (Join-Path $pkgFixtureV3 'components/dlssnr/compat.json') '{"component":"dlssnr","layoutSchema":3,"minLauncherVersion":"2.3.8-alpha1"}'
+    Put (Join-Path $pkgFixtureV3 'components/dlssnr/ini/dlssnr-amd-addon.ini') "[Network]`r`nModel = CC_SMALL_FP8`r`n[RenoDX]`r`nEnabled = 0`r`n[CC_SMALL_FP8_OPTIMIZED]`r`nLayers = 2`r`n[CC_SILVER_AARDWOLD_OPTIMIZED]`r`nLayers = 3`r`n"
+    # Build minimal valid NRMODEL1 base pack + identity NRXDIFF1 delta for both root (RDNA4) and rdna3/
+    function New-DummyNrModel([string]$p, [byte]$tag) {
+        $nameBytes = [Text.Encoding]::UTF8.GetBytes('w')
+        $data = [byte[]]@($tag, 2, 3, 4)
+        $off = [uint64](16 + 4 + $nameBytes.Length + 16)
+        $ms = New-Object IO.MemoryStream; $bw = New-Object IO.BinaryWriter($ms)
+        $bw.Write([Text.Encoding]::ASCII.GetBytes('NRMODEL1')); $bw.Write([uint32]1); $bw.Write([uint32]0)
+        $bw.Write([uint32]$nameBytes.Length); $bw.Write($nameBytes); $bw.Write($off); $bw.Write([uint64]$data.Length); $bw.Write($data)
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($p))
+        $bw.Flush(); [IO.File]::WriteAllBytes($p, $ms.ToArray())
+    }
+    function New-DummyDelta([string]$p, [byte]$mask) {
+        $nameBytes = [Text.Encoding]::UTF8.GetBytes('w')
+        $diff = [byte[]]@($mask, 0, 0, 0)
+        $ms = New-Object IO.MemoryStream; $bw = New-Object IO.BinaryWriter($ms)
+        $bw.Write([Text.Encoding]::ASCII.GetBytes('NRXDIFF1')); $bw.Write([uint32]1)
+        $bw.Write([uint32]$nameBytes.Length); $bw.Write($nameBytes); $bw.Write([uint64]$diff.Length); $bw.Write($diff)
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($p))
+        $bw.Flush(); [IO.File]::WriteAllBytes($p, $ms.ToArray())
+    }
+    New-DummyNrModel (Join-Path $pkgFixtureV3 'dlssnr-amd/CC_SMALL_FP8.bin') 0x10
+    New-DummyDelta (Join-Path $pkgFixtureV3 'components/dlssnr/CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta') 0x04
+    New-DummyDelta (Join-Path $pkgFixtureV3 'components/dlssnr/CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta') 0x03
+    $capV3 = @(Get-OptScalerBackendCapabilities $pkgFixtureV3 $work | Where-Object { $_.id -eq 'mochizuki' })[0]
+    Assert ($capV3.runtimeState -eq 'ready' -and @($capV3.missingPackageFiles).Count -eq 0) "Scheme A schema-3 package failed capabilities check: $($capV3 | ConvertTo-Json -Compress)"
+
+    # Verify schema-3 AMD GPU disambiguation (discrete RDNA4 vs APU RDNA3 iGPU).
+    $gpuIdMap = @{ '7550' = 'rdna4'; '744c' = 'rdna3'; '1900' = 'rdna3' }
+    Assert ((Resolve-DlssnrGameGpuFromAdapters @(
+        [pscustomobject]@{ Name = 'AMD Radeon RX 9070 XT'; PNPDeviceID = 'PCI\VEN_1002&DEV_7550&REV_C0'; ConfigManagerErrorCode = 0; Status = 'OK' },
+        [pscustomobject]@{ Name = 'AMD Radeon 780M Graphics'; PNPDeviceID = 'PCI\VEN_1002&DEV_1900&SUBSYS_B0161F4C&REV_B3'; ConfigManagerErrorCode = 0; Status = 'OK' }
+    ) $gpuIdMap) -eq 'rdna4') 'Discrete RX 9070 XT should win over integrated 780M'
+    Assert ((Resolve-DlssnrGameGpuFromAdapters @(
+        [pscustomobject]@{ Name = 'AMD Radeon 780M Graphics'; PNPDeviceID = 'PCI\VEN_1002&DEV_1900&SUBSYS_B0161F4C&REV_B3'; ConfigManagerErrorCode = 0; Status = 'OK' }
+    ) $gpuIdMap) -eq 'rdna3') 'Standalone 780M should resolve to rdna3'
+    Assert ((Resolve-DlssnrGameGpuFromAdapters @(
+        [pscustomobject]@{ Name = 'AMD Radeon RX 9070 XT'; PNPDeviceID = 'PCI\VEN_1002&DEV_7550&REV_C0'; ConfigManagerErrorCode = 0; Status = 'OK' },
+        [pscustomobject]@{ Name = 'AMD Radeon RX 7900 XTX'; PNPDeviceID = 'PCI\VEN_1002&DEV_744C&REV_C8'; ConfigManagerErrorCode = 0; Status = 'OK' }
+    ) $gpuIdMap) -eq '') 'Two active discrete AMD generations must stay ambiguous'
+    Assert ((Resolve-DlssnrGameGpuFromAdapters @(
+        [pscustomobject]@{ Name = 'AMD Radeon RX 7900 XTX'; PNPDeviceID = 'PCI\VEN_1002&DEV_744C&REV_C8'; ConfigManagerErrorCode = 22; Status = 'Error' },
+        [pscustomobject]@{ Name = 'AMD Radeon RX 9070 XT'; PNPDeviceID = 'PCI\VEN_1002&DEV_7550&REV_C0'; ConfigManagerErrorCode = 0; Status = 'OK' }
+    ) $gpuIdMap) -eq 'rdna4') 'Started RX 9070 XT should beat disabled RX 7900 XTX'
+    Write-Host 'PASS schema-3 AMD GPU disambiguation (discrete vs APU iGPU).'
+
+    # Empty/unknown GPU IDs must fail before any install, uninstall, or source migration.
+    foreach ($existing in @($false, $true)) {
+        $target = Join-Path $work "schema3-unknown-$existing"
+        [void][IO.Directory]::CreateDirectory($target)
+        if ($existing) {
+            Put (Join-Path $target 'amd-presr-install.txt') "project=OptScaler(NR)"
+            Put (Join-Path $target 'OptiScaler.ini') 'previous install settings'
+            Put (Join-Path $target 'dxgi.dll') 'previous proxy'
+        }
+        $before = @(Get-ChildItem -LiteralPath $target -File -Recurse | Get-FileHash | Sort-Object Path | ForEach-Object { "$($_.Path)=$($_.Hash)" }) -join ";"
+        $failure = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkgFixtureV3 'install.ps1') -Root $pkgFixtureV3 -GameDir $target -NonInteractive -UninstallExisting -NoPause
+        Assert ($LASTEXITCODE -eq 1 -and ($failure -join " ") -like '*Could not uniquely determine AMD GPU architecture*') "Unexpected Schema-3 preflight result: $failure"
+        $after = @(Get-ChildItem -LiteralPath $target -File -Recurse | Get-FileHash | Sort-Object Path | ForEach-Object { "$($_.Path)=$($_.Hash)" }) -join ";"
+        Assert ($after -ceq $before -and @(Get-ChildItem -LiteralPath $target -Directory).Count -eq 0) "Unknown GPU modified game files (existing=$existing)"
+        Assert (Test-Path -LiteralPath (Join-Path $pkgFixtureV3 'dlssnr-amd/CC_SMALL_FP8.bin')) 'Unknown GPU migrated the source package model'
+    }
+    Write-Host 'PASS Unknown schema-3 GPU left fresh and existing installations unchanged.'
+
+    $custom = Join-Path $work 'custom-plugin-uninstall'
+    Put (Join-Path $custom 'OptiScaler.ini') "[Plugins]`r`nPath=custom-plugins`r`n"
+    foreach ($name in 'CameraFilters.asi','AmdSpoofing.asi','unrelated.asi') { Put (Join-Path $custom "custom-plugins/$name") $name }
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $install 'uninstall.ps1') -GameDir $custom -NonInteractive -NoPause
+    Assert ($LASTEXITCODE -eq 0) 'Custom plugin directory uninstall failed'
+    Assert (!(Test-Path (Join-Path $custom 'custom-plugins/AmdSpoofing.asi')) -and !(Test-Path (Join-Path $custom 'custom-plugins/CameraFilters.asi'))) 'Owned plugin left behind'
+    Assert ((Get-Content (Join-Path $custom 'custom-plugins/unrelated.asi') -Raw) -ceq 'unrelated.asi') 'Uninstall touched foreign plugin'
+    Write-Host 'PASS Custom plugin removal preserved unrelated sibling.'
+
+    $v3Rdna4Target = Join-Path $work 'schema3-rdna4'
+    [void][IO.Directory]::CreateDirectory($v3Rdna4Target)
+    Copy-Item -LiteralPath (Join-Path $bitnessDir 'Game64.exe') -Destination (Join-Path $v3Rdna4Target 'Game.exe')
+    $v3Req4 = @{schema=1;requestId='test-s3-r4';action='install';gameExe=(Join-Path $v3Rdna4Target 'Game.exe');packageRoot=$pkgFixtureV3;installMode='reshade-feeder';
+        explicitDecisions=@{mochizukiNetworks=@('small','experimental');dlssnrGpu='rdna4'}}
+    Put $req ($v3Req4 | ConvertTo-Json -Depth 5)
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $install 'launcher-worker.ps1') -RequestJson $req -ResultJson $res -EventsJsonl (Join-Path $work 'events.jsonl')
+    if ($LASTEXITCODE -ne 0) { throw "Schema-3 RDNA4 install failed: $(Get-Content -LiteralPath $res -Raw)" }
+    Assert (Test-Path -LiteralPath (Join-Path $pkgFixtureV3 'components/dlssnr/dlssnr-amd/CC_SMALL_FP8.bin') -PathType Leaf) 'Legacy root CC_SMALL_FP8.bin did not migrate into components/dlssnr/dlssnr-amd/'
+    Assert (Test-Path -LiteralPath (Join-Path $v3Rdna4Target 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED_RDNA4.bin') -PathType Leaf) 'Schema-3 RDNA4 did not produce CC_SMALL_FP8_OPTIMIZED_RDNA4.bin'
+    Assert (!(Test-Path -LiteralPath (Join-Path $v3Rdna4Target 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED_INT4.bin'))) 'Schema-3 RDNA4 unexpectedly produced INT4 weights'
+    Assert (!(Test-Path -LiteralPath (Join-Path $v3Rdna4Target 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-ultra'))) 'Schema-3 RDNA4 unexpectedly copied INT4 dir'
+    Assert (!(Test-Path -LiteralPath (Join-Path $v3Rdna4Target 'dlssnr-amd/aco/rdna3/CC_SMALL_FP8_OPTIMIZED-performance'))) 'Schema-3 RDNA4 did not prune aco/rdna3 optimized dir'
+    $r4Ini = Get-Content -LiteralPath (Join-Path $v3Rdna4Target 'dlssnr-amd.ini') -Raw
+    Assert ($r4Ini -notmatch '\[CC_SMALL_FP8_OPTIMIZED\]' -and $r4Ini -notmatch '\[CC_SILVER_AARDWOLD_OPTIMIZED\]') 'Schema-3 RDNA4 did not strip optimized INI sections'
+
+    $v3Rdna3Target = Join-Path $work 'schema3-rdna3'
+    [void][IO.Directory]::CreateDirectory($v3Rdna3Target)
+    Copy-Item -LiteralPath (Join-Path $bitnessDir 'Game64.exe') -Destination (Join-Path $v3Rdna3Target 'Game.exe')
+    $v3Req3 = @{schema=1;requestId='test-s3-r3';action='install';gameExe=(Join-Path $v3Rdna3Target 'Game.exe');packageRoot=$pkgFixtureV3;installMode='reshade-feeder';
+        explicitDecisions=@{mochizukiNetworks=@('small','experimental');dlssnrGpu='rdna3'}}
+    Put $req ($v3Req3 | ConvertTo-Json -Depth 5)
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $install 'launcher-worker.ps1') -RequestJson $req -ResultJson $res -EventsJsonl (Join-Path $work 'events.jsonl')
+    if ($LASTEXITCODE -ne 0) { throw "Schema-3 RDNA3 install failed: $(Get-Content -LiteralPath $res -Raw)" }
+    Assert (Test-Path -LiteralPath (Join-Path $v3Rdna3Target 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED.bin') -PathType Leaf) 'Schema-3 RDNA3 did not produce CC_SMALL_FP8_OPTIMIZED.bin'
+    $r3Ini = Get-Content -LiteralPath (Join-Path $v3Rdna3Target 'dlssnr-amd.ini') -Raw
+    Assert ($r3Ini -match '\[CC_SMALL_FP8_OPTIMIZED\]' -and $r3Ini -match '\[CC_SILVER_AARDWOLD_OPTIMIZED\]') 'Schema-3 RDNA3 stripped optimized INI sections'
+    Write-Host 'PASS Scheme A schema-3 RDNA4 vs RDNA3 split and legacy root model migration.'
 
     # Exercise cache migration and selection without launching background workers.
     $ctrl = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($type)
@@ -264,7 +382,7 @@ try {
     # for both explicit ExeOverride=$false and legacy ExeOverride=$null entries.
     $isAux = $type.GetMethod('IsAuxiliaryExe', $static)
     $badCpExe = Join-Path $cpContent 'OtterRR\tools\otterrr-cap-check.exe'
-    Assert ($isAux.Invoke($null, @($badCpExe))) 'IsAuxiliaryExe did not flag OtterRR\tools\otterrr-cap-check.exe'
+    Assert ($isAux.Invoke($null, @([string]$badCpExe))) 'IsAuxiliaryExe did not flag OtterRR\tools\otterrr-cap-check.exe'
     foreach ($ov in @($false, $null)) {
         $staleCp = Game 'xbox:c:\xboxgames\cyberpunk 2077' $badCpExe (Join-Path $cpContent 'OtterRR\tools') 'XBOX'
         $staleCp.ExeOverride = $ov

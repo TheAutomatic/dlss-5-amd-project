@@ -112,8 +112,8 @@ _FORGE_REPO_RE = re.compile(
 _FORBIDDEN_RE = re.compile(
     r"^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|"
     r"dlssnr(?:-int4|-small)?\.bin|"
-    r"CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_INT4|"
-    r"SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|"
+    r"CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_RDNA4|SMALL_FP8_OPTIMIZED_INT4|"
+    r"SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_RDNA4|"
     r"SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$",
     re.I,
 )
@@ -577,7 +577,8 @@ def _is_allowed_manifest_target_url(target: str, url: str, manifest_source_url: 
         )
     if target == "opensr":
         return (
-            url.startswith(f"https://github.com/{REPO_OWNER}/OpenSR/releases/download/")
+            url.startswith(f"https://github.com/{REPO_OWNER}/OpenSR-ACO/releases/download/")
+            or url.startswith(f"https://github.com/{REPO_OWNER}/OpenSR/releases/download/")
             or _has_allowed_launcher_repo_prefix(url, "https://github.com/", "/releases/download/")
         )
     if target == "cameraFilters":
@@ -3269,9 +3270,9 @@ class UpdateManager:
         raise ValueError(f"Unknown target: {item_key}")
 
     SUPPORTED_LAYOUT_SCHEMAS = {
-        "dlssnr": (1, 2),
+        "dlssnr": (1, 2, 3),
         "openrr": (1, 2),
-        "opensr": (1,),
+        "opensr": (1, 2),
         "cameraFilters": (1,),
         "rtxRemixMc": (1,),
     }
@@ -3289,10 +3290,18 @@ class UpdateManager:
             return False
         return val in allowed
 
-    def _verify_archive_compat(self, stage: Path, component: str) -> None:
+    def _verify_archive_compat(self, stage: Path, component: str) -> int:
         compat_path = stage / "compat.json"
         if not compat_path.exists():
-            return
+            sub_map = {
+                "opensr": stage / "opensr-amd" / "compat.json",
+                "openrr": stage / "OtterRR" / "compat.json",
+            }
+            fallback = sub_map.get(component)
+            if fallback is not None and fallback.exists():
+                compat_path = fallback
+            else:
+                return 1
         if compat_path.is_symlink() or not compat_path.is_file() or compat_path.stat().st_size > 16384:
             raise ValueError(f"{component} archive contains invalid compat.json.")
         try:
@@ -3309,6 +3318,10 @@ class UpdateManager:
         min_ver = str(doc.get("minLauncherVersion") or "").strip()
         if min_ver and not self._min_version_ok(min_ver):
             raise ValueError(f"{component} archive requires launcher >= {min_ver}.")
+        raw_schema = doc.get("layoutSchema")
+        if raw_schema is None or raw_schema == "":
+            return 1
+        return int(raw_schema)
 
     def _stage_rtx_mc_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, transfer=None) -> bool:
         sha12 = sha256_hex[:12]
@@ -3394,9 +3407,14 @@ class UpdateManager:
         final_dir = self._opensr_root / sha12
         try:
             safe_extract_zip(zip_bytes, stage, strip_single_root=False)
-            self._verify_archive_compat(stage, "opensr")
+            compat_schema = self._verify_archive_compat(stage, "opensr")
             if not self._find_opensr_stage_layout(stage):
                 raise ValueError("OpenSR archive missing valid 64-bit opensr-amd.asi or shaders.")
+            if compat_schema >= 2:
+                for target in ("gfx1200", "gfx1201"):
+                    aco_dir = stage / "opensr-amd" / "aco" / target
+                    if not aco_dir.is_dir() or not any(p.is_file() and p.suffix.lower() == ".osra" for p in aco_dir.iterdir()):
+                        raise ValueError(f"OpenSR layoutSchema 2 archive missing opensr-amd/aco/{target}/*.osra.")
             with self._lock:
                 _begin_update_commit(transfer)
                 if final_dir.exists():
@@ -3474,7 +3492,9 @@ class UpdateManager:
                 max_bytes=MAX_DLSSNR_EXTRACTED_BYTES,
                 max_entries=MAX_DLSSNR_ENTRIES,
             )
-            self._verify_archive_compat(stage, "dlssnr")
+            compat_schema = self._verify_archive_compat(stage, "dlssnr")
+            if compat_schema >= 2 and (stage / "int4").exists():
+                raise ValueError("DLSSNR-AMD layoutSchema 2+ Linux archive must not contain retired int4/ directory.")
             if not (stage / "install.sh").is_file() or not (stage / "dlssnr-amd").is_dir():
                 raise ValueError("DLSSNR-AMD archive missing install.sh or dlssnr-amd/.")
             if self.pkg.bits == 64:
@@ -3512,7 +3532,7 @@ class UpdateManager:
                     raise ValueError(f"DLSSNR-AMD archive missing {rel}.")
 
             # Ensure executable scripts/tools have +x
-            for exe_rel in ("install.sh", "model-tools/extract_model.sh", "int4/dlssnr-int4-weights"):
+            for exe_rel in ("install.sh", "model-tools/extract_model.sh", "model-tools/delta_weights.py", "int4/dlssnr-int4-weights"):
                 p = stage / exe_rel
                 if p.is_file() and not p.is_symlink():
                     os.chmod(p, 0o755)

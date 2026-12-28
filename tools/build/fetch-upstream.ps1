@@ -39,7 +39,7 @@ New-Item -ItemType Directory -Force -Path $downloadsDir, $upstreamCache | Out-Nu
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$ForbiddenNamePattern = '(?i)^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|dlssnr(?:-int4|-small)?\.bin|CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_INT4|SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$'
+$ForbiddenNamePattern = '(?i)^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|dlssnr(?:-int4|-small)?\.bin|CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_RDNA4|SMALL_FP8_OPTIMIZED_INT4|SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_RDNA4|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$'
 
 function Get-Sha256Hex([string]$Path) {
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -272,6 +272,7 @@ function Get-DlssnrDestRel([string]$Rel, [switch]$AllowNormalizedFallback, [stri
     $norm = $Rel.Replace('\', '/')
     if ($norm -eq 'LICENSE') { return 'Licenses/DLSSNR-AMD_LICENSE.txt' }
     if ($norm -eq 'NOTICE') { return 'Licenses/DLSSNR-AMD_NOTICE.txt' }
+    if ($norm -eq 'compat.json') { return 'compat.json' }
     if ($norm -eq 'optiscaler/asi/dlssnr-amd.asi') { return 'OptiScaler/plugins/dlssnr-amd.asi' }
     if ($norm -eq 'optiscaler/asi/nr_present_probe.exe') { return 'nr_present_probe.exe' }
     if ($norm -eq 'optiscaler/asi/DearImGui-LICENSE.txt') { return 'Licenses/DearImGui-LICENSE.txt' }
@@ -523,6 +524,36 @@ function Stage-DlssnrPayload([string]$DestDir, [bool]$CustomMode) {
         Assert-PeBinary -Path (Join-RelPath $stageTmp 'nr_present_probe.exe')
         Assert-PeBinary -Path (Join-RelPath $stageTmp 'model-tools/dlssnr_extract_model.exe')
         Assert-PeBinary -Path (Join-RelPath $stageTmp 'model-tools/dlssnr-int4-weights.exe')
+        $compatPath = Join-RelPath $stageTmp 'compat.json'
+        $dlssnrSchema = 1
+        if (Test-Path -LiteralPath $compatPath -PathType Leaf) {
+            $compatMeta = Get-Content -LiteralPath $compatPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($compatMeta -and $compatMeta.layoutSchema) { $dlssnrSchema = [int]$compatMeta.layoutSchema }
+        }
+        if ($dlssnrSchema -ge 3) {
+            foreach ($req3 in @(
+                'model-tools/gpu-ids.txt',
+                'dlssnr-amd/aco/rdna4/d3d12_outer.nra',
+                'dlssnr-amd/aco/rdna3/d3d12_outer.nra',
+                'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta',
+                'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.bin.sha256',
+                'CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta',
+                'CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.bin.sha256',
+                'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta',
+                'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256',
+                'CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta',
+                'CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256'
+            )) {
+                if (-not (Test-Path -LiteralPath (Join-RelPath $stageTmp $req3) -PathType Leaf)) {
+                    throw "DLSSNR-AMD layoutSchema $dlssnrSchema payload missing required file: $req3"
+                }
+            }
+            foreach ($banned3 in @('dlssnr-amd/aco/rdna4/int4', 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-performance')) {
+                if (Test-Path -LiteralPath (Join-RelPath $stageTmp $banned3)) {
+                    throw "DLSSNR-AMD layoutSchema $dlssnrSchema payload must not contain retired path: $banned3"
+                }
+            }
+        }
         foreach ($routePe in @(
             'standalone/dxgi.dll',
             'reshade/ReShade64.dll',
@@ -540,7 +571,7 @@ function Stage-DlssnrPayload([string]$DestDir, [bool]$CustomMode) {
 
         if (-not $CustomMode) {
             $wantDlssnrStamp = @{
-                schema            = 4
+                schema            = 5
                 archiveSha256     = $pins.dlssnr.archiveSha256.ToLowerInvariant()
                 archive32Sha256   = $pinnedArchive32Sha
                 langArchiveSha256 = $pins.dlssnr.langArchiveSha256.ToLowerInvariant()
@@ -581,7 +612,7 @@ if ($isCustomDlssnr) {
     Write-Host "Staged custom DLSSNR-AMD payload -> $dlssnrDir" -ForegroundColor Green
 } else {
     $wantDlssnrStamp = @{
-        schema            = 4
+        schema            = 5
         archiveSha256     = $pins.dlssnr.archiveSha256.ToLowerInvariant()
         archive32Sha256   = $pinnedArchive32Sha
         langArchiveSha256 = $pins.dlssnr.langArchiveSha256.ToLowerInvariant()
@@ -1002,6 +1033,19 @@ function Stage-OpenSrPayload([string]$DestDir, [bool]$CustomMode) {
         Assert-PeBinary -Path (Join-RelPath $stageTmp 'OptiScaler/plugins/opensr-amd.asi')
         if (-not (Test-Path -LiteralPath (Join-RelPath $stageTmp 'opensr-amd/shaders') -PathType Container)) { throw 'Missing opensr-amd/shaders in OpenSR payload' }
         if (-not (Test-Path -LiteralPath (Join-RelPath $stageTmp 'opensr-amd/shaders-gfx11') -PathType Container)) { throw 'Missing opensr-amd/shaders-gfx11 in OpenSR payload' }
+        $openSrCompatPath = Join-RelPath $stageTmp 'opensr-amd/compat.json'
+        if (Test-Path -LiteralPath $openSrCompatPath -PathType Leaf) {
+            $openSrCompat = Get-Content -LiteralPath $openSrCompatPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($openSrCompat -and $openSrCompat.layoutSchema -and [int]$openSrCompat.layoutSchema -ge 2) {
+                foreach ($acoTarget in @('gfx1200', 'gfx1201')) {
+                    $acoDir = Join-RelPath $stageTmp "opensr-amd/aco/$acoTarget"
+                    if (-not (Test-Path -LiteralPath $acoDir -PathType Container) -or
+                        @(Get-ChildItem -LiteralPath $acoDir -Filter '*.osra' -File -ErrorAction SilentlyContinue).Count -eq 0) {
+                        throw "Missing opensr-amd/aco/$acoTarget/*.osra in OpenSR layoutSchema $($openSrCompat.layoutSchema) payload"
+                    }
+                }
+            }
+        }
 
         if (-not $CustomMode) {
             $wantOpenSrStamp = @{
@@ -1130,11 +1174,50 @@ if ($isCustomCameraFilters) {
     }
 }
 
+# --- 5. Resolve AmdSpoofing.asi (pinned SHA-256) ---
+$amdSpoofingOut = Join-RelPath $upstreamCache 'amdspoofing/OptiScaler/plugins/AmdSpoofing.asi'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $amdSpoofingOut) | Out-Null
+$amdSpoofingExpected = [string]$pins.amdSpoofing.pinnedSha256
+if (-not $amdSpoofingExpected -or $amdSpoofingExpected.Length -ne 64) {
+    throw 'upstream-pins.json missing valid amdSpoofing.pinnedSha256.'
+}
+$amdSpoofingCache = Join-Path $downloadsDir $pins.amdSpoofing.fileName
+$amdSpoofingResolved = $null
+foreach ($cand in @(
+    $(if ($UpstreamDir) { Join-Path $UpstreamDir $pins.amdSpoofing.fileName } else { '' }),
+    $amdSpoofingCache
+)) {
+    if ($cand -and (Test-Pe64Amd64 -Path $cand -MinBytes 4096 -MaxBytes 20971520) -and ((Get-Sha256Hex $cand) -eq $amdSpoofingExpected.ToLowerInvariant())) {
+        $amdSpoofingResolved = $cand
+        Write-Host "Reusing verified AmdSpoofing.asi: $cand" -ForegroundColor Green
+        break
+    }
+}
+if (-not $amdSpoofingResolved) {
+    $tmp = "$amdSpoofingCache.tmp-$([guid]::NewGuid().ToString('N'))"
+    try {
+        Download-FileWithFallback -Url $pins.amdSpoofing.url -Dest $tmp
+        Assert-PeBinary -Path $tmp -MinBytes 4096 -MaxBytes 20971520
+        $actualSha = Get-Sha256Hex $tmp
+        if ($actualSha -ne $amdSpoofingExpected.ToLowerInvariant()) {
+            throw "SHA-256 mismatch for AmdSpoofing.asi: expected $($amdSpoofingExpected.ToLowerInvariant()), got $actualSha"
+        }
+        Move-Item -LiteralPath $tmp -Destination $amdSpoofingCache -Force
+        $amdSpoofingResolved = $amdSpoofingCache
+        Write-Host "Downloaded verified AmdSpoofing.asi -> $amdSpoofingCache" -ForegroundColor Green
+    } catch {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        throw
+    }
+}
+Copy-Item -LiteralPath $amdSpoofingResolved -Destination $amdSpoofingOut -Force
+
 return @{
     DlssnrDir        = $dlssnrDir
     OpenRrDir        = $openRrDir
     OpenSrDir        = $openSrDir
     CameraFiltersDir = $cameraFiltersDir
     OptiPatcherAsi   = $optiPatcherOut
+    AmdSpoofingAsi   = $amdSpoofingOut
     RtxRemixMcDir    = $rtxRemixMcDir
 }

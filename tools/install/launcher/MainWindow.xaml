@@ -1043,6 +1043,9 @@
                         <TextBlock x:Name="PluginHeading" Foreground="{DynamicResource ThemeMuted}" FontSize="12" VerticalAlignment="Center"/>
                         <Button x:Name="UnlockerImportButton" Style="{DynamicResource CardAction}" Margin="12,0,8,0" Visibility="Collapsed"
                                 local:DialogTheme.Icon="M 8 2.5 V 10 M 5 7 L 8 10 L 11 7 M 3 8.5 V 13.5 H 13 V 8.5"/>
+                        <Button x:Name="WwmSpoofPluginButton" Style="{DynamicResource CardAction}" Margin="4,0,8,0" Visibility="Collapsed"
+                                ToolTip="https://github.com/Overclockers/OptiScaler-Releases/releases/tag/amd_spoofing_enhance_0.0.1"
+                                local:DialogTheme.Icon="M 8 2.5 V 10 M 5 7 L 8 10 L 11 7 M 3 8.5 V 13.5 H 13 V 8.5"/>
                         <Button x:Name="OpenPluginsFolderButton" Style="{DynamicResource CardAction}" Margin="4,0,8,0" Visibility="Collapsed" IsEnabled="False"
                                 local:DialogTheme.Icon="M 1.75 4.25 A 1 1 0 0 1 2.75 3.25 H 6 L 7.5 4.75 H 13.25 A 1 1 0 0 1 14.25 5.75 V 12 A 1 1 0 0 1 13.25 13 H 2.75 A 1 1 0 0 1 1.75 12 Z"/>
                       </WrapPanel>
@@ -1728,13 +1731,15 @@
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                   <Button x:Name="OpenRrAsiButton" Content="OtterRR" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OtterRR"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
-                  <Button x:Name="OpenSrButton" Content="OpenSR" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OpenSR"
+                  <Button x:Name="OpenSrButton" Content="OpenSR" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OpenSR-ACO"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                   <Button x:Name="CameraFiltersButton" Content="CameraFilters" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/D-PhoebeFOX/CameraFilters"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                   <Button x:Name="RtxRemixMcPatchButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                   <Button x:Name="BilibiliButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://space.bilibili.com/291088"
+                          local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
+                  <Button x:Name="OverclockersButton" Content="Overclockers" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/Overclockers"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                 </UniformGrid>
               </Border>

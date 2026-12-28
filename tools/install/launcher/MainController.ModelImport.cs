@@ -160,6 +160,161 @@ namespace OptScalerNR.Launcher
             catch { return false; }
         }
 
+        static string _cachedDlssnrGpuArchKey;
+        static string _cachedDlssnrGpuArchValue;
+
+        internal static string GetCanonicalModelDir(string pkgRoot)
+        {
+            if (string.IsNullOrEmpty(pkgRoot)) return "";
+            var compDir = Path.Combine(pkgRoot, "components", "dlssnr");
+            return Directory.Exists(compDir)
+                ? Path.Combine(compDir, "dlssnr-amd")
+                : Path.Combine(pkgRoot, "dlssnr-amd");
+        }
+
+        internal static string ResolveDlssnrFile(LauncherUpdateManager updates, string pkgRoot, string rel)
+        {
+            if (string.IsNullOrWhiteSpace(rel)) return null;
+            var cleaned = LauncherUpdateManager.NormalizeDlssnrRelPath(rel);
+            if (string.IsNullOrEmpty(cleaned)) return null;
+            var winRel = cleaned.Replace('/', Path.DirectorySeparatorChar);
+            if (updates != null)
+            {
+                var hot = updates.ResolveActiveDlssnrFile(cleaned);
+                if (!string.IsNullOrEmpty(hot) && File.Exists(hot)) return hot;
+            }
+            if (!string.IsNullOrEmpty(pkgRoot))
+            {
+                var schemeA = Path.Combine(pkgRoot, "components", "dlssnr", winRel);
+                if (File.Exists(schemeA)) return schemeA;
+                var legacy = Path.Combine(pkgRoot, winRel);
+                if (File.Exists(legacy)) return legacy;
+            }
+            return null;
+        }
+
+        internal static string ResolveDlssnrDir(LauncherUpdateManager updates, string pkgRoot, string rel)
+        {
+            if (string.IsNullOrWhiteSpace(rel)) return null;
+            var cleaned = LauncherUpdateManager.NormalizeDlssnrRelPath(rel);
+            if (string.IsNullOrEmpty(cleaned)) return null;
+            var winRel = cleaned.Replace('/', Path.DirectorySeparatorChar);
+            if (updates != null)
+            {
+                var hotRoot = updates.GetActiveDlssnrDir();
+                if (!string.IsNullOrEmpty(hotRoot))
+                {
+                    var hotDir = Path.Combine(hotRoot, winRel);
+                    if (Directory.Exists(hotDir)) return hotDir;
+                }
+            }
+            if (!string.IsNullOrEmpty(pkgRoot))
+            {
+                var schemeA = Path.Combine(pkgRoot, "components", "dlssnr", winRel);
+                if (Directory.Exists(schemeA)) return schemeA;
+                var legacy = Path.Combine(pkgRoot, winRel);
+                if (Directory.Exists(legacy)) return legacy;
+            }
+            return null;
+        }
+
+        static string ResolveDlssnrGpuArchFromAdapters(IEnumerable<Tuple<string, string, string, bool>> adapters, IDictionary<string, string> idMap)
+        {
+            if (adapters == null || idMap == null || idMap.Count == 0) return "";
+            var matched = new List<Tuple<string, string, string, bool, string>>();
+            bool anyStarted = false;
+            foreach (var item in adapters)
+            {
+                if (item == null || string.IsNullOrEmpty(item.Item1)) continue;
+                var devId = item.Item1.ToLowerInvariant();
+                string arch;
+                if (!idMap.TryGetValue(devId, out arch)) continue;
+                if (arch != "rdna4" && arch != "rdna3") continue;
+                if (item.Item4) anyStarted = true;
+                matched.Add(Tuple.Create(devId, item.Item2 ?? "", item.Item3 ?? "", item.Item4, arch));
+            }
+            if (matched.Count == 0) return "";
+            var discreteArches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var allArches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var m in matched)
+            {
+                if (anyStarted && !m.Item4) continue;
+                allArches.Add(m.Item5);
+                bool isDiscrete = !m.Item1.StartsWith("1", StringComparison.OrdinalIgnoreCase) &&
+                    (string.IsNullOrWhiteSpace(m.Item2) || PhysicalAdapterRank(m.Item2, m.Item3) == 0);
+                if (isDiscrete) discreteArches.Add(m.Item5);
+            }
+            if (discreteArches.Count == 1)
+            {
+                foreach (var arch in discreteArches) return arch;
+            }
+            if (discreteArches.Count == 0 && allArches.Count == 1)
+            {
+                foreach (var arch in allArches) return arch;
+            }
+            return "";
+        }
+
+        static string DetectDlssnrGpuArch(string pkgRoot, LauncherUpdateManager updates)
+        {
+            var gpuIdsPath = ResolveDlssnrFile(updates, pkgRoot, "model-tools/gpu-ids.txt");
+            if (string.IsNullOrEmpty(gpuIdsPath) || !File.Exists(gpuIdsPath)) return "";
+            if (string.Equals(_cachedDlssnrGpuArchKey, gpuIdsPath, StringComparison.OrdinalIgnoreCase) &&
+                _cachedDlssnrGpuArchValue != null)
+                return _cachedDlssnrGpuArchValue;
+            string result = "";
+            try
+            {
+                var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var raw in File.ReadAllLines(gpuIdsPath))
+                {
+                    var line = raw.Trim();
+                    if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
+                    var m = Regex.Match(line, @"^([0-9a-fA-F]{4})\s+(rdna[1-4])$");
+                    if (m.Success) map[m.Groups[1].Value.ToLowerInvariant()] = m.Groups[2].Value.ToLowerInvariant();
+                }
+                if (map.Count == 0)
+                {
+                    _cachedDlssnrGpuArchKey = gpuIdsPath;
+                    _cachedDlssnrGpuArchValue = "";
+                    return "";
+                }
+                var adapters = new List<Tuple<string, string, string, bool>>();
+                var present = ReadPresentDisplayDriverSubkeys();
+                if (present != null && present.Count > 0)
+                {
+                    using (var drivers = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\" + DisplayClassGuid.ToString("B")))
+                    {
+                        if (drivers != null)
+                        {
+                            foreach (var kv in present)
+                            {
+                                try
+                                {
+                                    using (var driver = drivers.OpenSubKey(kv.Key))
+                                    {
+                                        if (driver == null) continue;
+                                        var devIdStr = driver.GetValue("MatchingDeviceId") as string;
+                                        if (string.IsNullOrEmpty(devIdStr)) continue;
+                                        var dm = Regex.Match(devIdStr, @"(?i)VEN_1002&DEV_([0-9a-f]{4})");
+                                        if (!dm.Success) continue;
+                                        var driverDesc = driver.GetValue("DriverDesc") as string;
+                                        adapters.Add(Tuple.Create(dm.Groups[1].Value.ToLowerInvariant(), driverDesc ?? "", devIdStr, kv.Value));
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+                }
+                result = ResolveDlssnrGpuArchFromAdapters(adapters, map);
+            }
+            catch { result = ""; }
+            _cachedDlssnrGpuArchKey = gpuIdsPath;
+            _cachedDlssnrGpuArchValue = result;
+            return result;
+        }
+
         void EnsureSharedModelSources(string root)
         {
             if (string.IsNullOrEmpty(root) || _allGames == null || _allGames.Count == 0) return;
@@ -200,14 +355,18 @@ namespace OptScalerNR.Launcher
                         var legacyModels = Path.Combine(settingsDir, "models");
                         if (Directory.Exists(legacyModels)) try { Directory.Delete(legacyModels, true); } catch { }
                     }
-                    if (!Directory.Exists(Path.Combine(root, "dlssnr-amd"))) return;
+                    if (LauncherUpdateManager.MigrateLegacyRootModels(root) > 0) copiedAny = true;
+                    var compDir = Path.Combine(root, "components", "dlssnr");
+                    var legacyDir = Path.Combine(root, "dlssnr-amd");
+                    if (!Directory.Exists(compDir) && !Directory.Exists(legacyDir)) return;
+                    var modelDir = GetCanonicalModelDir(root);
 
                     var destDlssnr = Path.Combine(root, "nvngx_dlssnr.dll");
                     bool hasNr = File.Exists(destDlssnr);
-                    var destSmallPack = Path.Combine(root, "dlssnr-amd", "CC_SMALL_FP8.bin");
-                    bool hasSmall = NonEmptyFile(destSmallPack);
-                    var destOrigPack = Path.Combine(root, "dlssnr-amd", "CC_SILVER_AARDWOLD.bin");
-                    bool hasOrig = NonEmptyFile(destOrigPack);
+                    var destSmallPack = Path.Combine(modelDir, "CC_SMALL_FP8.bin");
+                    bool hasSmall = NonEmptyFile(destSmallPack) || NonEmptyFile(Path.Combine(legacyDir, "CC_SMALL_FP8.bin"));
+                    var destOrigPack = Path.Combine(modelDir, "CC_SILVER_AARDWOLD.bin");
+                    bool hasOrig = NonEmptyFile(destOrigPack) || NonEmptyFile(Path.Combine(legacyDir, "CC_SILVER_AARDWOLD.bin"));
                     var destDlssd = Path.Combine(root, "nvngx_dlssd.dll");
                     var destDlssdOtter = Path.Combine(root, "OtterRR", "nvngx_dlssd.dll");
                     var destDlssdSub = Path.Combine(root, "openrr-amd", "nvngx_dlssd.dll");
@@ -235,12 +394,12 @@ namespace OptScalerNR.Launcher
                     {
                         foreach (var dir in searchDirs)
                         {
-                            foreach (var rel in new[] { @"dlssnr-amd\CC_SMALL_FP8.bin", "CC_SMALL_FP8.bin" })
+                            foreach (var rel in new[] { @"components\dlssnr\dlssnr-amd\CC_SMALL_FP8.bin", @"dlssnr-amd\CC_SMALL_FP8.bin", "CC_SMALL_FP8.bin" })
                             {
                                 var cand = Path.Combine(dir, rel);
                                 if (IsValidMochizukiPack(cand, 255))
                                 {
-                                    try { File.Copy(cand, destSmallPack, false); copiedAny = true; break; } catch { }
+                                    try { Directory.CreateDirectory(modelDir); File.Copy(cand, destSmallPack, false); copiedAny = true; break; } catch { }
                                 }
                             }
                             if (copiedAny && NonEmptyFile(destSmallPack)) break;
@@ -251,12 +410,12 @@ namespace OptScalerNR.Launcher
                     {
                         foreach (var dir in searchDirs)
                         {
-                            foreach (var rel in new[] { @"dlssnr-amd\CC_SILVER_AARDWOLD.bin", "CC_SILVER_AARDWOLD.bin" })
+                            foreach (var rel in new[] { @"components\dlssnr\dlssnr-amd\CC_SILVER_AARDWOLD.bin", @"dlssnr-amd\CC_SILVER_AARDWOLD.bin", "CC_SILVER_AARDWOLD.bin" })
                             {
                                 var cand = Path.Combine(dir, rel);
                                 if (IsValidMochizukiPack(cand, 599))
                                 {
-                                    try { File.Copy(cand, destOrigPack, false); copiedAny = true; break; } catch { }
+                                    try { Directory.CreateDirectory(modelDir); File.Copy(cand, destOrigPack, false); copiedAny = true; break; } catch { }
                                 }
                             }
                             if (NonEmptyFile(destOrigPack)) break;
@@ -865,24 +1024,24 @@ namespace OptScalerNR.Launcher
             return null;
         }
 
-        static BackendInfo[] ComputeFastBackends(string pkgRoot, string gameDir, string modelSourceDll)
+        static BackendInfo[] ComputeFastBackends(string pkgRoot, string gameDir, string modelSourceDll, LauncherUpdateManager updates = null, string explicitGpu = null)
         {
-            string mochiAsi = null;
-            if (!string.IsNullOrEmpty(pkgRoot))
+            string mochiAsi = updates != null ? updates.ResolveActiveBinaryPath("dlssnr") : null;
+            if ((string.IsNullOrEmpty(mochiAsi) || !File.Exists(mochiAsi)) && !string.IsNullOrEmpty(pkgRoot))
             {
-                foreach (var rel in new[] { @"OptiScaler\plugins\dlssnr-amd.asi", "dlssnr-amd.asi" })
+                foreach (var rel in new[] { @"OptiScaler\plugins\dlssnr-amd.asi", @"components\dlssnr\optiscaler\asi\dlssnr-amd.asi", "dlssnr-amd.asi" })
                 {
                     var cand = Path.Combine(pkgRoot, rel);
                     if (File.Exists(cand)) { mochiAsi = cand; break; }
                 }
             }
             var missingPkg = new System.Collections.Generic.List<string>();
-            if (mochiAsi == null) missingPkg.Add("OptiScaler/plugins/dlssnr-amd.asi");
+            if (string.IsNullOrEmpty(mochiAsi) || !File.Exists(mochiAsi)) missingPkg.Add("OptiScaler/plugins/dlssnr-amd.asi");
             else
             {
-                if (!Directory.Exists(Path.Combine(pkgRoot, @"dlssnr-amd\shaders"))) missingPkg.Add("dlssnr-amd/shaders");
-                if (!Directory.Exists(Path.Combine(pkgRoot, @"dlssnr-amd\aco"))) missingPkg.Add("dlssnr-amd/aco");
-                if (!File.Exists(Path.Combine(pkgRoot, @"model-tools\dlssnr_extract_model.exe"))) missingPkg.Add("model-tools/dlssnr_extract_model.exe");
+                if (ResolveDlssnrDir(updates, pkgRoot, "dlssnr-amd/shaders") == null) missingPkg.Add("dlssnr-amd/shaders");
+                if (ResolveDlssnrDir(updates, pkgRoot, "dlssnr-amd/aco") == null) missingPkg.Add("dlssnr-amd/aco");
+                if (ResolveDlssnrFile(updates, pkgRoot, "model-tools/dlssnr_extract_model.exe") == null) missingPkg.Add("model-tools/dlssnr_extract_model.exe");
             }
             var localDirs = DlssnrLocalData.GetModelReuseDirectories();
             Func<string[], string> findLocalReuse = delegate(string[] rels) {
@@ -892,18 +1051,69 @@ namespace OptScalerNR.Launcher
                 }
                 return null;
             };
-            var mochiModel = FindFirstNonEmpty(pkgRoot, @"dlssnr-amd\CC_SILVER_AARDWOLD.bin", @"dlssnr-amd\dlssnr.bin")
+            var pkgModelRels = new[] { @"components\dlssnr\dlssnr-amd\CC_SILVER_AARDWOLD.bin", @"dlssnr-amd\CC_SILVER_AARDWOLD.bin", @"dlssnr-amd\dlssnr.bin" };
+            var pkgSmallRels = new[] { @"components\dlssnr\dlssnr-amd\CC_SMALL_FP8.bin", @"dlssnr-amd\CC_SMALL_FP8.bin", @"dlssnr-amd\dlssnr-small.bin" };
+            var mochiModel = FindFirstNonEmpty(pkgRoot, pkgModelRels)
                 ?? FindFirstNonEmpty(gameDir, @"dlssnr-amd\CC_SILVER_AARDWOLD.bin", @"dlssnr-amd\dlssnr.bin")
                 ?? findLocalReuse(new[] { "CC_SILVER_AARDWOLD.bin", @"dlssnr-amd\CC_SILVER_AARDWOLD.bin", "dlssnr.bin" });
-            var mochiSmall = FindFirstNonEmpty(pkgRoot, @"dlssnr-amd\CC_SMALL_FP8.bin", @"dlssnr-amd\dlssnr-small.bin")
+            var mochiSmall = FindFirstNonEmpty(pkgRoot, pkgSmallRels)
                 ?? FindFirstNonEmpty(gameDir, @"dlssnr-amd\CC_SMALL_FP8.bin", @"dlssnr-amd\dlssnr-small.bin")
                 ?? findLocalReuse(new[] { "CC_SMALL_FP8.bin", @"dlssnr-amd\CC_SMALL_FP8.bin", "dlssnr-small.bin" });
-            var mochiExperimental = FindFirstNonEmpty(pkgRoot, @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin")
-                ?? FindFirstNonEmpty(gameDir, @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin")
-                ?? findLocalReuse(new[] { "CC_SMALL_FP8_OPTIMIZED.bin", @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin" });
-            var mochiInt4 = FindFirstNonEmpty(pkgRoot, @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin", @"dlssnr-amd\dlssnr-int4.bin")
-                ?? FindFirstNonEmpty(gameDir, @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin", @"dlssnr-amd\dlssnr-int4.bin")
-                ?? findLocalReuse(new[] { "CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin", @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin" });
+
+            bool isSchema3 = ResolveDlssnrFile(updates, pkgRoot, "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta") != null
+                || ResolveDlssnrFile(updates, pkgRoot, "model-tools/gpu-ids.txt") != null;
+            string gpuArch = !string.IsNullOrEmpty(explicitGpu) ? explicitGpu.Trim().ToLowerInvariant()
+                : (isSchema3 ? DetectDlssnrGpuArch(pkgRoot, updates) : "");
+            bool isRdna4Schema3 = isSchema3 && gpuArch == "rdna4";
+
+            string mochiExperimental;
+            string mochiInt4;
+            if (isRdna4Schema3)
+            {
+                mochiExperimental = FindFirstNonEmpty(pkgRoot,
+                        @"components\dlssnr\dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin",
+                        @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin")
+                    ?? FindFirstNonEmpty(gameDir, @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin")
+                    ?? findLocalReuse(new[] { "CC_SMALL_FP8_OPTIMIZED_RDNA4.bin", @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin" });
+                mochiInt4 = FindFirstNonEmpty(pkgRoot,
+                        @"components\dlssnr\dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin",
+                        @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin")
+                    ?? FindFirstNonEmpty(gameDir, @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin")
+                    ?? findLocalReuse(new[] { "CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin", @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin" });
+            }
+            else if (isSchema3 && gpuArch == "rdna3")
+            {
+                mochiExperimental = FindFirstNonEmpty(pkgRoot,
+                        @"components\dlssnr\dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin",
+                        @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin")
+                    ?? FindFirstNonEmpty(gameDir, @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin")
+                    ?? findLocalReuse(new[] { "CC_SMALL_FP8_OPTIMIZED.bin", @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin" });
+                mochiInt4 = FindFirstNonEmpty(pkgRoot,
+                        @"components\dlssnr\dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin",
+                        @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin",
+                        @"dlssnr-amd\dlssnr-int4.bin")
+                    ?? FindFirstNonEmpty(gameDir, @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin", @"dlssnr-amd\dlssnr-int4.bin")
+                    ?? findLocalReuse(new[] { "CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin", @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin" });
+            }
+            else
+            {
+                mochiExperimental = FindFirstNonEmpty(pkgRoot,
+                        @"components\dlssnr\dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin",
+                        @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin",
+                        @"components\dlssnr\dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin",
+                        @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin")
+                    ?? FindFirstNonEmpty(gameDir, @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin", @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin")
+                    ?? findLocalReuse(new[] { "CC_SMALL_FP8_OPTIMIZED.bin", @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED.bin", "CC_SMALL_FP8_OPTIMIZED_RDNA4.bin", @"dlssnr-amd\CC_SMALL_FP8_OPTIMIZED_RDNA4.bin" });
+                mochiInt4 = FindFirstNonEmpty(pkgRoot,
+                        @"components\dlssnr\dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin",
+                        @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin",
+                        @"components\dlssnr\dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin",
+                        @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin",
+                        @"dlssnr-amd\dlssnr-int4.bin")
+                    ?? FindFirstNonEmpty(gameDir, @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin", @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin", @"dlssnr-amd\dlssnr-int4.bin")
+                    ?? findLocalReuse(new[] { "CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin", @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin", "CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin", @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin" });
+            }
+
             string mochiNv = null;
             if (!string.IsNullOrEmpty(modelSourceDll) && File.Exists(modelSourceDll)) mochiNv = modelSourceDll;
             else if (!string.IsNullOrEmpty(pkgRoot) && File.Exists(Path.Combine(pkgRoot, "nvngx_dlssnr.dll"))) mochiNv = Path.Combine(pkgRoot, "nvngx_dlssnr.dll");
@@ -918,17 +1128,21 @@ namespace OptScalerNR.Launcher
             bool expReady = mochiExperimental != null;
             bool int4Ready = mochiInt4 != null;
             bool hasNv = mochiNv != null;
-            bool hasDelta = !string.IsNullOrEmpty(pkgRoot) && (
-                File.Exists(Path.Combine(pkgRoot, @"CC_SMALL_FP8_OPTIMIZED\CC_SMALL_FP8_OPTIMIZED.delta")) ||
-                File.Exists(Path.Combine(pkgRoot, @"experimental\dlssnr-small-experimental.delta")));
-            bool hasInt4Data = !string.IsNullOrEmpty(pkgRoot) && (
-                Directory.Exists(Path.Combine(pkgRoot, @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED-ultra")) ||
-                Directory.Exists(Path.Combine(pkgRoot, @"dlssnr-amd\CC_SILVER_AARDWOLD_OPTIMIZED-balanced")) ||
-                Directory.Exists(Path.Combine(pkgRoot, @"dlssnr-amd\int4-ultra")) ||
-                Directory.Exists(Path.Combine(pkgRoot, @"dlssnr-amd\int4")));
-            bool hasInt4Tool = !string.IsNullOrEmpty(pkgRoot) && File.Exists(Path.Combine(pkgRoot, @"model-tools\dlssnr-int4-weights.exe"));
+            bool hasDelta = isRdna4Schema3
+                ? ResolveDlssnrFile(updates, pkgRoot, "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta") != null
+                : (isSchema3 && gpuArch == "rdna3"
+                    ? ResolveDlssnrFile(updates, pkgRoot, "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta") != null
+                    : (ResolveDlssnrFile(updates, pkgRoot, "CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta") != null ||
+                       ResolveDlssnrFile(updates, pkgRoot, "CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta") != null ||
+                       ResolveDlssnrFile(updates, pkgRoot, "experimental/dlssnr-small-experimental.delta") != null));
+            bool hasSilverDelta = ResolveDlssnrFile(updates, pkgRoot, "CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta") != null;
+            bool hasInt4Data = ResolveDlssnrDir(updates, pkgRoot, "dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED-ultra") != null ||
+                ResolveDlssnrDir(updates, pkgRoot, "dlssnr-amd/CC_SILVER_AARDWOLD_OPTIMIZED-balanced") != null ||
+                ResolveDlssnrDir(updates, pkgRoot, "dlssnr-amd/int4-ultra") != null ||
+                ResolveDlssnrDir(updates, pkgRoot, "dlssnr-amd/int4") != null;
+            bool hasInt4Tool = ResolveDlssnrFile(updates, pkgRoot, "model-tools/dlssnr-int4-weights.exe") != null;
             bool expPreparable = !expReady && (smallReady || hasNv) && hasDelta;
-            bool int4Preparable = !int4Ready && (origReady || hasNv) && hasInt4Data && hasInt4Tool;
+            bool int4Preparable = !int4Ready && (origReady || hasNv) && (isRdna4Schema3 ? hasSilverDelta : (hasInt4Data && hasInt4Tool));
 
             var hints = new System.Collections.Generic.List<string>();
             if (!hasModel)
@@ -1005,7 +1219,7 @@ namespace OptScalerNR.Launcher
                 Recommend = recommend,
                 PackageRoot = pkgRoot,
                 Fingerprint = ComputeDirFingerprint(exe, gameDir),
-                Backends = ComputeFastBackends(pkgRoot, gameDir, sourceDll),
+                Backends = ComputeFastBackends(pkgRoot, gameDir, sourceDll, _updates, _decisions != null ? _decisions.DlssnrGpu : null),
                 InstalledMode = peInfo.InstalledMode,
                 RecommendedMode = peInfo.RecommendedMode,
                 RecommendedReshadeApi = peInfo.RecommendedReshadeApi,

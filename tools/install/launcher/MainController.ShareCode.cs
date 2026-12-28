@@ -283,7 +283,14 @@ namespace OptScalerNR.Launcher
         {
             var missing = new List<string>();
             foreach (var file in RequiredModelFiles(code))
-                if (!File.Exists(Path.Combine(gameDir, "dlssnr-amd", file))) missing.Add(file);
+            {
+                bool found = File.Exists(Path.Combine(gameDir, "dlssnr-amd", file));
+                if (!found && string.Equals(file, "CC_SMALL_FP8_OPTIMIZED.bin", StringComparison.OrdinalIgnoreCase))
+                    found = File.Exists(Path.Combine(gameDir, "dlssnr-amd", "CC_SMALL_FP8_OPTIMIZED_RDNA4.bin"));
+                else if (!found && string.Equals(file, "CC_SILVER_AARDWOLD_OPTIMIZED.bin", StringComparison.OrdinalIgnoreCase))
+                    found = File.Exists(Path.Combine(gameDir, "dlssnr-amd", "CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin"));
+                if (!found) missing.Add(file);
+            }
             if (missing.Count == 0) return "";
             return L("\n缺少模型文件：", "\nMissing model files: ") + string.Join(", ", missing.ToArray()) +
                 L("（不会自动替换网络；安装或生成后再套用）", " (the network is not changed here; install or generate it first)");

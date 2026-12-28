@@ -24,6 +24,8 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $OutputEncoding = [Console]::OutputEncoding
+$ownedPluginNames = @('OptiPatcher.asi', 'dlssnr-amd.asi', 'OtterRR.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi', 'AmdSpoofing.asi', 'redrt_dx12_probe.asi')
+
 # Purge legacy model backups from %LocalAppData% (models belong only in the launcher/game folders).
 try {
     $localApp = [Environment]::GetFolderPath('LocalApplicationData')
@@ -344,7 +346,7 @@ if ((Test-UninstallPath $installMark) -and (Test-Path -LiteralPath $installMark 
                 $extSha = $Matches[1].ToLowerInvariant()
                 $extPath = [IO.Path]::GetFullPath($Matches[2].Trim())
                 $baseRootForExt = [IO.Path]::GetFullPath($game).TrimEnd('\')
-                if ([IO.Path]::GetFileName($extPath) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'OtterRR.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi', 'redrt_dx12_probe.asi') -and
+                if ([IO.Path]::GetFileName($extPath) -in $ownedPluginNames -and
                     $extPath -ine $baseRootForExt -and
                     -not $extPath.StartsWith($baseRootForExt + '\', [StringComparison]::OrdinalIgnoreCase)) {
                     $recordedExternalPlugins[$extPath] = $extSha
@@ -454,7 +456,7 @@ foreach ($root in $roots) {
         $defaultOptiPlugins = [IO.Path]::GetFullPath((Join-Path $root 'OptiScaler\plugins'))
         foreach ($pDir in $pluginDirsToCheck) {
             if ([IO.Path]::GetFullPath($pDir) -ieq $defaultOptiPlugins) { continue }
-            foreach ($pluginOwned in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'OtterRR.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi', 'redrt_dx12_probe.asi')) {
+            foreach ($pluginOwned in $ownedPluginNames) {
                 $cand = Join-Path $pDir $pluginOwned
                 if ($candidatePlugins -notcontains $cand) { $candidatePlugins.Add($cand) }
             }
@@ -465,7 +467,7 @@ foreach ($root in $roots) {
         foreach ($customPluginFile in $candidatePlugins) {
             if (-not (Test-Path -LiteralPath $customPluginFile -PathType Leaf)) { continue }
             $fullPlugin = [IO.Path]::GetFullPath($customPluginFile)
-            if ([IO.Path]::GetFileName($fullPlugin) -notin @('OptiPatcher.asi', 'dlssnr-amd.asi', 'OtterRR.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi', 'redrt_dx12_probe.asi')) { continue }
+            if ([IO.Path]::GetFileName($fullPlugin) -notin $ownedPluginNames) { continue }
             $baseRoot = [IO.Path]::GetFullPath($game).TrimEnd('\')
             if ($fullPlugin -ieq $baseRoot -or $fullPlugin.StartsWith($baseRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
                 if (Test-UninstallPath $customPluginFile) {
@@ -475,7 +477,7 @@ foreach ($root in $roots) {
             } else {
                 try {
                     $safeExtPlugin = Assert-LmxxfUnlinkedPath $customPluginFile
-                    if ([IO.Path]::GetFileName($safeExtPlugin) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'OtterRR.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi', 'redrt_dx12_probe.asi')) {
+                    if ([IO.Path]::GetFileName($safeExtPlugin) -in $ownedPluginNames) {
                         $expectedExtSha = $null
                         foreach ($k in $recordedExternalPlugins.Keys) {
                             if ($k -ieq $safeExtPlugin) { $expectedExtSha = $recordedExternalPlugins[$k]; break }
@@ -997,7 +999,7 @@ namespace OptScalerNR {
 }
 foreach ($path in ($customPluginFiles | Select-Object -Unique)) {
     $fullPlugin = [IO.Path]::GetFullPath($path)
-    if ([IO.Path]::GetFileName($fullPlugin) -notin @('OptiPatcher.asi', 'dlssnr-amd.asi', 'OtterRR.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi', 'redrt_dx12_probe.asi')) { continue }
+    if ([IO.Path]::GetFileName($fullPlugin) -notin $ownedPluginNames) { continue }
     $baseRoot = [IO.Path]::GetFullPath($game).TrimEnd('\')
     if ($fullPlugin -ieq $baseRoot -or $fullPlugin.StartsWith($baseRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
         Remove-SafeFile $path 'project-dependency'
@@ -1005,7 +1007,7 @@ foreach ($path in ($customPluginFiles | Select-Object -Unique)) {
         try {
             $safeExtPlugin = Assert-LmxxfUnlinkedPath $path
             if ((Test-Path -LiteralPath $safeExtPlugin -PathType Leaf) -and
-                ([IO.Path]::GetFileName($safeExtPlugin) -in @('OptiPatcher.asi', 'dlssnr-amd.asi', 'OtterRR.asi', 'openrr-amd.asi', 'openrr.asi', 'openrr-ngx-host.dll', 'opensr-amd.asi', 'CameraFilters.asi', 'redrt_dx12_probe.asi'))) {
+                ([IO.Path]::GetFileName($safeExtPlugin) -in $ownedPluginNames)) {
                 $expectedExtSha = $null
                 foreach ($k in $recordedExternalPlugins.Keys) {
                     if ($k -ieq $safeExtPlugin) { $expectedExtSha = $recordedExternalPlugins[$k]; break }
@@ -1047,7 +1049,7 @@ if (-not $keepBackups) {
                     $kept.Add("unrestored foreign backup inside backup folder: $($file.FullName)")
                     continue
                 }
-                if ($file.Name -in @('CC_SILVER_AARDWOLD.bin', 'CC_SMALL_FP8.bin', 'CC_SMALL_FP8_EXPERIMENTAL.bin', 'CC_SMALL_FP8_OPTIMIZED.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr.bin', 'dlssnr-small.bin', 'dlssnr_on_amd_weights.bin', 'nvngx_dlssnr.dll') -or
+                if ($file.Name -in @('CC_SILVER_AARDWOLD.bin', 'CC_SMALL_FP8.bin', 'CC_SMALL_FP8_EXPERIMENTAL.bin', 'CC_SMALL_FP8_OPTIMIZED.bin', 'CC_SMALL_FP8_OPTIMIZED_RDNA4.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4.bin', 'CC_SMALL_FP8_OPTIMIZED_INT4_SINK.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED_RDNA4.bin', 'CC_SILVER_AARDWOLD_OPTIMIZED_INT4.bin', 'dlssnr.bin', 'dlssnr-small.bin', 'dlssnr_on_amd_weights.bin', 'nvngx_dlssnr.dll') -or
                     @($relative.Split('\')) -contains 'native-game-tiled-assets') {
                     $kept.Add("model inside backup: $($file.FullName)")
                     continue

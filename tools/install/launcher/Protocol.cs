@@ -43,6 +43,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "openRrSpoof")] public string OpenRrSpoof;
         [DataMember(Name = "openSr", EmitDefaultValue = false)] public string OpenSr;
         [DataMember(Name = "cameraFilters", EmitDefaultValue = false)] public string CameraFilters;
+        [DataMember(Name = "amdSpoofing", EmitDefaultValue = false)] public string AmdSpoofing;
         [DataMember(Name = "foreignProxy")] public Dictionary<string, string> ForeignProxy;
         [DataMember(Name = "xessGroups")] public string[] XessGroups;
         [DataMember(Name = "modelSourceDll")] public string ModelSourceDll;
@@ -50,6 +51,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "renoDX", EmitDefaultValue = false)] public string RenoDX;
         [DataMember(Name = "lumenite", EmitDefaultValue = false)] public string Lumenite;
         [DataMember(Name = "lumeniteZip", EmitDefaultValue = false)] public string LumeniteZip;
+        [DataMember(Name = "dlssnrGpu", EmitDefaultValue = false)] public string DlssnrGpu;
     }
 
     [DataContract]

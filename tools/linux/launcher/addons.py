@@ -34,7 +34,7 @@ from .package import Package
 
 MANIFEST = "dlssnr-amd-install.txt"
 BACKUP_DIR = "dlssnr-amd-backup"
-_DEFAULT_OPENRR_VULKAN_AUTO_EXES = ("TheGreatCircle.exe", "DOOMTheDarkAges.exe")
+_DEFAULT_OPENRR_VULKAN_AUTO_EXES = ("TheGreatCircle.exe", "DOOMTheDarkAges.exe", "yysls.exe", "wwm.exe")
 _DEFAULT_OPENRR_FULL_SPOOF_EXES = ("CrimsonDesert.exe",)
 _OVERRIDE_JSON_CACHE: dict[str, tuple[int, int, dict]] = {}
 
@@ -1166,7 +1166,7 @@ def apply_optiscaler_addons(
             target = game / "opensr-amd"
             new_entries.append("D opensr-amd")
             owned.add("opensr-amd")
-            _copy_tree_filtered(osr_assets, target)
+            _copy_tree_filtered(osr_assets, target, skip_top=("aco",))
             if isinstance(user_dll, Path):
                 dll_path = target / "nvngx_dlss.dll"
                 dll_path.unlink(missing_ok=True)

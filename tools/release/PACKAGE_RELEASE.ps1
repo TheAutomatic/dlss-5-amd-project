@@ -265,6 +265,31 @@ if (-not ($hasRdna4V2 -xor $hasRdna4V1)) {
     throw 'dlssnr-amd payload incomplete: missing dlssnr-amd/aco/rdna4/d3d12_outer.nra (or legacy dlssnr-amd/aco/d3d12_outer.nra)'
 }
 $rdna4OuterRel = if ($hasRdna4V2) { 'dlssnr-amd/aco/rdna4/d3d12_outer.nra' } else { 'dlssnr-amd/aco/d3d12_outer.nra' }
+$dlssnrLayoutSchema = 1
+$asiCompatPath = Join-Path $asiPayload 'compat.json'
+if (Test-Path -LiteralPath $asiCompatPath -PathType Leaf) {
+    $asiCompatMeta = Get-Content -LiteralPath $asiCompatPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($asiCompatMeta -and $asiCompatMeta.layoutSchema) { $dlssnrLayoutSchema = [int]$asiCompatMeta.layoutSchema }
+}
+$isDlssnrSchema3 = ($dlssnrLayoutSchema -ge 3) -or (Test-Path -LiteralPath (Join-Path $asiPayload 'model-tools/gpu-ids.txt') -PathType Leaf)
+if ($isDlssnrSchema3) {
+    foreach ($req3 in @(
+        'model-tools/gpu-ids.txt',
+        'CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta',
+        'CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.bin.sha256',
+        'CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta',
+        'CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256'
+    )) {
+        if (-not (Test-Path -LiteralPath (Join-Path $asiPayload $req3) -PathType Leaf)) {
+            throw "dlssnr-amd schema 3 payload incomplete: $req3"
+        }
+    }
+    foreach ($banned3 in @('dlssnr-amd/aco/rdna4/int4', 'dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-performance')) {
+        if (Test-Path -LiteralPath (Join-Path $asiPayload $banned3)) {
+            throw "dlssnr-amd schema 3 payload must not contain retired path: $banned3"
+        }
+    }
+}
 if (Test-Path -LiteralPath (Join-Path $asiPayload 'dlssnr-amd/shaders/d3d12')) {
     throw 'dlssnr-amd payload still contains retired dlssnr-amd/shaders/d3d12 directory.'
 }
@@ -352,10 +377,29 @@ foreach ($reqOpenSrDir in @('opensr-amd/shaders', 'opensr-amd/shaders-gfx11', 'o
 if (-not (Test-Path -LiteralPath (Join-Path $openSrPayload 'opensr-amd/lang/zh-CN.txt') -PathType Leaf)) {
     throw 'opensr payload missing opensr-amd/lang/zh-CN.txt.'
 }
+$openSrCompatPath = Join-Path $openSrPayload 'opensr-amd/compat.json'
+$isOpenSrSchema2 = $false
+if (Test-Path -LiteralPath $openSrCompatPath -PathType Leaf) {
+    $openSrCompatMeta = Get-Content -LiteralPath $openSrCompatPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($openSrCompatMeta -and $openSrCompatMeta.layoutSchema -and [int]$openSrCompatMeta.layoutSchema -ge 2) {
+        $isOpenSrSchema2 = $true
+        foreach ($acoTarget in @('gfx1200', 'gfx1201')) {
+            $acoDir = Join-Path $openSrPayload "opensr-amd/aco/$acoTarget"
+            if (-not (Test-Path -LiteralPath $acoDir -PathType Container) -or
+                @(Get-ChildItem -LiteralPath $acoDir -Filter '*.osra' -File -ErrorAction SilentlyContinue).Count -eq 0) {
+                throw "opensr layoutSchema $($openSrCompatMeta.layoutSchema) payload missing opensr-amd/aco/$acoTarget/*.osra."
+            }
+        }
+    }
+}
 $cameraFiltersPayload = $upstreamInfo.CameraFiltersDir
 $cameraFiltersAsiSrc = if ($cameraFiltersPayload) { Join-Path $cameraFiltersPayload 'OptiScaler/plugins/CameraFilters.asi' } else { '' }
 if (-not $cameraFiltersAsiSrc -or -not (Test-Path -LiteralPath $cameraFiltersAsiSrc -PathType Leaf)) {
     throw 'cameraFilters payload missing OptiScaler/plugins/CameraFilters.asi.'
+}
+$amdSpoofingAsiSrc = $upstreamInfo.AmdSpoofingAsi
+if (-not $amdSpoofingAsiSrc -or -not (Test-Path -LiteralPath $amdSpoofingAsiSrc -PathType Leaf)) {
+    throw 'amdSpoofing payload missing OptiScaler/plugins/AmdSpoofing.asi.'
 }
 
 # 3. Prepare clean staging directory
@@ -389,16 +433,18 @@ $optiSourceText = @(
     'Notice: Unmodified official OptiScaler binaries are distributed as an'
     'independent aggregate strictly under GPL-3.0 with no additional restrictions'
     'imposed by this project. Default OptiScaler.ini keys (LoadAsiPlugins=true,'
-    'LogToFile=true, LogLevel=2, FGShortcutKey=-1) are set during packaging.'
+    'LogToFile=true, LogLevel=2, LogAsync=true, LogAsyncThreads=1, FGShortcutKey=-1) are set during packaging.'
 ) -join "`r`n"
 [IO.File]::WriteAllText((Join-Path $stage 'Licenses/OptiScaler_SOURCE.txt'), ($optiSourceText + "`r`n"), [Text.UTF8Encoding]::new($false))
 
-# Update official OptiScaler.ini in-place (LoadAsiPlugins=true, LogToFile=true, LogLevel=2, FGShortcutKey=-1)
+# Update official OptiScaler.ini in-place (LoadAsiPlugins=true, LogToFile=true, LogLevel=2, LogAsync=true, LogAsyncThreads=1, FGShortcutKey=-1)
 $iniPath = Join-Path $stage 'OptiScaler.ini'
 $wanted = [ordered]@{
     'Plugins|LoadAsiPlugins' = 'true'
     'Log|LogToFile'          = 'true'
     'Log|LogLevel'           = '2'
+    'Log|LogAsync'           = 'true'
+    'Log|LogAsyncThreads'    = '1'
     'Menu|FGShortcutKey'     = '-1'
 }
 $raw = [IO.File]::ReadAllText($iniPath)
@@ -440,34 +486,35 @@ $optiPatcherSourceText = @(
 ) -join "`r`n"
 [IO.File]::WriteAllText((Join-Path $stage 'Licenses/OptiPatcher_SOURCE.txt'), ($optiPatcherSourceText + "`r`n"), [Text.UTF8Encoding]::new($false))
 
-# 6. Stage ASI 1: dlssnr-amd.asi + resources
+# 6. Stage ASI 1: dlssnr-amd.asi (OptiScaler/plugins/) + Scheme A assets (components/dlssnr/)
 Initialize-ParallelPackageTool
-$mzAssets = Join-Path $stage 'dlssnr-amd'
-New-Item -ItemType Directory -Force $mzAssets, (Join-Path $stage 'model-tools'), (Join-Path $stage 'CC_SMALL_FP8_OPTIMIZED'), (Join-Path $stage 'CC_SILVER_AARDWOLD_OPTIMIZED') | Out-Null
+$dlssnrCompRoot = Join-Path $stage 'components/dlssnr'
+$mzAssets = Join-Path $dlssnrCompRoot 'dlssnr-amd'
+$mzIniDir = Join-Path $dlssnrCompRoot 'ini'
+New-Item -ItemType Directory -Force $mzAssets, $mzIniDir, (Join-Path $dlssnrCompRoot 'model-tools'), (Join-Path $dlssnrCompRoot 'CC_SMALL_FP8_OPTIMIZED'), (Join-Path $dlssnrCompRoot 'CC_SILVER_AARDWOLD_OPTIMIZED') | Out-Null
 [OptiScaler.ParallelPackageTool]::CopyDirectoryTree((Join-Path $asiPayload 'dlssnr-amd'), $mzAssets)
 Copy-Item -LiteralPath (Join-Path $asiPayload 'OptiScaler/plugins/dlssnr-amd.asi') -Destination (Join-Path $optiPluginDst 'dlssnr-amd.asi') -Force
 Copy-Item -LiteralPath (Join-Path $asiPayload 'nr_present_probe.exe') -Destination $mzAssets -Force
-Copy-Item -LiteralPath (Join-Path $asiPayload 'ini/dlssnr-amd-optiscaler.ini') -Destination $stage -Force
-Copy-Item -LiteralPath (Join-Path $asiPayload 'ini/dlssnr-amd-optiscaler-renodx.ini') -Destination $stage -Force
-Copy-Item -LiteralPath (Join-Path $asiPayload 'ini/dlssnr-amd-standalone.ini') -Destination $stage -Force
-Copy-Item -LiteralPath (Join-Path $asiPayload 'ini/dlssnr-amd-addon.ini') -Destination $stage -Force
+foreach ($iniName in @('dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini')) {
+    Copy-Item -LiteralPath (Join-Path $asiPayload "ini/$iniName") -Destination (Join-Path $mzIniDir $iniName) -Force
+}
 foreach ($routeDirName in @('standalone', 'reshade', 'dxvk', 'vulkan')) {
     $routeSrc = Join-Path $asiPayload $routeDirName
     if (Test-Path -LiteralPath $routeSrc -PathType Container) {
-        $routeDst = Join-Path $stage $routeDirName
-        New-Item -ItemType Directory -Force $routeDst | Out-Null
-        Get-ChildItem -LiteralPath $routeSrc | ForEach-Object {
-            Copy-Item -LiteralPath $_.FullName -Destination $routeDst -Recurse -Force
-        }
+        $routeDst = Join-Path $dlssnrCompRoot $routeDirName
+        [OptiScaler.ParallelPackageTool]::CopyDirectoryTree($routeSrc, $routeDst)
     }
 }
 foreach ($deltaDirName in @('CC_SMALL_FP8_OPTIMIZED', 'CC_SILVER_AARDWOLD_OPTIMIZED')) {
     $deltaSrc = Join-Path $asiPayload $deltaDirName
     if (Test-Path -LiteralPath $deltaSrc -PathType Container) {
-        Get-ChildItem -LiteralPath $deltaSrc -File | Copy-Item -Destination (Join-Path $stage $deltaDirName) -Force
+        [OptiScaler.ParallelPackageTool]::CopyDirectoryTree($deltaSrc, (Join-Path $dlssnrCompRoot $deltaDirName))
     }
 }
-Get-ChildItem -LiteralPath (Join-Path $asiPayload 'model-tools') -File | Copy-Item -Destination (Join-Path $stage 'model-tools') -Force
+[OptiScaler.ParallelPackageTool]::CopyDirectoryTree((Join-Path $asiPayload 'model-tools'), (Join-Path $dlssnrCompRoot 'model-tools'))
+if (Test-Path -LiteralPath $asiCompatPath -PathType Leaf) {
+    Copy-Item -LiteralPath $asiCompatPath -Destination (Join-Path $dlssnrCompRoot 'compat.json') -Force
+}
 Get-ChildItem -LiteralPath (Join-Path $asiPayload 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
 $ownedSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $ownedPinSrc = Join-Path $root 'tools/install/mochizuki-owned.txt'
@@ -486,7 +533,7 @@ Get-ChildItem -LiteralPath $dlssnrResSrc -Recurse -File | ForEach-Object {
 }
 $ownedSorted = [string[]]@($ownedSet)
 [Array]::Sort($ownedSorted, [StringComparer]::Ordinal)
-[IO.File]::WriteAllText((Join-Path $stage 'mochizuki-owned.txt'), (($ownedSorted -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText((Join-Path $dlssnrCompRoot 'mochizuki-owned.txt'), (($ownedSorted -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
 $bundledVersionsJson = (@{
     dlssnr = [string]$pinsManifest.dlssnr.version
     openrr = [string]$pinsManifest.openrr.version
@@ -506,7 +553,7 @@ if not exist "%SOURCE%" (
   pause
   exit /b 1
 )
-"%~dp0model-tools\dlssnr_extract_model.exe" "%SOURCE%" "%~dp0dlssnr-amd"
+"%~dp0components\dlssnr\model-tools\dlssnr_extract_model.exe" "%SOURCE%" "%~dp0components\dlssnr\dlssnr-amd"
 set "RC=%ERRORLEVEL%"
 if not "%RC%"=="0" echo Model extraction failed ^(exit code %RC%^).
 echo Base models only: Setup generates CC_SMALL_FP8_OPTIMIZED from CC_SMALL_FP8 and CC_SILVER_AARDWOLD_OPTIMIZED from CC_SILVER_AARDWOLD.
@@ -525,10 +572,10 @@ if ($openRrIniSrc) { Copy-Item -LiteralPath $openRrIniSrc -Destination (Join-Pat
 $openRrAssetsDst = Join-Path $stage $openRrDirName
 $openRrAssetsSrc = Join-Path $openRrPayload $openRrDirName
 [OptiScaler.ParallelPackageTool]::CopyDirectoryTree($openRrAssetsSrc, $openRrAssetsDst)
-# Deduplicate CJK font (~13 MB saved): keep dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf as the
-# single canonical copy in the package; install.ps1 and install.sh copy it into OtterRR/lang/fonts/
+# Deduplicate CJK font (~13 MB saved): keep components/dlssnr/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf
+# as the single canonical copy in the package; install.ps1 and install.sh copy it into OtterRR/lang/fonts/
 # (or legacy openrr-amd/lang/fonts/) at install time (even for OtterRR-only installs).
-$sharedCjkFont = Join-Path $stage 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf'
+$sharedCjkFont = Join-Path $stage 'components/dlssnr/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf'
 $dupOpenRrFont = Join-Path $openRrAssetsDst 'lang/fonts/NotoSansCJKsc-Regular.ttf'
 if ((Test-Path -LiteralPath $sharedCjkFont -PathType Leaf) -and (Test-Path -LiteralPath $dupOpenRrFont -PathType Leaf)) {
     Remove-Item -LiteralPath $dupOpenRrFont -Force
@@ -555,6 +602,9 @@ Get-ChildItem -LiteralPath (Join-Path $openSrPayload 'Licenses') -File | Copy-It
 # 7d. Stage ASI 4: CameraFilters.asi + licenses
 Copy-Item -LiteralPath $cameraFiltersAsiSrc -Destination (Join-Path $optiPluginDst 'CameraFilters.asi') -Force
 Get-ChildItem -LiteralPath (Join-Path $cameraFiltersPayload 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
+
+# 7e. Stage optional AmdSpoofing.asi (explicitly excluded from default auto-copy in Setup.ps1 / install.sh)
+Copy-Item -LiteralPath $amdSpoofingAsiSrc -Destination (Join-Path $optiPluginDst 'AmdSpoofing.asi') -Force
 
 # 8. Build & stage Launcher + Installer scripts
 & (Join-Path $root 'tools/build/build-launcher.ps1') -OutDir (Join-Path $root 'exports/launcher') -Version $Version
@@ -621,10 +671,15 @@ if ($LocalTest) {
 }
 
 # 9. Forbidden proprietary/model file gate
-$forbidden = '(?i)^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|dlssnr(?:-int4|-small)?\.bin|CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_INT4|SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|version\.dll|dlssnr_on_amd_setup\.exe)$'
+$forbidden = '(?i)^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|dlssnr(?:-int4|-small)?\.bin|CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_RDNA4|SMALL_FP8_OPTIMIZED_INT4|SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_RDNA4|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|version\.dll|dlssnr_on_amd_setup\.exe)$'
 $badAll = Get-ChildItem -LiteralPath $stage -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $forbidden }
 if ($badAll) {
     throw "Refusing to package proprietary/user-supplied file: $(($badAll | ForEach-Object { $_.FullName.Substring($stage.Length+1) }) -join ', ')"
+}
+foreach ($leakedRoot in @('dlssnr-amd', 'CC_SMALL_FP8_OPTIMIZED', 'CC_SILVER_AARDWOLD_OPTIMIZED', 'model-tools', 'reshade', 'dxvk', 'vulkan', 'standalone', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'mochizuki-owned.txt', 'compat.json')) {
+    if (Test-Path -LiteralPath (Join-Path $stage $leakedRoot)) {
+        throw "Scheme A layout violation: leaked root DLSSNR path '$leakedRoot' (must live under components/dlssnr/)."
+    }
 }
 
 # 10. Sign unstamped PE files (skips 0-byte placeholder openrr.asi automatically)
@@ -649,7 +704,32 @@ $expectedEntries['SHA256SUMS.txt'] = Get-Sha256 (Join-Path $stage 'SHA256SUMS.tx
 
 New-Item -ItemType Directory -Force -Path (Join-Path $root $OutDir) | Out-Null
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-$requiredZipEntries = [string[]]@('OptiScaler.dll', 'OptiScaler.ini', 'Setup.ps1', 'install.sh', 'RedOtter.exe', 'launcher-worker.ps1', 'proxy-probe.ps1', 'library-scan.ps1', 'install-capabilities.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'launcher-overrides.json', 'OptiScaler/plugins/dlssnr-amd.asi', "OptiScaler/plugins/$openRrAsiName", 'OptiScaler/plugins/opensr-amd.asi', 'OptiScaler/plugins/CameraFilters.asi', 'rtx-remix-mc/remixbridge.dll', 'Licenses/OptiScaler_LICENSE.txt', 'Licenses/OptiScaler_SOURCE.txt', 'Licenses/OptiPatcher_SOURCE.txt', $openRrLicRel, $openRrThirdRel, 'Licenses/OpenSR_LICENSE.txt', 'Licenses/OpenSR_THIRD_PARTY.md', 'Licenses/CameraFilters_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', "$openRrDirName/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/lang/zh-CN.txt", 'opensr-amd/lang/zh-CN.txt', 'dlssnr-amd/nr_present_probe.exe', $rdna4OuterRel, 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'dlssnr-amd/lang/zh-CN.txt', 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'model-tools/dlssnr_extract_model.exe', 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta', 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'standalone/dxgi.dll', 'standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'reshade/ReShade64.dll', 'reshade/dlssnr_amd.addon64', 'reshade/ReShade32.dll', 'reshade/dlssnr_amd.addon32', 'reshade/ReShade.ini', 'reshade/ReShadePreset.ini', 'reshade/ReShadePreset-d3d9.ini', 'reshade/vk-override/implicit_layer/ReShade64.json', 'reshade/vk-override/implicit_layer/ReShade32.json', 'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'dxvk/d3d9.dll', 'dxvk/dxgi.dll', 'dxvk/x86/d3d9.dll', 'dxvk/x86/dxgi.dll', 'vulkan/vulkan-1.dll', 'vulkan/x86/vulkan-1.dll', 'mochizuki-owned.txt')
+$requiredZipList = New-Object System.Collections.Generic.List[string]
+$requiredZipList.AddRange([string[]]@('OptiScaler.dll', 'OptiScaler.ini', 'Setup.ps1', 'install.sh', 'RedOtter.exe', 'launcher-worker.ps1', 'proxy-probe.ps1', 'library-scan.ps1', 'install-capabilities.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'launcher-overrides.json', 'OptiScaler/plugins/dlssnr-amd.asi', "OptiScaler/plugins/$openRrAsiName", 'OptiScaler/plugins/opensr-amd.asi', 'OptiScaler/plugins/CameraFilters.asi', 'OptiScaler/plugins/AmdSpoofing.asi', 'rtx-remix-mc/remixbridge.dll', 'Licenses/OptiScaler_LICENSE.txt', 'Licenses/OptiScaler_SOURCE.txt', 'Licenses/OptiPatcher_SOURCE.txt', $openRrLicRel, $openRrThirdRel, 'Licenses/OpenSR_LICENSE.txt', 'Licenses/OpenSR_THIRD_PARTY.md', 'Licenses/CameraFilters_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', "$openRrDirName/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack", "$openRrDirName/lang/zh-CN.txt", 'opensr-amd/lang/zh-CN.txt', 'components/dlssnr/dlssnr-amd/nr_present_probe.exe', "components/dlssnr/$rdna4OuterRel", 'components/dlssnr/dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'components/dlssnr/dlssnr-amd/lang/zh-CN.txt', 'components/dlssnr/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'components/dlssnr/model-tools/dlssnr_extract_model.exe', 'components/dlssnr/CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta', 'components/dlssnr/CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'components/dlssnr/ini/dlssnr-amd-optiscaler.ini', 'components/dlssnr/ini/dlssnr-amd-optiscaler-renodx.ini', 'components/dlssnr/ini/dlssnr-amd-standalone.ini', 'components/dlssnr/ini/dlssnr-amd-addon.ini', 'components/dlssnr/standalone/dxgi.dll', 'components/dlssnr/standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'components/dlssnr/reshade/ReShade64.dll', 'components/dlssnr/reshade/dlssnr_amd.addon64', 'components/dlssnr/reshade/ReShade32.dll', 'components/dlssnr/reshade/dlssnr_amd.addon32', 'components/dlssnr/reshade/ReShade.ini', 'components/dlssnr/reshade/ReShadePreset.ini', 'components/dlssnr/reshade/ReShadePreset-d3d9.ini', 'components/dlssnr/reshade/vk-override/implicit_layer/ReShade64.json', 'components/dlssnr/reshade/vk-override/implicit_layer/ReShade32.json', 'components/dlssnr/reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'components/dlssnr/dxvk/d3d9.dll', 'components/dlssnr/dxvk/dxgi.dll', 'components/dlssnr/dxvk/x86/d3d9.dll', 'components/dlssnr/dxvk/x86/dxgi.dll', 'components/dlssnr/vulkan/vulkan-1.dll', 'components/dlssnr/vulkan/x86/vulkan-1.dll', 'components/dlssnr/mochizuki-owned.txt'))
+if ($isDlssnrSchema3) {
+    $requiredZipList.AddRange([string[]]@(
+        'components/dlssnr/model-tools/gpu-ids.txt',
+        'components/dlssnr/CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta',
+        'components/dlssnr/CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.bin.sha256',
+        'components/dlssnr/CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta',
+        'components/dlssnr/CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.bin.sha256'
+    ))
+    if (Test-Path -LiteralPath $asiCompatPath -PathType Leaf) {
+        $requiredZipList.Add('components/dlssnr/compat.json')
+    }
+}
+if ($isOpenSrSchema2 -or (Test-Path -LiteralPath $openSrCompatPath -PathType Leaf)) {
+    $requiredZipList.Add('opensr-amd/compat.json')
+}
+if ($isOpenSrSchema2) {
+    foreach ($acoTarget in @('gfx1200', 'gfx1201')) {
+        $acoPrefix = "opensr-amd/aco/$acoTarget/"
+        if (@($expectedEntries.Keys | Where-Object { $_.StartsWith($acoPrefix, [StringComparison]::OrdinalIgnoreCase) -and $_.EndsWith('.osra', [StringComparison]::OrdinalIgnoreCase) }).Count -eq 0) {
+            throw "OpenSR layoutSchema 2 stage missing ${acoPrefix}*.osra entries."
+        }
+    }
+}
+$requiredZipEntries = $requiredZipList.ToArray()
 try {
     $sevenZip = Find-SevenZip
     if ($sevenZip) {

@@ -250,7 +250,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $ver = '${{ steps.ver.outputs.version }}'
           $zipPath = "dist\RedOtter-Windows-$ver.zip"
-          $forbidden = '(?i)^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|dlssnr(?:-int4|-small)?\.bin|CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_INT4|SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$'
+          $forbidden = '(?i)^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|dlssnr(?:-int4|-small)?\.bin|CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_RDNA4|SMALL_FP8_OPTIMIZED_INT4|SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_RDNA4|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $zipPath))
           try {
@@ -265,7 +265,7 @@ jobs:
             $bad | ForEach-Object { Write-Host "FORBIDDEN: $_" }
             throw 'Refusing to publish: proprietary/user-supplied binaries found in package zip.'
           }
-          foreach ($req in @('OptiScaler.dll', 'OptiScaler.ini', 'RedOtter.exe', 'Setup.ps1', 'install.sh', 'proxy-profiles.json', 'launcher-overrides.json', 'OptiScaler/plugins/dlssnr-amd.asi', 'OptiScaler/plugins/opensr-amd.asi', 'OptiScaler/plugins/CameraFilters.asi', 'OptiScaler/plugins/OptiPatcher.asi', 'rtx-remix-mc/remixbridge.dll', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', 'Licenses/OpenSR_LICENSE.txt', 'Licenses/CameraFilters_LICENSE.txt', 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'dlssnr-amd/lang/zh-CN.txt', 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'model-tools/dlssnr_extract_model.exe', 'CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta', 'CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'standalone/dxgi.dll', 'standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'reshade/ReShade64.dll', 'reshade/dlssnr_amd.addon64', 'reshade/ReShade32.dll', 'reshade/dlssnr_amd.addon32', 'reshade/ReShade.ini', 'reshade/ReShadePreset.ini', 'reshade/ReShadePreset-d3d9.ini', 'reshade/vk-override/implicit_layer/ReShade64.json', 'reshade/vk-override/implicit_layer/ReShade32.json', 'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'dxvk/d3d9.dll', 'dxvk/dxgi.dll', 'dxvk/x86/d3d9.dll', 'dxvk/x86/dxgi.dll', 'vulkan/vulkan-1.dll', 'vulkan/x86/vulkan-1.dll', 'opensr-amd/lang/zh-CN.txt', 'LICENSE', 'NOTICE')) {
+          foreach ($req in @('OptiScaler.dll', 'OptiScaler.ini', 'RedOtter.exe', 'Setup.ps1', 'install.sh', 'proxy-profiles.json', 'launcher-overrides.json', 'OptiScaler/plugins/dlssnr-amd.asi', 'OptiScaler/plugins/opensr-amd.asi', 'OptiScaler/plugins/CameraFilters.asi', 'OptiScaler/plugins/OptiPatcher.asi', 'rtx-remix-mc/remixbridge.dll', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', 'Licenses/OpenSR_LICENSE.txt', 'Licenses/CameraFilters_LICENSE.txt', 'components/dlssnr/dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'components/dlssnr/dlssnr-amd/lang/zh-CN.txt', 'components/dlssnr/dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'components/dlssnr/model-tools/dlssnr_extract_model.exe', 'components/dlssnr/model-tools/gpu-ids.txt', 'components/dlssnr/CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta', 'components/dlssnr/CC_SMALL_FP8_OPTIMIZED/rdna3/CC_SMALL_FP8_OPTIMIZED.delta', 'components/dlssnr/CC_SILVER_AARDWOLD_OPTIMIZED/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'components/dlssnr/CC_SILVER_AARDWOLD_OPTIMIZED/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED.delta', 'components/dlssnr/ini/dlssnr-amd-optiscaler.ini', 'components/dlssnr/ini/dlssnr-amd-optiscaler-renodx.ini', 'components/dlssnr/ini/dlssnr-amd-standalone.ini', 'components/dlssnr/ini/dlssnr-amd-addon.ini', 'components/dlssnr/standalone/dxgi.dll', 'components/dlssnr/standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'components/dlssnr/reshade/ReShade64.dll', 'components/dlssnr/reshade/dlssnr_amd.addon64', 'components/dlssnr/reshade/ReShade32.dll', 'components/dlssnr/reshade/dlssnr_amd.addon32', 'components/dlssnr/reshade/ReShade.ini', 'components/dlssnr/reshade/ReShadePreset.ini', 'components/dlssnr/reshade/ReShadePreset-d3d9.ini', 'components/dlssnr/reshade/vk-override/implicit_layer/ReShade64.json', 'components/dlssnr/reshade/vk-override/implicit_layer/ReShade32.json', 'components/dlssnr/reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'components/dlssnr/dxvk/d3d9.dll', 'components/dlssnr/dxvk/dxgi.dll', 'components/dlssnr/dxvk/x86/d3d9.dll', 'components/dlssnr/dxvk/x86/dxgi.dll', 'components/dlssnr/vulkan/vulkan-1.dll', 'components/dlssnr/vulkan/x86/vulkan-1.dll', 'opensr-amd/compat.json', 'opensr-amd/lang/zh-CN.txt', 'LICENSE', 'NOTICE')) {
             if ($entryPaths -notcontains $req) { throw "REQUIRED COMPONENT MISSING IN ZIP: $req" }
           }
           $hasOpenRrV2 = $entryPaths -contains 'OptiScaler/plugins/OtterRR.asi'
@@ -282,11 +282,29 @@ jobs:
           foreach ($req in $openRrReqEntries) {
             if ($entryPaths -notcontains $req) { throw "REQUIRED COMPONENT MISSING IN ZIP: $req" }
           }
-          $hasRdna4V2 = $entryPaths -contains 'dlssnr-amd/aco/rdna4/d3d12_outer.nra'
-          $hasRdna4V1 = $entryPaths -contains 'dlssnr-amd/aco/d3d12_outer.nra'
+          $hasRdna4V2 = $entryPaths -contains 'components/dlssnr/dlssnr-amd/aco/rdna4/d3d12_outer.nra'
+          $hasRdna4V1 = $entryPaths -contains 'components/dlssnr/dlssnr-amd/aco/d3d12_outer.nra'
           if (-not ($hasRdna4V2 -xor $hasRdna4V1)) {
-            if ($hasRdna4V2 -and $hasRdna4V1) { throw 'MIXED DLSSNR ACO LAYOUT IN ZIP: both dlssnr-amd/aco/rdna4/d3d12_outer.nra and legacy dlssnr-amd/aco/d3d12_outer.nra present' }
-            throw 'REQUIRED COMPONENT MISSING IN ZIP: dlssnr-amd/aco/rdna4/d3d12_outer.nra (or legacy dlssnr-amd/aco/d3d12_outer.nra)'
+            if ($hasRdna4V2 -and $hasRdna4V1) { throw 'MIXED DLSSNR ACO LAYOUT IN ZIP: both components/dlssnr/dlssnr-amd/aco/rdna4/d3d12_outer.nra and legacy aco/d3d12_outer.nra present' }
+            throw 'REQUIRED COMPONENT MISSING IN ZIP: components/dlssnr/dlssnr-amd/aco/rdna4/d3d12_outer.nra'
+          }
+          foreach ($leakedRoot in @('dlssnr-amd/', 'CC_SMALL_FP8_OPTIMIZED/', 'CC_SILVER_AARDWOLD_OPTIMIZED/', 'model-tools/', 'reshade/', 'dxvk/', 'vulkan/', 'standalone/')) {
+            if (@($entryPaths | Where-Object { $_.StartsWith($leakedRoot, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) {
+              throw "SCHEME A VIOLATION: leaked root DLSSNR path '$leakedRoot' in zip"
+            }
+          }
+          foreach ($retiredEntry in @('components/dlssnr/dlssnr-amd/aco/rdna4/int4/', 'components/dlssnr/dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-performance/')) {
+            if (@($entryPaths | Where-Object { $_.StartsWith($retiredEntry, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) {
+              throw "RETIRED SCHEMA 3 PATH PRESENT IN ZIP: $retiredEntry"
+            }
+          }
+          if ($entryPaths -contains 'opensr-amd/compat.json') {
+            foreach ($acoTarget in @('gfx1200', 'gfx1201')) {
+              $acoPrefix = "opensr-amd/aco/$acoTarget/"
+              if (@($entryPaths | Where-Object { $_.StartsWith($acoPrefix, [StringComparison]::OrdinalIgnoreCase) -and $_.EndsWith('.osra', [StringComparison]::OrdinalIgnoreCase) }).Count -eq 0) {
+                throw "REQUIRED OPENSR ACO ENTRIES MISSING IN ZIP: ${acoPrefix}*.osra"
+              }
+            }
           }
           if ($entryPaths -contains 'OtterRR/lang/fonts/NotoSansCJKsc-Regular.ttf') { throw 'DUPLICATE CJK FONT IN ZIP: OtterRR/lang/fonts/NotoSansCJKsc-Regular.ttf' }
           if ($entryPaths -contains 'openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf') { throw 'DUPLICATE CJK FONT IN ZIP: openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf' }
@@ -481,7 +499,7 @@ jobs:
             python3 -B - "$list_file" "$name" "$tgz" <<'PY'
           import re, sys
           list_path, top, tgz = sys.argv[1], sys.argv[2], sys.argv[3]
-          forbidden = re.compile(r'^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|dlssnr(?:-int4|-small)?\.bin|CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_INT4|SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$', re.I)
+          forbidden = re.compile(r'^(nvngx.*\.dll|dlssnr_amd_pass.*\.dll|dlssnr_on_amd_weights\.bin|dlssnr(?:-int4|-small)?\.bin|CC_(?:SMALL_FP8|SMALL_FP8_EXPERIMENTAL|SMALL_FP8_OPTIMIZED|SMALL_FP8_OPTIMIZED_RDNA4|SMALL_FP8_OPTIMIZED_INT4|SMALL_FP8_OPTIMIZED_INT4_SINK|SILVER_AARDWOLD|SILVER_AARDWOLD_OPTIMIZED|SILVER_AARDWOLD_OPTIMIZED_RDNA4|SILVER_AARDWOLD_OPTIMIZED_INT4)\.bin|pipeline\.cache|version\.dll|dlssnr_on_amd_setup\.exe)$', re.I)
           names = [line.rstrip('\r\n') for line in open(list_path, encoding='utf-8')]
           bad = [n for n in names if forbidden.match(n.rstrip('/').rsplit('/', 1)[-1])]
           stray = [n for n in names if n != top and n != top + '/' and not n.startswith(top + '/')]
