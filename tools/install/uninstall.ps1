@@ -224,6 +224,30 @@ function Test-InsidePluginResourceDir([string]$rel) {
     return $false
 }
 
+function Test-IsOrInsideOptiScalerDir([string]$rel) {
+    if ([string]::IsNullOrEmpty($rel)) { return $false }
+    $norm = $rel.Replace('\', '/').Trim('/')
+    return ($norm -ieq 'OptiScaler' -or $norm.StartsWith('OptiScaler/', [StringComparison]::OrdinalIgnoreCase))
+}
+
+function Test-OptiScalerCustomHasUserContent([string]$customDir) {
+    if ([string]::IsNullOrEmpty($customDir)) { return $false }
+    $item = Get-Item -LiteralPath $customDir -Force -ErrorAction SilentlyContinue
+    if ($null -eq $item) { return $false }
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $true }
+    if (-not $item.PSIsContainer) { return $false }
+    try {
+        foreach ($child in @(Get-ChildItem -LiteralPath $customDir -Force -ErrorAction Stop)) {
+            if ($child.PSIsContainer) { return $true }
+            if ($child.Name -ine 'Custom Plugins README.txt') { return $true }
+        }
+        return $false
+    } catch {
+        # Fail safe: preserve custom directory if its contents cannot be inspected.
+        return $true
+    }
+}
+
 $planned = New-Object System.Collections.Generic.List[string]
 $kept = New-Object System.Collections.Generic.List[string]
 $deleted = New-Object System.Collections.Generic.List[string]
@@ -428,6 +452,7 @@ foreach ($root in $roots) {
                     $dlssnrEntries.Add([string[]]@($kind, $rel))
                     if ($kind -in @('F', 'D', 'L')) {
                         if ($kind -in @('F', 'L') -and (Test-InsidePluginResourceDir $rel)) { continue }
+                        if ($kind -eq 'D' -and (Test-IsOrInsideOptiScalerDir $rel)) { continue }
                         $candTarget = Join-Path $root $rel
                         if (Test-UninstallPath $candTarget) {
                             if ($kind -eq 'D' -and (Test-Path -LiteralPath $candTarget -PathType Container)) {
@@ -469,6 +494,14 @@ foreach ($root in $roots) {
     foreach ($name in $pluginResourceDirs) {
         $path = Join-Path $root $name
         if ((Test-Path -LiteralPath $path -PathType Container) -and (Test-UninstallPath $path)) {
+            if ($name -ieq 'OptiScaler') {
+                $optiCustomDir = Join-Path $path 'custom'
+                if (Test-OptiScalerCustomHasUserContent $optiCustomDir) {
+                    $planned.Add("$path  (OptiScaler dependencies and plugins; preserving OptiScaler\custom)")
+                    $kept.Add("$optiCustomDir  (preserved user custom providers)")
+                    continue
+                }
+            }
             $planned.Add("$path  (plugin resources, including models and caches)")
         }
     }
@@ -633,7 +666,7 @@ Write-Host ''
 Write-Host 'Uninstall this project from:' -ForegroundColor Yellow
 Write-Host "  $game"
 Write-Host ''
-Write-Host 'The OptiScaler, dlssnr-amd, OtterRR, openrr-amd, opennr-rr and lmxxf-modules folders will be removed wholesale with their plugins, models and caches.' -ForegroundColor Yellow
+Write-Host 'The OptiScaler (preserving user files in OptiScaler\custom), dlssnr-amd, OtterRR, openrr-amd, opennr-rr and lmxxf-modules folders will be removed with their plugins, models and caches.' -ForegroundColor Yellow
 Write-Host ''
 
 if ($backupDirs.Count -gt 0) {
@@ -726,6 +759,7 @@ foreach ($root in $roots) {
                     Remove-SafeFile $target ("manifest-" + $kind)
                 }
             } elseif ($kind -eq 'D') {
+                if (Test-IsOrInsideOptiScalerDir $rel) { continue }
                 if ((Test-Path -LiteralPath $target -PathType Container) -and -not (Test-TreeReparse $target)) {
                     try {
                         $longTarget = if ($normFull.StartsWith('\\')) { '\\?\UNC\' + $normFull.Substring(2) } else { '\\?\' + $normFull }
@@ -784,9 +818,76 @@ foreach ($root in $roots) {
         if (-not (Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue)) { continue }
         try {
             if (-not (Test-UninstallPath $path)) { throw 'Unsafe plugin resource path.' }
+            $longPath = if ($path.StartsWith('\\')) { '\\?\UNC\' + $path.Substring(2) } else { '\\?\' + $path }
+            if ($name -ieq 'OptiScaler') {
+                # Full uninstall clears OptiScaler dependencies and plugins, while preserving
+                # user-added providers in OptiScaler\custom (removing only bundled README when present).
+                $optiChildren = @(Get-ChildItem -LiteralPath $path -Force -ErrorAction Stop)
+                $deleteDirs = [Collections.Generic.List[string]]::new()
+                $deleteFiles = [Collections.Generic.List[string]]::new()
+                $readOnlyFiles = [Collections.Generic.List[IO.FileInfo]]::new()
+                $preservedCustom = $false
+                foreach ($child in $optiChildren) {
+                    $childFull = [IO.Path]::GetFullPath($child.FullName)
+                    $childLong = if ($childFull.StartsWith('\\')) { '\\?\UNC\' + $childFull.Substring(2) } else { '\\?\' + $childFull }
+                    if ($child.Name -ieq 'custom') {
+                        if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                            $preservedCustom = $true
+                            $kept.Add("linked path: $childFull")
+                            continue
+                        }
+                        if ($child.PSIsContainer) {
+                            if (Test-OptiScalerCustomHasUserContent $childFull) {
+                                $preservedCustom = $true
+                                $bundledReadme = Join-Path $childFull 'Custom Plugins README.txt'
+                                $readmeItem = Get-Item -LiteralPath $bundledReadme -Force -ErrorAction SilentlyContinue
+                                if ($null -ne $readmeItem -and -not $readmeItem.PSIsContainer -and
+                                    -not ($readmeItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                                    if ($readmeItem.IsReadOnly) { $readOnlyFiles.Add($readmeItem) }
+                                    $readmeLong = if ($bundledReadme.StartsWith('\\')) { '\\?\UNC\' + $bundledReadme.Substring(2) } else { '\\?\' + $bundledReadme }
+                                    $deleteFiles.Add($readmeLong)
+                                }
+                                continue
+                            }
+                        }
+                    }
+                    if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                        throw "Linked path inside plugin resources: $childFull"
+                    }
+                    if ($child.PSIsContainer) {
+                        $dirs = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+                        $dirs.Push([IO.DirectoryInfo]::new($childLong))
+                        while ($dirs.Count) {
+                            foreach ($entry in $dirs.Pop().EnumerateFileSystemInfos()) {
+                                if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                                    throw "Linked path inside plugin resources: $($entry.FullName)"
+                                }
+                                if ($entry -is [IO.DirectoryInfo]) {
+                                    $dirs.Push($entry)
+                                } elseif ($entry.IsReadOnly) {
+                                    $readOnlyFiles.Add($entry)
+                                }
+                            }
+                        }
+                        $deleteDirs.Add($childLong)
+                    } else {
+                        if ($child.IsReadOnly) { $readOnlyFiles.Add($child) }
+                        $deleteFiles.Add($childLong)
+                    }
+                }
+                foreach ($file in $readOnlyFiles) { $file.IsReadOnly = $false }
+                foreach ($fLong in $deleteFiles) { [IO.File]::Delete($fLong) }
+                foreach ($dLong in $deleteDirs) { [IO.Directory]::Delete($dLong, $true) }
+                if (@(Get-ChildItem -LiteralPath $path -Force -ErrorAction Stop).Count -eq 0) {
+                    [IO.Directory]::Delete($longPath, $false)
+                    $deleted.Add("$path  (plugin resources)")
+                } elseif ($preservedCustom -and ($deleteFiles.Count -gt 0 -or $deleteDirs.Count -gt 0)) {
+                    $deleted.Add("$path  (OptiScaler dependencies and plugins; preserved OptiScaler\custom)")
+                }
+                continue
+            }
             # Check the whole tree before deleting it. Never follow a junction
             # or symlink into a directory outside the game.
-            $longPath = if ($path.StartsWith('\\')) { '\\?\UNC\' + $path.Substring(2) } else { '\\?\' + $path }
             $readOnlyFiles = [Collections.Generic.List[IO.FileInfo]]::new()
             $dirs = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
             $dirs.Push([IO.DirectoryInfo]::new($longPath))
@@ -803,7 +904,6 @@ foreach ($root in $roots) {
                 }
             }
             foreach ($file in $readOnlyFiles) { $file.IsReadOnly = $false }
-            # Full uninstall intentionally clears all of OptiScaler, including user-added plugins.
             [IO.Directory]::Delete($longPath, $true)
             $deleted.Add("$path  (plugin resources)")
         } catch {

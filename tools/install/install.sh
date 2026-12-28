@@ -207,6 +207,7 @@ remove_legacy_tree() {
                 Streamlined_fetcher_windows.bat libxess.dll libxess_dx11.dll libxess_fg.dll libxell.dll \
                 D3D12_OptiScaler/D3D12Core.dll D3D12_OptiScaler/d3d12SDKLayers.dll \
                 Licenses/DirectX_LICENSE.txt Licenses/FidelityFX_v1_LICENSE.md Licenses/FidelityFX_v2_LICENSE.md Licenses/XeSS_LICENSE.txt \
+                "custom/Custom Plugins README.txt" \
                 plugins/dlssnr-amd.asi plugins/OtterRR.asi plugins/openrr-amd.asi plugins/openrr.asi plugins/openrr-ngx-host.dll plugins/OptiPatcher.asi \
                 plugins/OptScaler-NR-plugins-README.txt; do
                 rm -f -- "$game/OptiScaler/$sub"

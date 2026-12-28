@@ -293,6 +293,49 @@ function Remove-OwnedTreeSafe([string]$dir) {
     [IO.Directory]::Delete($longPath, $true)
 }
 
+function Clear-OptiScalerOwnedDeps([string]$gameOptiDir, [string]$pkgOptiDir, [hashtable]$keepFiles) {
+    if ([string]::IsNullOrEmpty($gameOptiDir) -or -not (Test-Path -LiteralPath $gameOptiDir -PathType Container)) { return }
+    $null = Assert-LmxxfUnlinkedPath $gameOptiDir
+
+    # Whitelist only OptiScaler-owned subdirectories and dependency files so user-managed folders
+    # (such as OptiScaler\plugins, OptiScaler\custom, OptiScaler\streamline) and user-placed files
+    # (e.g. amdxc64.dll, nvngx_dlss*.dll) are never deleted during overwrite install/update.
+    $ownedDirs = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($d in @('D3D12_OptiScaler', 'Licenses')) { [void]$ownedDirs.Add($d) }
+
+    $ownedRootFiles = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($f in @(
+        'amd_fidelityfx_dx12.dll', 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll',
+        'amd_fidelityfx_framegeneration_dx12.dll', 'amd_fidelityfx_denoiser_dx12.dll',
+        'amd_fidelityfx_vk.dll', 'amd_fidelityfx_loader_vk.dll', 'amd_fidelityfx_upscaler_vk.dll',
+        'amd_fidelityfx_framegeneration_vk.dll', 'dlssg_to_fsr3_amd_is_better.dll',
+        'Streamlined_fetcher_windows.bat', 'libxess.dll', 'libxess_dx11.dll', 'libxess_fg.dll', 'libxell.dll'
+    )) { [void]$ownedRootFiles.Add($f) }
+
+    if ($pkgOptiDir -and (Test-Path -LiteralPath $pkgOptiDir -PathType Container)) {
+        foreach ($pkgChild in @(Get-ChildItem -LiteralPath $pkgOptiDir -Force -ErrorAction SilentlyContinue)) {
+            if ($pkgChild.PSIsContainer) {
+                if ($pkgChild.Name -ine 'plugins' -and $pkgChild.Name -ine 'custom' -and $pkgChild.Name -ine 'streamline') {
+                    [void]$ownedDirs.Add($pkgChild.Name)
+                }
+            } else {
+                [void]$ownedRootFiles.Add($pkgChild.Name)
+            }
+        }
+    }
+
+    foreach ($child in @(Get-ChildItem -LiteralPath $gameOptiDir -Force -ErrorAction SilentlyContinue)) {
+        if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if ($child.PSIsContainer) {
+            if ($ownedDirs.Contains($child.Name)) {
+                Remove-OwnedTreeSafe $child.FullName
+            }
+        } elseif ($ownedRootFiles.Contains($child.Name) -and (-not $keepFiles -or -not $keepFiles.ContainsKey($child.Name))) {
+            Remove-Item -LiteralPath $child.FullName -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 function Reset-ModelResourceTree([string]$dir, [string[]]$keep) {
     # Same-volume renames preserve the only copy, including on a partial restore.
     $stage = Join-Path (Split-Path -Parent $dir) ('.dlssnr-models-stage-' + [guid]::NewGuid().ToString('N'))
@@ -2655,16 +2698,7 @@ if ($isOptiMode) {
         $gameOptiDir = Join-Path $game 'OptiScaler'
         if (Test-Path -LiteralPath $gameOptiDir -PathType Container) {
             try {
-                $null = Assert-LmxxfUnlinkedPath $gameOptiDir
-                foreach ($child in @(Get-ChildItem -LiteralPath $gameOptiDir -Force -ErrorAction SilentlyContinue)) {
-                    if ($child.Name -ieq 'plugins') { continue }
-                    if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
-                    if ($child.PSIsContainer) {
-                        Remove-OwnedTreeSafe $child.FullName
-                    } elseif (-not $keep.ContainsKey($child.Name)) {
-                        Remove-Item -LiteralPath $child.FullName -Force -ErrorAction SilentlyContinue
-                    }
-                }
+                Clear-OptiScalerOwnedDeps $gameOptiDir $deps $keep
             } catch {
                 Write-Host "NOTE: could not pre-clean OptiScaler dependency folder: $($_.Exception.Message)" -ForegroundColor Yellow
             }

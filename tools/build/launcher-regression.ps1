@@ -304,6 +304,31 @@ try {
     Assert ((Get-Content (Join-Path $custom 'custom-plugins/unrelated.asi') -Raw) -ceq 'unrelated.asi') 'Uninstall touched foreign plugin'
     Write-Host 'PASS Custom plugin removal preserved unrelated sibling.'
 
+    $optiCustomKeep = Join-Path $work 'optiscaler-custom-keep-uninstall'
+    Put (Join-Path $optiCustomKeep 'dlssnr-amd-install.txt') "# format=v2-per-file`r`nD OptiScaler`r`nD OptiScaler/custom`r`n"
+    Put (Join-Path $optiCustomKeep 'OptiScaler/amd_fidelityfx_upscaler_dx12.dll') 'ffx'
+    Put (Join-Path $optiCustomKeep 'OptiScaler/D3D12_OptiScaler/D3D12Core.dll') 'd3d12'
+    Put (Join-Path $optiCustomKeep 'OptiScaler/plugins/OtterRR.asi') 'otterrr'
+    Put (Join-Path $optiCustomKeep 'OptiScaler/custom/Custom Plugins README.txt') 'bundled readme'
+    Put (Join-Path $optiCustomKeep 'OptiScaler/custom/MyRR/dlssd/nvngx_dlssd.dll') 'user-custom-rr'
+    Put (Join-Path $optiCustomKeep 'OptiScaler/custom/user_note.txt') 'keep-me'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $install 'uninstall.ps1') -GameDir $optiCustomKeep -NonInteractive -NoPause
+    Assert ($LASTEXITCODE -eq 0) 'OptiScaler\custom preserve uninstall failed'
+    Assert (!(Test-Path -LiteralPath (Join-Path $optiCustomKeep 'OptiScaler/amd_fidelityfx_upscaler_dx12.dll'))) 'Owned OptiScaler DLL survived uninstall'
+    Assert (!(Test-Path -LiteralPath (Join-Path $optiCustomKeep 'OptiScaler/D3D12_OptiScaler'))) 'Owned D3D12_OptiScaler dir survived uninstall'
+    Assert (!(Test-Path -LiteralPath (Join-Path $optiCustomKeep 'OptiScaler/plugins'))) 'Owned OptiScaler\plugins dir survived uninstall'
+    Assert (!(Test-Path -LiteralPath (Join-Path $optiCustomKeep 'OptiScaler/custom/Custom Plugins README.txt'))) 'Bundled Custom Plugins README.txt survived uninstall'
+    Assert ([IO.File]::ReadAllText((Join-Path $optiCustomKeep 'OptiScaler/custom/MyRR/dlssd/nvngx_dlssd.dll')) -ceq 'user-custom-rr') 'Uninstall wiped user OptiScaler\custom provider'
+    Assert ([IO.File]::ReadAllText((Join-Path $optiCustomKeep 'OptiScaler/custom/user_note.txt')) -ceq 'keep-me') 'Uninstall wiped user OptiScaler\custom file'
+
+    $optiCustomEmpty = Join-Path $work 'optiscaler-custom-readme-only-uninstall'
+    Put (Join-Path $optiCustomEmpty 'OptiScaler/amd_fidelityfx_upscaler_dx12.dll') 'ffx'
+    Put (Join-Path $optiCustomEmpty 'OptiScaler/custom/Custom Plugins README.txt') 'bundled readme'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $install 'uninstall.ps1') -GameDir $optiCustomEmpty -NonInteractive -NoPause
+    Assert ($LASTEXITCODE -eq 0) 'OptiScaler README-only custom uninstall failed'
+    Assert (!(Test-Path -LiteralPath (Join-Path $optiCustomEmpty 'OptiScaler'))) 'README-only OptiScaler dir was not fully removed on uninstall'
+    Write-Host 'PASS Full uninstall preserves user OptiScaler\custom and removes README-only OptiScaler.'
+
     $v3Rdna4Target = Join-Path $work 'schema3-rdna4'
     [void][IO.Directory]::CreateDirectory($v3Rdna4Target)
     Copy-Item -LiteralPath (Join-Path $bitnessDir 'Game64.exe') -Destination (Join-Path $v3Rdna4Target 'Game.exe')
@@ -468,9 +493,40 @@ try {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path "$install\install.ps1"), [ref]$null, [ref]$errors)
     Assert (-not $errors) "Installer parse failure: $errors"
     foreach ($fn in $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and
-        $n.Name -in 'Reset-ModelResourceTree','Remove-OwnedTreeSafe','Assert-LmxxfUnlinkedPath'}, $false)) {
+        $n.Name -in 'Reset-ModelResourceTree','Remove-OwnedTreeSafe','Clear-OptiScalerOwnedDeps','Assert-LmxxfUnlinkedPath'}, $false)) {
         . ([scriptblock]::Create($fn.Extent.Text))
     }
+    # Overwrite pre-clean must remove only OptiScaler-owned deps, preserving custom/streamline/plugins and user files.
+    $optiGame = Join-Path $work 'optiscaler-preclean\game\OptiScaler'
+    $optiPkg  = Join-Path $work 'optiscaler-preclean\pkg\OptiScaler'
+    Put "$optiPkg\amd_fidelityfx_upscaler_dx12.dll" 'pkg-ffx'
+    Put "$optiPkg\D3D12_OptiScaler\D3D12Core.dll" 'pkg-d3d12'
+    Put "$optiPkg\custom\Custom Plugins README.txt" 'pkg-readme'
+    Put "$optiPkg\plugins\OtterRR.asi" 'pkg-otterrr'
+    Put "$optiGame\amd_fidelityfx_dx12.dll" 'stale-ffx'
+    Put "$optiGame\amd_fidelityfx_upscaler_dx12.dll" 'old-ffx'
+    Put "$optiGame\libxess.dll" 'kept-xess'
+    Put "$optiGame\D3D12_OptiScaler\stale.dll" 'stale-d3d12'
+    Put "$optiGame\Licenses\old.txt" 'old-license'
+    Put "$optiGame\custom\Custom Plugins README.txt" 'old-readme'
+    Put "$optiGame\custom\MyRR\dlssd\nvngx_dlssd.dll" 'user-custom-rr'
+    Put "$optiGame\custom\user_note.txt" 'user-note'
+    Put "$optiGame\streamline\sl.interposer.dll" 'user-streamline'
+    Put "$optiGame\plugins\UserMod.asi" 'user-mod'
+    Put "$optiGame\amdxc64.dll" 'user-amdxc'
+    Clear-OptiScalerOwnedDeps $optiGame $optiPkg @{ 'libxess.dll' = $true }
+    Assert (!(Test-Path -LiteralPath "$optiGame\amd_fidelityfx_dx12.dll")) 'Stale owned FFX DLL survived pre-clean'
+    Assert (!(Test-Path -LiteralPath "$optiGame\amd_fidelityfx_upscaler_dx12.dll")) 'Incoming owned FFX DLL survived pre-clean'
+    Assert ([IO.File]::ReadAllText("$optiGame\libxess.dll") -ceq 'kept-xess') 'Pre-clean deleted file listed in keepFiles'
+    Assert (!(Test-Path -LiteralPath "$optiGame\D3D12_OptiScaler")) 'Owned D3D12_OptiScaler dir survived pre-clean'
+    Assert (!(Test-Path -LiteralPath "$optiGame\Licenses")) 'Owned Licenses dir survived pre-clean'
+    Assert ([IO.File]::ReadAllText("$optiGame\custom\MyRR\dlssd\nvngx_dlssd.dll") -ceq 'user-custom-rr') 'Pre-clean wiped user OptiScaler\custom provider'
+    Assert ([IO.File]::ReadAllText("$optiGame\custom\user_note.txt") -ceq 'user-note') 'Pre-clean wiped user OptiScaler\custom file'
+    Assert ([IO.File]::ReadAllText("$optiGame\custom\Custom Plugins README.txt") -ceq 'old-readme') 'Pre-clean unexpectedly touched OptiScaler\custom README'
+    Assert ([IO.File]::ReadAllText("$optiGame\streamline\sl.interposer.dll") -ceq 'user-streamline') 'Pre-clean wiped OptiScaler\streamline'
+    Assert ([IO.File]::ReadAllText("$optiGame\plugins\UserMod.asi") -ceq 'user-mod') 'Pre-clean wiped OptiScaler\plugins'
+    Assert ([IO.File]::ReadAllText("$optiGame\amdxc64.dll") -ceq 'user-amdxc') 'Pre-clean wiped user root DLL inside OptiScaler'
+    Write-Host 'PASS Clear-OptiScalerOwnedDeps preserves custom, streamline, plugins and user files.'
     foreach ($locked in 'second.bin','stale.dat') {
         $parent = Join-Path $work $locked
         $tree = Join-Path $parent 'dlssnr-amd'

@@ -3417,6 +3417,91 @@ class TestAddons(unittest.TestCase):
             self.assertFalse(dst_cf2.exists())
             self.assertFalse((game2 / "OptiScaler").exists())
 
+    def test_optiscaler_custom_dir_preserved_on_reinstall_and_uninstall(self):
+        install_sh = next(
+            (
+                cand for cand in (
+                    Path(__file__).resolve().parents[1] / "install.sh",
+                    Path(__file__).resolve().parents[2] / "install" / "install.sh",
+                )
+                if cand.is_file()
+            ),
+            None,
+        )
+        self.assertIsNotNone(install_sh, "install.sh not found in package or repository")
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = d / "pkg"
+            game = d / "game"
+            opti_src = root / "optiscaler" / "release" / "OptiScaler"
+            (opti_src / "D3D12_OptiScaler").mkdir(parents=True)
+            (opti_src / "custom").mkdir(parents=True)
+            shutil.copy2(install_sh, root / "install.sh")
+            (root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI_DLL")
+            (root / "optiscaler" / "release" / "OptiScaler.ini").write_bytes(b"[Plugins]\r\nLoadAsiPlugins=auto\r\n")
+            (opti_src / "amd_fidelityfx_upscaler_dx12.dll").write_bytes(b"FFX-V1")
+            (opti_src / "D3D12_OptiScaler" / "D3D12Core.dll").write_bytes(b"D3D12-V1")
+            (opti_src / "custom" / "Custom Plugins README.txt").write_bytes(b"BUNDLED-README")
+
+            pkg = Package(root)
+            logs = []
+            self.assertEqual(addons.install_optiscaler_only(pkg, game, lambda s, t: logs.append((s, t))), 0, logs)
+            self.assertEqual((game / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").read_bytes(), b"FFX-V1")
+            self.assertEqual((game / "OptiScaler" / "custom" / "Custom Plugins README.txt").read_bytes(), b"BUNDLED-README")
+
+            # Place user custom providers inside OptiScaler/custom/ and overwrite-reinstall.
+            user_rr = game / "OptiScaler" / "custom" / "MyRR" / "dlssd" / "nvngx_dlssd.dll"
+            user_rr.parent.mkdir(parents=True)
+            user_rr.write_bytes(b"USER-CUSTOM-RR")
+            user_note = game / "OptiScaler" / "custom" / "user_note.txt"
+            user_note.write_bytes(b"KEEP-ME")
+
+            (opti_src / "amd_fidelityfx_upscaler_dx12.dll").write_bytes(b"FFX-V2")
+            self.assertEqual(addons.install_optiscaler_only(pkg, game, lambda s, t: logs.append((s, t))), 0, logs)
+            self.assertEqual((game / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").read_bytes(), b"FFX-V2")
+            self.assertEqual(user_rr.read_bytes(), b"USER-CUSTOM-RR")
+            self.assertEqual(user_note.read_bytes(), b"KEEP-ME")
+
+            # Full uninstall (v2 manifest) removes owned files + bundled README, preserves user custom files.
+            proc = subprocess.run(["bash", str(install_sh), str(game), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertFalse((game / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").exists())
+            self.assertFalse((game / "OptiScaler" / "D3D12_OptiScaler").exists())
+            self.assertFalse((game / "OptiScaler" / "custom" / "Custom Plugins README.txt").exists())
+            self.assertEqual(user_rr.read_bytes(), b"USER-CUSTOM-RR")
+            self.assertEqual(user_note.read_bytes(), b"KEEP-ME")
+
+            # Clean install without user custom files removes OptiScaler/custom and OptiScaler completely.
+            game2 = d / "game2"
+            self.assertEqual(addons.install_optiscaler_only(pkg, game2, lambda s, t: logs.append((s, t))), 0, logs)
+            proc2 = subprocess.run(["bash", str(install_sh), str(game2), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc2.returncode, 0, proc2.stderr)
+            self.assertFalse((game2 / "OptiScaler").exists())
+
+            # Legacy manifest (D OptiScaler) uninstall preserves user custom files and removes bundled README.
+            game3 = d / "game3"
+            (game3 / "OptiScaler" / "custom" / "MyRR" / "dlssd").mkdir(parents=True)
+            (game3 / "dlssnr-amd-install.txt").write_text("D OptiScaler\n", encoding="utf-8")
+            (game3 / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").write_bytes(b"LEGACY-FFX")
+            (game3 / "OptiScaler" / "custom" / "Custom Plugins README.txt").write_bytes(b"LEGACY-README")
+            legacy_user_rr = game3 / "OptiScaler" / "custom" / "MyRR" / "dlssd" / "nvngx_dlssd.dll"
+            legacy_user_rr.write_bytes(b"LEGACY-USER-RR")
+            proc3 = subprocess.run(["bash", str(install_sh), str(game3), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc3.returncode, 0, proc3.stderr)
+            self.assertFalse((game3 / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").exists())
+            self.assertFalse((game3 / "OptiScaler" / "custom" / "Custom Plugins README.txt").exists())
+            self.assertEqual(legacy_user_rr.read_bytes(), b"LEGACY-USER-RR")
+
+            # Legacy manifest with README-only custom dir removes OptiScaler completely.
+            game4 = d / "game4"
+            (game4 / "OptiScaler" / "custom").mkdir(parents=True)
+            (game4 / "dlssnr-amd-install.txt").write_text("D OptiScaler\n", encoding="utf-8")
+            (game4 / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").write_bytes(b"LEGACY-FFX")
+            (game4 / "OptiScaler" / "custom" / "Custom Plugins README.txt").write_bytes(b"LEGACY-README")
+            proc4 = subprocess.run(["bash", str(install_sh), str(game4), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc4.returncode, 0, proc4.stderr)
+            self.assertFalse((game4 / "OptiScaler").exists())
+
 
 def _lspci_without_gpu():
     """True when lspci exists but lists no VGA / Display / 3D controller (GPU-less CI virtual machines)."""
