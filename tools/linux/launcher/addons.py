@@ -755,7 +755,7 @@ def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, st
             if proc.returncode != 0:
                 return proc.returncode
 
-        _record_logs(game, ("OptiScaler.log",), entries, owned)
+        _record_logs(game, ("OptiScaler.log", "OptiScaler.dred"), entries, owned)
         manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
         manifest_written = True
         log("out", "Installed the optiscaler route into: %s" % game)
@@ -1180,7 +1180,7 @@ def install_rtx_remix_mc(
                     _put_file(game, ini_src, "dlssnr-amd.ini", entries, owned, owned_dirs)
                 _record_logs(game, ("dlssnr-amd.log",), entries, owned)
 
-            _record_logs(game, ("OptiScaler.log",), entries, owned)
+            _record_logs(game, ("OptiScaler.log", "OptiScaler.dred"), entries, owned)
             manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
             manifest_written = True
 

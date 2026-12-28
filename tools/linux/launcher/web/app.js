@@ -106,6 +106,7 @@ const STR = {
     sum_need_model: 'Choose the model file first', sum_need_plugin: 'Enable Mochizuki NR, OtterRR, OpenSR, or CameraFilters first', sum_busy: 'Working…',
     w_bits: '{exe} is {b}-bit, but this is the {pb}-bit package. Its DLLs will not load — use the RedOtter Linux {other} package.',
     w_bits_t: 'Bitness mismatch', w_foreign_t: 'Another mod', w_foreign: '{file} is in the game folder but was not installed by RedOtter. Installing replaces it.',
+    w_ac_t: 'Anti-cheat detected', w_ac: 'Found {names}. Injecting proxy DLLs into anti-cheat protected online games may prevent launch or risk an account ban.',
     w_noexe_t: 'No game exe', w_noexe: 'No Windows .exe was found here. Use “Change…” to pick the folder that holds the game’s exe (for Unreal games: <project>/Binaries/Win64).',
     w_missing: 'This folder does not exist any more.', w_nopkg_t: 'Package not found', w_nopkg: 'install.sh was not found next to the launcher. Run OptiScalerNR-Launcher.sh from the extracted package.',
     ok_install: 'Installed {route}', ok_remove: 'Uninstalled', ok_logs: 'Logs packed', failed_t: 'Failed',
@@ -292,6 +293,7 @@ const STR = {
     sum_need_model: '请先选择模型文件', sum_need_plugin: '请至少启用 Mochizuki NR、OtterRR、OpenSR 或 CameraFilters', sum_busy: '处理中…',
     w_bits: '{exe} 是 {b} 位程序，而这是 {pb} 位包，其 DLL 无法加载 —— 请使用 RedOtter Linux {other} 包。',
     w_bits_t: '位数不匹配', w_foreign_t: '其他模组', w_foreign: '游戏文件夹中有 {file}，但并非 RedOtter 安装。安装会替换它。',
+    w_ac_t: '检测到反作弊组件', w_ac: '检测到 {names}。向受反作弊保护的联机游戏注入代理 DLL / 插件可能导致无法启动或存在封号风险，请谨慎使用。',
     w_noexe_t: '未找到游戏 exe', w_noexe: '此处没有找到 Windows .exe。请用“更改…”选择游戏 exe 所在的文件夹（虚幻引擎游戏：<项目>/Binaries/Win64）。',
     w_missing: '此文件夹已不存在。', w_nopkg_t: '未找到安装包', w_nopkg: '启动器旁没有找到 install.sh。请从解压后的包中运行 OptiScalerNR-Launcher.sh。',
     ok_install: '已安装 {route}', ok_remove: '已卸载', ok_logs: '日志已打包', failed_t: '失败',
@@ -738,6 +740,7 @@ function renderDetail() {
   if (g.missing) alerts.push(infobar('bad', t('st_missing'), esc(t('w_missing'))));
   else if (!g.exe && !g.isRtxRemixMc) alerts.push(infobar('warn', t('w_noexe_t'), esc(t('w_noexe'))));
   if (g.bitsMismatch) alerts.push(infobar('warn', t('w_bits_t'), esc(t('w_bits', { exe: g.exe, b: g.exeBits, pb: p.bits, other: p.bits === 64 ? 'i686' : 'x86_64' }))));
+  if (g.antiCheat && g.antiCheat.length) alerts.push(infobar('warn', t('w_ac_t'), esc(t('w_ac', { names: g.antiCheat.join(', ') }))));
   if (g.status.foreign && !installed) alerts.push(infobar('warn', t('w_foreign_t'), esc(t('w_foreign', { file: g.status.foreign }))));
 
   // route cards (RTX Remix MC gets a single dedicated card; regular games see the 4 normal routes)

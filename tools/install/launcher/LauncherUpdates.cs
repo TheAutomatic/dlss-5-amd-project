@@ -4919,6 +4919,44 @@ namespace OptScalerNR.Launcher
             });
         }
 
+        // Pre-swap executable smoke check (--version) adapted from OpenNR-Installer (Copyright (c) 2026 cLohan, MIT License).
+        internal static bool VerifyStagedLauncherRuns(string stagedExe, out string output, int timeoutMs = 15000)
+        {
+            output = "";
+            if (string.IsNullOrWhiteSpace(stagedExe) || !File.Exists(stagedExe)) return false;
+            try
+            {
+                var info = new ProcessStartInfo(stagedExe, "--version")
+                {
+                    WorkingDirectory = Path.GetDirectoryName(stagedExe) ?? "",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                using (var proc = Process.Start(info))
+                {
+                    if (proc == null) return false;
+                    var outTask = proc.StandardOutput.ReadToEndAsync();
+                    var errTask = proc.StandardError.ReadToEndAsync();
+                    if (!proc.WaitForExit(timeoutMs))
+                    {
+                        try { proc.Kill(); } catch { }
+                        return false;
+                    }
+                    try { Task.WaitAll(new Task[] { outTask, errTask }, 2000); } catch { }
+                    output = outTask.IsCompleted && !outTask.IsFaulted ? (outTask.Result ?? "").Trim() : "";
+                    return proc.ExitCode == 0 &&
+                        (output.IndexOf("RedOtter", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         output.IndexOf("OptiScalerNR", StringComparison.OrdinalIgnoreCase) >= 0);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public static void ApplyLauncherUpdateZip(byte[] zipBytes, string installDir, string currentExe, Action beforeSwap, bool startNewProcess)
         {
             ApplyLauncherUpdateZip(zipBytes, installDir, currentExe, beforeSwap, startNewProcess, null);
@@ -4951,6 +4989,12 @@ namespace OptScalerNR.Launcher
                     var stagedExe = File.Exists(stagedPrimary) ? stagedPrimary : stagedLegacy;
                     if (!IsValidPeFile(stagedExe, true, false, MaxLauncherArchiveBytes))
                         throw new InvalidDataException("Staged launcher EXE failed PE64 validation.");
+                    if (startNewProcess)
+                    {
+                        string probeOut;
+                        if (!VerifyStagedLauncherRuns(stagedExe, out probeOut))
+                            throw new InvalidOperationException("The downloaded launcher update failed pre-swap --version verification. Nothing was replaced.");
+                    }
 
                     // Ensure every staged .ps1 has PowerShell 5.1 UTF-8 BOM
                     for (var i = 0; i < written.Count; i++)

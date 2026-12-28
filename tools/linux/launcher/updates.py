@@ -3672,11 +3672,22 @@ class UpdateManager:
             for req in ("launcher/__main__.py", "launcher/updates.py", "launcher/web/app.js", "VERSION"):
                 if req not in written:
                     raise ValueError(f"Launcher update archive missing required file: {req}")
+            # Pre-swap smoke check: syntax-compile every module, import launcher.app, and when
+            # main() is present verify `--version` exits 0 with a recognizable banner (CheckRuns
+            # pattern adapted from OpenNR-Installer, MIT).
             subprocess.run(
                 [sys.executable, "-IB", "-c",
-                 "import sys; from pathlib import Path; "
+                 "import contextlib, io, sys; from pathlib import Path; "
                  "[compile(p.read_bytes(), str(p), 'exec') for p in Path('launcher').glob('*.py')]; "
-                 "sys.path.insert(0, '.'); import launcher.app"],
+                 "sys.path.insert(0, '.'); import launcher.app as _app\n"
+                 "if hasattr(_app, 'main'):\n"
+                 "    _buf = io.StringIO()\n"
+                 "    with contextlib.redirect_stdout(_buf):\n"
+                 "        _rc = _app.main(['--version', '--package', sys.argv[1]])\n"
+                 "    _out = _buf.getvalue().strip()\n"
+                 "    if _rc != 0 or not any(k in _out for k in ('RedOtter', 'OptiScaler')):\n"
+                 "        sys.exit(2)\n",
+                 str(root)],
                 cwd=stage, check=True, timeout=30, capture_output=True,
             )
 

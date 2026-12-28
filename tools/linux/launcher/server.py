@@ -146,8 +146,9 @@ class App:
     def public_game(self, g: dict) -> dict:
         snap = self.state.snapshot()
         keys = ("id", "source", "store", "appid", "name", "folder", "installDir", "exe", "exeBits", "folderBits",
-                "isRtxRemixMc", "status", "hasNativeDlssd", "missing", "manual", "override")
+                "isRtxRemixMc", "status", "hasNativeDlssd", "antiCheat", "missing", "manual", "override")
         out = {k: g.get(k) for k in keys}
+        out["antiCheat"] = list(out.get("antiCheat") or ())
         out["art"] = {k: True for k in (g.get("art") or {})}
         out["record"] = snap["installs"].get(g["folder"]) if g["status"]["installed"] else None
         out["choices"] = snap["choices"].get(g["id"])

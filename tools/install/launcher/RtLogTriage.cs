@@ -201,12 +201,14 @@ namespace OptScalerNR.Launcher
             var vk = AnalyzeVkSummaries(files, gameExe, out flaggedBallot);
             var opti = AnalyzeOptiScaler(files, gameExe, dx12, bestDx12);
             var openrr = AnalyzeOpenRr(files);
+            var dred = AnalyzeDredDumps(files);
             var val = AnalyzeVulkanAndRemix(files, flaggedBallot);
 
             report.Findings.AddRange(dx12);
             report.Findings.AddRange(vk);
             report.Findings.AddRange(opti);
             report.Findings.AddRange(openrr);
+            report.Findings.AddRange(dred);
             report.Findings.AddRange(val);
 
             var status = RtTriageSeverity.Unknown;
@@ -888,6 +890,38 @@ namespace OptScalerNR.Launcher
                         Evidence = f.Name
                     });
                 }
+            }
+            return outList;
+        }
+
+        static List<RtTriageFinding> AnalyzeDredDumps(List<FileInfo> files)
+        {
+            var outList = new List<RtTriageFinding>();
+            var names = new List<string>();
+            foreach (var f in files)
+            {
+                var low = f.Name.ToLowerInvariant();
+                if (low.EndsWith(".dred", StringComparison.Ordinal) &&
+                    (low.StartsWith("optiscaler", StringComparison.Ordinal) ||
+                     low.StartsWith("otterrr", StringComparison.Ordinal) ||
+                     low.StartsWith("openrr-amd", StringComparison.Ordinal)))
+                {
+                    names.Add(f.Name + " (" + f.Length + " B)");
+                }
+            }
+            if (names.Count > 0)
+            {
+                outList.Add(new RtTriageFinding
+                {
+                    Severity = RtTriageSeverity.Red,
+                    Category = "dred",
+                    Code = "DRED_DUMP_PRESENT",
+                    TitleZh = "检测到 DRED 显卡挂起/TDR 现场转储（" + names.Count + " 个文件）",
+                    TitleEn = "DRED GPU hang/TDR dump captured (" + names.Count + " file(s))",
+                    DetailZh = "已随日志包收集 .dred 现场文件，请连同此压缩包一并反馈；若伴随进程闪退（CTD），可按 system.txt 中的 WER LocalDumps 提示收集崩溃转储。",
+                    DetailEn = "Captured .dred GPU hang dump(s) in this bundle; share this archive for triage, and see the WER LocalDumps hint in system.txt if the process also hard-crashed.",
+                    Evidence = string.Join(", ", names.ToArray())
+                });
             }
             return outList;
         }

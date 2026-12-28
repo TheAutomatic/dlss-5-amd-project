@@ -3319,6 +3319,22 @@ namespace OptScalerNR.Launcher
                     checkedBackends.Add("none");
                 }
             }
+            if (installing && !isRtxMc && !keepModelChoice)
+            {
+                var antiCheats = FolderGameScanner.DetectAntiCheats(_selectedGame.RootDirectory, _selectedGame.Exe);
+                if (antiCheats.Length > 0)
+                {
+                    var names = string.Join(", ", antiCheats);
+                    var acWarn = L(
+                        "检测到该游戏目录包含反作弊组件：" + names + "。\n\n向受反作弊保护的联机游戏目录注入代理 DLL / ASI 插件可能导致游戏被拦截启动，甚至存在封号风险。请仅在确认安全（如离线/单人模式或已关闭反作弊）时继续。\n\n是否仍要继续安装？",
+                        "Anti-cheat detected in this game folder: " + names + ".\n\nInjecting proxy DLLs or ASI plugins into anti-cheat protected online games may prevent launch or risk an account ban. Continue only if you are sure it is safe (e.g. offline/single-player mode).\n\nContinue installing anyway?");
+                    if (DialogTheme.Show(_window, acWarn, _window.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    {
+                        ReleaseLock();
+                        return;
+                    }
+                }
+            }
             if (installing && !PrepareMissingModelSource(action, checkedBackends)) { ReleaseLock(); return; }
             if (installing && checkedBackends.Contains("mochizuki") &&
                 (!keepModelChoice || string.IsNullOrEmpty(_decisions.MochizukiModels)))

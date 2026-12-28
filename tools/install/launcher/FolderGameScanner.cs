@@ -249,5 +249,132 @@ namespace OptScalerNR.Launcher
         }
         static void ReleaseWhenDone(Task work,CancellationTokenSource source)
         {work.ContinueWith(t=> {var ignored=t.Exception;source.Dispose();},TaskScheduler.Default);}
+
+        // 13-engine anti-cheat name/directory detector (depth-4 BFS, zero file reads).
+        // Adapted from OpenNR-Installer (Copyright (c) 2026 cLohan, MIT License).
+        sealed class AntiCheatRule
+        {
+            public readonly string Name;
+            public readonly Regex Folder;
+            public readonly Regex File;
+            public AntiCheatRule(string name, Regex folder, Regex file)
+            {
+                Name = name;
+                Folder = folder;
+                File = file;
+            }
+        }
+
+        static Regex WholeNameRegex(string pattern)
+        {
+            return new Regex("^(?:" + pattern + ")$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        }
+
+        static readonly AntiCheatRule[] AntiCheatRules = new[]
+        {
+            new AntiCheatRule("Easy Anti-Cheat", WholeNameRegex("easyanticheat(_eos)?"),
+                WholeNameRegex(@"easyanticheat.*|eac(_?launcher)?\.exe|.*_eac(_eos)?\.exe|start_protected_game\.exe")),
+            new AntiCheatRule("BattlEye", WholeNameRegex("battleye"),
+                WholeNameRegex(@"beservice(_x64)?\.exe|beclient(_x64)?\.dll|bedaisy\.sys|.*_be\.exe")),
+            new AntiCheatRule("Riot Vanguard", WholeNameRegex("riot vanguard"),
+                WholeNameRegex(@"vgk\.sys|vgc\.exe|valorant(-win64-shipping)?\.exe|league of legends\.exe")),
+            new AntiCheatRule("nProtect GameGuard", WholeNameRegex("gameguard"),
+                WholeNameRegex(@"gamemon(64)?\.des|gameguard\.des|npgg.*\.erl|npggnt\.des")),
+            new AntiCheatRule("XIGNCODE3", WholeNameRegex("xigncode3?"),
+                WholeNameRegex(@"x3\.xem|xhunter1\.sys|xxd-0\.xem")),
+            new AntiCheatRule("Ricochet", null, WholeNameRegex(@"(atvi-)?randgrid.*\.sys")),
+            new AntiCheatRule("ACE", WholeNameRegex("anticheatexpert"),
+                WholeNameRegex(@"ace-(base|tray|guard|safe).*|sguard(svc)?(64)?\.exe")),
+            new AntiCheatRule("mhyprot", null, WholeNameRegex(@"mhyprot\d*\.sys|hoyokprotect\.sys")),
+            new AntiCheatRule("FACEIT", WholeNameRegex("faceit( ac)?"),
+                WholeNameRegex(@"faceit(ac|client)?\.(exe|sys)")),
+            new AntiCheatRule("EA Javelin", WholeNameRegex("eaanticheat"), WholeNameRegex(@"eaanticheat\..*")),
+            new AntiCheatRule("PunkBuster", null, WholeNameRegex(@"pnkbstr[ab]\.exe|pbsvc\.exe")),
+            new AntiCheatRule("NetEase Anti-Cheat", null, WholeNameRegex(@"neacsafe.*\.sys|neac(client)?\.exe")),
+            new AntiCheatRule("EQU8", WholeNameRegex("equ8"), WholeNameRegex(@"equ8.*\.(exe|dll|sys)"))
+        };
+
+        const int AntiCheatMaxDepth = 4;
+        const int AntiCheatMaxEntries = 20000;
+
+        static string NormalizeDirKey(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return null;
+            try
+            {
+                var full = System.IO.Path.GetFullPath(path);
+                return string.Equals(full, System.IO.Path.GetPathRoot(full), StringComparison.OrdinalIgnoreCase)
+                    ? full
+                    : full.TrimEnd('\\', '/');
+            }
+            catch { return null; }
+        }
+
+        static bool IsSameOrInsideDir(string parentKey, string childKey)
+        {
+            if (string.IsNullOrEmpty(parentKey) || string.IsNullOrEmpty(childKey)) return false;
+            if (string.Equals(parentKey, childKey, StringComparison.OrdinalIgnoreCase)) return true;
+            var prefix = parentKey.EndsWith("\\", StringComparison.Ordinal) ? parentKey : parentKey + "\\";
+            return childKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        static void WalkAntiCheat(string root, HashSet<string> found, ref int seen)
+        {
+            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root) || Linked(root)) return;
+            var queue = new Queue<Tuple<string, int>>();
+            queue.Enqueue(Tuple.Create(root, 0));
+            while (queue.Count > 0 && seen < AntiCheatMaxEntries)
+            {
+                var item = queue.Dequeue();
+                var dir = item.Item1;
+                var depth = item.Item2;
+                FileSystemInfo[] entries;
+                try { entries = new DirectoryInfo(dir).GetFileSystemInfos(); }
+                catch (IOException) { continue; }
+                catch (UnauthorizedAccessException) { continue; }
+                catch (System.Security.SecurityException) { continue; }
+                catch (ArgumentException) { continue; }
+
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    if (++seen > AntiCheatMaxEntries) return;
+                    var entry = entries[i];
+                    var isDir = entry is DirectoryInfo;
+                    var name = entry.Name;
+                    for (int r = 0; r < AntiCheatRules.Length; r++)
+                    {
+                        var rule = AntiCheatRules[r];
+                        if (isDir ? (rule.Folder != null && rule.Folder.IsMatch(name)) : rule.File.IsMatch(name))
+                            found.Add(rule.Name);
+                    }
+                    if (isDir && depth + 1 < AntiCheatMaxDepth && (entry.Attributes & FileAttributes.ReparsePoint) == 0)
+                        queue.Enqueue(Tuple.Create(entry.FullName, depth + 1));
+                }
+            }
+        }
+
+        public static string[] DetectAntiCheats(string folder, string executable = null)
+        {
+            var found = new HashSet<string>(StringComparer.Ordinal);
+            var seen = 0;
+            var rootKey = NormalizeDirKey(folder);
+            if (!string.IsNullOrEmpty(rootKey))
+                WalkAntiCheat(rootKey, found, ref seen);
+            if (!string.IsNullOrWhiteSpace(executable))
+            {
+                string beside = null;
+                try { beside = Directory.Exists(executable) ? executable : System.IO.Path.GetDirectoryName(executable); }
+                catch { beside = null; }
+                var besideKey = NormalizeDirKey(beside);
+                if (!string.IsNullOrEmpty(besideKey) && !IsSameOrInsideDir(rootKey, besideKey))
+                    WalkAntiCheat(besideKey, found, ref seen);
+            }
+            if (found.Count == 0) return new string[0];
+            var ordered = new List<string>(found.Count);
+            for (int r = 0; r < AntiCheatRules.Length; r++)
+                if (found.Contains(AntiCheatRules[r].Name))
+                    ordered.Add(AntiCheatRules[r].Name);
+            return ordered.ToArray();
+        }
     }
 }

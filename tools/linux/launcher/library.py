@@ -274,6 +274,7 @@ def resolve_game_folder(path) -> tuple:
 # ---------------------------------------------------------------------------------------------
 RUNTIME_FILES = {
     "OptiScaler.log",
+    "OptiScaler.dred",
     "dlssnr-amd.log",
     "ReShade.log",
     "OtterRR.log",
@@ -820,6 +821,100 @@ def scan_all(home: Path | None = None, manual: list = (), overrides: dict | None
     return games
 
 
+# ---------------------------------------------------------------------------------------------
+# 13-engine anti-cheat name/directory detector (depth-4 BFS, zero file reads).
+# Adapted from OpenNR-Installer (Copyright (c) 2026 cLohan, MIT License).
+# ---------------------------------------------------------------------------------------------
+def _ac_re(pattern: str) -> re.Pattern:
+    return re.compile(r"^(?:" + pattern + r")$", re.IGNORECASE)
+
+
+_ANTI_CHEAT_RULES: tuple[tuple[str, re.Pattern | None, re.Pattern], ...] = (
+    ("Easy Anti-Cheat", _ac_re(r"easyanticheat(_eos)?"),
+     _ac_re(r"easyanticheat.*|eac(_?launcher)?\.exe|.*_eac(_eos)?\.exe|start_protected_game\.exe")),
+    ("BattlEye", _ac_re(r"battleye"),
+     _ac_re(r"beservice(_x64)?\.exe|beclient(_x64)?\.dll|bedaisy\.sys|.*_be\.exe")),
+    ("Riot Vanguard", _ac_re(r"riot vanguard"),
+     _ac_re(r"vgk\.sys|vgc\.exe|valorant(-win64-shipping)?\.exe|league of legends\.exe")),
+    ("nProtect GameGuard", _ac_re(r"gameguard"),
+     _ac_re(r"gamemon(64)?\.des|gameguard\.des|npgg.*\.erl|npggnt\.des")),
+    ("XIGNCODE3", _ac_re(r"xigncode3?"),
+     _ac_re(r"x3\.xem|xhunter1\.sys|xxd-0\.xem")),
+    ("Ricochet", None, _ac_re(r"(atvi-)?randgrid.*\.sys")),
+    ("ACE", _ac_re(r"anticheatexpert"),
+     _ac_re(r"ace-(base|tray|guard|safe).*|sguard(svc)?(64)?\.exe")),
+    ("mhyprot", None, _ac_re(r"mhyprot\d*\.sys|hoyokprotect\.sys")),
+    ("FACEIT", _ac_re(r"faceit( ac)?"),
+     _ac_re(r"faceit(ac|client)?\.(exe|sys)")),
+    ("EA Javelin", _ac_re(r"eaanticheat"), _ac_re(r"eaanticheat\..*")),
+    ("PunkBuster", None, _ac_re(r"pnkbstr[ab]\.exe|pbsvc\.exe")),
+    ("NetEase Anti-Cheat", None, _ac_re(r"neacsafe.*\.sys|neac(client)?\.exe")),
+    ("EQU8", _ac_re(r"equ8"), _ac_re(r"equ8.*\.(exe|dll|sys)")),
+)
+_ANTI_CHEAT_MAX_DEPTH = 4
+_ANTI_CHEAT_MAX_ENTRIES = 20000
+
+
+def _walk_anti_cheat(root: Path, found: set[str], seen: list[int]) -> None:
+    try:
+        if root.is_symlink() or not root.is_dir():
+            return
+    except OSError:
+        return
+    queue: list[tuple[Path, int]] = [(root, 0)]
+    head = 0
+    while head < len(queue) and seen[0] < _ANTI_CHEAT_MAX_ENTRIES:
+        cur, depth = queue[head]
+        head += 1
+        try:
+            with os.scandir(cur) as it:
+                entries = list(it)
+        except OSError:
+            continue
+        for entry in entries:
+            seen[0] += 1
+            if seen[0] > _ANTI_CHEAT_MAX_ENTRIES:
+                return
+            try:
+                is_link = entry.is_symlink()
+                is_dir = entry.is_dir(follow_symlinks=False)
+            except OSError:
+                continue
+            name = entry.name
+            for ac_name, dir_pat, file_pat in _ANTI_CHEAT_RULES:
+                if is_dir:
+                    if dir_pat is not None and dir_pat.match(name):
+                        found.add(ac_name)
+                elif file_pat.match(name):
+                    found.add(ac_name)
+            if is_dir and depth + 1 < _ANTI_CHEAT_MAX_DEPTH and not is_link:
+                queue.append((Path(entry.path), depth + 1))
+
+
+def detect_anti_cheats(folder, executable=None) -> list[str]:
+    """Return anti-cheat engines detected by file/dir name under ``folder`` (and ``executable``'s dir if outside)."""
+    found: set[str] = set()
+    seen = [0]
+    root_real = None
+    if folder:
+        root = Path(folder)
+        _walk_anti_cheat(root, found, seen)
+        try:
+            root_real = os.path.realpath(root)
+        except OSError:
+            root_real = str(root)
+    if executable:
+        exe_p = Path(executable)
+        beside = exe_p if exe_p.is_dir() else exe_p.parent
+        try:
+            beside_real = os.path.realpath(beside)
+        except OSError:
+            beside_real = str(beside)
+        if not root_real or (beside_real != root_real and not beside_real.startswith(root_real.rstrip(os.sep) + os.sep)):
+            _walk_anti_cheat(beside, found, seen)
+    return [name for name, _, _ in _ANTI_CHEAT_RULES if name in found]
+
+
 def enrich(g: dict, override: str | None = None) -> dict:
     """Add folder / exe / bitness / install status to a raw library entry."""
     started = time.monotonic()
@@ -840,6 +935,7 @@ def enrich(g: dict, override: str | None = None) -> dict:
     g["isRtxRemixMc"] = rtx_mc
     g["status"] = detect_install(folder)
     g["hasNativeDlssd"] = has_native_dlssd(folder, g.get("installDir"))
+    g["antiCheat"] = detect_anti_cheats(g.get("installDir") or folder, folder)
     g["missing"] = not folder.is_dir()
     g["scanMs"] = int((time.monotonic() - started) * 1000)
     return g

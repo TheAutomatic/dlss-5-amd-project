@@ -1936,6 +1936,29 @@ class TestUpdates(unittest.TestCase):
             self.assertFalse((pkg_root / res["backup"]).exists())
             self.assertEqual(json.loads((pkg_root / "OptiScaler-NR-package.json").read_text())["version"], "2.1.1-alpha6")
 
+            # Pre-swap --version smoke check rejects broken app.main() before touching live launcher/
+            bad_ver_app = (
+                b"def main(argv=None):\n"
+                b"    print('broken')\n"
+                b"    return 1\n"
+            )
+            with self.assertRaises(subprocess.CalledProcessError):
+                mgr.apply_launcher_tarball(launcher_tarball(bad_ver_app), "2.3.0")
+            self.assertEqual((pkg_root / "VERSION").read_bytes(), original_version)
+            self.assertFalse(list(pkg_root.glob(".launcher-stage-*")))
+            self.assertFalse(list(pkg_root.glob(".launcher-backup-*")))
+
+            good_ver_app = (
+                b"def main(argv=None):\n"
+                b"    assert '--version' in (argv or [])\n"
+                b"    print('RedOtter 2.3.0 (x86_64)')\n"
+                b"    return 0\n"
+            )
+            res_v = mgr.apply_launcher_tarball(launcher_tarball(good_ver_app), "2.3.0")
+            self.assertTrue(res_v["ok"])
+            self.assertEqual((pkg_root / "VERSION").read_text(encoding="utf-8").strip(), "2.2.0")
+            mgr.restore_launcher_backup(pkg_root, res_v["backup"])
+
     def test_optipatcher_live_rolling_freshness_guard_and_idle_row_force_check(self):
         import datetime as _dt
         from unittest import mock
@@ -3655,6 +3678,78 @@ class E2E(unittest.TestCase):
             if e.rstrip("/") in library.RUNTIME_FILES:  # logs written by the game at run time
                 continue
             self.assertTrue((folder / e.rstrip("/")).exists(), "manifest entry missing: %s" % e)
+
+
+class TestAntiCheatDetector(unittest.TestCase):
+    def test_all_13_engines_order_depth_and_negatives(self):
+        cases = [
+            ("Easy Anti-Cheat", "EasyAntiCheat/"),
+            ("Easy Anti-Cheat", "start_protected_game.exe"),
+            ("Easy Anti-Cheat", "Game/Binaries/Win64/Client-Win64-Shipping_EAC_EOS.exe"),
+            ("BattlEye", "Game/Binaries/Win64/BattlEye/"),
+            ("BattlEye", "BEService_x64.exe"),
+            ("BattlEye", "DayZ_BE.exe"),
+            ("Riot Vanguard", "live/VALORANT.exe"),
+            ("nProtect GameGuard", "GameGuard/GameMon64.des"),
+            ("XIGNCODE3", "XIGNCODE/x3.xem"),
+            ("Ricochet", "atvi-randgrid_sr.sys"),
+            ("ACE", "AntiCheatExpert/"),
+            ("ACE", "SGuardSvc64.exe"),
+            ("mhyprot", "mhyprot3.sys"),
+            ("FACEIT", "FACEIT AC/"),
+            ("FACEIT", "faceitclient.exe"),
+            ("EA Javelin", "EAAntiCheat.GameServiceLauncher.exe"),
+            ("PunkBuster", "pb/PnkBstrA.exe"),
+            ("NetEase Anti-Cheat", "NeacSafe64.sys"),
+            ("EQU8", "EQU8/equ8_helper.dll"),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            for idx, (expected, rel) in enumerate(cases):
+                g = base / f"case_{idx}"
+                target = g / rel.rstrip("/")
+                if rel.endswith("/"):
+                    target.mkdir(parents=True)
+                else:
+                    write(target, "x")
+                write(g / "Game.exe", "x")
+                self.assertEqual(library.detect_anti_cheats(g), [expected], rel)
+
+            clean = base / "clean"
+            write(clean / "Game.exe", "x")
+            write(clean / "data" / "textures.pak", "x")
+            write(clean / "BE" / "readme.txt", "x")
+            write(clean / "pb" / "config.cfg", "x")
+            self.assertEqual(library.detect_anti_cheats(clean), [])
+
+            multi = base / "multi"
+            (multi / "BattlEye").mkdir(parents=True)
+            (multi / "EasyAntiCheat").mkdir(parents=True)
+            self.assertEqual(library.detect_anti_cheats(multi), ["Easy Anti-Cheat", "BattlEye"])
+
+            shallow = base / "depth_ok"
+            (shallow / "a" / "b" / "c" / "BattlEye").mkdir(parents=True)
+            self.assertEqual(library.detect_anti_cheats(shallow), ["BattlEye"])
+            too_deep = base / "depth_deep"
+            (too_deep / "a" / "b" / "c" / "d" / "BattlEye").mkdir(parents=True)
+            self.assertEqual(library.detect_anti_cheats(too_deep), [])
+
+            outside = base / "outside"
+            (outside / "EasyAntiCheat").mkdir(parents=True)
+            write(outside / "Game.exe", "x")
+            self.assertEqual(library.detect_anti_cheats(clean, outside / "Game.exe"), ["Easy Anti-Cheat"])
+
+            linked = base / "linked"
+            linked.mkdir()
+            (linked / "sub").symlink_to(outside)
+            self.assertEqual(library.detect_anti_cheats(linked), [])
+
+            self.assertEqual(library.detect_anti_cheats(base / "does-not-exist"), [])
+
+            # enrich() populates antiCheat on library entries
+            make_pe(multi / "Game.exe", 64)
+            entry = library.enrich({"id": "manual:ac", "source": "manual", "name": "AC Game", "installDir": str(multi), "art": {}})
+            self.assertEqual(entry["antiCheat"], ["Easy Anti-Cheat", "BattlEye"])
 
 
 def main() -> int:
