@@ -43,7 +43,7 @@ for n in ('ProfilesExpandButton', 'ProfilesSummary', 'ProfilesChevron'):
     if n in cur:
         errors.append('OBSOLETE OptiScaler collapse control: %s' % n)
 baseline_renames = {'OpenRrAuthorButton': 'OpenRrAsiButton'}
-baseline_removed = {'StyleOutButton'}
+baseline_removed = {'StyleOutButton', 'UnlockerImportButton'}
 for n, tags in base.items():
     if n in base_tpl or n in baseline_removed:
         continue
