@@ -14,8 +14,8 @@
 
 基于上游 `v2.4.0` 分支（`origin/v2.0` @ `1371baad`；早期基线 `d28a2f48`）：
 
-1. **OpenSR 集成（上游 [TheAutomatic / OpenSR-ACO](https://github.com/TheAutomatic/OpenSR-ACO) v0.1.6-preview2，schema 2）**
-   - 随包附带上游 OpenSR-ACO `v0.1.6-preview2` 的 `opensr-amd.asi` + `opensr-amd/`（RDNA4 `shaders/`、RDNA3/RDNA3.5 `shaders-gfx11/`、语言包与许可，仅 x86_64）；安装时由启动器部署到 `OptiScaler/plugins/opensr-amd.asi` 与游戏根目录 `opensr-amd/`。Linux 打包与启动器跳过仅 Windows RDNA4 使用的离线 ACO 缓存 `opensr-amd/aco/`。
+1. **OpenSR 集成（上游 [TheAutomatic / OpenSR-ACO](https://github.com/TheAutomatic/OpenSR-ACO) v0.1.6-preview2 + 本分支 Linux 补丁 `linux1`，schema 2）**
+   - 随包附带 OpenSR-ACO `v0.1.6-preview2` 的 `opensr-amd/`（RDNA4 `shaders/`、RDNA3/RDNA3.5 `shaders-gfx11/`、语言包与许可，仅 x86_64）与**本分支重新构建的 `opensr-amd.asi`（`OpenSR-v0.1.6-preview2-linux1-OptiScaler.zip`）**：移植回 0.1.5m2 分支的 RDNA3/Proton GPU 家族探测回退——上游 0.1.6 `api_check` 只在 ELF 为空且 Vulkan `deviceName` 含 `RADV` 时才用设备特性判定，但 Proton 下 `deviceName` 为 `AMD Radeon RX 7600 XT`（不含 RADV）且 `EF_AMDGPU_MACH` 为 0（`gfx mach 0x0`），会拒绝 RDNA3；补丁在无可用 mach 时按 FP8/FP16 cooperative matrix 特性判定 RDNA4/RDNA3/RDNA2（与 Vulkan executor 的 `vk_family()` 一致）。安装时由启动器部署到 `OptiScaler/plugins/opensr-amd.asi` 与游戏根目录 `opensr-amd/`。Linux 打包与启动器跳过仅 Windows RDNA4 使用的离线 ACO 缓存 `opensr-amd/aco/`。
    - OptiScaler 默认超分仍为 AMD FSR 4.1.2（`Dx12Upscaler=ffx`）；游戏内 Insert → Upscaler 选 `OpenSR`，在 `PLUGINS → OpenSR` 标签页选择 Preset K / L / M 与选项；RDNA3/RDNA3.5 自动走 `shaders-gfx11/`（非 ACO）。
    - 本分支此前在 `opensr-linux/` 维护的 K/L/M 独立提供者与身份回退修改已不再需要（上游 OpenSR-ACO 插件页自带 Preset K/L/M，运行时含 GPU 伪装下的 Wine/Proton 回退）；`opensr-linux/` 仅保留作历史参考，不参与打包。
    - 运行时 OpenSR 会读取游戏目录或 `opensr-amd/` 内的 `nvngx_dlss.dll`（Preset K/L/M 需 310.5.3+）；包内**不包含** NVIDIA 文件，需用户自行提供。此前测试版的 HelixSR 自定义提供者残留会在安装时清理。

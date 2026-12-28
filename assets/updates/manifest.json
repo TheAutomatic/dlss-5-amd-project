@@ -80,10 +80,10 @@
   "opensr": {
     "version": "0.1.6-preview2",
     "layoutSchema": 2,
-    "updated": "2026-12-27",
-    "url": "https://github.com/TheAutomatic/OpenSR-ACO/releases/download/v0.1.6-preview2/OpenSR-v0.1.6-preview2-OptiScaler.zip",
-    "sha256": "69a8a4704b392c2b36c481b3624f6de5b912c6074eaea59ac9b2ad25f8567a36",
-    "releaseUrl": "https://github.com/TheAutomatic/OpenSR-ACO/releases/tag/v0.1.6-preview2",
+    "updated": "2026-12-28",
+    "url": "https://github.com/mochuan-dev/dlss-5-amd-project/releases/download/v2.4.0-rdna3-test/OpenSR-v0.1.6-preview2-linux1-OptiScaler.zip",
+    "sha256": "220ac5d8d695c35324239c521eda61d9fb2fb02c91d3a524c1ce833a9b2d2d5b",
+    "releaseUrl": "https://github.com/mochuan-dev/dlss-5-amd-project/releases/tag/v2.4.0-rdna3-test",
     "minLauncherVersion": "2.4.0"
   },
   "cameraFilters": {

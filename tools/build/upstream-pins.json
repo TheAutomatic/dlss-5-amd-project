@@ -53,9 +53,9 @@
   },
   "opensr": {
     "version": "0.1.6-preview2",
-    "archiveName": "OpenSR-v0.1.6-preview2-OptiScaler.zip",
-    "archiveUrl": "https://github.com/TheAutomatic/OpenSR-ACO/releases/download/v0.1.6-preview2/OpenSR-v0.1.6-preview2-OptiScaler.zip",
-    "archiveSha256": "69a8a4704b392c2b36c481b3624f6de5b912c6074eaea59ac9b2ad25f8567a36"
+    "archiveName": "OpenSR-v0.1.6-preview2-linux1-OptiScaler.zip",
+    "archiveUrl": "https://github.com/mochuan-dev/dlss-5-amd-project/releases/download/v2.4.0-rdna3-test/OpenSR-v0.1.6-preview2-linux1-OptiScaler.zip",
+    "archiveSha256": "220ac5d8d695c35324239c521eda61d9fb2fb02c91d3a524c1ce833a9b2d2d5b"
   },
   "cameraFilters": {
     "version": "5.1.0",
