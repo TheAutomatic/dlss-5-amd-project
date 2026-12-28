@@ -69,9 +69,8 @@ namespace OptScalerNR.Launcher
         static string _mode = "auto";
         public static bool IsDark { get; private set; }
         public static bool MicaActive { get; private set; }
-        // In dark mode keep the solid canvas and sidebar when the window gains focus.
-        // A transparent Mica frame can expose the Windows accent behind the custom title bar.
-        public static bool AllowsMica { get { return !IsDark && _mode != "classic" && _mode != "midnight"; } }
+        // Explicit themes keep their palette when the window gains or loses focus.
+        public static bool AllowsMica { get { return _mode == "auto"; } }
         // Raised after every palette change (explicit switch, system auto change, Mica toggle).
         public static event EventHandler Changed;
         static LauncherTheme()
