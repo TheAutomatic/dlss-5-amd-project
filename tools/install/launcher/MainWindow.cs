@@ -484,34 +484,38 @@ namespace OptScalerNR.Launcher
             var previousSelectionMode = _selectingProxy;
             _selectingProxy = true;
             try {
-            if (string.IsNullOrEmpty(dllName))
-            {
-                if (_proxyPills != null)
+                if (string.IsNullOrEmpty(dllName))
                 {
-                    foreach (var p in _proxyPills.Values) p.IsChecked = false;
-                }
-                if (_proxyCombo != null) _proxyCombo.SelectedIndex = 0;
-                return;
-            }
-
-            if (_proxyPills != null && _proxyPills.ContainsKey(dllName))
-            {
-                _proxyPills[dllName].IsChecked = true;
-            }
-
-            if (_proxyCombo != null)
-            {
-                for (int i = 0; i < _proxyCombo.Items.Count; i++)
-                {
-                    if (string.Equals(Convert.ToString(_proxyCombo.Items[i]), dllName, StringComparison.OrdinalIgnoreCase))
+                    if (_proxyPills != null)
                     {
-                        _proxyCombo.SelectedIndex = i;
-                        break;
+                        foreach (var p in _proxyPills.Values) p.IsChecked = false;
+                    }
+                    if (_proxyCombo != null) _proxyCombo.SelectedIndex = 0;
+                }
+                else
+                {
+                    if (_proxyPills != null && _proxyPills.ContainsKey(dllName))
+                    {
+                        _proxyPills[dllName].IsChecked = true;
+                    }
+
+                    if (_proxyCombo != null)
+                    {
+                        for (int i = 0; i < _proxyCombo.Items.Count; i++)
+                        {
+                            if (string.Equals(Convert.ToString(_proxyCombo.Items[i]), dllName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                _proxyCombo.SelectedIndex = i;
+                                break;
+                            }
+                        }
                     }
                 }
+            } finally {
+                _selectingProxy = previousSelectionMode;
+                RefreshProxySummary();
+                UpdatePrimaryButtonState();
             }
-            UpdatePrimaryButtonState();
-            } finally { _selectingProxy = previousSelectionMode; RefreshProxySummary(); }
         }
 
         string CurrentSelectedProxy
@@ -954,6 +958,7 @@ namespace OptScalerNR.Launcher
             RefreshBackendHints();
             RefreshModelImportBar();
             if (!failed) UpdateProxyRecommendation();
+            else { _lastProxyResolution = null; RefreshProxySummary(); }
         }
 
         string BackendHintText(BackendInfo backend)
@@ -2014,6 +2019,18 @@ namespace OptScalerNR.Launcher
                         ? L("已安装的 RedOtter 与当前选择的安装包不同（文件哈希不同），不一定是旧版本。按当前选项更新，无需先卸载；取消勾选“覆盖现有 INI”可保留现有配置。", "The installed RedOtter differs from the package you selected (different file hashes); it is not necessarily older. Update with your current options without uninstalling first. Uncheck Replace INI to keep your current configuration.")
                         : L("重新安装并应用当前模式、模型和配置选项。取消勾选“覆盖现有 INI”可保留现有配置。", "Reinstall and apply your current mode, model and configuration options. Uncheck Replace INI to keep your current configuration.");
                 }
+            }
+            if (_selectedGame != null && _selectedGame.HasExecutable &&
+                IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected() &&
+                string.IsNullOrEmpty(CurrentSelectedProxy))
+            {
+                var res = _lastProxyResolution;
+                if (res != null && res.BlockReason == ProxyBlockReason.MultipleOwnedProxies)
+                    _primaryButton.ToolTip = L("目录中存在多个本项目代理，请先点击下方提示前往选择要保留的代理 DLL。", "Multiple project proxies exist in this folder. Click the hint below to choose which proxy DLL to keep.");
+                else if (res != null && res.BlockReason == ProxyBlockReason.ForeignDxgiConflict)
+                    _primaryButton.ToolTip = L("目录中已存在非本项目的 dxgi.dll 冲突，请先点击下方提示前往选择代理 DLL。", "A foreign dxgi.dll conflict exists in this folder. Click the hint below to choose a proxy DLL first.");
+                else
+                    _primaryButton.ToolTip = L("请先点击下方提示前往选择一个拦截代理 DLL。", "Click the hint below to choose a proxy DLL first.");
             }
         }
 

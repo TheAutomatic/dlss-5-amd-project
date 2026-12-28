@@ -197,6 +197,32 @@ namespace OptScalerNR.Launcher
             catch { return false; }
         }
 
+        public static string[] GetOwnedOptiScalerProxies(string gameDir)
+        {
+            if (string.IsNullOrEmpty(gameDir)) return new string[0];
+            var owned = new List<string>();
+            try
+            {
+                foreach (var c in CandidateDlls)
+                {
+                    if (IsOptiScalerDll(Path.Combine(gameDir, c))) owned.Add(c);
+                }
+            }
+            catch { }
+            return owned.ToArray();
+        }
+
+        public static bool HasForeignProxyFile(string gameDir, string dllName)
+        {
+            if (string.IsNullOrEmpty(gameDir) || string.IsNullOrEmpty(dllName)) return false;
+            try
+            {
+                var p = Path.Combine(gameDir, dllName);
+                return File.Exists(p) && !IsOptiScalerDll(p);
+            }
+            catch { return false; }
+        }
+
         public static string QuickRecommend(string exePath)
         {
             if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath)) return null;
@@ -205,11 +231,9 @@ namespace OptScalerNR.Launcher
                 var dir = Path.GetDirectoryName(exePath);
                 if (!string.IsNullOrEmpty(dir))
                 {
-                    foreach (var c in CandidateDlls)
-                    {
-                        var p = Path.Combine(dir, c);
-                        if (IsOptiScalerDll(p)) return c;
-                    }
+                    var owned = GetOwnedOptiScalerProxies(dir);
+                    if (owned.Length == 1) return owned[0];
+                    if (owned.Length > 1) return null;
                 }
 
                 HashSet<string> imports = null;

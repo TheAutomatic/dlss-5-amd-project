@@ -655,7 +655,10 @@
                     <TextBlock x:Name="HeroMeta" Foreground="{DynamicResource ThemeHeroMuted}" FontSize="12" TextWrapping="Wrap" MaxHeight="36" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="HeroPath" Foreground="{DynamicResource ThemeHeroMuted}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,6,0,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                   </StackPanel>
-                  <Button x:Name="PrimaryButton" Grid.Column="1" Style="{DynamicResource PrimaryButton}" Height="40" MinWidth="196" MaxWidth="300" VerticalAlignment="Center" Padding="20,0" IsEnabled="False"/>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <Button x:Name="PrimaryButton" Style="{DynamicResource PrimaryButton}" Height="40" MinWidth="196" MaxWidth="300" HorizontalAlignment="Stretch" Padding="20,0" IsEnabled="False" ToolTipService.ShowOnDisabled="True"/>
+                    <Button x:Name="HeroProxyHintButton" Style="{DynamicResource HeroProxyHint}" Margin="0,8,0,0" HorizontalAlignment="Right" Visibility="Collapsed"/>
+                  </StackPanel>
                   <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,0" LastChildFill="False">
                     <Button x:Name="LaunchGameButton" Style="{DynamicResource HeroButton}" Height="30" Padding="10,0,12,0" IsEnabled="False"
                             local:DialogTheme.Icon="M 5 3.25 L 12.5 8 L 5 12.75 Z"/>

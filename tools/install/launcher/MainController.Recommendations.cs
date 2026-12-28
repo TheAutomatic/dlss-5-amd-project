@@ -170,6 +170,121 @@ namespace OptScalerNR.Launcher
                 return "full";
             return "auto";
         }
+        internal enum ProxyResolutionKind
+        {
+            None,
+            WikiMatch,
+            ManualOverride,
+            Manual,
+            LocalDetected,
+            DefaultFallback,
+            ConflictBlocked
+        }
+        internal enum ProxyBlockReason
+        {
+            None,
+            MultipleOwnedProxies,
+            ForeignDxgiConflict,
+            Unselected
+        }
+        internal sealed class ProxyResolution
+        {
+            public string SelectedProxy;
+            public ProxyResolutionKind Kind;
+            public ProxyBlockReason BlockReason;
+            public string RecommendedProxy;
+            public bool IsOverrideProfile;
+            public bool IsManual;
+            public string[] OwnedProxies;
+        }
+        ProxyResolution _lastProxyResolution;
+        internal static ProxyResolution ResolveOptiScalerProxy(
+            string manualProxy,
+            string profilePreferred,
+            bool profileIsOverride,
+            string detectedCandidate,
+            string[] ownedOptiProxies,
+            bool hasForeignDxgiConflict)
+        {
+            bool hasManual = ProxyRecommendations.Supports(manualProxy);
+            bool hasProfile = ProxyRecommendations.Supports(profilePreferred);
+            bool hasDetected = ProxyRecommendations.Supports(detectedCandidate);
+            var owned = ownedOptiProxies ?? new string[0];
+            var res = new ProxyResolution
+            {
+                RecommendedProxy = hasProfile ? profilePreferred : null,
+                IsOverrideProfile = hasProfile && profileIsOverride,
+                OwnedProxies = owned
+            };
+            if (hasManual)
+            {
+                res.SelectedProxy = manualProxy;
+                res.IsManual = true;
+                if (hasProfile && string.Equals(manualProxy, profilePreferred, StringComparison.OrdinalIgnoreCase))
+                    res.Kind = ProxyResolutionKind.WikiMatch;
+                else if (hasProfile)
+                    res.Kind = ProxyResolutionKind.ManualOverride;
+                else
+                    res.Kind = ProxyResolutionKind.Manual;
+                return res;
+            }
+            if (owned.Length > 1)
+            {
+                res.SelectedProxy = "";
+                res.Kind = ProxyResolutionKind.ConflictBlocked;
+                res.BlockReason = ProxyBlockReason.MultipleOwnedProxies;
+                return res;
+            }
+            if (hasProfile)
+            {
+                res.SelectedProxy = profilePreferred;
+                res.Kind = ProxyResolutionKind.WikiMatch;
+                return res;
+            }
+            if (hasDetected)
+            {
+                res.SelectedProxy = detectedCandidate;
+                res.Kind = ProxyResolutionKind.LocalDetected;
+                return res;
+            }
+            if (hasForeignDxgiConflict)
+            {
+                res.SelectedProxy = "";
+                res.Kind = ProxyResolutionKind.ConflictBlocked;
+                res.BlockReason = ProxyBlockReason.ForeignDxgiConflict;
+                return res;
+            }
+            res.SelectedProxy = "dxgi.dll";
+            res.Kind = ProxyResolutionKind.DefaultFallback;
+            return res;
+        }
+        bool HasForeignDxgiConflictForSelectedGame()
+        {
+            if (_selectedGame == null || !_selectedGame.HasExecutable) return false;
+            var installedMode = CurrentInstalledModeForSelectedGame();
+            if (!string.IsNullOrEmpty(installedMode) &&
+                (string.Equals(installedMode, "standalone", StringComparison.OrdinalIgnoreCase) ||
+                 installedMode.StartsWith("reshade", StringComparison.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
+            if (_lastInspectResult != null && _lastInspectResult.Conflicts != null)
+            {
+                foreach (var c in _lastInspectResult.Conflicts)
+                {
+                    if (c != null && string.Equals(c.Name, "dxgi.dll", StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            try
+            {
+                var dir = Path.GetDirectoryName(_selectedGame.Exe);
+                if (!string.IsNullOrEmpty(dir) && PeProbe.HasForeignProxyFile(dir, "dxgi.dll"))
+                    return true;
+            }
+            catch { }
+            return false;
+        }
         void RememberProxyChoice()
         {
             if(_selectingProxy||_loadingSettings||_applyingLanguage||_selectedGame==null||string.IsNullOrEmpty(_selectedGame.Id))return;
@@ -200,6 +315,7 @@ namespace OptScalerNR.Launcher
             wikiLink.Inlines.Clear();
             wikiLink.Inlines.Add(L("查看详情", "View details"));
             if(!IsOptiScalerSelectedMode()){
+                _lastProxyResolution=null;
                 _selectingOptiPatcher=true;_selectingOpenRr=true;_selectingOpenRrSpoof=true;_selectingOpenSr=true;_selectingCameraFilters=true;
                 try{
                     if(_optiPatcherToggle!=null)_optiPatcherToggle.IsChecked=false;
@@ -212,6 +328,7 @@ namespace OptScalerNR.Launcher
                 RefreshOpenRrCard();
                 RefreshOpenSrCard();
                 RefreshCameraFiltersCard();
+                RefreshProxySummary();
                 return;
             }
             bool optiSupported=IsOptiPatcherSupported(_selectedGame,profile);
@@ -285,26 +402,57 @@ namespace OptScalerNR.Launcher
             RefreshOpenRrCard();
             RefreshOpenSrCard();
             RefreshCameraFiltersCard();
-            if(isRtxMc)return;
-            if(_selectedGame==null){AppendMochizukiNote();return;}
+            if(isRtxMc){_lastProxyResolution=null;RefreshProxySummary();return;}
+            if(_selectedGame==null||!_selectedGame.HasExecutable){_lastProxyResolution=null;SelectProxy("");AppendMochizukiNote();return;}
             string manual;
             var hasManual=_proxyChoices.TryGetValue(_selectedGame.Id,out manual)&&ProxyRecommendations.Supports(manual);
             var guess=_lastInspectResult!=null?_lastInspectResult.Recommend:quickCandidate;
-            var proxy=hasManual?manual:profile!=null?profile.Preferred:guess;
-            SelectProxy(proxy);
-            RefreshProxySummary();
+            string gameDir=null;
+            try{gameDir=Path.GetDirectoryName(_selectedGame.Exe);}catch{}
+            var ownedProxies=PeProbe.GetOwnedOptiScalerProxies(gameDir);
+            var hasForeignDxgi=HasForeignDxgiConflictForSelectedGame();
+            var resolution=ResolveOptiScalerProxy(
+                hasManual?manual:null,
+                profile!=null?profile.Preferred:null,
+                profile!=null&&profile.IsOverride,
+                guess,
+                ownedProxies,
+                hasForeignDxgi);
+            _lastProxyResolution=resolution;
+            SelectProxy(resolution.SelectedProxy);
             if(_injectRecommendation!=null){
-                if(profile!=null)_injectRecommendation.Text=(profile.IsOverride
-                    ? L("启动器推荐 · ","Launcher recommended · ")
-                    : L("Wiki：可用 · 推荐 ","Wiki: available · Recommended "))+profile.Preferred;
-                else if(hasManual)_injectRecommendation.Text=L("手动代理：","Manual proxy: ")+manual;
-                else if(!string.IsNullOrEmpty(guess))_injectRecommendation.Text=L("本地候选：","Local candidate: ")+guess;
-                else _injectRecommendation.Text=L("无推荐，请选择代理", "No recommendation. Choose a proxy.");
+                if(resolution.Kind==ProxyResolutionKind.WikiMatch){
+                    var prefix=resolution.IsOverrideProfile
+                        ? L("启动器推荐 · ","Launcher recommended · ")
+                        : L("Wiki：可用 · 推荐 ","Wiki: available · Recommended ");
+                    _injectRecommendation.Text=hasManual
+                        ? prefix+resolution.SelectedProxy+L("（已手动确认，与推荐一致）"," (manually confirmed, matches recommendation)")
+                        : prefix+resolution.SelectedProxy;
+                }else if(resolution.Kind==ProxyResolutionKind.ManualOverride){
+                    _injectRecommendation.Text=L("手动代理：","Manual proxy: ")+resolution.SelectedProxy
+                        +L("（当前推荐："," (recommended: ")+resolution.RecommendedProxy+L("）",")");
+                }else if(resolution.Kind==ProxyResolutionKind.Manual){
+                    _injectRecommendation.Text=L("手动代理：","Manual proxy: ")+resolution.SelectedProxy;
+                }else if(resolution.Kind==ProxyResolutionKind.LocalDetected){
+                    _injectRecommendation.Text=L("本地候选：","Local candidate: ")+resolution.SelectedProxy;
+                }else if(resolution.Kind==ProxyResolutionKind.DefaultFallback){
+                    _injectRecommendation.Text=L("未识别到 PE 导入候选，已默认预选 dxgi.dll；如未生效请改选其他代理。","No PE import candidate detected; defaulted to dxgi.dll. Try another proxy if it does not load.");
+                }else if(resolution.BlockReason==ProxyBlockReason.MultipleOwnedProxies){
+                    _injectRecommendation.Text=L("目录中存在多个本项目代理（"+string.Join(", ",resolution.OwnedProxies??new string[0])+"），请手动选择要保留的代理。","Multiple project proxies found ("+string.Join(", ",resolution.OwnedProxies??new string[0])+"). Choose which proxy to keep.");
+                }else if(resolution.BlockReason==ProxyBlockReason.ForeignDxgiConflict){
+                    _injectRecommendation.Text=L("目录中已存在非本项目的 dxgi.dll（可能为其他 Mod），未自动预选；请选择其他代理或手动指定。","A foreign dxgi.dll already exists in this folder (possibly another mod), so dxgi.dll was not auto-selected. Choose another proxy or pick manually.");
+                }else{
+                    _injectRecommendation.Text=L("无推荐，请选择代理", "No recommendation. Choose a proxy.");
+                }
                 _injectRecommendation.ToolTip = profile == null ? L("本地检测尚未验证注入兼容性。", "Local detection does not verify injection compatibility.")
                     : (_language=="zh"?profile.NotesZh:profile.NotesEn) + "\n" + string.Join(", ", profile.Alternatives) + "\n" + profile.Source;
                 AppendMochizukiNote();
             }
-            if(_injectIcon!=null){_injectIcon.Text=hasManual||profile!=null?"✓":"ℹ";_injectIcon.Foreground=hasManual||profile!=null?ReadyBrush:WarningBrush;}
+            if(_injectIcon!=null){
+                bool confirmed=resolution.Kind==ProxyResolutionKind.WikiMatch||resolution.Kind==ProxyResolutionKind.Manual||resolution.Kind==ProxyResolutionKind.ManualOverride;
+                _injectIcon.Text=confirmed?"✓":"ℹ";
+                _injectIcon.Foreground=confirmed?ReadyBrush:WarningBrush;
+            }
         }
         // Idempotent: every refresh of the recommendation text re-appends the coexistence note when
         // the last inspection found a Mochizuki installation, so no caller order can drop it.

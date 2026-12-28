@@ -454,6 +454,33 @@ try {
     Assert ($unhide.Invoke($ctrl, @('xbox:winapps')) -and -not $hidden.ContainsKey('xbox:winapps')) 'UnhideGame could not clear WindowsApps block'
     Write-Host 'PASS direct XboxGames, WindowsApps worker/cache rejection, indexed merge and selection'
 
+    # Verify OptiScaler proxy fallback, conflict blocking, Wiki match, and manual override classification.
+    $resolveProxy = $type.GetMethod('ResolveOptiScalerProxy', $static)
+    Assert ($null -ne $resolveProxy) 'ResolveOptiScalerProxy method missing'
+    $rFallback = $resolveProxy.Invoke($null, @($null, $null, $false, $null, [string[]]@(), $false))
+    Assert ($rFallback.SelectedProxy -ceq 'dxgi.dll' -and $rFallback.Kind.ToString() -eq 'DefaultFallback') "Expected DefaultFallback dxgi.dll: $($rFallback.SelectedProxy) / $($rFallback.Kind)"
+    $rForeign = $resolveProxy.Invoke($null, @($null, $null, $false, $null, [string[]]@(), $true))
+    Assert ($rForeign.SelectedProxy -ceq '' -and $rForeign.Kind.ToString() -eq 'ConflictBlocked' -and $rForeign.BlockReason.ToString() -eq 'ForeignDxgiConflict') 'Foreign dxgi.dll should block default fallback'
+    $rMulti = $resolveProxy.Invoke($null, @($null, 'dxgi.dll', $false, 'dxgi.dll', [string[]]@('dxgi.dll', 'winmm.dll'), $false))
+    Assert ($rMulti.SelectedProxy -ceq '' -and $rMulti.Kind.ToString() -eq 'ConflictBlocked' -and $rMulti.BlockReason.ToString() -eq 'MultipleOwnedProxies') 'Multiple owned proxies should block auto selection'
+    $rMultiManual = $resolveProxy.Invoke($null, @('winmm.dll', $null, $false, $null, [string[]]@('dxgi.dll', 'winmm.dll'), $true))
+    Assert ($rMultiManual.SelectedProxy -ceq 'winmm.dll' -and $rMultiManual.Kind.ToString() -eq 'Manual' -and $rMultiManual.IsManual) 'Manual choice must resolve multi-proxy/conflict block'
+    $rWiki = $resolveProxy.Invoke($null, @($null, 'winmm.dll', $false, 'dxgi.dll', [string[]]@(), $true))
+    Assert ($rWiki.SelectedProxy -ceq 'winmm.dll' -and $rWiki.Kind.ToString() -eq 'WikiMatch' -and -not $rWiki.IsManual) 'Wiki recommendation should classify as WikiMatch'
+    $rManualSame = $resolveProxy.Invoke($null, @('winmm.dll', 'winmm.dll', $true, $null, [string[]]@(), $false))
+    Assert ($rManualSame.SelectedProxy -ceq 'winmm.dll' -and $rManualSame.Kind.ToString() -eq 'WikiMatch' -and $rManualSame.IsManual -and $rManualSame.IsOverrideProfile) 'Manual selection matching recommendation should classify as WikiMatch'
+    $rManualDiff = $resolveProxy.Invoke($null, @('version.dll', 'dxgi.dll', $false, $null, [string[]]@(), $false))
+    Assert ($rManualDiff.SelectedProxy -ceq 'version.dll' -and $rManualDiff.Kind.ToString() -eq 'ManualOverride' -and $rManualDiff.RecommendedProxy -ceq 'dxgi.dll') 'Manual selection differing from Wiki should classify as ManualOverride'
+    $rDetected = $resolveProxy.Invoke($null, @($null, $null, $false, 'd3d12.dll', [string[]]@(), $true))
+    Assert ($rDetected.SelectedProxy -ceq 'd3d12.dll' -and $rDetected.Kind.ToString() -eq 'LocalDetected') 'Local import candidate should classify as LocalDetected'
+    $peProbeType = $asm.GetType('OptScalerNR.Launcher.PeProbe', $true)
+    $foreignDir = Join-Path $work 'proxy-conflict-dir'
+    Put (Join-Path $foreignDir 'dxgi.dll') 'foreign-reshade-dll'
+    Assert ($peProbeType::HasForeignProxyFile($foreignDir, 'dxgi.dll')) 'HasForeignProxyFile did not detect non-OptiScaler dxgi.dll'
+    Assert (-not $peProbeType::HasForeignProxyFile($foreignDir, 'winmm.dll')) 'HasForeignProxyFile false-positived on missing winmm.dll'
+    Assert (@($peProbeType::GetOwnedOptiScalerProxies($foreignDir)).Count -eq 0) 'GetOwnedOptiScalerProxies misclassified foreign dxgi.dll'
+    Write-Host 'PASS OptiScaler proxy resolution fallback, conflict blocking, Wiki match and manual override.'
+
     $exe = Join-Path $games[0].Root 'bin\星.exe'
     Put $exe 'game'
     $g = Game 'logs' $exe $games[0].Root
