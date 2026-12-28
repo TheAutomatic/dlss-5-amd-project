@@ -601,6 +601,10 @@ Get-ChildItem -LiteralPath (Join-Path $openSrPayload 'Licenses') -File | Copy-It
 
 # 7d. Stage ASI 4: CameraFilters.asi + licenses
 Copy-Item -LiteralPath $cameraFiltersAsiSrc -Destination (Join-Path $optiPluginDst 'CameraFilters.asi') -Force
+$cfData = Join-Path (Split-Path -Parent $cameraFiltersAsiSrc) 'CameraFilters'
+if (Test-Path -LiteralPath $cfData -PathType Container) {
+    Copy-Item -LiteralPath $cfData -Destination $optiPluginDst -Recurse -Force
+}
 Get-ChildItem -LiteralPath (Join-Path $cameraFiltersPayload 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
 
 # 7e. Stage optional AmdSpoofing.asi (explicitly excluded from default auto-copy in Setup.ps1 / install.sh)

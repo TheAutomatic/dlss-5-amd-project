@@ -1116,6 +1116,13 @@ function Stage-CameraFiltersPayload([string]$DestDir, [bool]$CustomMode) {
                 if (Test-ForbiddenPayloadRel $rel) {
                     throw "Refusing forbidden entry in CameraFilters archive: $rel"
                 }
+                # Keep the v5 sidecar tree alongside the normalized ASI, including its own licenses.
+                if ($rel -match '^(?:OptiScaler/plugins/|plugins/)?(CameraFilters/.+)$') {
+                    $sidecar = $Matches[1]
+                    if ($sidecar -match '[:]|(?:^|/)[. ]+(?:/|$)') { throw "Invalid CameraFilters path: $rel" }
+                    Write-ZipEntryToFile -Entry $entry -DestPath (Join-RelPath $stageTmp "OptiScaler/plugins/$sidecar")
+                    if ($sidecar -notmatch '^CameraFilters/(LICENSE|THIRD_PARTY_NOTICES\.md|CREDITS\.md)$') { continue }
+                }
                 $leaf = [IO.Path]::GetFileName($rel)
                 if ($leaf -ieq 'CameraFilters.asi') {
                     Write-ZipEntryToFile -Entry $entry -DestPath (Join-RelPath $stageTmp 'OptiScaler/plugins/CameraFilters.asi')
@@ -1136,7 +1143,7 @@ function Stage-CameraFiltersPayload([string]$DestDir, [bool]$CustomMode) {
         }
         if (-not $CustomMode) {
             $wantCfStamp = @{
-                schema        = 1
+                schema        = 2
                 archiveSha256 = $pins.cameraFilters.archiveSha256.ToLowerInvariant()
             }
             [IO.File]::WriteAllText((Join-Path $stageTmp '.stamp.json'), (($wantCfStamp | ConvertTo-Json -Depth 4) + "`n"), [Text.UTF8Encoding]::new($false))
@@ -1154,7 +1161,7 @@ if ($isCustomCameraFilters) {
     Write-Host "Staged custom CameraFilters payload -> $cameraFiltersDir" -ForegroundColor Green
 } else {
     $wantCfStamp = @{
-        schema        = 1
+        schema        = 2
         archiveSha256 = $pins.cameraFilters.archiveSha256.ToLowerInvariant()
     }
     $cfCachedOk = $false

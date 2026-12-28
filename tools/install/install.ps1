@@ -4283,6 +4283,39 @@ if ($wantOpenSr) {
     }
 }
 
+# Copy only the selected release's companion files. Never mirror/delete user settings.
+function Copy-CameraFiltersData([string]$source, [string]$target) {
+    if (-not (Test-Path -LiteralPath $source -PathType Container)) { return }
+    foreach ($dir in @($source, $target)) {
+        if ([IO.Directory]::Exists($dir) -and ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Refusing linked CameraFilters directory: $dir"
+        }
+    }
+    if ([IO.Path]::GetFullPath($source) -ieq [IO.Path]::GetFullPath($target)) { return }
+    [void][IO.Directory]::CreateDirectory($target)
+    foreach ($entry in Get-ChildItem -LiteralPath $source -Force -ErrorAction Stop) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked CameraFilters entry: $entry" }
+        $dest = Join-Path $target $entry.Name
+        if ($entry.PSIsContainer) {
+            Copy-CameraFiltersData $entry.FullName $dest
+            continue
+        }
+        if ($entry.Name -match '\.(flag|log|dat|asi|exe|dmp)$' -or
+            ($entry.Extension -eq '.ini' -and $entry.Name -notin @('catalog.ini','native50.ini'))) { continue }
+        if ([IO.File]::Exists($dest)) {
+            if ([IO.File]::GetAttributes($dest) -band [IO.FileAttributes]::ReparsePoint) { throw "Linked CameraFilters file: $dest" }
+            if (Test-FilesEqualFast $entry.FullName $dest) { continue }
+            # Replace the directory entry, not the contents of a potentially hard-linked runtime.
+            $temp = Join-Path $target ([IO.Path]::GetRandomFileName())
+            [IO.File]::Copy($entry.FullName, $temp)
+            try { [IO.File]::Replace($temp, $dest, [NullString]::Value) }
+            finally { if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) } }
+        } else {
+            [IO.File]::Copy($entry.FullName, $dest)
+        }
+    }
+}
+
 # CameraFilters ASI plugin (CameraFilters.asi; preserves CameraFilters.ini on toggle-off)
 if ($wantCameraFilters) {
     $camFiltersAsiSrc = $null
@@ -4315,6 +4348,23 @@ if ($wantCameraFilters) {
         }
     }
     if ($camFiltersAsiSrc -and (Test-ValidPePlugin $camFiltersAsiSrc)) {
+        $cfData = Join-Path (Split-Path -Parent $camFiltersAsiSrc) 'CameraFilters'
+        # Hot updates normalize the ASI path but retain the archive's original data layout.
+        if ($hotCameraFiltersRoot -and $camFiltersAsiSrc -eq $camFiltersAsiCands[0] -and
+            -not (Test-Path -LiteralPath $cfData -PathType Container)) {
+            foreach ($layout in @('plugins','')) {
+                $folder = if ($layout) { Join-Path $hotCameraFiltersRoot $layout } else { $hotCameraFiltersRoot }
+                $data = Join-Path $folder 'CameraFilters'
+                $original = Join-Path $folder 'CameraFilters.asi'
+                if ((Test-Path -LiteralPath $data -PathType Container) -and
+                    (Test-Path -LiteralPath $original -PathType Leaf) -and
+                    (Get-Sha256 $original) -eq (Get-Sha256 $camFiltersAsiSrc)) {
+                    $cfData = $data
+                    break
+                }
+            }
+        }
+        Copy-CameraFiltersData $cfData (Join-Path $openRrPluginDir 'CameraFilters')
         if ($camFiltersTargetRel) {
             Install-One $camFiltersAsiSrc $camFiltersTargetRel
             Write-Host "Installed CameraFilters ASI plugin ($camFiltersTargetRel)." -ForegroundColor Green
