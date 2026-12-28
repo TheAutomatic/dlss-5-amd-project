@@ -105,12 +105,12 @@
     "minLauncherVersion": "2.1.1-alpha5"
   },
   "redrt": {
-    "version": "0.2.0",
+    "version": "0.2.1",
     "layoutSchema": 1,
-    "updated": "2026-12-05",
-    "url": "https://github.com/TheAutomatic/RedRT/releases/download/v0.2.0/RedRT-v0.2.0-win64.zip",
-    "sha256": "4e17c538c3ffd3f2bd3de22699b8ed127ccdf780432351b68e2fdf74ee43f583",
-    "releaseUrl": "https://github.com/TheAutomatic/RedRT/releases/tag/v0.2.0",
+    "updated": "2026-12-28",
+    "url": "https://github.com/TheAutomatic/RedRT/releases/download/v0.2.1/RedRT-v0.2.1-win64.zip",
+    "sha256": "1bb42ddc7fb7295282f5fc3a5e3288a50ea1cfbb5cafa45ea2f0baaacccee540",
+    "releaseUrl": "https://github.com/TheAutomatic/RedRT/releases/tag/v0.2.1",
     "minLauncherVersion": "2.2.0-alpha5"
   },
   "components": {
@@ -120,6 +120,6 @@
     "cameraFilters": "5.1.0",
     "optiscaler": "v10.0.1-pre1_20261227_7e008081",
     "rtxRemixMc": "0.1.1-amd.4",
-    "redrt": "0.2.0"
+    "redrt": "0.2.1"
   }
 }
