@@ -34,15 +34,15 @@
     }
   },
   "dlssnr": {
-    "version": "0.1.2m2",
-    "archiveName": "RedOtter-dlssnr-win64-0.1.2m2.zip",
-    "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m2/RedOtter-dlssnr-win64-0.1.2m2.zip",
-    "archiveSha256": "aa105fa874044377f096001967977f78e0a113a72f4c813d979fda37e376af17",
-    "archive32Name": "DLSSNR-AMD-Vulkan-Windows-0.1.2m2-preview-i686.zip",
-    "archive32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m2/DLSSNR-AMD-Vulkan-Windows-0.1.2m2-preview-i686.zip",
-    "archive32Sha256": "b5701370fc01346943382728eae6ad7bacf1e6fcca0d8a290830cd5298fced6d",
+    "version": "0.1.2m3",
+    "archiveName": "RedOtter-dlssnr-win64-0.1.2m3.zip",
+    "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m3/RedOtter-dlssnr-win64-0.1.2m3.zip",
+    "archiveSha256": "ce4d5b10389fdf518b6e72ce860dd3ddb2e2c9830671e629ecf423b82dc01eae",
+    "archive32Name": "DLSSNR-AMD-Vulkan-Windows-0.1.2m3-preview-i686.zip",
+    "archive32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m3/DLSSNR-AMD-Vulkan-Windows-0.1.2m3-preview-i686.zip",
+    "archive32Sha256": "1a2bf361f6982b68bde0e2fa690287fe67d67317da78c6ab23fbd7f26d7d0c40",
     "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.2-alpha-hotfix.zip",
-    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m2/DLSSNR-AMD-lang-CJK-0.1.2-alpha-hotfix.zip",
+    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m3/DLSSNR-AMD-lang-CJK-0.1.2-alpha-hotfix.zip",
     "langArchiveSha256": "35f34a39611bfcc32a6cd90caf1c7545f9682889cd2b56864e7c230547661eb9"
   },
   "openrr": {
@@ -92,22 +92,22 @@
     }
   },
   "mochizukiLinux": {
-    "version": "0.1.2m2",
-    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.2m2",
+    "version": "0.1.2m3",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.2m3",
     "archives": {
       "x86_64": {
-        "archiveName": "RedOtter-dlssnr-linux64-0.1.2m2.tar.gz",
-        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m2/RedOtter-dlssnr-linux64-0.1.2m2.tar.gz",
-        "archiveSha256": "acba0a8ca52c5c940751218d5231790bc9e07e612e4251640822bddf8a3d3b13"
+        "archiveName": "RedOtter-dlssnr-linux64-0.1.2m3.tar.gz",
+        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m3/RedOtter-dlssnr-linux64-0.1.2m3.tar.gz",
+        "archiveSha256": "65b3787a42f9595addf7422c1a66236a2589ea4d3719dacfbf2265d57d874766"
       },
       "i686": {
-        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.2m2-i686.tar.gz",
-        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m2/DLSSNR-AMD-Vulkan-Linux-0.1.2m2-i686.tar.gz",
-        "archiveSha256": "9d220a1df4762a0607fbff53657cce094723ba232e698f48f2b3696233edfca5"
+        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.2m3-i686.tar.gz",
+        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m3/DLSSNR-AMD-Vulkan-Linux-0.1.2m3-i686.tar.gz",
+        "archiveSha256": "e9a064794f19324fe1f16b6c8a4ff60b7225ea09d3618d002de398e1b4e359f6"
       }
     },
     "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.2-alpha-hotfix.zip",
-    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m2/DLSSNR-AMD-lang-CJK-0.1.2-alpha-hotfix.zip",
+    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m3/DLSSNR-AMD-lang-CJK-0.1.2-alpha-hotfix.zip",
     "langArchiveSha256": "35f34a39611bfcc32a6cd90caf1c7545f9682889cd2b56864e7c230547661eb9"
   }
 }
