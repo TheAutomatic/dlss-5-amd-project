@@ -1009,6 +1009,65 @@ class CommunityPresetsSyncTests(unittest.TestCase):
         merged = scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [c_old, c_new], {}, aliases)
         self.assertEqual(len(merged["presets"]), 1)
 
+    def test_aliases_key_normalization_and_default_canonical_exe_on_generic_exe(self) -> None:
+        import io
+        from contextlib import redirect_stderr
+
+        # Keys with .exe suffix, trailing whitespace, path prefix, or case-insensitive collision are rejected
+        bad_key_docs = [
+            {"schema": 1, "aliases": {"Cyberpunk2077.exe": {"displayName": "Cyberpunk 2077"}}},
+            {"schema": 1, "aliases": {"Cyberpunk2077 ": {"displayName": "Cyberpunk 2077"}}},
+            {"schema": 1, "aliases": {"bin/Cyberpunk2077": {"displayName": "Cyberpunk 2077"}}},
+            {
+                "schema": 1,
+                "aliases": {
+                    "GameOne": {"displayName": "Game One"},
+                    "gameone": {"displayName": "Game One Alt"},
+                },
+            },
+        ]
+        for bad_doc in bad_key_docs:
+            with self.assertRaises(scp.ValidationError, msg=repr(bad_doc)):
+                scp.validate_aliases_doc(bad_doc)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "assets" / "community").mkdir(parents=True)
+            (root / "assets" / "updates").mkdir(parents=True)
+            presets_path = root / "assets" / "community" / "presets.json"
+            existing = {"schema": 1, "generated": "2026-12-28T00:00:00Z", "nextId": 2, "presets": [{"id": "1"}]}
+            presets_path.write_text(json.dumps(existing), encoding="utf-8")
+            (root / "assets" / "updates" / "manifest.json").write_text(json.dumps({"schema": 1}), encoding="utf-8")
+            for bad_doc in bad_key_docs:
+                (root / "assets" / "community" / "game-aliases.json").write_text(json.dumps(bad_doc), encoding="utf-8")
+                with redirect_stderr(io.StringIO()):
+                    rc = scp.main(["--repo-root", str(root), "--skip-inbox", "--skip-relay-probe"])
+                self.assertNotEqual(rc, 0)
+                self.assertEqual(json.loads(presets_path.read_text(encoding="utf-8")), existing)
+
+        # Rules omitting canonicalExe default to their clean alias key for BOTH exact-EXE and generic-EXE matches
+        omitted_canon_aliases = {
+            "schema": 1,
+            "aliases": {
+                "GameOne": {"displayName": "Game One", "displayNameZh": "游戏一", "displayNameEn": "Game One"},
+                "GameTwo": {"displayName": "Game Two", "displayNameZh": "游戏二", "displayNameEn": "Game Two"},
+            },
+        }
+        shared_code = make_mz5("Client-Win64-Shipping", lines=["G\tRenoDX\tNRIntensity\t0.88"])
+        c1 = scp.normalize_candidate(
+            {"game": "Client-Win64-Shipping", "gameName": "Game One", "code": shared_code, "createdAt": "2026-12-28T01:00:00Z", "relayId": "r-g1"},
+            "inbox",
+        )
+        c2 = scp.normalize_candidate(
+            {"game": "Client-Win64-Shipping", "gameName": "Game Two", "code": shared_code, "createdAt": "2026-12-28T02:00:00Z", "relayId": "r-g2"},
+            "inbox",
+        )
+        merged = scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [c1, c2], {}, omitted_canon_aliases)
+        self.assertEqual(len(merged["presets"]), 2)
+        by_relay = {p["relayId"]: p for p in merged["presets"]}
+        self.assertEqual(by_relay["r-g1"]["game"], "GameOne")
+        self.assertEqual(by_relay["r-g2"]["game"], "GameTwo")
+
 
 if __name__ == "__main__":
     unittest.main()

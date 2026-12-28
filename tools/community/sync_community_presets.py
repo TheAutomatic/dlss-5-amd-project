@@ -613,15 +613,23 @@ def validate_aliases_doc(doc: Any) -> dict[str, Any]:
     aliases_map = doc.get("aliases")
     if not isinstance(aliases_map, dict) or len(aliases_map) == 0:
         raise ValidationError("Aliases whitelist must have a non-empty aliases map", category="invalid_aliases_whitelist")
+    seen_alias_keys: set[str] = set()
     for k, rule in aliases_map.items():
         if not isinstance(k, str):
             raise ValidationError("Aliases key must be a string", category="invalid_aliases_whitelist")
         clean_k = normalize_game_tag(k)
-        if not clean_k or k.strip().lower() in GENERIC_EXE_TAGS or clean_k.lower() in GENERIC_EXE_TAGS:
+        if not clean_k or k != clean_k or clean_k.lower() in GENERIC_EXE_TAGS:
             raise ValidationError(
                 f"Invalid or generic aliases key: {k!r}",
                 category="invalid_aliases_whitelist",
             )
+        key_lower = clean_k.lower()
+        if key_lower in seen_alias_keys:
+            raise ValidationError(
+                f"Duplicate aliases key after normalization: {k!r}",
+                category="invalid_aliases_whitelist",
+            )
+        seen_alias_keys.add(key_lower)
         _validate_alias_rule(
             rule,
             f"aliases[{k!r}]",
@@ -713,7 +721,16 @@ def apply_game_alias(record: dict[str, Any], aliases_doc: Optional[dict[str, Any
             return True
 
     aliases_map = aliases_doc.get("aliases") if isinstance(aliases_doc.get("aliases"), dict) else {}
-    lookup = {k.lower(): v for k, v in aliases_map.items() if isinstance(k, str) and isinstance(v, dict)}
+    lookup: dict[str, dict[str, Any]] = {}
+    for k, v in aliases_map.items():
+        if not isinstance(k, str) or not isinstance(v, dict):
+            continue
+        clean_k = normalize_game_tag(k)
+        if not clean_k or clean_k.lower() in GENERIC_EXE_TAGS:
+            continue
+        norm_rule = dict(v)
+        norm_rule["canonicalExe"] = normalize_game_tag(str(v.get("canonicalExe") or clean_k)) or clean_k
+        lookup[clean_k.lower()] = norm_rule
     is_generic = raw_exe.lower() in GENERIC_EXE_TAGS
 
     # 2. Exact exe alias match (never match generic engine/bridge executable names)

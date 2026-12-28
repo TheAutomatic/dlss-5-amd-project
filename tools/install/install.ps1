@@ -4516,6 +4516,40 @@ if ($wantCameraFilters) {
                 $script:installedCameraFiltersDataDir = $camFiltersDataTargetFull
             }
         }
+        if ($priorCameraFiltersDataDir -and $priorCameraFiltersDataDir.TrimEnd('\', '/') -ieq $targetDataNorm) {
+            if (-not $cfTargetIsExternal -and $priorCameraFiltersDataFiles.Count -gt 0) {
+                $newRelSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                foreach ($relItem in $script:installedCameraFiltersDataFiles) {
+                    if ($relItem) { [void]$newRelSet.Add($relItem.Replace('/', '\').TrimStart('\')) }
+                }
+                $obsoleteRel = @($priorCameraFiltersDataFiles | Where-Object { $_ -and -not $newRelSet.Contains($_.Replace('/', '\').TrimStart('\')) })
+                if ($obsoleteRel.Count -gt 0) {
+                    Remove-CameraFiltersDataOnToggleOff $camFiltersDataTargetFull $obsoleteRel
+                }
+            } elseif ($cfTargetIsExternal -and $priorCameraFiltersExtFiles.Count -gt 0) {
+                $newExtSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                foreach ($extRec in $script:installedCameraFiltersExtFiles) {
+                    $bar = $extRec.IndexOf('|')
+                    if ($bar -ge 0 -and ($bar + 1) -lt $extRec.Length) {
+                        [void]$newExtSet.Add([IO.Path]::GetFullPath($extRec.Substring($bar + 1)))
+                    }
+                }
+                foreach ($extCfPath in @($priorCameraFiltersExtFiles.Keys)) {
+                    if ($newExtSet.Contains([IO.Path]::GetFullPath($extCfPath))) { continue }
+                    if (Test-CameraFiltersUserStateFile ([IO.Path]::GetFileName($extCfPath))) { continue }
+                    if (-not (Test-Path -LiteralPath $extCfPath -PathType Leaf)) { continue }
+                    try {
+                        $safeExtCf = Assert-LmxxfUnlinkedPath $extCfPath
+                        if ((Get-Sha256 $safeExtCf).ToLowerInvariant() -eq $priorCameraFiltersExtFiles[$extCfPath]) {
+                            $fi = Get-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
+                            if ($fi -and $fi.IsReadOnly) { $fi.IsReadOnly = $false }
+                            Remove-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
+                        }
+                    } catch { }
+                }
+                Prune-EmptyDirectoriesSafe $camFiltersDataTargetFull $null
+            }
+        }
         if ($camFiltersTargetRel) {
             Install-One $camFiltersAsiSrc $camFiltersTargetRel
             Write-Host "Installed CameraFilters ASI plugin ($camFiltersTargetRel)." -ForegroundColor Green
