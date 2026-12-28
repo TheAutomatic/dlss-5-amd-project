@@ -30,6 +30,7 @@
     <Compile Include="PresetBrowserChrome.cs"/>
     <Compile Include="MainController.UnlockerPlugin.cs"/>
     <Compile Include="UnlockerPlugin.cs"/>
+    <Compile Include="MainController.CameraFilters.cs"/>
     <Compile Include="MainController.ShareCode.cs"/>
     <Compile Include="MainController.CommunityPresets.cs"/>
     <Compile Include="CommunityPresetClient.cs"/>

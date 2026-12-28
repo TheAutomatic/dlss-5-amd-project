@@ -264,6 +264,7 @@ namespace OptScalerNR.Launcher
             }
             if (_cameraFiltersToggle != null)
             {
+                InitCameraFilterTools();
                 _cameraFiltersToggle.Checked += (s, e) => { RememberCameraFiltersChoice(); RefreshCameraFiltersCard(); };
                 _cameraFiltersToggle.Unchecked += (s, e) => { RememberCameraFiltersChoice(); RefreshCameraFiltersCard(); };
             }
@@ -813,6 +814,8 @@ namespace OptScalerNR.Launcher
                 SetLabel("OpenSrExperimentalTag", "实验性", "Experimental");
                 RefreshOpenSrCard();
                 if (_openSrToggle != null) _openSrToggle.ToolTip = L("勾选时部署 opensr-amd.asi 与 opensr-amd/（RDNA 4 / RDNA 3 着色器与语言包），自动设置 Dx12Upscaler=OpenSR。运行时自动加载游戏自带或 opensr-amd/ 内的 nvngx_dlss.dll（Preset K/L/M 需 310.5.3+）。取消勾选时移除 opensr-amd.asi。", "Installs opensr-amd.asi and opensr-amd/ (RDNA 4 / RDNA 3 shaders and languages) and sets Dx12Upscaler=OpenSR. Automatically loads nvngx_dlss.dll from opensr-amd/ or the game directory at runtime (310.5.3+ for Preset K/L/M). Uncheck to remove opensr-amd.asi.");
+                SetLabel("CfFeedbackButton", "分析滤镜反馈", "Analyze filter report");
+                SetLabel("CfPresetButton", "滤镜预设分享", "Share filter presets");
                 SetLabel("CameraFiltersToggle", "CameraFilters " + CurrentBundledVersion("cameraFilters"), "CameraFilters " + CurrentBundledVersion("cameraFilters"));
                 RefreshCameraFiltersCard();
                 if (_cameraFiltersToggle != null) _cameraFiltersToggle.ToolTip = L("勾选时部署 OptiScaler\\plugins\\CameraFilters.asi（集成到 OptiScaler 菜单 Insert → PLUGINS → Camera Filters，支持调色、CAS 锐化、去色带、泛光、景深、LUT 与 HDR）并启用 LoadAsiPlugins=true。取消勾选时移除 CameraFilters.asi（保留用户 CameraFilters.ini 配置）。", "Installs OptiScaler\\plugins\\CameraFilters.asi (OptiScaler menu: Insert → PLUGINS → Camera Filters; color grading, CAS sharpen, deband, bloom, DoF, LUT & HDR) and enables LoadAsiPlugins=true. Uncheck to remove CameraFilters.asi (preserves CameraFilters.ini).");

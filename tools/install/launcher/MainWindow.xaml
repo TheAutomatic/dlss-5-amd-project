@@ -893,6 +893,10 @@
                         <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Margin="0,0,5,0" Fill="{Binding Foreground, ElementName=CameraFiltersStatusText}"/><TextBlock x:Name="CameraFiltersStatusText" FontSize="11" Foreground="{DynamicResource ThemeMuted}"/></StackPanel>
                       </Border>
                     </StackPanel>
+                    <WrapPanel Margin="52,6,0,0">
+                      <Button x:Name="CfFeedbackButton" Style="{DynamicResource GhostButton}" Height="30" FontSize="12" Margin="0,4,8,0"/>
+                      <Button x:Name="CfPresetButton" Style="{DynamicResource GhostButton}" Height="30" FontSize="12" Margin="0,4,0,0"/>
+                    </WrapPanel>
                   </StackPanel>
                 </Border>
                 <Border x:Name="BeforeInstallChecklist" Margin="0,24,0,0" Visibility="Collapsed">
