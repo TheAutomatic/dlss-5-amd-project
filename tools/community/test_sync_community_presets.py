@@ -933,6 +933,82 @@ class CommunityPresetsSyncTests(unittest.TestCase):
         merged = scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [c4, c5], {}, aliases)
         self.assertEqual(len(merged["presets"]), 1)
 
+    def test_camerafilters_ignored_local_keys_validation_and_fingerprint_parity(self) -> None:
+        # Shared fixed SHA-256 parity vector matching C# MochizukiShareCode.ContentFingerprint
+        expected_cf_sha = "f1019182dfc8de8a8c34a4fdb0a8ea4fd1fc6226444ad87273bfc4eb80841913"
+        clean_cf = make_mz6(
+            "Cyberpunk2077",
+            lines=["C\tCameraFilters\tEnable\t1", "C\tCameraFilters\tSaturation\t1.2"],
+        )
+        old_cf_with_local = make_mz6(
+            "Cyberpunk2077",
+            lines=[
+                "C\tCameraFilters\tFilterGuard\t0",
+                "C\tCameraFilters\tCompareFKey\t4",
+                "C\tCameraFilters\tSkipVulkanHooks\t1",
+                "C\tCameraFilters\tUeDump\t0",
+                "C\tCameraFilters\tEnable\t1",
+                "C\tCameraFilters\tSaturation\t1.2",
+            ],
+        )
+        # Old v2.4.0 code carrying ignored local keys alongside visual keys is still accepted
+        norm, tag = scp.validate_share_code(old_cf_with_local, "Cyberpunk2077", expected_kind="camerafilters-mz6")
+        self.assertEqual(norm, old_cf_with_local)
+        self.assertEqual(tag, "Cyberpunk2077")
+        # Both produce identical canonical SHA-256 matching C#
+        self.assertEqual(scp.preset_content_sha256(clean_cf), expected_cf_sha)
+        self.assertEqual(scp.preset_content_sha256(old_cf_with_local), expected_cf_sha)
+
+        # CF-only or combined MZ6 carrying ONLY ignored local keys (0 visual keys) must be rejected
+        only_ignored_cf = make_mz6("Cyberpunk2077", lines=["C\tCameraFilters\tFilterGuard\t0"])
+        with self.assertRaises(scp.ValidationError) as ctx1:
+            scp.validate_share_code(only_ignored_cf, "Cyberpunk2077", expected_kind="camerafilters-mz6")
+        self.assertEqual(ctx1.exception.category, "kind_mismatch")
+
+        nr_plus_only_ignored = make_mz6(
+            "Cyberpunk2077",
+            lines=["G\tRenoDX\tNRIntensity\t0.85", "C\tCameraFilters\tFilterGuard\t0"],
+        )
+        with self.assertRaises(scp.ValidationError) as ctx2:
+            scp.validate_share_code(nr_plus_only_ignored, "Cyberpunk2077", expected_kind="dlssnr-cf-mz6")
+        self.assertEqual(ctx2.exception.category, "kind_mismatch")
+
+        # Duplicate / invalid values on ignored local keys are still rejected
+        dup_ignored = make_mz6(
+            "Cyberpunk2077",
+            lines=[
+                "C\tCameraFilters\tFilterGuard\t0",
+                "C\tCameraFilters\tfilterguard\t1",
+                "C\tCameraFilters\tEnable\t1",
+            ],
+        )
+        with self.assertRaises(scp.ValidationError) as ctx3:
+            scp.validate_share_code(dup_ignored, "Cyberpunk2077", expected_kind="camerafilters-mz6")
+        self.assertEqual(ctx3.exception.category, "duplicate_key")
+
+        # Deduplication merges old code with FilterGuard and clean code without FilterGuard
+        aliases = {
+            "schema": 1,
+            "aliases": {
+                "Cyberpunk2077": {
+                    "canonicalExe": "Cyberpunk2077",
+                    "displayName": "Cyberpunk 2077",
+                    "displayNameZh": "赛博朋克 2077",
+                    "displayNameEn": "Cyberpunk 2077",
+                }
+            },
+        }
+        c_old = scp.normalize_candidate(
+            {"kind": "camerafilters-mz6", "game": "Cyberpunk2077", "code": old_cf_with_local, "createdAt": "2026-12-27T01:00:00Z", "relayId": "r-cf-old"},
+            "inbox",
+        )
+        c_new = scp.normalize_candidate(
+            {"kind": "camerafilters-mz6", "game": "Cyberpunk2077", "code": clean_cf, "createdAt": "2026-12-27T02:00:00Z", "relayId": "r-cf-new"},
+            "inbox",
+        )
+        merged = scp.merge_presets({"schema": 1, "nextId": 1, "presets": []}, [c_old, c_new], {}, aliases)
+        self.assertEqual(len(merged["presets"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

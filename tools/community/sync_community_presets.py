@@ -77,6 +77,17 @@ DISALLOWED_CF_KEYS = frozenset({
     "debugview",
     "huddebug",
 })
+IGNORED_LOCAL_CF_KEYS = frozenset({
+    "filterguard",
+    "comparefkey",
+    "skipvulkanhooks",
+    "gamehdrprobe11",
+    "gamehdrlayout11",
+    "gamehdrgraphtrace",
+    "uetracelut",
+    "ueuisurvey",
+    "uedump",
+})
 MAX_CF_ENTRIES = 512
 DEFAULT_ALLOWED_TAGS = frozenset({
     "balanced",
@@ -366,9 +377,10 @@ def validate_share_code(code: str, expected_game: str, expected_kind: str = "dls
             if key_lower in seen_cf_keys:
                 raise ValidationError(f"Duplicate CameraFilters key: {key}", category="duplicate_key")
             seen_cf_keys.add(key_lower)
-            cf_count += 1
-            if cf_count > MAX_CF_ENTRIES:
+            if len(seen_cf_keys) > MAX_CF_ENTRIES:
                 raise ValidationError("Too many CameraFilters entries", category="too_many_entries")
+            if key_lower not in IGNORED_LOCAL_CF_KEYS:
+                cf_count += 1
         else:
             raise ValidationError(f"Unknown entry kind: {row_kind}", category="invalid_share_code")
 
@@ -452,7 +464,10 @@ def preset_content_sha256(code: str) -> str:
         elif row_kind == "C":
             if cols[1].strip().lower() != "camerafilters":
                 return code_sha256(text)
-            c_rows.append((cols[2].strip().lower(), cols[3].strip().lower()))
+            key = cols[2].strip().lower()
+            if key in IGNORED_LOCAL_CF_KEYS:
+                continue
+            c_rows.append((key, cols[3].strip().lower()))
         else:
             return code_sha256(text)
 

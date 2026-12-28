@@ -349,6 +349,12 @@ namespace OptScalerNR.Launcher
             "ShaderDump", "ShaderHotReload", "PerfLog",
             "GpuTiming", "HdrHistogram", "DebugView", "HudDebug"
         };
+        static readonly HashSet<string> IgnoredLocalCameraFiltersKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "FilterGuard", "CompareFKey", "SkipVulkanHooks",
+            "GameHdrProbe11", "GameHdrLayout11", "GameHdrGraphTrace",
+            "UeTraceLut", "UeUiSurvey", "UeDump"
+        };
         static bool HasForbiddenControlChars(string value)
         {
             if (string.IsNullOrEmpty(value)) return false;
@@ -390,7 +396,7 @@ namespace OptScalerNR.Launcher
                 if (!assignment.Success) continue;
                 string key = assignment.Groups[2].Value.Trim();
                 string value = assignment.Groups[4].Value.Trim();
-                if (!CameraFiltersKeyRegex.IsMatch(key) || skip.Contains(key)) continue;
+                if (!CameraFiltersKeyRegex.IsMatch(key) || skip.Contains(key) || IgnoredLocalCameraFiltersKeys.Contains(key)) continue;
                 if (!IsSafeCameraFiltersValue(value)) continue;
                 if (!values.ContainsKey(key)) order.Add(key);
                 values[key] = new[] { key, value };
@@ -566,7 +572,8 @@ namespace OptScalerNR.Launcher
                         if (!CameraFiltersKeyRegex.IsMatch(key) || DisallowedCameraFiltersKeys.Contains(key)) throw new CodeException("unknown");
                         if (!IsSafeCameraFiltersValue(val)) throw new CodeException("value");
                         if (!seenCfKeys.Add(key)) throw new CodeException("duplicate");
-                        if (decoded.CameraFiltersEntries.Count >= MaxCameraFiltersEntries) throw new CodeException("range");
+                        if (seenCfKeys.Count > MaxCameraFiltersEntries) throw new CodeException("range");
+                        if (IgnoredLocalCameraFiltersKeys.Contains(key)) continue;
                         decoded.CameraFiltersEntries.Add(new Entry { Layer = 0, Section = "CameraFilters", Key = key, Value = val, IsCameraFilters = true });
                         continue;
                     }

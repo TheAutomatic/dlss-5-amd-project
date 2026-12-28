@@ -2991,6 +2991,68 @@ static class LauncherSmoke
             fpOptLayersSolo == expectedOptLayersSha && fpOptLayersBoth == expectedOptLayersSha,
             "ContentFingerprint matches Python parity SHA-256 vectors for MZ4 FastMethod, CC_SMALL_FP8_EXPERIMENTAL, and Network.OptimizedLayers");
 
+        // 2-tier CameraFilters ignored local keys: omitted on Encode, silently dropped on Decode, preserved on ApplyCameraFilters, parity SHA-256
+        const string expectedCfIgnoredSha = "f1019182dfc8de8a8c34a4fdb0a8ea4fd1fc6226444ad87273bfc4eb80841913";
+        var encodeCfMethod = shareCodeType.GetMethod("Encode", BindingFlags.Static | BindingFlags.Public, null,
+            new[] { typeof(byte[]), typeof(byte[]), typeof(string), typeof(string) }, null);
+        var applyCfMethod = shareCodeType.GetMethod("ApplyCameraFilters", BindingFlags.Static | BindingFlags.Public);
+        var cfSrcIni = System.Text.Encoding.UTF8.GetBytes(
+            "[CameraFilters]\r\nFilterGuard=0\r\nCompareFKey=4\r\nSkipVulkanHooks=1\r\nUeDump=1\r\nEnable=1\r\nSaturation=1.2\r\n");
+        var encodedCfClean = (string)encodeCfMethod.Invoke(null, new object[] { null, cfSrcIni, "Cyberpunk2077", null });
+        var decodedCfClean = decodeCodeMethod.Invoke(null, new object[] { encodedCfClean });
+        var cleanCfEntries = (System.Collections.IList)Member(decodedCfClean, "CameraFiltersEntries");
+        Check(cleanCfEntries.Count == 2 &&
+            (string)fingerprintMethod.Invoke(null, new object[] { decodedCfClean }) == expectedCfIgnoredSha,
+            "Encode omits ignored local CameraFilters keys (FilterGuard, CompareFKey, SkipVulkanHooks, UeDump)");
+
+        var oldCfWithLocal = buildShareCode("MZ6", "Cyberpunk2077", new[] {
+            "C\tCameraFilters\tFilterGuard\t0",
+            "C\tCameraFilters\tCompareFKey\t4",
+            "C\tCameraFilters\tEnable\t1",
+            "C\tCameraFilters\tSaturation\t1.2"
+        });
+        var decodedOldCf = decodeCodeMethod.Invoke(null, new object[] { oldCfWithLocal });
+        var oldCfEntries = (System.Collections.IList)Member(decodedOldCf, "CameraFiltersEntries");
+        Check(oldCfEntries.Count == 2 &&
+            (string)fingerprintMethod.Invoke(null, new object[] { decodedOldCf }) == expectedCfIgnoredSha,
+            "Decode silently drops ignored local CameraFilters keys and matches clean Python parity SHA-256");
+
+        var existingTargetCf = System.Text.Encoding.UTF8.GetBytes(
+            "[CameraFilters]\r\nFilterGuard=1\r\nCompareFKey=7\r\nSaturation=0.9\r\n");
+        var appliedTargetCfBytes = (byte[])applyCfMethod.Invoke(null, new object[] { existingTargetCf, oldCfWithLocal });
+        var appliedTargetCf = appliedTargetCfBytes.Length >= 2 && appliedTargetCfBytes[0] == 0xFF && appliedTargetCfBytes[1] == 0xFE
+            ? System.Text.Encoding.Unicode.GetString(appliedTargetCfBytes, 2, appliedTargetCfBytes.Length - 2)
+            : System.Text.Encoding.UTF8.GetString(appliedTargetCfBytes);
+        Check(appliedTargetCf.Contains("FilterGuard=1") &&
+            appliedTargetCf.Contains("CompareFKey=7") &&
+            appliedTargetCf.Contains("Saturation=1.2") &&
+            !appliedTargetCf.Contains("FilterGuard=0") &&
+            !appliedTargetCf.Contains("CompareFKey=4"),
+            "ApplyCameraFilters preserves target FilterGuard/CompareFKey when applying legacy MZ6 code");
+
+        var onlyIgnoredCfCode = buildShareCode("MZ6", "Cyberpunk2077", new[] { "C\tCameraFilters\tFilterGuard\t0" });
+        bool onlyIgnoredRejected = false;
+        try { decodeCodeMethod.Invoke(null, new object[] { onlyIgnoredCfCode }); }
+        catch (TargetInvocationException tex) { onlyIgnoredRejected = tex.InnerException != null && tex.InnerException.GetType().Name == "CodeException"; }
+        Check(onlyIgnoredRejected, "Decode rejects CF-only MZ6 containing only ignored local keys");
+
+        var shippedPresetsPath = Environment.GetEnvironmentVariable("REDOTTER_SMOKE_COMMUNITY_PRESETS");
+        if (!string.IsNullOrEmpty(shippedPresetsPath) && File.Exists(shippedPresetsPath))
+        {
+            var matchesKindAndCode = client.GetMethod("MatchesKindAndCode", staticMethods);
+            var presetListType = client.GetNestedType("PresetList", BindingFlags.NonPublic);
+            var shippedList = json.MakeGenericMethod(presetListType).Invoke(null, new object[] { File.ReadAllText(shippedPresetsPath, System.Text.Encoding.UTF8) });
+            var shippedArr = (Array)Member(shippedList, "Presets");
+            Check(shippedArr.Length >= 15, "shipped community presets.json contains at least 15 presets");
+            for (int si = 0; si < shippedArr.Length; si++)
+            {
+                var sp = shippedArr.GetValue(si);
+                var dec = decodeCodeMethod.Invoke(null, new object[] { Member(sp, "Code") });
+                var okKind = (bool)matchesKindAndCode.Invoke(null, new object[] { Member(sp, "Kind"), dec });
+                Check(okKind, "shipped community preset #" + Member(sp, "Id") + " decodes cleanly in C#");
+            }
+        }
+
         // CommunityPresetClient.FindDuplicatePreset same-game vs cross-game detection (aliases, generic EXEs, fuzzy names)
         var findDup = client.GetMethod("FindDuplicatePreset", staticMethods);
         var dmcPreset7 = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
