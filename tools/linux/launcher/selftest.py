@@ -3544,7 +3544,8 @@ class TestAddons(unittest.TestCase):
             opti_src = root / "optiscaler" / "release" / "OptiScaler"
             (opti_src / "D3D12_OptiScaler").mkdir(parents=True)
             (opti_src / "custom").mkdir(parents=True)
-            shutil.copy2(install_sh, root / "install.sh")
+            pkg_install_sh = root / "install.sh"
+            shutil.copy2(install_sh, pkg_install_sh)
             (root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI_DLL")
             (root / "optiscaler" / "release" / "OptiScaler.ini").write_bytes(b"[Plugins]\r\nLoadAsiPlugins=auto\r\n")
             (opti_src / "amd_fidelityfx_upscaler_dx12.dll").write_bytes(b"FFX-V1")
@@ -3571,7 +3572,7 @@ class TestAddons(unittest.TestCase):
             self.assertEqual(user_note.read_bytes(), b"KEEP-ME")
 
             # Full uninstall (v2 manifest) removes owned files + bundled README, preserves user custom files.
-            proc = subprocess.run(["bash", str(install_sh), str(game), "remove"], capture_output=True, text=True)
+            proc = subprocess.run(["bash", str(pkg_install_sh), str(game), "remove"], capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertFalse((game / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").exists())
             self.assertFalse((game / "OptiScaler" / "D3D12_OptiScaler").exists())
@@ -3582,7 +3583,7 @@ class TestAddons(unittest.TestCase):
             # Clean install without user custom files removes OptiScaler/custom and OptiScaler completely.
             game2 = d / "game2"
             self.assertEqual(addons.install_optiscaler_only(pkg, game2, lambda s, t: logs.append((s, t))), 0, logs)
-            proc2 = subprocess.run(["bash", str(install_sh), str(game2), "remove"], capture_output=True, text=True)
+            proc2 = subprocess.run(["bash", str(pkg_install_sh), str(game2), "remove"], capture_output=True, text=True)
             self.assertEqual(proc2.returncode, 0, proc2.stderr)
             self.assertFalse((game2 / "OptiScaler").exists())
 
@@ -3594,7 +3595,7 @@ class TestAddons(unittest.TestCase):
             (game3 / "OptiScaler" / "custom" / "Custom Plugins README.txt").write_bytes(b"LEGACY-README")
             legacy_user_rr = game3 / "OptiScaler" / "custom" / "MyRR" / "dlssd" / "nvngx_dlssd.dll"
             legacy_user_rr.write_bytes(b"LEGACY-USER-RR")
-            proc3 = subprocess.run(["bash", str(install_sh), str(game3), "remove"], capture_output=True, text=True)
+            proc3 = subprocess.run(["bash", str(pkg_install_sh), str(game3), "remove"], capture_output=True, text=True)
             self.assertEqual(proc3.returncode, 0, proc3.stderr)
             self.assertFalse((game3 / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").exists())
             self.assertFalse((game3 / "OptiScaler" / "custom" / "Custom Plugins README.txt").exists())
@@ -3606,7 +3607,7 @@ class TestAddons(unittest.TestCase):
             (game4 / "dlssnr-amd-install.txt").write_text("D OptiScaler\n", encoding="utf-8")
             (game4 / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").write_bytes(b"LEGACY-FFX")
             (game4 / "OptiScaler" / "custom" / "Custom Plugins README.txt").write_bytes(b"LEGACY-README")
-            proc4 = subprocess.run(["bash", str(install_sh), str(game4), "remove"], capture_output=True, text=True)
+            proc4 = subprocess.run(["bash", str(pkg_install_sh), str(game4), "remove"], capture_output=True, text=True)
             self.assertEqual(proc4.returncode, 0, proc4.stderr)
             self.assertFalse((game4 / "OptiScaler").exists())
 
