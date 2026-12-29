@@ -3316,7 +3316,16 @@ static class LauncherSmoke
         Check((string)Member(asiStore, "RootDirectory") != (string)Member(optiStore, "RootDirectory"), "profile stores have independent folders");
         var builtInType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.BuiltInAsiPresets", true);
         var builtInPresets = (Array)builtInType.GetField("All").GetValue(null);
-        Check(builtInPresets.Length == 43, "fifteen original presets, eighteen universal variants, three previous game presets and seven new game presets registered");
+        Check(builtInPresets.Length == 44, "fifteen original presets, eighteen universal variants, three previous game presets and eight new game presets registered");
+        var expectedCards = 0;
+        var hasUniversalVariant = false;
+        foreach (var cardObj in builtInPresets)
+        {
+            var tierZh = (string)cardObj.GetType().GetField("TierZh").GetValue(cardObj);
+            if (string.IsNullOrEmpty(tierZh)) expectedCards++;
+            else hasUniversalVariant = true;
+        }
+        if (hasUniversalVariant) expectedCards++;
         var shareType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.MochizukiShareCode", true);
         var decodeMethod = shareType.GetMethod("Decode", new[] { typeof(string) });
         var applyMethod = shareType.GetMethod("Apply", new[] { typeof(byte[]), typeof(string) });
@@ -3362,7 +3371,9 @@ static class LauncherSmoke
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\SilverPalace\Game.exe", "", "" }) == "silver-palace", "DetectCategory matches Silver Palace by path");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\SP\SilverPalaceClient-Win64-Shipping.exe", "", "" }) == "silver-palace", "DetectCategory matches Silver Palace by unique EXE");
         var presetLibBtn = (Button)Find("PresetLibraryButton");
-        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("26"), "PresetLibraryButton visible with 26 preset cards");
+        var expectedCardsText = expectedCards.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains(expectedCardsText),
+            "PresetLibraryButton visible with " + expectedCardsText + " preset cards");
         Check(styleInBtn.IsEnabled, "StyleInButton becomes enabled once dlssnr-amd.ini exists");
         Check(((ComboBox)Find("IniProfileCombo")).Items.Count == 2 && ((ComboBox)Find("AsiProfileCombo")).Items.Count == 2, "both profile dropdowns stay pure (current + user profiles)");
         var changed = "[NR]\r\nEnabled=false\r\n";

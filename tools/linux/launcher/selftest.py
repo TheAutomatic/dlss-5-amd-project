@@ -542,7 +542,7 @@ class TestApiSecurity(unittest.TestCase):
     def test_presets_api(self):
         status, info = self.c.call("/api/info")
         self.assertEqual(status, 200)
-        self.assertEqual(len(info["presets"]), 43)
+        self.assertEqual(len(info["presets"]), 44)
         self.assertTrue(len(info["presetCategories"]) >= 10)
         self.assertTrue(all(p["author"] == "Al菲比" for p in info["presets"]))
 
@@ -582,7 +582,8 @@ class TestApiSecurity(unittest.TestCase):
         self.assertIn("MenuKey = F9", updated)
         self.assertIn("Language = zh-CN", updated)
         self.assertIn("Layers=1", updated)
-        self.assertIn("[CC_SMALL_FP8_OPTIMIZED]\nLayers=3", updated)
+        self.assertNotIn("[CC_SMALL_FP8_OPTIMIZED]", updated)
+        self.assertNotIn("[CC_SILVER_AARDWOLD_OPTIMIZED]", updated)
         self.assertIn("[Layer1]", updated)
         self.assertIn("[Layer2]", updated)
         self.assertNotIn("[Layer3]", updated)
@@ -626,7 +627,8 @@ class TestApiSecurity(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual((pr["modelTagZh"], pr["modelTagEn"]), ("Small", "Small"))
             self.assertIn(b"Model = CC_SMALL_FP8_OPTIMIZED\n", raw)
-            self.assertIn(b"[CC_SMALL_FP8_OPTIMIZED]\nLayers = 3\n", raw)
+            self.assertNotIn(b"[CC_SMALL_FP8_OPTIMIZED]\n", raw)
+            self.assertNotIn(b"[CC_SILVER_AARDWOLD_OPTIMIZED]\n", raw)
             self.assertIn(b"[Layer1]\n", raw)
             self.assertEqual(b"[Layer2]\n" in raw, not "-single-" in pr["id"])
         status, game = self.c.call("/api/game?id=steam:1001")
@@ -640,7 +642,8 @@ class TestApiSecurity(unittest.TestCase):
         self.assertEqual((folder / applied["backup"]).read_bytes(), original)
         updated = ini.read_bytes()
         self.assertIn(b"Model=CC_SMALL_FP8_OPTIMIZED", updated)
-        self.assertIn(b"[CC_SMALL_FP8_OPTIMIZED]\nLayers=3", updated)
+        self.assertNotIn(b"[CC_SMALL_FP8_OPTIMIZED]", updated)
+        self.assertNotIn(b"[CC_SILVER_AARDWOLD_OPTIMIZED]", updated)
         self.assertIn(b"Placement=before", updated)
         self.assertIn(b"MenuKey = F9", updated)
         self.assertIn(b"Architecture = custom", updated)
@@ -661,7 +664,8 @@ class TestApiSecurity(unittest.TestCase):
         status, raw = self.c.call("/api/preset/export?preset=" + preset_id, raw=True)
         self.assertEqual(status, 200)
         self.assertRegex(raw, rb"Model\s*=\s*CC_SMALL_FP8_OPTIMIZED\b")
-        self.assertRegex(raw, rb"\[CC_SMALL_FP8_OPTIMIZED\]\s+Layers\s*=\s*3\b")
+        self.assertNotIn(b"[CC_SMALL_FP8_OPTIMIZED]", raw)
+        self.assertNotIn(b"[CC_SILVER_AARDWOLD_OPTIMIZED]", raw)
         self.assertRegex(raw, rb"\[Layer1\]\s+Enabled\s*=\s*1\s+Processing\s*=\s*wilsjo2\s+Placement\s*=\s*before")
         self.assertRegex(raw, rb"\[Layer2\]\s+Enabled\s*=\s*1\s+Processing\s*=\s*RenoDX\s+Placement\s*=\s*before")
         self.assertRegex(raw, rb"WorkingScale\s*=\s*0\.75\b")
@@ -698,6 +702,7 @@ class TestPresets(unittest.TestCase):
             "al-feibi-silver-palace-hyperreal-2",
             "al-feibi-stellar-blade-realistic", "al-feibi-nte-realistic",
             "al-feibi-silver-palace-hyperreal-3", "al-feibi-silver-palace-natural",
+            "al-feibi-silver-palace-realistic",
             "al-feibi-crimson-desert-natural", "al-feibi-wuwa-hyperreal-cg",
             "al-feibi-wuwa-hyperreal-texture",
         }]
@@ -738,8 +743,8 @@ class TestPresets(unittest.TestCase):
             expected_net = pr["requiredModels"][0][:-4]
             self.assertIn("Model=" + expected_net, out)
             self.assertIn("Network=" + expected_net, out)
-            self.assertIn("[CC_SMALL_FP8_OPTIMIZED]\r\nLayers=3", out)
-            self.assertIn("[CC_SILVER_AARDWOLD_OPTIMIZED]\r\nLayers=3", out)
+            self.assertIn("[CC_SMALL_FP8_OPTIMIZED]\r\n;Layers = 0", out)
+            self.assertIn("[CC_SILVER_AARDWOLD_OPTIMIZED]\r\n;Layers = 1", out)
             self.assertIn("; [Layer3] retired; local settings kept (inactive)", out)
             self.assertIn("; ToggleKey = F12", out)
 
@@ -1158,9 +1163,17 @@ class TestUpdates(unittest.TestCase):
             self.assertEqual(len(presets.public_list(ov_file)), len(presets.PRESETS) + 1)
             self.assertEqual(presets.detect_category({"appid": "999999"}, overlay_path=ov_file), "demo-game")
             self.assertIsNotNone(presets.get_preset("al-feibi-demo-test", overlay_path=ov_file))
-        # Reject stale revision
+        # Reject stale revision (including pre-cleanup 2026122301 caches carrying old Layers=3)
         stale = dict(good, revision=presets.BASE_REVISION - 1)
         self.assertIsNone(presets.validate_overlay(stale))
+        stale_legacy = copy.deepcopy(good)
+        stale_legacy["revision"] = 2026122301
+        stale_legacy["presets"][0]["iniSource"] = "[Network]\nModel=CC_SMALL_FP8_OPTIMIZED\n[CC_SMALL_FP8_OPTIMIZED]\nLayers=3\n[NRControl]\nLayers=1\n[Layer1]\nEnabled=1\nProcessing=wilsjo2\nPlacement=present\nNetwork=CC_SMALL_FP8_OPTIMIZED\n"
+        self.assertIsNone(presets.validate_overlay(stale_legacy))
+        with tempfile.TemporaryDirectory() as td_stale:
+            stale_file = Path(td_stale) / "presets-overlay.json"
+            stale_file.write_text(json.dumps(stale_legacy), encoding="utf-8")
+            self.assertIsNone(presets.get_preset("al-feibi-demo-test", overlay_path=stale_file))
         # Reject path traversal in requiredModels
         bad_model = copy.deepcopy(good)
         bad_model["presets"][0]["requiredModels"] = ["../evil.bin"]
@@ -1183,11 +1196,11 @@ class TestUpdates(unittest.TestCase):
         ov_path = ov_candidate if (ov_candidate is not None and ov_candidate.is_file()) else None
         if ov_path is not None:
             ov_doc = json.loads(ov_path.read_text(encoding="utf-8"))
-            self.assertEqual(ov_doc["revision"], 2026122301)
-            self.assertEqual(len(ov_doc["presets"]), 28)
+            self.assertEqual(ov_doc["revision"], 2026122901)
+            self.assertEqual(len(ov_doc["presets"]), 29)
             self.assertIsNotNone(presets.validate_overlay(ov_doc))
-            cf_presets = [p for p in ov_doc["presets"][-7:] if p.get("cameraFiltersIni")]
-            self.assertEqual(len(cf_presets), 6)
+            cf_presets = [p for p in ov_doc["presets"][-8:] if p.get("cameraFiltersIni")]
+            self.assertEqual(len(cf_presets), 7)
         self.assertFalse(presets.get_preset("al-feibi-crimson-desert-natural", ov_path).get("cameraFiltersIni"))
         self.assertTrue(presets.get_preset("al-feibi-stellar-blade-realistic", ov_path).get("cameraFiltersIni"))
         self.assertEqual(presets.detect_category({"exe": r"D:\Games\SB\SB-Win64-Shipping.exe"}), "stellar-blade")
@@ -1242,7 +1255,8 @@ class TestUpdates(unittest.TestCase):
             self.assertEqual(cd["summaryZh"], "CC_SMALL_FP8_OPTIMIZED")
             self.assertIn("CC_SMALL_FP8_OPTIMIZED.bin", cd["requiredModels"])
             # P2-11: legacy OptimizedLayers migrated cleanly in presets.py
-            nte_res = presets.apply_preset_bytes(b"[Network]\nModel=CC_SMALL_FP8\n[CC_SILVER_AARDWOLD_OPTIMIZED]\nLayers=1\n", nte)
+            legacy_preset = dict(nte, iniSource="[Network]\nModel = CC_SMALL_FP8\nOptimizedLayers = 3\n[NRControl]\nLayers = 1\n[Layer1]\nEnabled = 1\nProcessing = RenoDX\n")
+            nte_res = presets.apply_preset_bytes(b"[Network]\nModel=CC_SMALL_FP8\n[CC_SILVER_AARDWOLD_OPTIMIZED]\nLayers=1\n", legacy_preset)
             self.assertIn(b"[CC_SILVER_AARDWOLD_OPTIMIZED]\nLayers=3", nte_res)
             self.assertNotIn(b"OptimizedLayers=3", nte_res)
             # P2-06: strict decode rejects corrupt/GBK CameraFilters.ini without clobbering
@@ -1625,6 +1639,51 @@ class TestUpdates(unittest.TestCase):
             self.assertEqual(cf_v2_ov["layoutSchema"], 2)
             self.assertIsNotNone(cf_v2_ov["dataDir"])
             self.assertEqual((cf_v2_ov["dataDir"] / "GameHDR.cfpak").read_bytes(), b"CFPAK")
+            mgr.reset("cameraFilters")
+            self.assertIsNone(mgr.active_camera_filters_override())
+
+            # Timeout during 7z extraction must fall back cleanly to .zip
+            cf7_url = "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/CameraFilters-v5.2.0-rc.1-win64.7z"
+            cfz_url = "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/CameraFilters-v5.2.0-rc.1-win64.zip"
+            cf7_bytes = b"FAKE-7Z"
+            cf7_sha = hashlib.sha256(cf7_bytes).hexdigest()
+            cfz_sha = hashlib.sha256(cf_v2_bytes).hexdigest()
+            requested = []
+            def fake_dl(url, *args, **kwargs):
+                requested.append(url)
+                if url == cf7_url:
+                    return cf7_bytes
+                if url == cfz_url:
+                    return cf_v2_bytes
+                raise AssertionError(f"unexpected url: {url}")
+            def fake_ext7z(*args, **kwargs):
+                raise subprocess.TimeoutExpired(cmd="7z", timeout=120)
+            mgr._state["manifest"] = {
+                "schema": 1,
+                "cameraFilters": {
+                    "version": "5.2.0-rc.1",
+                    "layoutSchema": 2,
+                    "updated": "2026-12-28",
+                    "url": cfz_url,
+                    "sha256": cfz_sha,
+                    "url7z": cf7_url,
+                    "sha256_7z": cf7_sha,
+                    "minLauncherVersion": "",
+                },
+            }
+            orig_find7z, orig_ext7z, orig_dl = updates._find_7z_cli, updates.safe_extract_7z, mgr._download_with_fallback
+            try:
+                updates._find_7z_cli = lambda: "/usr/bin/7z"
+                updates.safe_extract_7z = fake_ext7z
+                mgr._download_with_fallback = fake_dl
+                self.assertTrue(mgr._apply_one("cameraFilters", "", {"mode": "direct"}))
+            finally:
+                updates._find_7z_cli, updates.safe_extract_7z, mgr._download_with_fallback = orig_find7z, orig_ext7z, orig_dl
+            self.assertEqual(requested, [cf7_url, cfz_url])
+            fb_ov = mgr.active_camera_filters_override()
+            self.assertIsNotNone(fb_ov)
+            self.assertEqual(fb_ov["version"], "5.2.0-rc.1")
+            self.assertEqual(fb_ov["sha256"], cfz_sha)
             mgr.reset("cameraFilters")
             self.assertIsNone(mgr.active_camera_filters_override())
 
@@ -2245,6 +2304,29 @@ class TestUpdates(unittest.TestCase):
         self.assertIsNotNone(cf_sel)
         self.assertEqual(cf_sel["url"], "https://github.com/a/b/cf-win64.zip")
 
+        # CameraFilters 7z selector prefers win64/x64 .7z and ignores linux/source/.zip
+        cf_sel7z = updates._select_camera_filters_7z_asset([
+            {"name": "CameraFilters-v5.2.0-rc.1-win64.zip", "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/cf.zip"},
+            {"name": "CameraFilters-v5.2.0-rc.1-linux.7z", "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/cf-linux.7z"},
+            {"name": "CameraFilters-v5.2.0-rc.1-win64.7z", "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/cf-win64.7z"},
+        ])
+        self.assertIsNotNone(cf_sel7z)
+        self.assertEqual(cf_sel7z["url"], "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/cf-win64.7z")
+
+        if updates._find_7z_cli():
+            with tempfile.TemporaryDirectory() as td7:
+                t7 = Path(td7)
+                src7 = t7 / "src" / "pkg"
+                (src7 / "CameraFilters").mkdir(parents=True)
+                (src7 / "CameraFilters.asi").write_bytes(b"ASI")
+                (src7 / "CameraFilters" / "a.cfpak").write_bytes(b"CF")
+                arc7 = t7 / "test.7z"
+                subprocess.run([updates._find_7z_cli(), "a", "-t7z", "-bd", "-y", "--", str(arc7), "pkg"], cwd=str(t7 / "src"), check=True, stdout=subprocess.DEVNULL)
+                out7 = t7 / "out"
+                extracted = updates.safe_extract_7z(arc7.read_bytes(), out7, strip_single_root=True)
+                self.assertEqual(sorted(extracted), ["CameraFilters.asi", "CameraFilters/a.cfpak"])
+                self.assertEqual((out7 / "CameraFilters.asi").read_bytes(), b"ASI")
+
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             pkg_root = d / "pkg"
@@ -2272,6 +2354,32 @@ class TestUpdates(unittest.TestCase):
 
             pkg = Package(pkg_root)
             mgr = updates.UpdateManager(d / "cache", pkg)
+            # _validate_manifest accepts valid optional CameraFilters url7z + sha256_7z and drops untrusted url7z
+            parsed_cf7z = mgr._validate_manifest({
+                "schema": 1,
+                "cameraFilters": {
+                    "version": "5.2.0-rc.1",
+                    "layoutSchema": 2,
+                    "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/CameraFilters-v5.2.0-rc.1-win64.zip",
+                    "sha256": "26419c5ac9f982b2f5a52af8eac3a4ee4126eb76ab191208c1fa9fddc80fdc7b",
+                    "url7z": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/CameraFilters-v5.2.0-rc.1-win64.7z",
+                    "sha256_7z": "fc674bb63ba8de9b29c387986c67d41b9c97ac9cf869abb367e173ad92e693a9",
+                },
+            }, updates.MANIFEST_URL)
+            self.assertEqual(parsed_cf7z["cameraFilters"]["sha256_7z"], "fc674bb63ba8de9b29c387986c67d41b9c97ac9cf869abb367e173ad92e693a9")
+            parsed_cf7z_bad = mgr._validate_manifest({
+                "schema": 1,
+                "cameraFilters": {
+                    "version": "5.2.0-rc.1",
+                    "layoutSchema": 2,
+                    "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/CameraFilters-v5.2.0-rc.1-win64.zip",
+                    "sha256": "26419c5ac9f982b2f5a52af8eac3a4ee4126eb76ab191208c1fa9fddc80fdc7b",
+                    "url7z": "https://evil.example/cf.7z",
+                    "sha256_7z": "fc674bb63ba8de9b29c387986c67d41b9c97ac9cf869abb367e173ad92e693a9",
+                },
+            }, updates.MANIFEST_URL)
+            self.assertNotIn("url7z", parsed_cf7z_bad["cameraFilters"])
+            self.assertNotIn("sha256_7z", parsed_cf7z_bad["cameraFilters"])
             tgz_buf = _io.BytesIO()
             with _tf.open(fileobj=tgz_buf, mode="w:gz") as tf:
                 for rel, data in [

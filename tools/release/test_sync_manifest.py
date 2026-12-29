@@ -764,6 +764,51 @@ class TestSyncManifest(unittest.TestCase):
             self.assertEqual(mf1["cameraFilters"]["layoutSchema"], 2)
             self.assertEqual(mf1["cameraFilters"]["minLauncherVersion"], "2.4.1")
             self.assertEqual(mf1["components"]["cameraFilters"], "5.1.1")
+            self.assertNotIn("url7z", mf1["cameraFilters"])
+            self.assertNotIn("sha256_7z", mf1["cameraFilters"])
+
+            # Verify optional CameraFilters .7z asset is recorded and cleared when absent.
+            cf7z_url = "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/CameraFilters-v5.2.0-rc.1-win64.7z"
+            cf7z_sha = "fc674bb63ba8de9b29c387986c67d41b9c97ac9cf869abb367e173ad92e693a9"
+            cf_zip_url = "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/CameraFilters-v5.2.0-rc.1-win64.zip"
+            client.bin_map[cf_zip_url] = v2_bytes
+            client.json_map["https://api.github.com/repos/D-PhoebeFOX/CameraFilters/releases?per_page=10"] = [{
+                "tag_name": "v5.2.0-rc.1", "draft": False, "prerelease": False, "published_at": "2026-12-28T00:00:00Z",
+                "assets": [
+                    {
+                        "name": "CameraFilters-v5.2.0-rc.1-win64.zip",
+                        "browser_download_url": cf_zip_url,
+                        "digest": "sha256:" + hashlib.sha256(v2_bytes).hexdigest(),
+                    },
+                    {
+                        "name": "CameraFilters-v5.2.0-rc.1-win64.7z",
+                        "browser_download_url": cf7z_url,
+                        "digest": "sha256:" + cf7z_sha,
+                    },
+                ],
+            }]
+            mf2, changed2, errs2 = sm.sync_manifest(mf1, client, tdp, component="cameraFilters", today="2026-12-29")
+            self.assertEqual(errs2, [])
+            self.assertEqual(changed2, ["cameraFilters"])
+            self.assertEqual(mf2["cameraFilters"]["url7z"], cf7z_url)
+            self.assertEqual(mf2["cameraFilters"]["sha256_7z"], cf7z_sha)
+
+            # Removing .7z from a newer release drops stale url7z/sha256_7z fields.
+            v53_url = "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.3.0/CameraFilters-v5.3.0-win64.zip"
+            client.bin_map[v53_url] = v2_bytes
+            client.json_map["https://api.github.com/repos/D-PhoebeFOX/CameraFilters/releases?per_page=10"] = [{
+                "tag_name": "v5.3.0", "draft": False, "prerelease": False, "published_at": "2026-12-29T00:00:00Z",
+                "assets": [{
+                    "name": "CameraFilters-v5.3.0-win64.zip",
+                    "browser_download_url": v53_url,
+                    "digest": "sha256:" + hashlib.sha256(v2_bytes).hexdigest(),
+                }],
+            }]
+            mf3, changed3, errs3 = sm.sync_manifest(mf2, client, tdp, component="cameraFilters", today="2026-12-29")
+            self.assertEqual(errs3, [])
+            self.assertEqual(changed3, ["cameraFilters"])
+            self.assertNotIn("url7z", mf3["cameraFilters"])
+            self.assertNotIn("sha256_7z", mf3["cameraFilters"])
 
 
 if __name__ == "__main__":

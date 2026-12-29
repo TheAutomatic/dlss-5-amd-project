@@ -21,7 +21,9 @@ import io
 import json
 import os
 import re
+import shutil
 import struct
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -621,6 +623,65 @@ def sync_dlssnr(client: GitHubClient, cur: dict, tmp_dir: Path) -> tuple[dict, s
     return out, ver
 
 
+def find_sha256sums_entry(client: GitHubClient, assets: list[dict], asset_name: str) -> str:
+    target = asset_name.lower()
+    for a in assets:
+        nm = str(a.get("name") or "")
+        if nm.lower() == "sha256sums.txt" and a.get("browser_download_url"):
+            try:
+                txt = client.get_text(str(a["browser_download_url"]))
+            except Exception:
+                return ""
+            for line in txt.splitlines():
+                m = re.match(r"^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$", line)
+                if m and Path(m.group(2).replace("\\", "/")).name.lower() == target:
+                    return m.group(1).lower()
+            return ""
+    return ""
+
+
+def _resolve_camera_filters_7z(
+    client: GitHubClient,
+    assets: list[dict],
+    cur: dict,
+    ver: str,
+    updated: str,
+    tmp_dir: Path,
+) -> Optional[tuple[str, str]]:
+    asset7z = _match_single_asset(assets, r"^CameraFilters-.*-win64\.7z$")
+    if not asset7z:
+        return None
+    url7z = str(asset7z.get("browser_download_url") or "").strip()
+    name7z = str(asset7z.get("name") or "").strip()
+    if not url7z or not name7z:
+        return None
+    validate_https_url(url7z)
+    api_digest = parse_api_digest(asset7z)
+    cur_url7z = str(cur.get("url7z") or "")
+    cur_sha7z = str(cur.get("sha256_7z") or "").lower()
+    if url7z == cur_url7z and SHA256_RE.match(cur_sha7z):
+        if api_digest and api_digest == cur_sha7z:
+            return url7z, api_digest
+        if not api_digest and ver == cur.get("version") and updated == cur.get("updated"):
+            return url7z, cur_sha7z
+    sums_digest = find_sha256sums_entry(client, assets, name7z)
+    if api_digest and sums_digest and api_digest != sums_digest:
+        raise ValueError(f"Digest mismatch between GitHub API and SHA256SUMS.txt for {name7z}")
+    if api_digest:
+        return url7z, api_digest
+    if sums_digest:
+        return url7z, sums_digest
+    sevenz = shutil.which("7z") or shutil.which("7zz") or shutil.which("7za")
+
+    def _validate_7z(p: Path) -> None:
+        if sevenz:
+            res = subprocess.run([sevenz, "t", "-bd", "--", str(p)], capture_output=True, text=True, timeout=60)
+            if res.returncode != 0:
+                raise ValueError(f"CameraFilters .7z archive integrity test failed: {name7z}")
+
+    return download_and_verify_asset(client, asset7z, assets, tmp_dir, _validate_7z)
+
+
 def sync_single_zip_component(
     client: GitHubClient,
     comp: str,
@@ -679,15 +740,25 @@ def sync_single_zip_component(
         if api_digest and api_digest == cur_sha:
             out["url"] = url
             out["sha256"] = api_digest
-            return out, ver
-        if not api_digest and ver == cur.get("version") and out["updated"] == cur.get("updated"):
+        elif not api_digest and ver == cur.get("version") and out["updated"] == cur.get("updated"):
             out["url"] = url
             out["sha256"] = cur_sha
-            return out, ver
+        else:
+            dl_url, sha = download_and_verify_asset(client, asset, assets, tmp_dir, validator)
+            out["url"] = dl_url
+            out["sha256"] = sha
+    else:
+        dl_url, sha = download_and_verify_asset(client, asset, assets, tmp_dir, validator)
+        out["url"] = dl_url
+        out["sha256"] = sha
 
-    dl_url, sha = download_and_verify_asset(client, asset, assets, tmp_dir, validator)
-    out["url"] = dl_url
-    out["sha256"] = sha
+    if comp == "cameraFilters":
+        resolved_7z = _resolve_camera_filters_7z(client, assets, cur, ver, out["updated"], tmp_dir)
+        if resolved_7z is not None:
+            out["url7z"], out["sha256_7z"] = resolved_7z
+        else:
+            out.pop("url7z", None)
+            out.pop("sha256_7z", None)
     return out, ver
 
 
