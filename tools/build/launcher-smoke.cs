@@ -76,12 +76,15 @@ static class LauncherSmoke
 
     static void PreviewFilterPresets(Window dialog, string theme, string lang)
     {
-        var general = FindDialogChild<Button>(dialog, b => object.Equals(b.Tag, "universal"));
-        Check(general != null, "universal category is present");
-        if (general == null) return;
-        Check(general.Content is StackPanel && PanelLabelText(general.Content).Contains(lang == "zh" ? "通用 (3)" : "General (3)"),
-            "universal category pill displays sparkle star and count: " + theme + "-" + lang);
-        general.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(SelectPresetCategory(dialog, "universal"), "universal category is present and selectable");
+        var selector = FindDialogChild<ComboBox>(dialog, c => c.Items.Cast<object>().OfType<ComboBoxItem>()
+            .Any(item => object.Equals(item.Tag, "universal")));
+        var generalItem = selector != null ? selector.SelectedItem as ComboBoxItem : null;
+        Check(generalItem != null && generalItem.Content is string &&
+            ((string)generalItem.Content).Contains("✦ ") &&
+            ((string)generalItem.Content).Contains(lang == "zh" ? "通用 (3)" : "General (3)"),
+            "universal category dropdown item displays sparkle star and count: " + theme + "-" + lang);
+        if (generalItem == null) return;
         var firstCard = FindDialogChild<Border>(dialog, b => object.Equals(b.Tag, "al-feibi-filter-native-dual-realistic"));
         var cardParent = firstCard != null ? VisualTreeHelper.GetParent(firstCard) as StackPanel : null;
         Check(cardParent != null && cardParent.Children.Count > 0 && ReferenceEquals(cardParent.Children[0], firstCard),
@@ -131,8 +134,7 @@ static class LauncherSmoke
         Pump(150);
         ShotWindow(dialog, "win-preset-universal-performance-" + theme + "-" + lang);
 
-        // Quick pills are deliberately limited to six games. The full category
-        // selector must still expose every category, regardless of locale/order.
+        // The full category selector must expose every category, regardless of locale/order.
         Check(SelectPresetCategory(dialog, "wuwa"), "Wuthering Waves category is present and selectable");
         Check(PickPresetCard(dialog, "al-feibi-wuwa-hyperreal"), "built-in Wuthering Waves daily preset is present");
         Pump(150);
@@ -2325,8 +2327,8 @@ static class LauncherSmoke
 
     static void CheckCommunityLinks()
     {
-        var names = new[] { "GithubButton", "MochizukiAuthorButton", "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "BilibiliButton", "OverclockersButton" };
-        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OtterRR", "https://github.com/TheAutomatic/OpenSR-ACO", "https://github.com/D-PhoebeFOX/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088", "https://github.com/Overclockers" };
+        var names = new[] { "GithubButton", "BilibiliButton", "MochizukiAuthorButton", "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "RedRtButton", "OverclockersButton" };
+        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://space.bilibili.com/291088", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OtterRR", "https://github.com/TheAutomatic/OpenSR-ACO", "https://github.com/D-PhoebeFOX/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://github.com/TheAutomatic/RedRT", "https://github.com/Overclockers" };
         var panel = (Panel)VisualTreeHelper.GetParent((Button)Find(names[0]));
         Check(panel.Children.Count == names.Length && _window.FindName("OpenRrAuthorButton") == null, "community links replace the old OpenRR button");
         for (int i = 0; i < names.Length; i++) {
@@ -2342,6 +2344,7 @@ static class LauncherSmoke
             Check((string)((Button)Find("OpenSrButton")).Content == "OpenSR", "OpenSR community label: " + language);
             Check((string)((Button)Find("CameraFiltersButton")).Content == "CameraFilters", "CameraFilters community label: " + language);
             Check((string)((Button)Find("RtxRemixMcPatchButton")).Content == (language == "zh" ? "RTX Remix MC 补丁" : "RTX Remix MC patch"), "RTX Remix community label: " + language);
+            Check((string)((Button)Find("RedRtButton")).Content == "RedRT", "RedRT community label: " + language);
         }
         Invoke("SetTheme", "light");
         ((Button)Find("SettingsTab")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(150);
@@ -2726,16 +2729,18 @@ static class LauncherSmoke
 
         var catType = asm.GetType("OptScalerNR.Launcher.PresetBrowserCategory", true);
         var chromeType = asm.GetType("OptScalerNR.Launcher.PresetBrowserChrome", true);
-        var cats = Array.CreateInstance(catType, 3);
+        var cats = Array.CreateInstance(catType, 4);
         var catAll = Activator.CreateInstance(catType); SetMember(catAll, "Key", "all"); SetMember(catAll, "Label", "全部");
         var catUncat = Activator.CreateInstance(catType); SetMember(catUncat, "Key", "unclassified"); SetMember(catUncat, "Label", "AAA 未分类"); SetMember(catUncat, "IsBottom", true);
-        var catZ = Activator.CreateInstance(catType); SetMember(catZ, "Key", "zzz"); SetMember(catZ, "Label", "ZZZ");
-        cats.SetValue(catUncat, 0); cats.SetValue(catZ, 1); cats.SetValue(catAll, 2);
+        var catZ = Activator.CreateInstance(catType); SetMember(catZ, "Key", "zzz"); SetMember(catZ, "Label", "ZZZ"); SetMember(catZ, "Count", 2);
+        var catA = Activator.CreateInstance(catType); SetMember(catA, "Key", "aaa"); SetMember(catA, "Label", "AAA"); SetMember(catA, "Count", 1);
+        cats.SetValue(catUncat, 0); cats.SetValue(catA, 1); cats.SetValue(catZ, 2); cats.SetValue(catAll, 3);
         var ordered = (Array)chromeType.GetMethod("OrderCategories", staticMethods).Invoke(null, new object[] { cats });
         Check((string)Member(ordered.GetValue(0), "Key") == "all" &&
             (string)Member(ordered.GetValue(1), "Key") == "zzz" &&
-            (string)Member(ordered.GetValue(2), "Key") == "unclassified",
-            "OrderCategories keeps unclassified bucket at the bottom");
+            (string)Member(ordered.GetValue(2), "Key") == "aaa" &&
+            (string)Member(ordered.GetValue(3), "Key") == "unclassified",
+            "OrderCategories orders regular games by count descending and keeps unclassified bucket at the bottom");
 
         // CommunityGameCatalog deserialization, exact/regex/nickname/typo matching, and locale prompt labels
         var aliasDocType = asm.GetType("OptScalerNR.Launcher.CommunityAliasDocument", true);

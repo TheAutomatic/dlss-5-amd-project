@@ -475,9 +475,6 @@ namespace OptScalerNR.Launcher
                 L("搜索推荐预设", "Search curated presets"));
             root.Children.Add(filterBar.Root);
 
-            var catPanel = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-            root.Children.Add(catPanel);
-
             var split = new Grid { Height = 390 };
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(255) });
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
@@ -951,26 +948,6 @@ namespace OptScalerNR.Launcher
                 }
                 var ordered = PresetBrowserChrome.OrderCategories(catItems);
                 filterBar.SetCategories(ordered, activeCategory, zh);
-                PresetBrowserChrome.RenderQuickPills(
-                    catPanel,
-                    ordered,
-                    activeCategory,
-                    6,
-                    delegate (PresetBrowserCategory c, bool isActive)
-                    {
-                        var text = c.Label + " (" + c.Count + ")" + (c.IsCurrentGame ? " ★" : "");
-                        return c.UseSparkle ? SparkleLabel(text, isActive) : (object)text;
-                    },
-                    isActive => TryFindResourceString(isActive ? "ThemeAccent" : "ThemeControl"),
-                    isActive => TryFindResourceString(isActive ? "ThemeOnAccent" : "ThemeInk"),
-                    isActive => TryFindResourceString(isActive ? "ThemeAccent" : "ThemeBorder"),
-                    delegate (string key)
-                    {
-                        activeCategory = key;
-                        renderCategories();
-                        renderList();
-                        renderDetail();
-                    });
             };
             filterBar.Changed = delegate {
                 activeCategory = filterBar.SelectedCategory;

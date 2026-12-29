@@ -185,9 +185,6 @@ namespace OptScalerNR.Launcher
                 L("搜索社区作品", "Search community styles"));
             root.Children.Add(filterBar.Root);
 
-            var catPanel = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-            root.Children.Add(catPanel);
-
             var split = new Grid { Height = 390 };
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(260) });
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
@@ -734,21 +731,6 @@ namespace OptScalerNR.Launcher
                         activeCategory = "all";
                     }
                     filterBar.SetCategories(categories, activeCategory, zh);
-                    PresetBrowserChrome.RenderQuickPills(
-                        catPanel,
-                        categories,
-                        activeCategory,
-                        6,
-                        (cat, isActive) => (object)(cat.Label + " (" + cat.Count.ToString(CultureInfo.CurrentCulture) + ")" + (cat.IsCurrentGame ? " ★" : "")),
-                        isActive => isActive ? commAccent : TryFindResourceString("ThemeControl"),
-                        isActive => isActive ? whiteBrush : TryFindResourceString("ThemeInk"),
-                        isActive => isActive ? commAccent : TryFindResourceString("ThemeBorder"),
-                        delegate (string key)
-                        {
-                            activeCategory = key;
-                            renderCategories();
-                            renderList();
-                        });
                 };
                 filterBar.Changed = delegate
                 {
