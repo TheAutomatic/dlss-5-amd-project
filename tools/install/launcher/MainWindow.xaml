@@ -18,7 +18,7 @@
         BorderThickness="1"
         AllowDrop="True">
   <!-- GlassFrameThickness 0,0,0,1 keeps the native DWM shadow without a visible glass strip.
-       NativeFrame upgrades this to a full Mica frame on Windows 11 22H2+ (see LauncherTheme.cs). -->
+       All themes keep solid opaque surfaces so Windows 11 titlebar accent colours cannot bleed through. -->
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="48"
                   ResizeBorderThickness="6"

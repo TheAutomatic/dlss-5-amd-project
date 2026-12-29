@@ -169,7 +169,7 @@ namespace OptScalerNR.Launcher
             window.Resources.MergedDictionaries.Add(DialogTheme.Resources());
             var controller = new MainController(window, args, settingsDirectory);
             window.Tag = controller;
-            // Win11: native rounded corners, dark caption sync and (22H2+) Mica. Win10 keeps the solid frame.
+            // Win11: native rounded corners, border color and dark caption sync. Win10 keeps the solid frame.
             NativeFrame.Attach(window, true);
             return window;
         }
