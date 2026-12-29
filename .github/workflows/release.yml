@@ -233,6 +233,9 @@ jobs:
           if (!(Test-Path "dist\RedOtter-Windows-$ver.zip")) {
             throw "Package zip missing for $ver"
           }
+          if (!(Test-Path "dist\RedOtter-Windows-$ver.7z")) {
+            throw "Package 7z missing for $ver"
+          }
 
       - name: Remove ephemeral signing key
         if: ${{ always() && env.PACKAGE_SIGNING_THUMBPRINT != '' }}
@@ -310,6 +313,47 @@ jobs:
           if ($entryPaths -contains 'openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf') { throw 'DUPLICATE CJK FONT IN ZIP: openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf' }
           if ($entryPaths -contains 'opensr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf') { throw 'DUPLICATE CJK FONT IN ZIP: opensr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf' }
 
+          $sevenZPath = "dist\RedOtter-Windows-$ver.7z"
+          if (!(Test-Path -LiteralPath $sevenZPath)) { throw "Package 7z missing: $sevenZPath" }
+          $sevenZCmd = (Get-Command 7z.exe, 7zz, 7z, 7za -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+          if (-not $sevenZCmd -and $env:ProgramFiles) {
+            $cand7 = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+            if (Test-Path -LiteralPath $cand7 -PathType Leaf) { $sevenZCmd = $cand7 }
+          }
+          if (-not $sevenZCmd) { throw '7z CLI not found to verify Windows .7z release archive.' }
+          & $sevenZCmd t -bd -- $sevenZPath
+          if ($LASTEXITCODE -ne 0) { throw "7z integrity test failed for $sevenZPath ($LASTEXITCODE)" }
+          $sltLines = & $sevenZCmd l -slt -bd -- $sevenZPath
+          if ($LASTEXITCODE -ne 0) { throw "7z listing failed for $sevenZPath ($LASTEXITCODE)" }
+          $sevenZEntries = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+          $curPath = $null; $curFolder = $false; $curAttr = ''; $inList = $false
+          foreach ($line in ($sltLines + @(''))) {
+            if ($line -eq '----------') { $inList = $true; continue }
+            if (-not $inList) { continue }
+            if ([string]::IsNullOrWhiteSpace($line)) {
+              if ($curPath -and -not $curFolder -and ($curAttr -notmatch '^D')) {
+                $norm = $curPath.Replace('\', '/')
+                $leaf = [IO.Path]::GetFileName($norm)
+                if ($leaf -match $forbidden) { throw "FORBIDDEN in 7z archive: $norm" }
+                [void]$sevenZEntries.Add($norm)
+              }
+              $curPath = $null; $curFolder = $false; $curAttr = ''
+            } elseif ($line -match '^Path = (.+)$') {
+              $curPath = $Matches[1]
+            } elseif ($line -match '^Folder = \+$') {
+              $curFolder = $true
+            } elseif ($line -match '^Attributes = (.*)$') {
+              $curAttr = $Matches[1]
+            }
+          }
+          $zipFileSet = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+          foreach ($p in $entryPaths) {
+            if (-not $p.EndsWith('/')) { [void]$zipFileSet.Add($p) }
+          }
+          if ($sevenZEntries.Count -ne $zipFileSet.Count -or -not $sevenZEntries.SetEquals($zipFileSet)) {
+            throw "7z entry list mismatch vs zip (7z=$($sevenZEntries.Count), zip=$($zipFileSet.Count))"
+          }
+
           $launcherZip = 'dist\OptiScalerNR-Launcher-Update-Windows.zip'
           if (!(Test-Path -LiteralPath $launcherZip)) { throw "Launcher update zip missing: $launcherZip" }
           $la = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $launcherZip))
@@ -372,6 +416,7 @@ jobs:
           name: RedOtter-test-${{ github.run_id }}
           path: |
             dist/RedOtter-Windows-${{ steps.ver.outputs.version }}.zip
+            dist/RedOtter-Windows-${{ steps.ver.outputs.version }}.7z
             dist/OptiScalerNR-Launcher-Update-Windows.zip
           if-no-files-found: error
           retention-days: 14
@@ -392,6 +437,11 @@ jobs:
             --tag "$env:RELEASE_TAG" `
             --release-id "$env:RELEASE_ID" `
             --asset "dist/RedOtter-Windows-$env:RELEASE_VERSION.zip"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B .github/scripts/publish_release_asset.py `
+            --tag "$env:RELEASE_TAG" `
+            --release-id "$env:RELEASE_ID" `
+            --asset "dist/RedOtter-Windows-$env:RELEASE_VERSION.7z"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B .github/scripts/publish_release_asset.py `
             --tag "$env:RELEASE_TAG" `
@@ -697,6 +747,7 @@ jobs:
           if [ "$LINUX_ONLY" != "true" ]; then
             expect_args+=(
               --expect-asset "RedOtter-Windows-${RELEASE_VERSION}.zip"
+              --expect-asset "RedOtter-Windows-${RELEASE_VERSION}.7z"
               --expect-asset "OptiScalerNR-Launcher-Update-Windows.zip"
             )
           fi
