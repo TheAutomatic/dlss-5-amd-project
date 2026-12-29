@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "optiscaler": {
-    "version": "v10.0.1-pre1_20261228_43c528c9",
-    "archiveName": "OptiScaler_v10.0.1-pre1_20261228_43c528c9.7z",
-    "archiveUrl": "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261228/OptiScaler_v10.0.1-pre1_20261228_43c528c9.7z",
-    "archiveSha256": "e7f3313275ad7d5b5c561c9ad90e009a99c63e465956182c5734420976b15021",
-    "licenseUrl": "https://raw.githubusercontent.com/optiscaler/OptiScaler/43c528c957292d11cd75823d5cf02ab256f4ae09/LICENSE",
+    "version": "v10.0.1-pre1_20261229_17fca3b9",
+    "archiveName": "OptiScaler_v10.0.1-pre1_20261229_17fca3b9.7z",
+    "archiveUrl": "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261229/OptiScaler_v10.0.1-pre1_20261229_17fca3b9.7z",
+    "archiveSha256": "b07906223ca32e9f596ad7f9c6fb774484904080483234e12a0069ca12ce36b2",
+    "licenseUrl": "https://raw.githubusercontent.com/optiscaler/OptiScaler/17fca3b9746a606f75f21b4c421c22468a50cd01/LICENSE",
     "licenseSha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "files": {
       "!! EXTRACT ALL FILES TO GAME FOLDER !!": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -13,8 +13,8 @@
       "Licenses/FidelityFX_v1_LICENSE.md": "a335c2bb2bd28184b9a30b6e35b0c7e4aa7826abd1c388fc2aa02405e9d04f03",
       "Licenses/FidelityFX_v2_LICENSE.md": "faeb8ef30681785235183e6393c920ad070955c2d2cae6c4b3a91b6a712767b7",
       "Licenses/XeSS_LICENSE.txt": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df",
-      "OptiScaler.dll": "4dd7d5e16322ca7882718a93e459c7b6b6002bfd523e51e6bd6797b9930d8b2a",
-      "OptiScaler.ini": "102157983fde7f48a478a6f16699af6f879533df889ea819d0c465efd63f4cfe",
+      "OptiScaler.dll": "7cb8b416d6dc4fab92845f2ff236f496e4eaa6852d37d9e305c5958f9f107c69",
+      "OptiScaler.ini": "b7becfdd3354a05b80ec43353d58acc732a71ff8ef7f47800eb7f1c3c97880e8",
       "OptiScaler/amd_fidelityfx_framegeneration_dx12.dll": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6",
       "OptiScaler/amd_fidelityfx_framegeneration_vk.dll": "d002dabff8c5e71eaa715fc99438cd4dc81230262a7897b16bc402efec3498b4",
       "OptiScaler/amd_fidelityfx_loader_dx12.dll": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb",
@@ -34,15 +34,15 @@
     }
   },
   "dlssnr": {
-    "version": "0.1.2m3",
-    "archiveName": "RedOtter-dlssnr-win64-0.1.2m3.zip",
-    "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m3/RedOtter-dlssnr-win64-0.1.2m3.zip",
-    "archiveSha256": "ce4d5b10389fdf518b6e72ce860dd3ddb2e2c9830671e629ecf423b82dc01eae",
-    "archive32Name": "DLSSNR-AMD-Vulkan-Windows-0.1.2m3-preview-i686.zip",
-    "archive32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m3/DLSSNR-AMD-Vulkan-Windows-0.1.2m3-preview-i686.zip",
-    "archive32Sha256": "1a2bf361f6982b68bde0e2fa690287fe67d67317da78c6ab23fbd7f26d7d0c40",
+    "version": "0.1.2m4",
+    "archiveName": "RedOtter-dlssnr-win64-0.1.2m4.zip",
+    "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m4/RedOtter-dlssnr-win64-0.1.2m4.zip",
+    "archiveSha256": "3cad531cf745267b7a854803186128fe3428c3f54d13ca8bd9b08eebe401dc4e",
+    "archive32Name": "DLSSNR-AMD-Vulkan-Windows-0.1.2m4-preview-i686.zip",
+    "archive32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m4/DLSSNR-AMD-Vulkan-Windows-0.1.2m4-preview-i686.zip",
+    "archive32Sha256": "526aa485ef2c40bbdc0fbabc01cc287cc83cdfc314fbbdd53893fbbf85d3556f",
     "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.2-alpha-hotfix.zip",
-    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m3/DLSSNR-AMD-lang-CJK-0.1.2-alpha-hotfix.zip",
+    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m4/DLSSNR-AMD-lang-CJK-0.1.2-alpha-hotfix.zip",
     "langArchiveSha256": "35f34a39611bfcc32a6cd90caf1c7545f9682889cd2b56864e7c230547661eb9"
   },
   "openrr": {
@@ -52,10 +52,10 @@
     "archiveSha256": "8b05c253c8df8b700a0315447b886bc6de2cdad92d2ab59c9c652f1530695b20"
   },
   "opensr": {
-    "version": "0.1.7-alpha",
-    "archiveName": "OpenSR-v0.1.7-alpha-OptiScaler.zip",
-    "archiveUrl": "https://github.com/TheAutomatic/OpenSR-ACO/releases/download/v0.1.7-alpha/OpenSR-v0.1.7-alpha-OptiScaler.zip",
-    "archiveSha256": "a714a5a3d7c17c28ff4ce146ff046003310066dcfe9e0efcde9494131e85fab6"
+    "version": "0.1.7",
+    "archiveName": "OpenSR-v0.1.7-OptiScaler.zip",
+    "archiveUrl": "https://github.com/TheAutomatic/OpenSR-ACO/releases/download/v0.1.7/OpenSR-v0.1.7-OptiScaler.zip",
+    "archiveSha256": "1c99c6e2628cb0d7e206727b70dfa6f9b5fe027fcb6e117dae21f917a44f15a8"
   },
   "cameraFilters": {
     "version": "5.1.1",
@@ -92,22 +92,22 @@
     }
   },
   "mochizukiLinux": {
-    "version": "0.1.2m3",
-    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.2m3",
+    "version": "0.1.2m4",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.2m4",
     "archives": {
       "x86_64": {
-        "archiveName": "RedOtter-dlssnr-linux64-0.1.2m3.tar.gz",
-        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m3/RedOtter-dlssnr-linux64-0.1.2m3.tar.gz",
-        "archiveSha256": "65b3787a42f9595addf7422c1a66236a2589ea4d3719dacfbf2265d57d874766"
+        "archiveName": "RedOtter-dlssnr-linux64-0.1.2m4.tar.gz",
+        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m4/RedOtter-dlssnr-linux64-0.1.2m4.tar.gz",
+        "archiveSha256": "1d5d5b2c8e9578e82b16678fe1e59b3ec27e45f1dcd2d1914c317482c37ecd94"
       },
       "i686": {
-        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.2m3-i686.tar.gz",
-        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m3/DLSSNR-AMD-Vulkan-Linux-0.1.2m3-i686.tar.gz",
-        "archiveSha256": "e9a064794f19324fe1f16b6c8a4ff60b7225ea09d3618d002de398e1b4e359f6"
+        "archiveName": "DLSSNR-AMD-Vulkan-Linux-0.1.2m4-i686.tar.gz",
+        "archiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m4/DLSSNR-AMD-Vulkan-Linux-0.1.2m4-i686.tar.gz",
+        "archiveSha256": "834bfd125869340ebc2c62d0c7d2e2eb01cac040897e4b71604b4ffcd4ce32c5"
       }
     },
     "langArchiveName": "DLSSNR-AMD-lang-CJK-0.1.2-alpha-hotfix.zip",
-    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m3/DLSSNR-AMD-lang-CJK-0.1.2-alpha-hotfix.zip",
+    "langArchiveUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m4/DLSSNR-AMD-lang-CJK-0.1.2-alpha-hotfix.zip",
     "langArchiveSha256": "35f34a39611bfcc32a6cd90caf1c7545f9682889cd2b56864e7c230547661eb9"
   }
 }
