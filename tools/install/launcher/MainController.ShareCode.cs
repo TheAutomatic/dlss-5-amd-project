@@ -31,8 +31,8 @@ namespace OptScalerNR.Launcher
             var sub = _window.FindName("StyleShareSub") as TextBlock;
             if (title != null) title.Text = L("画面风格分享", "Visual style sharing");
             if (sub != null)
-                sub.Text = L("一键套用推荐预设或社区调色作品，也可通过分享码与朋友互传画面参数",
-                             "Apply curated or community visual presets, or exchange share codes with friends");
+                sub.Text = L("一键套用推荐预设或社区调色作品，也可通过分享码与朋友互传 NR 与滤镜画面参数",
+                             "Apply curated or community visual presets, or exchange NR & filter share codes with friends");
             if (_styleInButton != null)
             {
                 _styleInButton.Content = L("分享码", "Share Code");

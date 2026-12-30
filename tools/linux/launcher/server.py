@@ -271,7 +271,7 @@ class App:
             raise ApiError(400, "opensr_unavailable",
                            "OpenSR is only available on the 64-bit (x86_64) OptiScaler route (D3D12 under Proton).")
         if want_camera_filters:
-            if route != "optiscaler" or not self.pkg.has_camera_filters:
+            if not is_opti_like or not self.pkg.has_camera_filters:
                 raise ApiError(400, "camerafilters_unavailable",
                                "CameraFilters is only available on the 64-bit (x86_64) OptiScaler route.")
         if want_optipatcher:
@@ -313,10 +313,12 @@ class App:
             orr_override = self.updates.active_openrr_override() if want_openrr else None
             rtx_override = self.updates.active_rtx_mc_override()
             dnr_override = self.updates.active_dlssnr_override() if want_nr else None
+            cf_override = self.updates.active_camera_filters_override() if want_camera_filters else None
             runner = lambda log: addons.install_rtx_remix_mc(  # noqa: E731
                 self.pkg, Path(folder), want_nr, want_openrr, openrr_spoof, want_optipatcher, dlssd, log,
                 lang=active_lang, optipatcher_override=op_override, openrr_override=orr_override,
                 rtx_mc_override=rtx_override, dlssnr_override=dnr_override,
+                want_camera_filters=want_camera_filters, camera_filters_override=cf_override,
             )
         else:
             if route == "optiscaler" and want_openrr:

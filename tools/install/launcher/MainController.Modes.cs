@@ -22,7 +22,7 @@ namespace OptScalerNR.Launcher
         Border _modeDetectBadge, _modeSwitchNotice, _mochiRequiredBadge, _mochiMcWarningBadge, _openRrNoDlssdWarningBadge;
         TextBlock _modeDetectText, _modeSwitchNoticeText, _mochiMcWarningText, _openRrNoDlssdWarningText;
         FrameworkElement _mochiCard, _mochiCollapsedBar, _openRrCard, _openRrCollapsedBar, _openRrUnsupportedBar, _openSrCard, _cameraFiltersCard, _proxyCard, _standaloneModeCard, _reShadeModeCard, _modeCardsGrid, _rtxRemixMcModeCard;
-        FrameworkElement _compatPanel, _optiScalerInstallExtras, _optiScalerIniButtonsLeft, _optiScalerIniProfileGroup;
+        FrameworkElement _compatPanel, _optiScalerInstallExtras, _optiScalerIniButtonsLeft, _optiScalerIniProfileGroup, _cfProfileSection;
         Button _switchToOptiScalerBtn, _unlockMochiMcBtn, _relockMochiMcBtn, _unlockOpenRrBtn, _relockOpenRrBtn, _lumeniteZipBrowseBtn, _lumeniteZipClearBtn;
         RadioButton _reshadeApiDxRadio, _reshadeApiDx9Radio, _reshadeApiVulkanRadio;
         RadioButton _gameBitnessAutoRadio, _gameBitness32Radio, _gameBitness64Radio;
@@ -77,6 +77,7 @@ namespace OptScalerNR.Launcher
             _optiScalerIniButtonsLeft = (FrameworkElement)_window.FindName("OptiScalerIniButtonsLeft");
             _iniApplyButton = (Button)_window.FindName("IniApplyButton");
             _optiScalerIniProfileGroup = (FrameworkElement)_window.FindName("OptiScalerIniProfileGroup");
+            _cfProfileSection = (FrameworkElement)_window.FindName("CfProfileSection");
 
             _reshadeApiDxRadio = (RadioButton)_window.FindName("ReshadeApiDxRadio");
             _reshadeApiDx9Radio = (RadioButton)_window.FindName("ReshadeApiDx9Radio");
@@ -551,7 +552,7 @@ namespace OptScalerNR.Launcher
             if (_openRrUnsupportedBar != null) _openRrUnsupportedBar.Visibility = openRrUnsupportedLocked ? Visibility.Visible : Visibility.Collapsed;
             if (_openRrCollapsedBar != null) _openRrCollapsedBar.Visibility = isOpti ? Visibility.Collapsed : Visibility.Visible;
             if (_openSrCard != null) _openSrCard.Visibility = (isOpti && !isRtxMc) ? Visibility.Visible : Visibility.Collapsed;
-            if (_cameraFiltersCard != null) _cameraFiltersCard.Visibility = (isOpti && !isRtxMc) ? Visibility.Visible : Visibility.Collapsed;
+            if (_cameraFiltersCard != null) _cameraFiltersCard.Visibility = isOpti ? Visibility.Visible : Visibility.Collapsed;
             if (_openRrNoDlssdWarningBadge != null) _openRrNoDlssdWarningBadge.Visibility = openRrUnsupportedForceUnlocked ? Visibility.Visible : Visibility.Collapsed;
             if (_relockOpenRrBtn != null) _relockOpenRrBtn.Visibility = openRrUnsupportedForceUnlocked ? Visibility.Visible : Visibility.Collapsed;
             if (_openRrNoDlssdWarningText != null) _openRrNoDlssdWarningText.Visibility = openRrUnsupportedForceUnlocked ? Visibility.Visible : Visibility.Collapsed;
@@ -567,6 +568,7 @@ namespace OptScalerNR.Launcher
             if (_optiScalerIniButtonsLeft != null) _optiScalerIniButtonsLeft.Visibility = isOpti ? Visibility.Visible : Visibility.Collapsed;
             if (_iniApplyButton != null) _iniApplyButton.Visibility = isOpti ? Visibility.Visible : Visibility.Collapsed;
             if (_optiScalerIniProfileGroup != null) _optiScalerIniProfileGroup.Visibility = isOpti ? Visibility.Visible : Visibility.Collapsed;
+            if (_cfProfileSection != null) _cfProfileSection.Visibility = isOpti ? Visibility.Visible : Visibility.Collapsed;
 
             if (_lumeniteZipRow != null)
             {
@@ -622,11 +624,11 @@ namespace OptScalerNR.Launcher
                             _mochiCheck.IsEnabled = true;
                         }
                     }
+                    if (_cameraFiltersToggle != null) _cameraFiltersToggle.IsEnabled = true;
                     if (isRtxMc)
                     {
                         _selectingOptiPatcher = true;
                         _selectingOpenSr = true;
-                        _selectingCameraFilters = true;
                         try
                         {
                             if (_optiPatcherToggle != null) _optiPatcherToggle.IsChecked = false;
@@ -635,26 +637,18 @@ namespace OptScalerNR.Launcher
                                 _openSrToggle.IsChecked = false;
                                 _openSrToggle.IsEnabled = false;
                             }
-                            if (_cameraFiltersToggle != null)
-                            {
-                                _cameraFiltersToggle.IsChecked = false;
-                                _cameraFiltersToggle.IsEnabled = false;
-                            }
                         }
                         finally
                         {
                             _selectingOptiPatcher = false;
                             _selectingOpenSr = false;
-                            _selectingCameraFilters = false;
                         }
                         _decisions.OptiPatcher = "skip";
                         _decisions.OpenSr = "skip";
-                        _decisions.CameraFilters = "skip";
                     }
                     else
                     {
                         if (_openSrToggle != null) _openSrToggle.IsEnabled = true;
-                        if (_cameraFiltersToggle != null) _cameraFiltersToggle.IsEnabled = true;
                     }
                     if (openRrUnsupportedLocked)
                     {

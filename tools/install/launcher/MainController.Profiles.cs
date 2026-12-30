@@ -15,14 +15,18 @@ namespace OptScalerNR.Launcher
     {
         IniProfiles _iniProfiles;
         IniProfiles _asiProfiles;
+        IniProfiles _cfProfiles;
         ComboBox _asiProfileCombo;
+        ComboBox _cfProfileCombo;
         string _asiSelectedProfile = "";
+        string _cfSelectedProfile = "";
         bool _asiUpdating;
+        bool _cfUpdating;
         ComboBox _iniProfileCombo;
         TextBox _iniSearchBox;
         TextBlock _iniProfileStatus;
         Button _iniSaveButton, _iniQuickSaveButton, _iniImportButton, _iniExportButton, _iniRenameButton, _iniDeleteButton, _iniApplyButton, _iniFolderButton;
-        Button _iniAsiExportButton, _iniAsiImportButton, _presetLibraryButton;
+        Button _iniAsiExportButton, _iniAsiImportButton, _iniCfExportButton, _iniCfImportButton, _presetLibraryButton;
         string[] _iniProfileNames = new string[0];
         string _iniSelectedProfile = "";
         bool _iniUpdating, _iniInitialized;
@@ -52,6 +56,8 @@ namespace OptScalerNR.Launcher
             _iniFolderButton = _window.FindName("IniFolderButton") as Button;
             _iniAsiExportButton = _window.FindName("IniAsiExportButton") as Button;
             _iniAsiImportButton = _window.FindName("IniAsiImportButton") as Button;
+            _iniCfExportButton = _window.FindName("IniCfExportButton") as Button;
+            _iniCfImportButton = _window.FindName("IniCfImportButton") as Button;
             var more = (Popup)_window.FindName("ProfileMorePopup");
             AlignProfilePopup(more);
             ((Button)_window.FindName("ProfileMoreButton")).Click += delegate { more.IsOpen = !more.IsOpen; };
@@ -63,6 +69,7 @@ namespace OptScalerNR.Launcher
             try { _iniProfiles = new IniProfiles(_settingsDir); }
             catch (Exception ex) { IniFailure(ex); }
             InitAsiProfiles();
+            InitCfProfiles();
             if (_iniProfileCombo != null) _iniProfileCombo.SelectionChanged += delegate { IniSelectionChanged(); };
             if (_iniSearchBox != null) _iniSearchBox.TextChanged += delegate { if (!_iniUpdating) PopulateIniProfiles(); };
             if (_iniSaveButton != null) _iniSaveButton.Click += delegate { PromptSaveIniProfile(); };
@@ -103,6 +110,16 @@ namespace OptScalerNR.Launcher
             SetLabel("AsiProfileQuickSaveButton", "快速保存", "Quick save");
             SetLabel("AsiProfileFolderButton", "配置文件夹", "Profiles folder");
             ((Button)_window.FindName("AsiProfileMoreButton")).ToolTip = L("更多 dlssnr-amd.ini 配置操作", "More dlssnr-amd.ini profile actions");
+            SetLabel("CfProfilesHeading", "CameraFilters 配置", "CameraFilters config");
+            SetLabel("CfProfileApplyButton", "应用", "Apply");
+            SetLabel("CfProfileSaveButton", "保存", "Save");
+            SetLabel("IniCfImportButton", "导入…", "Import…");
+            SetLabel("IniCfExportButton", "导出…", "Export…");
+            SetLabel("CfProfileRenameButton", "重命名…", "Rename…");
+            SetLabel("CfProfileDeleteButton", "删除", "Delete");
+            SetLabel("CfProfileQuickSaveButton", "快速保存", "Quick save");
+            SetLabel("CfProfileFolderButton", "配置文件夹", "Profiles folder");
+            ((Button)_window.FindName("CfProfileMoreButton")).ToolTip = L("更多 CameraFilters.ini 配置操作", "More CameraFilters.ini profile actions");
             SetLabel("IniSelectHint", "", "");
             SetLabel("PluginHeading", "第三方插件", "Third-party plugins");
             if (_iniSaveButton != null) _iniSaveButton.Content = L("保存", "Save");
@@ -128,6 +145,18 @@ namespace OptScalerNR.Launcher
             _iniSelectionGeneration++;
             var asiGame = CaptureIniGame();
             _asiSelectedProfile = _asiProfiles == null || asiGame == null ? "" : _asiProfiles.GetSelection(asiGame.Key);
+            _cfSelectedProfile = _cfProfiles == null || asiGame == null ? "" : _cfProfiles.GetSelection(asiGame.Key);
+            if (!string.IsNullOrEmpty(_cfSelectedProfile) && _cfProfiles != null)
+            {
+                var found = false;
+                try
+                {
+                    foreach (var item in _cfProfiles.List())
+                        if (string.Equals(item, _cfSelectedProfile, StringComparison.OrdinalIgnoreCase)) { _cfSelectedProfile = item; found = true; break; }
+                }
+                catch { }
+                if (!found) _cfSelectedProfile = "";
+            }
             _iniUpdating = true;
             try
             {
@@ -187,6 +216,12 @@ namespace OptScalerNR.Launcher
                 _iniAsiImportButton.ToolTip = L("保存完整的 dlssnr-amd.ini 配置；点击“应用”时备份并替换游戏 INI。", "Save a complete dlssnr-amd.ini profile; Apply backs up and replaces the game INI.");
                 _iniAsiImportButton.IsEnabled = hasGame;
             }
+            if (_iniCfExportButton != null) {
+                _iniCfExportButton.ToolTip = L("完整导出 CameraFilters.ini（滤镜配置），包含 HDR / Bloom / 景深等全部参数", "Export complete CameraFilters.ini (filter configuration), including HDR / Bloom / DoF and all settings");
+            }
+            if (_iniCfImportButton != null) {
+                _iniCfImportButton.ToolTip = L("保存完整的 CameraFilters.ini 配置；点击“应用”时备份并写入游戏目录。", "Save a complete CameraFilters.ini profile; Apply backs up and writes the game INI.");
+            }
             if (_iniRenameButton != null) _iniRenameButton.IsEnabled = selected;
             if (_iniDeleteButton != null) _iniDeleteButton.IsEnabled = selected;
             if (_iniApplyButton != null) _iniApplyButton.IsEnabled = hasIni;
@@ -196,6 +231,7 @@ namespace OptScalerNR.Launcher
             // would force back on.
             RefreshUnlockerPlugin();
             RefreshAsiProfiles();
+            RefreshCfProfiles();
         }
 
         bool IniBusy() { return _writeBusy || (_session != null && (_presentationBusy || !_session.CanKill)) || _folderScan != null; }
@@ -411,6 +447,177 @@ namespace OptScalerNR.Launcher
                 ((Button)_window.FindName(name)).IsEnabled = hasIni && !string.IsNullOrEmpty(_asiSelectedProfile) && !BuiltInAsiPresets.IsBuiltInTag(_asiSelectedProfile);
             ((Button)_window.FindName("AsiProfileFolderButton")).IsEnabled = available;
         }
+        void InitCfProfiles()
+        {
+            try { _cfProfiles = new IniProfiles(_settingsDir, "CameraFilters.ini"); }
+            catch (Exception ex) { IniFailure(ex); }
+            _cfProfileCombo = (ComboBox)_window.FindName("CfProfileCombo");
+            _cfProfileCombo.SelectionChanged += delegate {
+                if (_cfUpdating) return;
+                var game = CaptureIniGame();
+                var item = _cfProfileCombo.SelectedItem as ComboBoxItem;
+                if (item == null || !CanUseCfProfileGame(game)) return;
+                try {
+                    var tag = (string)item.Tag ?? "";
+                    _cfProfiles.SetSelection(game.Key, tag);
+                    _cfSelectedProfile = tag;
+                    SetIniStatus("pending", "");
+                } catch (Exception ex) { IniFailure(ex); }
+                RefreshCfProfiles();
+            };
+            var popup = (Popup)_window.FindName("CfProfileMorePopup");
+            AlignProfilePopup(popup);
+            ((Button)_window.FindName("CfProfileMoreButton")).Click += delegate { popup.IsOpen = !popup.IsOpen; };
+            ((StackPanel)_window.FindName("CfProfileOverflowActions")).AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(delegate { popup.IsOpen = false; }));
+            ((Button)_window.FindName("CfProfileApplyButton")).Click += delegate { CfProfileAction("apply"); };
+            ((Button)_window.FindName("CfProfileSaveButton")).Click += delegate { CfProfileAction("save"); };
+            _iniCfImportButton.Click += delegate { CfProfileAction("import"); };
+            _iniCfExportButton.Click += delegate { CfProfileAction("export"); };
+            ((Button)_window.FindName("CfProfileRenameButton")).Click += delegate { CfProfileAction("rename"); };
+            ((Button)_window.FindName("CfProfileDeleteButton")).Click += delegate { CfProfileAction("delete"); };
+            ((Button)_window.FindName("CfProfileQuickSaveButton")).Click += delegate { CfProfileAction("quick-save"); };
+            ((Button)_window.FindName("CfProfileFolderButton")).Click += delegate { CfProfileAction("folder"); };
+        }
+        bool CanUseCfProfileGame(IniGameIdentity game)
+        {
+            if (IniBusy()) { SetIniStatus("busy", ""); return false; }
+            if (_cfProfiles == null) { SetIniStatus("metadata", ""); return false; }
+            var current = CaptureIniGame();
+            if (game == null || current == null) { SetIniStatus("game", ""); return false; }
+            if (game.Generation != current.Generation || !string.Equals(game.Key, current.Key, StringComparison.OrdinalIgnoreCase) || !SamePath(game.Directory, current.Directory))
+            { SetIniStatus("changed", ""); return false; }
+            return true;
+        }
+        string ActiveCfProfilePath(IniGameIdentity game)
+        {
+            return game == null ? null : Path.Combine(game.Directory, "CameraFilters.ini");
+        }
+        void RefreshCfProfiles()
+        {
+            if (_cfProfileCombo == null) return;
+            var game = CaptureIniGame();
+            var available = _cfProfiles != null && !IniBusy();
+            var hasGame = available && game != null;
+            var path = ActiveCfProfilePath(game);
+            var hasIni = hasGame && path != null && File.Exists(path);
+            var hasSelected = false;
+            _cfUpdating = true;
+            try {
+                _cfProfileCombo.Items.Clear();
+                var current = new ComboBoxItem { Content = L("当前游戏 CameraFilters.ini", "Current game CameraFilters.ini"), Tag = "" };
+                _cfProfileCombo.Items.Add(current);
+                _cfProfileCombo.SelectedItem = current;
+                foreach (var name in _cfProfiles == null ? new string[0] : _cfProfiles.List()) {
+                    var item = new ComboBoxItem { Content = name, Tag = name };
+                    _cfProfileCombo.Items.Add(item);
+                    if (string.Equals(name, _cfSelectedProfile, StringComparison.OrdinalIgnoreCase)) {
+                        _cfProfileCombo.SelectedItem = item;
+                        _cfSelectedProfile = name;
+                        hasSelected = true;
+                    }
+                }
+                if (!hasSelected) _cfSelectedProfile = "";
+            } catch (Exception ex) { IniFailure(ex); }
+            finally { _cfUpdating = false; }
+            hasSelected = hasGame && !string.IsNullOrEmpty(_cfSelectedProfile);
+            _cfProfileCombo.IsEnabled = hasGame;
+            ((Button)_window.FindName("IniCfImportButton")).IsEnabled = hasGame;
+            ((Button)_window.FindName("IniCfExportButton")).IsEnabled = hasGame && (hasIni || hasSelected);
+            ((Button)_window.FindName("CfProfileApplyButton")).IsEnabled = hasGame && (hasIni || hasSelected);
+            ((Button)_window.FindName("CfProfileSaveButton")).IsEnabled = hasIni;
+            ((Button)_window.FindName("CfProfileQuickSaveButton")).IsEnabled = hasIni;
+            ((Button)_window.FindName("CfProfileRenameButton")).IsEnabled = hasSelected;
+            ((Button)_window.FindName("CfProfileDeleteButton")).IsEnabled = hasSelected;
+            ((Button)_window.FindName("CfProfileFolderButton")).IsEnabled = available;
+        }
+        void CfProfileAction(string operation)
+        {
+            var game = CaptureIniGame();
+            if (!CanUseCfProfileGame(game)) return;
+            var source = _cfSelectedProfile;
+            string value = "";
+            if (operation == "save" || operation == "rename") {
+                value = PromptIniName(operation == "save" ? L("保存 CameraFilters.ini 配置", "Save CameraFilters.ini profile") : L("重命名配置", "Rename profile"),
+                    operation == "save" ? game.Name + L(" 滤镜配置", " filter profile") : source);
+                if (value == null) return;
+            } else if (operation == "import") {
+                var picker = new OpenFileDialog { Title = L("导入 CameraFilters.ini 配置", "Import CameraFilters.ini profile"), Filter = "INI (*.ini)|*.ini", CheckFileExists = true, RestoreDirectory = true };
+                if (picker.ShowDialog(_window) != true) return;
+                source = picker.FileName;
+                if (!ConfirmIniImportFile(source, "camerafilters")) return;
+                value = Path.GetFileNameWithoutExtension(source);
+            } else if (operation == "export") {
+                var picker = new SaveFileDialog { FileName = "CameraFilters.ini", Filter = "INI (*.ini)|*.ini", OverwritePrompt = true, RestoreDirectory = true };
+                if (picker.ShowDialog(_window) != true) return;
+                value = picker.FileName;
+            } else if (operation == "delete" && DialogTheme.Show(_window,
+                L("删除已保存方案？游戏 INI 不会改变。", "Delete this saved profile? The game INI will not change."), L("删除配置", "Delete profile"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            RunCfProfileAction(game, operation, value, source);
+        }
+        bool RunCfProfileAction(IniGameIdentity game, string operation, string value, string source)
+        {
+            if (!CanUseCfProfileGame(game)) return false;
+            bool locked = false, busy = false;
+            try {
+                if (operation == "folder") {
+                    Directory.CreateDirectory(_cfProfiles.RootDirectory);
+                    Process.Start(new ProcessStartInfo { FileName = _cfProfiles.RootDirectory, UseShellExecute = true });
+                    return true;
+                }
+                var target = ActiveCfProfilePath(game);
+                var status = "";
+                switch (operation) {
+                    case "save": case "quick-save":
+                        if (target == null || !File.Exists(target)) { SetIniStatus("nocf", ""); return false; }
+                        _cfSelectedProfile = _cfProfiles.Save(target, operation == "save" ? value : game.Name + L(" 滤镜配置", " filter profile"));
+                        status = "saved"; break;
+                    case "import":
+                        _cfSelectedProfile = _cfProfiles.Import(source, value);
+                        status = "imported"; break;
+                    case "rename":
+                        _cfProfiles.Rename(source, value);
+                        _cfSelectedProfile = _cfProfiles.GetSelection(game.Key);
+                        status = "renamed"; break;
+                    case "delete":
+                        _cfProfiles.Delete(source);
+                        _cfSelectedProfile = "";
+                        status = "deleted"; break;
+                    case "export":
+                        if (string.IsNullOrEmpty(source)) {
+                            if (target == null || !File.Exists(target)) { SetIniStatus("nocf", ""); return false; }
+                            File.WriteAllBytes(value, File.ReadAllBytes(target));
+                        } else {
+                            _cfProfiles.Export(source, value);
+                        }
+                        SetIniStatus("cf-exported", Path.GetFileName(value));
+                        return true;
+                    case "apply":
+                        locked = TryLockTarget(game.Directory);
+                        if (!locked) { SetIniStatus("locked", ""); return false; }
+                        SetBusy(true, "cf-profile"); busy = true; RefreshProfileActions();
+                        var backup = _cfProfiles.Apply(game.Directory, source);
+                        if (string.IsNullOrEmpty(backup)) SetIniStatus("cf-applied-new", "");
+                        else SetIniStatus("cf-applied", Path.GetFileName(backup));
+                        return true;
+                    default: return false;
+                }
+                _cfProfiles.SetSelection(game.Key, _cfSelectedProfile);
+                SetIniStatus(status, _cfSelectedProfile);
+                return true;
+            } catch (Exception ex) {
+                var error = ex as IniProfileException;
+                if (error != null && error.Code == "invalid") SetIniStatus("invalidcf", "");
+                else IniFailure(ex);
+                return false;
+            }
+            finally {
+                if (locked) ReleaseLock();
+                if (busy) { SetBusy(false, ""); UpdatePrimaryButtonState(); }
+                RefreshProfileActions();
+            }
+        }
+        bool SaveCfProfile(string name) { return RunCfProfileAction(CaptureIniGame(), "save", name, ""); }
+        bool ApplyCfProfile() { return RunCfProfileAction(CaptureIniGame(), "apply", "", _cfSelectedProfile); }
         void OpenPresetLibraryDialog()
         {
             var dialog = BuildPresetLibraryDialog();
@@ -1312,25 +1519,40 @@ namespace OptScalerNR.Launcher
 
         bool ConfirmIniImportFile(string sourcePath, bool isAsi)
         {
+            return ConfirmIniImportFile(sourcePath, isAsi ? "dlssnr" : "optiscaler");
+        }
+
+        bool ConfirmIniImportFile(string sourcePath, string expectedKind)
+        {
             var fileName = Path.GetFileName(sourcePath) ?? "";
-            var expectedName = isAsi ? "dlssnr-amd.ini" : "OptiScaler.ini";
+            var expectedName = expectedKind == "dlssnr" ? "dlssnr-amd.ini" : expectedKind == "camerafilters" ? "CameraFilters.ini" : "OptiScaler.ini";
             var detected = IniProfiles.DetectIniKindFromFile(sourcePath);
 
-            if (!isAsi && detected == "dlssnr")
+            if (expectedKind != "dlssnr" && detected == "dlssnr")
             {
                 DialogTheme.Show(_window,
-                    L("检测到你选择的文件「" + fileName + "」是 dlssnr-amd.ini（神经渲染配置），不能导入到 OptiScaler 配置中！\n\n如果覆盖了 OptiScaler.ini 会导致 OptiScaler 无法正常工作。\n请改用下方的「dlssnr-amd 配置 → 导入…」导入该文件，或重新选择正确的 OptiScaler.ini。",
-                      "The selected file \"" + fileName + "\" is a dlssnr-amd.ini (Neural Rendering config) and cannot be imported as OptiScaler.ini.\n\nOverwriting OptiScaler.ini with it will break OptiScaler.\nUse \"dlssnr-amd config -> Import…\" instead, or choose a valid OptiScaler.ini."),
+                    L("检测到你选择的文件「" + fileName + "」是 dlssnr-amd.ini（神经渲染配置），不能导入到 " + expectedName + " 中！\n\n请改用「dlssnr-amd 配置 → 导入…」导入该文件，或重新选择正确的 " + expectedName + "。",
+                      "The selected file \"" + fileName + "\" is a dlssnr-amd.ini (Neural Rendering config) and cannot be imported as " + expectedName + ".\n\nUse \"dlssnr-amd config -> Import…\" instead, or choose a valid " + expectedName + "."),
                     L("配置文件类型错误", "Wrong configuration file"),
                     MessageBoxButton.OK, MessageBoxImage.Error);
                 SetIniStatus("wrong-dlssnr", "");
                 return false;
             }
-            if (isAsi && detected == "optiscaler")
+            if (expectedKind != "camerafilters" && detected == "camerafilters")
             {
                 DialogTheme.Show(_window,
-                    L("检测到你选择的文件「" + fileName + "」是 OptiScaler.ini，不能导入到 dlssnr-amd 配置中！\n\n请改用上方的「OptiScaler 配置 → 导入…」导入该文件，或重新选择正确的 dlssnr-amd.ini。",
-                      "The selected file \"" + fileName + "\" is an OptiScaler.ini and cannot be imported as dlssnr-amd.ini.\n\nUse \"OptiScaler config -> Import…\" instead, or choose a valid dlssnr-amd.ini."),
+                    L("检测到你选择的文件「" + fileName + "」是 CameraFilters.ini（滤镜配置），不能导入到 " + expectedName + " 中！\n\n请改用「CameraFilters 配置 → 导入…」导入该文件，或重新选择正确的 " + expectedName + "。",
+                      "The selected file \"" + fileName + "\" is a CameraFilters.ini (filter config) and cannot be imported as " + expectedName + ".\n\nUse \"CameraFilters config -> Import…\" instead, or choose a valid " + expectedName + "."),
+                    L("配置文件类型错误", "Wrong configuration file"),
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                SetIniStatus("wrong-camerafilters", "");
+                return false;
+            }
+            if (expectedKind != "optiscaler" && detected == "optiscaler")
+            {
+                DialogTheme.Show(_window,
+                    L("检测到你选择的文件「" + fileName + "」是 OptiScaler.ini，不能导入到 " + expectedName + " 中！\n\n请改用「OptiScaler 配置 → 导入…」导入该文件，或重新选择正确的 " + expectedName + "。",
+                      "The selected file \"" + fileName + "\" is an OptiScaler.ini and cannot be imported as " + expectedName + ".\n\nUse \"OptiScaler config -> Import…\" instead, or choose a valid " + expectedName + "."),
                     L("配置文件类型错误", "Wrong configuration file"),
                     MessageBoxButton.OK, MessageBoxImage.Error);
                 SetIniStatus("wrong-optiscaler", "");
@@ -1359,11 +1581,22 @@ namespace OptScalerNR.Launcher
 
             if (!string.Equals(fileName, expectedName, StringComparison.OrdinalIgnoreCase))
             {
-                var prompt = isAsi
-                    ? L("你选择的文件名为「" + fileName + "」，不是标准的 dlssnr-amd.ini。\n\n请确认这确实是 dlssnr-amd（神经渲染）配置文件，不要把 OptiScaler.ini、OtterRR.ini / openrr-amd.ini 或 ReShade.ini 导错位置。\n\n确认无误并继续导入吗？",
-                        "The selected file is named \"" + fileName + "\", not \"dlssnr-amd.ini\".\n\nPlease make sure this is actually a dlssnr-amd (Neural Rendering) configuration file and not OptiScaler.ini, OtterRR.ini / openrr-amd.ini, or ReShade.ini.\n\nContinue importing it as dlssnr-amd.ini?")
-                    : L("你选择的文件名为「" + fileName + "」，不是标准的 OptiScaler.ini。\n\n请确认这确实是 OptiScaler 配置文件，不要把 dlssnr-amd.ini、OtterRR.ini / openrr-amd.ini 或 ReShade.ini 导错位置，否则会导致 OptiScaler 无法正常工作。\n\n确认无误并继续导入吗？",
-                        "The selected file is named \"" + fileName + "\", not \"OptiScaler.ini\".\n\nPlease make sure this is actually an OptiScaler configuration file and not dlssnr-amd.ini, OtterRR.ini / openrr-amd.ini, or ReShade.ini—importing the wrong INI can break OptiScaler.\n\nContinue importing it as OptiScaler.ini?");
+                string prompt;
+                if (expectedKind == "dlssnr")
+                {
+                    prompt = L("你选择的文件名为「" + fileName + "」，不是标准的 dlssnr-amd.ini。\n\n请确认这确实是 dlssnr-amd（神经渲染）配置文件，不要把 CameraFilters.ini、OptiScaler.ini、OtterRR.ini / openrr-amd.ini 或 ReShade.ini 导错位置。\n\n确认无误并继续导入吗？",
+                        "The selected file is named \"" + fileName + "\", not \"dlssnr-amd.ini\".\n\nPlease make sure this is actually a dlssnr-amd (Neural Rendering) configuration file and not CameraFilters.ini, OptiScaler.ini, OtterRR.ini / openrr-amd.ini, or ReShade.ini.\n\nContinue importing it as dlssnr-amd.ini?");
+                }
+                else if (expectedKind == "camerafilters")
+                {
+                    prompt = L("你选择的文件名为「" + fileName + "」，不是标准的 CameraFilters.ini。\n\n请确认这确实是包含 [CameraFilters] 的完整滤镜配置文件（不是 presets.ini 基础预设库或其他插件 INI）。\n\n确认无误并继续导入吗？",
+                        "The selected file is named \"" + fileName + "\", not \"CameraFilters.ini\".\n\nPlease make sure this is actually a complete filter configuration file containing [CameraFilters] (not the presets.ini basic preset library or another plugin INI).\n\nContinue importing it as CameraFilters.ini?");
+                }
+                else
+                {
+                    prompt = L("你选择的文件名为「" + fileName + "」，不是标准的 OptiScaler.ini。\n\n请确认这确实是 OptiScaler 配置文件，不要把 dlssnr-amd.ini、CameraFilters.ini、OtterRR.ini / openrr-amd.ini 或 ReShade.ini 导错位置，否则会导致 OptiScaler 无法正常工作。\n\n确认无误并继续导入吗？",
+                        "The selected file is named \"" + fileName + "\", not \"OptiScaler.ini\".\n\nPlease make sure this is actually an OptiScaler configuration file and not dlssnr-amd.ini, CameraFilters.ini, OtterRR.ini / openrr-amd.ini, or ReShade.ini—importing the wrong INI can break OptiScaler.\n\nContinue importing it as OptiScaler.ini?");
+                }
                 if (DialogTheme.Show(_window, prompt, L("请确认配置文件名称", "Confirm configuration file"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                     return false;
             }
@@ -1539,12 +1772,18 @@ namespace OptScalerNR.Launcher
                 case "metadata": text = L("无法读取配置记录，请检查配置记录文件。", "Cannot read profile records. Check the profile metadata file."); break;
                 case "noini": text = L("游戏没有 OptiScaler.ini，请先安装。", "No game OptiScaler.ini. Install first."); break;
                 case "noasi": text = L("游戏没有 dlssnr-amd.ini，请先安装 ASI 组件。", "No game dlssnr-amd.ini. Install the ASI component first."); break;
+                case "nocf": text = L("游戏尚未生成 CameraFilters.ini，请先启动一次游戏或导入一个配置方案。", "No game CameraFilters.ini yet. Launch the game once or import a saved profile."); break;
                 case "asi-exported": text = L("已完整导出 dlssnr-amd.ini：", "Exported complete dlssnr-amd.ini: ") + _iniStatusDetail; break;
+                case "cf-exported": text = L("已完整导出 CameraFilters.ini：", "Exported complete CameraFilters.ini: ") + _iniStatusDetail; break;
                 case "exported": text = L("已导出 OptiScaler.ini：", "Exported OptiScaler.ini: ") + _iniStatusDetail; break;
                 case "asi-imported": text = L("已完整导入 dlssnr-amd.ini，重启 NR 后生效。原文件备份：", "Imported complete dlssnr-amd.ini; restart NR. Original backup: ") + _iniStatusDetail; break;
+                case "cf-applied": text = L("已应用 CameraFilters.ini，请重启游戏。原文件备份：", "Applied CameraFilters.ini; restart the game. Original backup: ") + _iniStatusDetail; break;
+                case "cf-applied-new": text = L("已写入 CameraFilters.ini，重启游戏后生效。", "Wrote CameraFilters.ini; restart the game to take effect."); break;
                 case "invalid": text = L("不是有效的 OptiScaler.ini。", "Not a valid OptiScaler.ini."); break;
                 case "invalidasi": text = L("不是有效的 dlssnr-amd.ini。", "Not a valid dlssnr-amd.ini."); break;
+                case "invalidcf": text = L("不是有效的 CameraFilters.ini（需包含 [CameraFilters] 配置节）。", "Not a valid CameraFilters.ini (missing [CameraFilters] section)."); break;
                 case "wrong-dlssnr": text = L("已阻止导入：该文件是 dlssnr-amd.ini，请改用「dlssnr-amd 配置 → 导入…」。", "Import blocked: this file is dlssnr-amd.ini. Use \"dlssnr-amd config -> Import…\" instead."); break;
+                case "wrong-camerafilters": text = L("已阻止导入：该文件是 CameraFilters.ini，请改用「CameraFilters 配置 → 导入…」。", "Import blocked: this file is CameraFilters.ini. Use \"CameraFilters config -> Import…\" instead."); break;
                 case "wrong-optiscaler": text = L("已阻止导入：该文件是 OptiScaler.ini，请改用「OptiScaler 配置 → 导入…」。", "Import blocked: this file is OptiScaler.ini. Use \"OptiScaler config -> Import…\" instead."); break;
                 case "wrong-openrr": text = L("已阻止导入：该文件是 OtterRR.ini / openrr-amd.ini，请勿导入到此处。", "Import blocked: this file is OtterRR.ini / openrr-amd.ini and cannot be imported here."); break;
                 case "wrong-reshade": text = L("已阻止导入：该文件是 ReShade.ini，请勿导入到此处。", "Import blocked: this file is ReShade.ini and cannot be imported here."); break;

@@ -204,7 +204,7 @@ namespace OptScalerNR.Launcher
 
         void ShowFilterTool(bool feedback)
         {
-            var title = "CameraFilters · " + (feedback ? L("反馈分析", "Report analysis") : L("预设分享", "Preset sharing"));
+            var title = "CameraFilters · " + (feedback ? L("反馈分析", "Report analysis") : L("基础预设库", "Basic presets"));
             var dialog = DialogTheme.Create(_window, title, 590);
             var panel = new StackPanel { Margin = new Thickness(20) };
             panel.Children.Add(new TextBlock {
@@ -212,8 +212,8 @@ namespace OptScalerNR.Launcher
                 Text = feedback
                     ? L("在游戏中采集 60 秒反馈，再选择 TXT。仅在本地分析，CRC 命中不能证明 HDR 生效。",
                         "Select the 60-second feedback TXT from Camera Filters. Local analysis only. CRC matches cannot verify HDR output.")
-                    : L("仅处理 CameraFilters 的单个 [Preset] 文件，与 NR 分享码无关。导入前请关闭游戏。现有预设库将自动备份。",
-                        "Single CameraFilters [Preset] files only. NR codes are separate. Close games before importing. The existing library is backed up.")
+                    : L("仅管理游戏内 Insert 菜单的 14 项基础调色快切预设（全局 presets.ini，不修改 HDR / Bloom 等设置）。导入前请关闭游戏，现有预设库将自动备份。完整滤镜配置请使用下方「画面风格与配置」或分享码。",
+                        "Manages only the 14 basic color quick-switch presets for the in-game Insert menu (global presets.ini; does not change HDR / Bloom / etc.). Close games before importing; the existing library is backed up. For complete filter configs, use Look & config below or Share Code.")
             });
             var actions = new WrapPanel { Margin = new Thickness(0,12,0,12) };
             var output = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Height = 240,

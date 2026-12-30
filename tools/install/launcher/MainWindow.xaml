@@ -883,24 +883,33 @@
                   </StackPanel>
                 </Border>
                 <Border x:Name="CameraFiltersCard" Style="{StaticResource Card}" Margin="0,8,0,0">
-                  <StackPanel>
+                  <Grid Grid.IsSharedSizeScope="True">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <DockPanel>
+                      <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="CfRightCol"/></Grid.ColumnDefinitions>
+                        <Button x:Name="CfFeedbackButton" Style="{DynamicResource CardAction}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                local:DialogTheme.Icon="M 4 1.75 H 9.5 L 12.5 4.75 V 14.25 H 4 Z M 9.5 1.75 V 4.75 H 12.5 M 6 8 H 10.5 M 6 10.5 H 10.5"/>
+                      </Grid>
                       <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <CheckBox x:Name="CameraFiltersToggle" Style="{DynamicResource ToggleSwitch}" Content="CameraFilters" IsChecked="False" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"/>
                         <Button x:Name="CameraFiltersUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
                       </WrapPanel>
                     </DockPanel>
-                    <TextBlock x:Name="CameraFiltersDescription" Style="{StaticResource Caption}" Margin="52,6,0,0"/>
-                    <StackPanel Orientation="Horizontal" Margin="52,10,0,0">
-                      <Border x:Name="CameraFiltersBadge" Style="{StaticResource Badge}" HorizontalAlignment="Left" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Margin="0,0,5,0" Fill="{Binding Foreground, ElementName=CameraFiltersStatusText}"/><TextBlock x:Name="CameraFiltersStatusText" FontSize="11" Foreground="{DynamicResource ThemeMuted}"/></StackPanel>
-                      </Border>
-                    </StackPanel>
-                    <WrapPanel Margin="52,6,0,0">
-                      <Button x:Name="CfFeedbackButton" Style="{DynamicResource GhostButton}" Height="30" FontSize="12" Margin="0,4,8,0"/>
-                      <Button x:Name="CfPresetButton" Style="{DynamicResource GhostButton}" Height="30" FontSize="12" Margin="0,4,0,0"/>
-                    </WrapPanel>
-                  </StackPanel>
+                    <TextBlock x:Name="CameraFiltersDescription" Grid.Row="1" Style="{StaticResource Caption}" Margin="52,6,0,0"/>
+                    <DockPanel Grid.Row="2" Margin="52,10,0,0">
+                      <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="CfRightCol"/></Grid.ColumnDefinitions>
+                        <Button x:Name="CfPresetButton" Style="{DynamicResource CardAction}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                local:DialogTheme.Icon="M 2.5 4.5 H 13.5 M 2.5 8 H 13.5 M 2.5 11.5 H 13.5 M 5.5 3 V 6 M 10.5 6.5 V 9.5 M 7 10 V 13"/>
+                      </Grid>
+                      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border x:Name="CameraFiltersBadge" Style="{StaticResource Badge}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Margin="0,0,5,0" Fill="{Binding Foreground, ElementName=CameraFiltersStatusText}"/><TextBlock x:Name="CameraFiltersStatusText" FontSize="11" Foreground="{DynamicResource ThemeMuted}"/></StackPanel>
+                        </Border>
+                      </StackPanel>
+                    </DockPanel>
+                  </Grid>
                 </Border>
                 <Border x:Name="BeforeInstallChecklist" Margin="0,24,0,0" Visibility="Collapsed">
                   <StackPanel>
@@ -1113,6 +1122,29 @@
                       </StackPanel>
                     </Border>
                   </Popup>
+                  <StackPanel x:Name="CfProfileSection">
+                    <Border Height="1" Background="{DynamicResource ThemeHairline}" Margin="0,8"/>
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="ProfileLabel"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" SharedSizeGroup="ProfileImport"/><ColumnDefinition Width="Auto" SharedSizeGroup="ProfileExport"/><ColumnDefinition Width="Auto" SharedSizeGroup="ProfileApply"/><ColumnDefinition Width="Auto" SharedSizeGroup="ProfileMore"/><ColumnDefinition Width="24"/></Grid.ColumnDefinitions>
+                      <TextBlock x:Name="CfProfilesHeading" Foreground="{DynamicResource ThemeInk}" FontSize="12" Margin="0,0,16,0" VerticalAlignment="Center"/>
+                      <ComboBox x:Name="CfProfileCombo" Grid.Column="1" Height="32"/>
+                      <Button x:Name="IniCfImportButton" Grid.Column="2" Style="{DynamicResource CardAction}" Height="32" Margin="8,0,0,0"/>
+                      <Button x:Name="IniCfExportButton" Grid.Column="3" Style="{DynamicResource CardAction}" Height="32" Margin="8,0,0,0"/>
+                      <Button x:Name="CfProfileApplyButton" Grid.Column="4" Style="{DynamicResource CardAction}" Height="32" Margin="8,0,0,0"/>
+                      <Button x:Name="CfProfileMoreButton" Grid.Column="5" Content="⋯" Style="{DynamicResource CardAction}" Height="32" Margin="8,0,0,0" FontSize="18"/>
+                    </Grid>
+                    <Popup x:Name="CfProfileMorePopup" PlacementTarget="{Binding ElementName=CfProfileMoreButton}" Placement="Custom" StaysOpen="False" AllowsTransparency="True">
+                      <Border Background="{DynamicResource ThemeCardBg}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="6">
+                        <StackPanel x:Name="CfProfileOverflowActions">
+                          <Button x:Name="CfProfileSaveButton" Style="{DynamicResource SubtleButton}" HorizontalContentAlignment="Left"/>
+                          <Button x:Name="CfProfileQuickSaveButton" Style="{DynamicResource SubtleButton}" HorizontalContentAlignment="Left"/>
+                          <Button x:Name="CfProfileRenameButton" Style="{DynamicResource SubtleButton}" HorizontalContentAlignment="Left"/>
+                          <Button x:Name="CfProfileDeleteButton" Style="{DynamicResource SubtleButton}" HorizontalContentAlignment="Left"/>
+                          <Button x:Name="CfProfileFolderButton" Style="{DynamicResource SubtleButton}" HorizontalContentAlignment="Left"/>
+                        </StackPanel>
+                      </Border>
+                    </Popup>
+                  </StackPanel>
                   <Border Height="1" Background="{DynamicResource ThemeHairline}" Margin="0,8"/>
                   <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="ProfileLabel"/><ColumnDefinition Width="*"/><ColumnDefinition Width="24"/></Grid.ColumnDefinitions>

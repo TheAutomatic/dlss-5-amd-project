@@ -41,7 +41,7 @@ const STR = {
     opensr_cf_text: 'OpenSR is currently an experimental super-resolution plugin (D3D12 only). If you encounter visual artifacts or poor performance, try FSR 4.1.2 or another mature upscaler in OptiScaler. Continue installing OpenSR?',
     p_openrr_d: 'DLSS Ray Reconstruction on AMD RX 9000 (RDNA4) & experimental RX 7000 (RDNA3), Mesa RADV ≥ 26.3.',
     p_cf: 'CameraFilters {ver} (Post-Processing Filters)',
-    p_cf_d: 'Post-processing filter plugin · Grading / Sharpen / HDR (in-game: Insert → PLUGINS).',
+    p_cf_d: 'Post-processing filter plugin · Grading / Sharpen / HDR.',
     p_dlssd_yes: 'Native DLSSD detected', p_dlssd_no: 'No native DLSSD detected',
     p_spoof: 'Force global GPU spoofing (Dxgi=true, Vulkan=true)',
     p_spoof_d: 'Off by default (recommended): sets Dxgi=auto and Vulkan=true (idTech RT titles like TheGreatCircle / DOOMTheDarkAges auto-exempt to Vulkan=auto for CheckQuirks; VulkanExtensionSpoofing stays on).',
@@ -231,7 +231,7 @@ const STR = {
     opensr_cf_text: 'OpenSR 当前为实验性超分辨率插件（仅限 D3D12）。如遇到画面伪影或性能不佳，建议在 OptiScaler 中切换至 FSR 4.1.2 等成熟超分方案。是否继续安装 OpenSR？',
     p_openrr_d: '适用于 RX 9000（RDNA4）及实验性 RX 7000（RDNA3），需 Mesa RADV ≥ 26.3（仅限光线重建游戏）。',
     p_cf: 'CameraFilters {ver}（相机滤镜）',
-    p_cf_d: '画质滤镜插件 · 调色 / 锐化 / HDR 等（游戏内按 Insert → PLUGINS 开启）。',
+    p_cf_d: '画质滤镜插件 · 调色 / 锐化 / HDR 等。',
     p_dlssd_yes: '已检测到原生 DLSSD', p_dlssd_no: '未检测到原生 DLSSD',
     p_spoof: '强制全局显卡伪装（Dxgi=true、Vulkan=true）',
     p_spoof_d: '默认关闭（推荐）：Dxgi=auto，Vulkan 默认 true（《夺宝奇兵》《DOOM：黑暗时代》等 idTech 游戏自动豁免为 Vulkan=auto 交由 CheckQuirks 处理，Vulkan 扩展伪装保持开启）。',
@@ -771,10 +771,10 @@ function renderDetail() {
 
   const opti = f.route === 'optiscaler' || f.route === 'rtx-remix-mc';
   const hasOpenSr = f.route === 'optiscaler' && !!(p.opensr && p.opensr.available);
-  const hasAnyOptiAddon = hasOpenRr || hasOpenSr || (f.route === 'optiscaler' && hasCameraFilters);
+  const hasAnyOptiAddon = hasOpenRr || hasOpenSr || (opti && hasCameraFilters);
   const wantNr = f.route === 'rtx-remix-mc' ? !!f.nr : (!opti || !hasAnyOptiAddon || f.nr);
   const wantOpenRr = opti && hasOpenRr && f.openrr;
-  const wantCameraFilters = f.route === 'optiscaler' && hasCameraFilters && f.cameraFilters;
+  const wantCameraFilters = opti && hasCameraFilters && f.cameraFilters;
   const wantOpenSr = hasOpenSr && f.opensr;
   const wantOptiPatcher = opti && hasOptiPatcher && f.optipatcher;
 
@@ -818,7 +818,7 @@ function renderDetail() {
     const opensrRow = hasOpenSr ? `
         <div class="row">${icon('layers')}<div><div class="t t-flex"><span>${esc(t('p_opensr', { ver: osr.activeVersion || p.opensr.version }))}</span>${updInlineBtn('opensr', osr.remoteVersion || '')}</div><div class="d">${esc(t('p_opensr_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.opensr}" data-act="toggle-opensr"><span class="lbl">${esc(f.opensr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button><span class="experimental-badge">${esc(t('opensr_tag'))}</span></div></div>` : '';
-    const cameraFiltersRow = (f.route === 'optiscaler' && hasCameraFilters) ? `
+    const cameraFiltersRow = (opti && hasCameraFilters) ? `
         <div class="row">${icon('wand')}<div><div class="t t-flex"><span>${esc(t('p_cf', { ver: cfVer }))}</span>${cfPill}</div><div class="d">${esc(t('p_cf_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.cameraFilters}" data-act="toggle-cf"><span class="lbl">${esc(f.cameraFilters ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>` : '';
     const patcherRow = hasOptiPatcher ? `
@@ -2000,10 +2000,10 @@ const ACT = {
     const hasOpenRr = !!(p.openrr && p.openrr.available);
     const hasCameraFilters = !!(p.cameraFilters && p.cameraFilters.available);
     const hasOpenSr = f.route === 'optiscaler' && !!(p.opensr && p.opensr.available);
-    const hasAnyOptiAddon = hasOpenRr || hasOpenSr || (f.route === 'optiscaler' && hasCameraFilters);
+    const hasAnyOptiAddon = hasOpenRr || hasOpenSr || (opti && hasCameraFilters);
     const wantNr = f.route === 'rtx-remix-mc' ? !!f.nr : (!opti || !hasAnyOptiAddon || f.nr);
     const wantOpenRr = opti && hasOpenRr && f.openrr;
-    const wantCameraFilters = f.route === 'optiscaler' && hasCameraFilters && f.cameraFilters;
+    const wantCameraFilters = opti && hasCameraFilters && f.cameraFilters;
     const wantOptiPatcher = opti && !!p.optipatcher && f.optipatcher;
     const wantOpenSr = hasOpenSr && f.opensr;
     const install = () => startJob('/api/install', {

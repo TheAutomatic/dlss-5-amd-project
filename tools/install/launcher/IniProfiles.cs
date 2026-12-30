@@ -27,6 +27,7 @@ namespace OptScalerNR.Launcher
         readonly string _settingsDirectory;
         readonly string _fileName;
         readonly bool _asi;
+        readonly bool _cf;
         public string RootDirectory { get; private set; }
         public string MetadataPath { get; private set; }
 
@@ -34,10 +35,11 @@ namespace OptScalerNR.Launcher
 
         public IniProfiles(string settingsDirectory, string fileName)
         {
-            if (fileName != "OptiScaler.ini" && fileName != "dlssnr-amd.ini") throw new ArgumentException("fileName");
+            if (fileName != "OptiScaler.ini" && fileName != "dlssnr-amd.ini" && fileName != "CameraFilters.ini") throw new ArgumentException("fileName");
             _fileName = fileName;
             _asi = fileName == "dlssnr-amd.ini";
-            var storeName = _asi ? "dlssnr-profiles" : "ini-profiles";
+            _cf = fileName == "CameraFilters.ini";
+            var storeName = _asi ? "dlssnr-profiles" : _cf ? "camerafilters-profiles" : "ini-profiles";
             _settingsDirectory = Path.GetFullPath(settingsDirectory);
             var appRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptScalerNR");
             var defaultSettings = Path.Combine(appRoot, "Launcher");
@@ -106,7 +108,7 @@ namespace OptScalerNR.Launcher
 
         public string Save(string sourceIni, string name)
         {
-            if (!File.Exists(sourceIni)) throw new IniProfileException(_asi ? "noasi" : "noini");
+            if (!File.Exists(sourceIni)) throw new IniProfileException(_asi ? "noasi" : _cf ? "nocf" : "noini");
             var bytes = File.ReadAllBytes(sourceIni);
             Validate(Document.Read(bytes).Text);
             return Add(bytes, name);
@@ -173,8 +175,13 @@ namespace OptScalerNR.Launcher
         public string Apply(string gameDirectory, string profileName)
         {
             var target = Path.Combine(gameDirectory, _fileName);
-            if (!File.Exists(target)) throw new IniProfileException(_asi ? "noasi" : "noini");
-            if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) throw new IniProfileException("invalid");
+            var targetExists = File.Exists(target);
+            if (!targetExists)
+            {
+                if (!_cf || string.IsNullOrEmpty(profileName)) throw new IniProfileException(_asi ? "noasi" : _cf ? "nocf" : "noini");
+                if (Directory.Exists(target)) throw new IniProfileException("invalid");
+            }
+            else if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) throw new IniProfileException("invalid");
             var source = string.IsNullOrEmpty(profileName) ? target : ExistingProfile(profileName);
             var sourceBytes = File.ReadAllBytes(source);
             var document = Document.Read(sourceBytes);
@@ -182,7 +189,7 @@ namespace OptScalerNR.Launcher
             // ASI plugins are on by default by design (this product ships an ASI component),
             // so applying a profile rewrites the flag to true even over an explicit false,
             // and repairs any dangling [Menu] TTFFontPath pointing to a missing file (e.g. from another game folder).
-            var bytes = _asi ? sourceBytes : document.WithPlugins(true, gameDirectory);
+            var bytes = (_asi || _cf) ? sourceBytes : document.WithPlugins(true, gameDirectory);
             var temporary = target + ".stage-" + Guid.NewGuid().ToString("N");
             var backup = target + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
             for (var i = 2; File.Exists(backup); i++) backup = target + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + "-" + i.ToString(CultureInfo.InvariantCulture);
@@ -191,8 +198,13 @@ namespace OptScalerNR.Launcher
                 WriteNew(temporary, bytes);
                 // Same-volume Replace atomically commits the staged INI and preserves the exact original.
                 // Do not fall back to delete/copy: on failure the existing game INI must remain intact.
-                File.Replace(temporary, target, backup);
-                return backup;
+                if (targetExists)
+                {
+                    File.Replace(temporary, target, backup);
+                    return backup;
+                }
+                File.Move(temporary, target);
+                return "";
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
@@ -201,6 +213,8 @@ namespace OptScalerNR.Launcher
             @"(?im)^\s*\[(Network|Preprocess|RenoDX|wilsjo2|Layer[1-9]|NRControl|D3D12Passthrough|DlssNr|NR|AntiLatency)\][ \t]*(?:[;#][^\r\n]*)?\r?$");
         static readonly Regex OpenRrExclusiveSection = new Regex(
             @"(?im)^\s*\[(?:OpenRR|OtterRR)\][ \t]*(?:[;#][^\r\n]*)?\r?$");
+        static readonly Regex CameraFiltersExclusiveSection = new Regex(
+            @"(?im)^\s*\[CameraFilters\][ \t]*(?:[;#][^\r\n]*)?\r?$");
         static readonly Regex ReShadeExclusiveKey = new Regex(
             @"(?im)^\s*(EffectSearchPaths|TextureSearchPaths|PresetPath)\s*=");
         static readonly Regex OptiScalerExclusiveSection = new Regex(
@@ -220,6 +234,7 @@ namespace OptScalerNR.Launcher
             if (string.IsNullOrEmpty(text) || text.IndexOf('\0') >= 0) return "";
             if (DlssnrExclusiveSection.IsMatch(text)) return "dlssnr";
             if (OpenRrExclusiveSection.IsMatch(text)) return "openrr";
+            if (CameraFiltersExclusiveSection.IsMatch(text)) return "camerafilters";
             if (ReShadeExclusiveKey.IsMatch(text)) return "reshade";
             if (OptiScalerExclusiveSection.IsMatch(text)) return "optiscaler";
             return "";
@@ -231,14 +246,24 @@ namespace OptScalerNR.Launcher
                 throw new IniProfileException("invalid");
             var detected = DetectIniKind(text);
             if (detected == "reshade") throw new IniProfileException("wrong-reshade");
+            if (_cf)
+            {
+                if (detected == "dlssnr") throw new IniProfileException("wrong-dlssnr");
+                if (detected == "optiscaler") throw new IniProfileException("wrong-optiscaler");
+                if (detected == "openrr") throw new IniProfileException("wrong-openrr");
+                if (!CameraFiltersExclusiveSection.IsMatch(text)) throw new IniProfileException("invalid");
+                return;
+            }
             if (_asi)
             {
                 if (detected == "optiscaler") throw new IniProfileException("wrong-optiscaler");
                 if (detected == "openrr") throw new IniProfileException("wrong-openrr");
+                if (detected == "camerafilters") throw new IniProfileException("wrong-camerafilters");
                 return;
             }
             if (detected == "dlssnr") throw new IniProfileException("wrong-dlssnr");
             if (detected == "openrr") throw new IniProfileException("wrong-openrr");
+            if (detected == "camerafilters") throw new IniProfileException("wrong-camerafilters");
             if (!OptiScalerKnownSection.IsMatch(text))
                 throw new IniProfileException("invalid");
         }

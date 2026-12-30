@@ -818,8 +818,12 @@ namespace OptScalerNR.Launcher
                 SetLabel("OpenSrExperimentalTag", "实验性", "Experimental");
                 RefreshOpenSrCard();
                 if (_openSrToggle != null) _openSrToggle.ToolTip = L("勾选时部署 opensr-amd.asi 与 opensr-amd/（RDNA 4 / RDNA 3 着色器与语言包），自动设置 Dx12Upscaler=OpenSR。运行时自动加载游戏自带或 opensr-amd/ 内的 nvngx_dlss.dll（Preset K/L/M 需 310.5.3+）。取消勾选时移除 opensr-amd.asi。", "Installs opensr-amd.asi and opensr-amd/ (RDNA 4 / RDNA 3 shaders and languages) and sets Dx12Upscaler=OpenSR. Automatically loads nvngx_dlss.dll from opensr-amd/ or the game directory at runtime (310.5.3+ for Preset K/L/M). Uncheck to remove opensr-amd.asi.");
-                SetLabel("CfFeedbackButton", "分析滤镜反馈", "Analyze filter report");
-                SetLabel("CfPresetButton", "滤镜预设分享", "Share filter presets");
+                SetLabel("CfFeedbackButton", "反馈分析", "Report analysis");
+                SetLabel("CfPresetButton", "基础预设库", "Basic presets");
+                var cfFeedbackBtn = _window.FindName("CfFeedbackButton") as Button;
+                if (cfFeedbackBtn != null) cfFeedbackBtn.ToolTip = L("在本地解析 CameraFilters 60 秒反馈 TXT，支持对照 RenoDX HLSL 着色器 CRC", "Analyze CameraFilters 60-second feedback TXT locally with optional RenoDX HLSL CRC comparison");
+                var cfPresetBtn = _window.FindName("CfPresetButton") as Button;
+                if (cfPresetBtn != null) cfPresetBtn.ToolTip = L("导入或导出游戏内 Insert 菜单的 14 项基础调色快切预设（全局 presets.ini，不影响 HDR 等高级设置）", "Import or export 14-slider basic color quick-switch presets for the in-game Insert menu (global presets.ini; leaves HDR and advanced settings intact)");
                 SetLabel("CameraFiltersToggle", "CameraFilters " + CurrentBundledVersion("cameraFilters"), "CameraFilters " + CurrentBundledVersion("cameraFilters"));
                 RefreshCameraFiltersCard();
                 if (_cameraFiltersToggle != null) _cameraFiltersToggle.ToolTip = L("勾选时部署 OptiScaler\\plugins\\CameraFilters.asi（集成到 OptiScaler 菜单 Insert → PLUGINS → Camera Filters，支持调色、CAS 锐化、去色带、泛光、景深、LUT 与 HDR）并启用 LoadAsiPlugins=true。取消勾选时移除 CameraFilters.asi（保留用户 CameraFilters.ini 配置）。", "Installs OptiScaler\\plugins\\CameraFilters.asi (OptiScaler menu: Insert → PLUGINS → Camera Filters; color grading, CAS sharpen, deband, bloom, DoF, LUT & HDR) and enables LoadAsiPlugins=true. Uncheck to remove CameraFilters.asi (preserves CameraFilters.ini).");
@@ -2361,7 +2365,7 @@ namespace OptScalerNR.Launcher
             _decisions.OptiPatcher = (_optiPatcherToggle != null && _optiPatcherToggle.IsEnabled && _optiPatcherToggle.IsChecked == true) ? "install" : "skip";
             _decisions.OpenRr = (!IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true) ? "install" : "skip";
             _decisions.OpenSr = (IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected() && _openSrToggle != null && _openSrToggle.IsChecked == true) ? "install" : "skip";
-            _decisions.CameraFilters = (IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected() && _cameraFiltersToggle != null && _cameraFiltersToggle.IsChecked == true) ? "install" : "skip";
+            _decisions.CameraFilters = (IsOptiScalerSelectedMode() && _cameraFiltersToggle != null && _cameraFiltersToggle.IsChecked == true) ? "install" : "skip";
             if (TryFastInspect(game, fastProxy, preserveCompletionStatus)) return;
 
             if (_session != null)
@@ -3292,14 +3296,14 @@ namespace OptScalerNR.Launcher
                 bool nrOn = checkedBackends.Contains("mochizuki");
                 bool rrOn = !IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true;
                 bool srOn = !isRtxMc && _openSrToggle != null && _openSrToggle.IsChecked == true;
-                bool cfOn = !isRtxMc && _cameraFiltersToggle != null && _cameraFiltersToggle.IsChecked == true;
+                bool cfOn = _cameraFiltersToggle != null && _cameraFiltersToggle.IsChecked == true;
                 if (!nrOn)
                 {
                     if (!keepModelChoice)
                     {
-                        if (isRtxMc && rrOn)
+                        if (isRtxMc && (rrOn || cfOn))
                         {
-                            // MC mode recommends OpenRR and locks NR by default; proceed without extra NR warning.
+                            // MC mode recommends OpenRR (and optionally CameraFilters) and locks NR by default; proceed without extra NR warning.
                         }
                         else
                         {
@@ -3307,8 +3311,8 @@ namespace OptScalerNR.Launcher
                             if (isRtxMc)
                             {
                                 warnMsg = L(
-                                    "当前未启用 OtterRR 光线重建与神经渲染（Mochizuki），本次将仅安装基础版 OptiScaler 与 AMD 兼容版 remixbridge.dll。\n\n是否继续？",
-                                    "Neither OtterRR (Ray Reconstruction) nor Mochizuki Neural Rendering is enabled. Only base OptiScaler and AMD-patched remixbridge.dll will be installed.\n\nContinue anyway?");
+                                    "当前未启用 OtterRR 光线重建、CameraFilters 相机滤镜与神经渲染（Mochizuki），本次将仅安装基础版 OptiScaler 与 AMD 兼容版 remixbridge.dll。\n\n是否继续？",
+                                    "None of OtterRR (Ray Reconstruction), CameraFilters, or Mochizuki Neural Rendering are enabled. Only base OptiScaler and AMD-patched remixbridge.dll will be installed.\n\nContinue anyway?");
                             }
                             else if (!rrOn && !srOn && !cfOn)
                             {
@@ -3429,7 +3433,7 @@ namespace OptScalerNR.Launcher
             _decisions.OpenRr = (isOptiMode && !IsOpenRrUnsupportedLocked() && _openRrToggle != null && _openRrToggle.IsChecked == true) ? "install" : "skip";
             _decisions.OpenRrSpoof = (isOptiMode && !isRtxMc && GetOpenRrSpoof(_selectedGame) == "full") ? "full" : "auto";
             _decisions.OpenSr = (isOptiMode && !isRtxMc && _openSrToggle != null && _openSrToggle.IsChecked == true) ? "install" : "skip";
-            _decisions.CameraFilters = (isOptiMode && !isRtxMc && _cameraFiltersToggle != null && _cameraFiltersToggle.IsChecked == true) ? "install" : "skip";
+            _decisions.CameraFilters = (isOptiMode && _cameraFiltersToggle != null && _cameraFiltersToggle.IsChecked == true) ? "install" : "skip";
             _decisions.InstallMode = installMode;
             _decisions.RenoDX = GetSelectedRenoDx();
             _decisions.Lumenite = GetSelectedLumenite();

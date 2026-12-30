@@ -3525,6 +3525,72 @@ class TestAddons(unittest.TestCase):
             self.assertFalse(dst_cf2.exists())
             self.assertFalse((game2 / "OptiScaler").exists())
 
+    def test_rtx_remix_mc_camera_filters_v5_install_and_remove(self):
+        install_sh = next(
+            (
+                cand for cand in (
+                    Path(__file__).resolve().parents[1] / "install.sh",
+                    Path(__file__).resolve().parents[2] / "install" / "install.sh",
+                )
+                if cand.is_file()
+            ),
+            None,
+        )
+        self.assertIsNotNone(install_sh, "install.sh not found in package or repository")
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = d / "pkg"
+            mc_sdk = d / "remix-sdk"
+            (root / "optiscaler" / "release" / "OptiScaler").mkdir(parents=True)
+            (root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI_DLL")
+            (root / "optiscaler" / "release" / "OptiScaler.ini").write_bytes(
+                b"[Plugins]\r\nLoadAsiPlugins=auto\r\n"
+                b"[Spoofing]\r\nVulkan=auto\r\nVulkanExtensionSpoofing=auto\r\n"
+                b"[Menu]\r\nUseHQFont=auto\r\nFontSize=auto\r\nTTFFontPath=auto\r\n"
+            )
+            (root / "rtx-remix-mc").mkdir(parents=True)
+            make_pe(root / "rtx-remix-mc" / "remixbridge.dll", 64, 4096)
+            (root / "optiscaler" / "asi").mkdir(parents=True)
+            cf_bytes = make_pe(root / "optiscaler" / "asi" / "CameraFilters.asi", 64, 4096).read_bytes()
+            cf_data = root / "optiscaler" / "asi" / "CameraFilters"
+            (cf_data / "Native82").mkdir(parents=True)
+            (cf_data / "GameHDR.cfpak").write_bytes(b"MC-CFPAK")
+            (cf_data / "Native82" / "catalog.ini").write_bytes(b"[Games]\n")
+            mc_sdk.mkdir(parents=True)
+            (mc_sdk / "d3d9.dll").write_bytes(b"REMIX_D3D9")
+            (mc_sdk / "remixbridge.dll").write_bytes(b"ORIG_NV_BRIDGE")
+
+            ov_root = d / "cf-override"
+            (ov_root / "CameraFilters" / "Native82").mkdir(parents=True)
+            ov_asi = make_pe(ov_root / "CameraFilters.asi", 64, 4096)
+            ov_bytes = ov_asi.read_bytes() + b"MC_OV"
+            ov_asi.write_bytes(ov_bytes)
+            (ov_root / "CameraFilters" / "GameHDR.cfpak").write_bytes(b"MC-OV-CFPAK")
+            (ov_root / "CameraFilters" / "Native82" / "catalog.ini").write_bytes(b"[Games]\n")
+            cf_ov = {"asiPath": ov_asi, "dataDir": ov_root / "CameraFilters", "version": "5.1.1", "layoutSchema": 2}
+
+            pkg = Package(root)
+            logs = []
+            rc = addons.install_rtx_remix_mc(
+                pkg, mc_sdk, want_nr=False, want_openrr=False, openrr_spoof="auto",
+                want_optipatcher=False, dlssd_path=None, log=lambda s, t: logs.append((s, t)),
+                lang="en", want_camera_filters=True, camera_filters_override=cf_ov,
+            )
+            self.assertEqual(rc, 0, logs)
+            dst_cf = mc_sdk / "OptiScaler" / "plugins" / "CameraFilters"
+            self.assertEqual((mc_sdk / "OptiScaler" / "plugins" / "CameraFilters.asi").read_bytes(), ov_bytes)
+            self.assertNotEqual((mc_sdk / "OptiScaler" / "plugins" / "CameraFilters.asi").read_bytes(), cf_bytes)
+            self.assertEqual((dst_cf / "GameHDR.cfpak").read_bytes(), b"MC-OV-CFPAK")
+            self.assertEqual((dst_cf / "Native82" / "catalog.ini").read_bytes(), b"[Games]\n")
+            manifest_text = (mc_sdk / addons.MANIFEST).read_text(encoding="utf-8")
+            self.assertIn("M OptiScaler/plugins/CameraFilters\n", manifest_text)
+            self.assertIn("F OptiScaler/plugins/CameraFilters/GameHDR.cfpak\n", manifest_text)
+            proc = subprocess.run(["bash", str(install_sh), str(mc_sdk), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertFalse((mc_sdk / "OptiScaler" / "plugins" / "CameraFilters.asi").exists())
+            self.assertFalse(dst_cf.exists())
+            self.assertEqual((mc_sdk / "remixbridge.dll").read_bytes(), b"ORIG_NV_BRIDGE")
+
     def test_optiscaler_custom_dir_preserved_on_reinstall_and_uninstall(self):
         install_sh = next(
             (

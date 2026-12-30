@@ -141,7 +141,7 @@ namespace OptScalerNR.Launcher
         }
         void RememberCameraFiltersChoice()
         {
-            if(!IsOptiScalerSelectedMode()||IsRtxRemixMinecraftSelected()){_decisions.CameraFilters="skip";return;}
+            if(!IsOptiScalerSelectedMode()){_decisions.CameraFilters="skip";return;}
             _decisions.CameraFilters=_cameraFiltersToggle!=null&&_cameraFiltersToggle.IsChecked==true?"install":"skip";
             if(_selectingCameraFilters||_loadingSettings||_applyingLanguage||_selectedGame==null||string.IsNullOrEmpty(_selectedGame.Id))return;
             _cameraFiltersByGame[_selectedGame.Id]=_cameraFiltersToggle.IsChecked==true;
@@ -382,7 +382,7 @@ namespace OptScalerNR.Launcher
             }finally{_selectingOpenSr=false;}
             _decisions.OpenSr=openSr?"install":"skip";
             bool cameraFilters=false,savedCameraFilters;
-            if(!isRtxMc&&_selectedGame!=null){
+            if(_selectedGame!=null){
                 if(_cameraFiltersByGame.TryGetValue(_selectedGame.Id,out savedCameraFilters))cameraFilters=savedCameraFilters;
                 else if(_selectedGame.HasExecutable){
                     try{
@@ -394,7 +394,7 @@ namespace OptScalerNR.Launcher
             _selectingCameraFilters=true;
             try{
                 if(_cameraFiltersToggle!=null){
-                    _cameraFiltersToggle.IsEnabled=!isRtxMc;
+                    _cameraFiltersToggle.IsEnabled=true;
                     _cameraFiltersToggle.IsChecked=cameraFilters;
                 }
             }finally{_selectingCameraFilters=false;}

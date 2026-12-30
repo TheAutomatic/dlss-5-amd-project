@@ -314,6 +314,7 @@ static class LauncherSmoke
                         Pump(600);
                         Check(((FrameworkElement)Find("RtxRemixMcModeCard")).IsVisible, theme + "-" + lang + ": RTX Remix MC card visible");
                         Check(!((FrameworkElement)Find("ModeCardsGrid")).IsVisible, theme + "-" + lang + ": mode cards hidden for RTX Remix MC");
+                        Check(((FrameworkElement)Find("CameraFiltersCard")).IsVisible && ((CheckBox)Find("CameraFiltersToggle")).IsEnabled, theme + "-" + lang + ": CameraFilters enabled in RTX Remix MC");
                         AssertLayout(theme + "-" + lang + "-rtxmc");
                         Shot(theme + "-" + lang + "-rtxremixmc");
                     }
@@ -511,7 +512,7 @@ static class LauncherSmoke
             foreach (var lang in new[] { "zh", "en" }) {
                 Invoke("SetLanguage", lang);
                 ((FrameworkElement)Find("AdvancedProfilesSection")).BringIntoView(); Pump(200);
-                foreach (var pair in new[] { new[] { "ProfileMoreButton", "ProfileMorePopup" }, new[] { "AsiProfileMoreButton", "AsiProfileMorePopup" } }) {
+                foreach (var pair in new[] { new[] { "ProfileMoreButton", "ProfileMorePopup" }, new[] { "AsiProfileMoreButton", "AsiProfileMorePopup" }, new[] { "CfProfileMoreButton", "CfProfileMorePopup" } }) {
                     ((Button)Find(pair[0])).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(200);
                     var popup = (Popup)Find(pair[1]);
                     var popupRoot = (FrameworkElement)popup.Child;
@@ -771,6 +772,7 @@ static class LauncherSmoke
         Check((string)detectIniKind.Invoke(null, new object[] { "[AntiLatency]\nEnabled=1\n" }) == "dlssnr", "IniProfiles recognizes [AntiLatency] as dlssnr");
         Check((string)detectIniKind.Invoke(null, new object[] { "[OtterRR]\nEnabled=true\n" }) == "openrr", "IniProfiles recognizes [OtterRR] as openrr");
         Check((string)detectIniKind.Invoke(null, new object[] { "[OpenRR]\nEnabled=true\n" }) == "openrr", "IniProfiles recognizes legacy [OpenRR] as openrr");
+        Check((string)detectIniKind.Invoke(null, new object[] { "[CameraFilters]\nEnable=1\n" }) == "camerafilters", "IniProfiles recognizes [CameraFilters] as camerafilters");
 
         // Verify OptiScaler.ini profile application repairs dangling TTFFontPath (to local game font or auto)
         // while preserving any existing font file on disk.
@@ -3485,37 +3487,93 @@ static class LauncherSmoke
         var optiCombo = (ComboBox)Find("IniProfileCombo");
         optiCombo.SelectedIndex = 0;
         Check(((string)((ComboBoxItem)optiCombo.SelectedItem).Content).Contains("OptiScaler.ini"), "OptiScaler dropdown identifies current INI");
+
+        // CameraFilters.ini full profile round-trip (including create-on-missing apply and cross-kind rejection).
+        var cfPath = Path.Combine(directory, "CameraFilters.ini");
+        if (File.Exists(cfPath)) File.Delete(cfPath);
+        var cfOriginal = "[CameraFilters]\r\nEnable=1\r\nHdrMode=1\r\nHdrPaperWhite=203\r\n";
+        var cfSourceFile = Path.Combine(settingsDirectory, "cf-source.ini");
+        File.WriteAllText(cfSourceFile, cfOriginal);
+        Check((bool)Call("RunCfProfileAction", identity, "import", "Shared CF", cfSourceFile), "CameraFilters profile import");
+        Check(((ComboBox)Find("CfProfileCombo")).Items.Count == 2, "CameraFilters dropdown contains current + imported profile");
+        Check((bool)Call("ApplyCfProfile") && File.ReadAllText(cfPath) == cfOriginal, "CameraFilters apply creates CameraFilters.ini when missing");
+        Check(Directory.GetFiles(directory, "CameraFilters.ini.bak-*").Length == 0, "creating missing CameraFilters.ini emits no backup");
+        var cfChanged = "[CameraFilters]\r\nEnable=0\r\n";
+        File.WriteAllText(cfPath, cfChanged);
+        Check((bool)Call("ApplyCfProfile") && File.ReadAllText(cfPath) == cfOriginal, "CameraFilters apply overwrites existing CameraFilters.ini");
+        var cfBackups = Directory.GetFiles(directory, "CameraFilters.ini.bak-*");
+        Check(cfBackups.Length == 1 && File.ReadAllText(cfBackups[0]) == cfChanged, "atomic CameraFilters apply creates exact original backup");
+        var cfExported = Path.Combine(settingsDirectory, "cf-exported.ini");
+        Check((bool)Call("RunCfProfileAction", identity, "export", cfExported, "Shared CF") && File.ReadAllText(cfExported) == cfOriginal, "CameraFilters profile export round trip");
+        Check((bool)Call("SaveCfProfile", "Saved CF"), "CameraFilters profile save from game INI");
+        Check((bool)Call("RunCfProfileAction", identity, "rename", "Renamed CF", "Saved CF"), "CameraFilters profile rename");
+        Check((bool)Call("RunCfProfileAction", identity, "delete", "", "Renamed CF"), "CameraFilters profile delete");
+        var cfPresetOnly = Path.Combine(settingsDirectory, "cf-preset-only.ini");
+        File.WriteAllText(cfPresetOnly, "[Preset]\r\nName=Warm\r\nExposure=0.25\r\n");
+        Check(!(bool)Call("RunCfProfileAction", identity, "import", "Bad preset", cfPresetOnly), "14-slider [Preset] rejected by CameraFilters.ini profile import");
+        Check(!(bool)Call("RunCfProfileAction", identity, "import", "Wrong nr", asi), "dlssnr-amd.ini rejected by CameraFilters profile import");
+        Check(!(bool)Call("RunCfProfileAction", identity, "import", "Wrong opti", opti), "OptiScaler.ini rejected by CameraFilters profile import");
+        Check(!(bool)Call("RunAsiProfileAction", identity, "import", "Wrong cf", cfExported), "CameraFilters.ini rejected by dlssnr profile import");
+        Check(!(bool)Call("ImportIniProfile", cfExported, "Wrong cf"), "CameraFilters.ini rejected by OptiScaler profile import");
+        Check(((ComboBox)Find("CfProfileCombo")).Items.Count == 2 && ((ComboBox)Find("AsiProfileCombo")).Items.Count == 2 && ((ComboBox)Find("IniProfileCombo")).Items.Count == 2, "failed CF cross-kind imports preserve all three stores");
+        var cfCombo = (ComboBox)Find("CfProfileCombo");
+        cfCombo.SelectedIndex = 0;
+        Check(((string)((ComboBoxItem)cfCombo.SelectedItem).Content).Contains("CameraFilters.ini"), "CameraFilters dropdown identifies current INI");
     }
 
     static void CheckProfileRows(string language)
     {
         var root = (UIElement)_window.Content;
         var label = (TextBlock)Find("AsiProfilesHeading");
+        var cfLabel = (TextBlock)Find("CfProfilesHeading");
         var optiLabel = (TextBlock)Find("OptiScalerConfigHeading");
         var combo = (ComboBox)Find("AsiProfileCombo");
+        var cfCombo = (ComboBox)Find("CfProfileCombo");
+        var optiCombo = (ComboBox)Find("IniProfileCombo");
         var a = label.TranslatePoint(new Point(), root);
         var b = combo.TranslatePoint(new Point(), root);
+        var cfA = cfLabel.TranslatePoint(new Point(), root);
+        var cfB = cfCombo.TranslatePoint(new Point(), root);
         Check(label.Text == (language == "zh" ? "dlssnr-amd 配置" : "dlssnr-amd config"), "inline profile label: " + language);
+        Check(cfLabel.Text == (language == "zh" ? "CameraFilters 配置" : "CameraFilters config"), "CameraFilters inline label: " + language);
         Check(optiLabel.Text == (language == "zh" ? "OptiScaler 配置" : "OptiScaler config"), "OptiScaler inline label: " + language);
         Check((string)((ComboBoxItem)combo.Items[0]).Content == (language == "zh" ? "当前游戏 dlssnr-amd.ini" : "Current game dlssnr-amd.ini"), "NR current-game item keeps filename: " + language);
-        Check((string)((ComboBoxItem)((ComboBox)Find("IniProfileCombo")).Items[0]).Content == (language == "zh" ? "当前游戏 OptiScaler.ini" : "Current game OptiScaler.ini"), "OptiScaler current-game item keeps filename: " + language);
+        Check((string)((ComboBoxItem)cfCombo.Items[0]).Content == (language == "zh" ? "当前游戏 CameraFilters.ini" : "Current game CameraFilters.ini"), "CF current-game item keeps filename: " + language);
+        Check((string)((ComboBoxItem)optiCombo.Items[0]).Content == (language == "zh" ? "当前游戏 OptiScaler.ini" : "Current game OptiScaler.ini"), "OptiScaler current-game item keeps filename: " + language);
         Check(Math.Abs(a.Y + label.ActualHeight / 2 - b.Y - combo.ActualHeight / 2) < 1, "NR label shares dropdown row: " + language);
+        Check(Math.Abs(cfA.Y + cfLabel.ActualHeight / 2 - cfB.Y - cfCombo.ActualHeight / 2) < 1, "CF label shares dropdown row: " + language);
         Check(label.FontSize == optiLabel.FontSize && label.Foreground.ToString() == optiLabel.Foreground.ToString(), "profile label typography matches");
+        Check(cfLabel.FontSize == optiLabel.FontSize && cfLabel.Foreground.ToString() == optiLabel.Foreground.ToString(), "CF profile label typography matches");
         Check(Math.Abs(a.X - optiLabel.TranslatePoint(new Point(), root).X) < 1, "profile labels align");
+        Check(Math.Abs(cfA.X - optiLabel.TranslatePoint(new Point(), root).X) < 1, "CF profile label aligns");
         Check(((StackPanel)Find("ProfilesCardBody")).IsVisible, "OptiScaler row stays expanded: " + language);
-        foreach (var pair in new[] { new[] { "AsiProfileCombo", "IniProfileCombo" }, new[] { "IniAsiImportButton", "IniImportButton" }, new[] { "IniAsiExportButton", "IniExportButton" }, new[] { "AsiProfileApplyButton", "IniApplyButton" }, new[] { "AsiProfileMoreButton", "ProfileMoreButton" } }) {
+        Check(((StackPanel)Find("CfProfileSection")).IsVisible, "CameraFilters profile row visible in OptiScaler mode: " + language);
+        foreach (var pair in new[] { new[] { "AsiProfileCombo", "IniProfileCombo" }, new[] { "IniAsiImportButton", "IniImportButton" }, new[] { "IniAsiExportButton", "IniExportButton" }, new[] { "AsiProfileApplyButton", "IniApplyButton" }, new[] { "AsiProfileMoreButton", "ProfileMoreButton" }, new[] { "CfProfileCombo", "IniProfileCombo" }, new[] { "IniCfImportButton", "IniImportButton" }, new[] { "IniCfExportButton", "IniExportButton" }, new[] { "CfProfileApplyButton", "IniApplyButton" }, new[] { "CfProfileMoreButton", "ProfileMoreButton" } }) {
             var first = (FrameworkElement)Find(pair[0]); var second = (FrameworkElement)Find(pair[1]);
             Check(Math.Abs(first.TranslatePoint(new Point(), root).X - second.TranslatePoint(new Point(), root).X) < 1, "paired profile columns align: " + language + pair[0]);
         }
         Check(((Button)Find("AsiProfileApplyButton")).FontWeight == ((Button)Find("IniApplyButton")).FontWeight, "apply buttons share weight");
-        Check(Math.Abs(optiLabel.TranslatePoint(new Point(), root).Y + optiLabel.ActualHeight / 2 - ((ComboBox)Find("IniProfileCombo")).TranslatePoint(new Point(), root).Y - 16) < 1, "OptiScaler controls share label row");
+        Check(((Button)Find("CfProfileApplyButton")).FontWeight == ((Button)Find("IniApplyButton")).FontWeight, "CF apply button shares weight");
+        Check(Math.Abs(optiLabel.TranslatePoint(new Point(), root).Y + optiLabel.ActualHeight / 2 - optiCombo.TranslatePoint(new Point(), root).Y - 16) < 1, "OptiScaler controls share label row");
         Call("SetIniStatus", "", ""); Pump(50);
         Check(((TextBlock)Find("IniProfileStatus")).Visibility == Visibility.Collapsed, "empty profile status uses no space");
-        Check(optiLabel.TranslatePoint(new Point(), root).Y - combo.TranslatePoint(new Point(0, combo.ActualHeight), root).Y <= 28, "no empty band between profile rows");
+        Check(cfA.Y - combo.TranslatePoint(new Point(0, combo.ActualHeight), root).Y <= 28, "no empty band between NR and CF profile rows");
+        Check(optiLabel.TranslatePoint(new Point(), root).Y - cfCombo.TranslatePoint(new Point(0, cfCombo.ActualHeight), root).Y <= 28, "no empty band between CF and OptiScaler profile rows");
         Call("SetIniStatus", "io", "");
         Check(((TextBlock)Find("IniProfileStatus")).Visibility == Visibility.Visible, "profile errors remain visible");
         Call("SetIniStatus", "", "");
         Check((string)((Button)Find("IniExportButton")).Content == (language == "zh" ? "导出…" : "Export…"), "OptiScaler export label: " + language);
+
+        // CameraFilters card right-side 1A alignment and shortened description.
+        var cfFb = (Button)Find("CfFeedbackButton");
+        var cfPr = (Button)Find("CfPresetButton");
+        var cfDesc = (TextBlock)Find("CameraFiltersDescription");
+        Check(cfFb.IsVisible && cfFb.IsEnabled && cfPr.IsVisible && cfPr.IsEnabled, "CF right-side tool buttons visible and enabled: " + language);
+        var cfFbPt = cfFb.TranslatePoint(new Point(), root);
+        var cfPrPt = cfPr.TranslatePoint(new Point(), root);
+        Check(Math.Abs(cfFbPt.X - cfPrPt.X) < 1, "CF right-side buttons align left edge: " + language);
+        Check(cfFbPt.Y < cfPrPt.Y, "CF feedback button sits above basic presets button: " + language);
+        Check(cfDesc.Text.IndexOf("PLUGINS", StringComparison.OrdinalIgnoreCase) < 0, "CF description removes Insert -> PLUGINS hint: " + language);
     }
 
     // Top of the details pane plus two scrolled pages so the lower sections are reviewable too.

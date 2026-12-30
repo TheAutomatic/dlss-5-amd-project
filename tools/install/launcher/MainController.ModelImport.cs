@@ -609,7 +609,7 @@ namespace OptScalerNR.Launcher
         void RefreshCameraFiltersCard()
         {
             if (_cameraFiltersStatusText == null || _cameraFiltersBadge == null) return;
-            var enabled = IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected() && _cameraFiltersToggle != null && _cameraFiltersToggle.IsChecked == true;
+            var enabled = IsOptiScalerSelectedMode() && _cameraFiltersToggle != null && _cameraFiltersToggle.IsChecked == true;
             if (!enabled)
             {
                 _cameraFiltersStatusText.Text = L("已关闭", "Off");

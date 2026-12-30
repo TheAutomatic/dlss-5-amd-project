@@ -1938,7 +1938,7 @@ function Test-GameHasNativeDlssd([string]$gameDir) {
 
 $wantOpenRr = $isOptiMode -and ((-not $launcherDecisions) -or (-not $launcherDecisions.PSObject.Properties['openRr']) -or ([string]$launcherDecisions.openRr -ne 'skip'))
 $wantOpenSr = $isOptiMode -and (-not $isRtxRemixMc) -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['openSr'] -and ([string]$launcherDecisions.openSr -eq 'install')
-$wantCameraFilters = $isOptiMode -and (-not $isRtxRemixMc) -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['cameraFilters'] -and ([string]$launcherDecisions.cameraFilters -eq 'install')
+$wantCameraFilters = $isOptiMode -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['cameraFilters'] -and ([string]$launcherDecisions.cameraFilters -eq 'install')
 $wantAmdSpoofing = $isOptiMode -and (-not $isRtxRemixMc) -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['amdSpoofing'] -and ([string]$launcherDecisions.amdSpoofing -eq 'install')
 $openRrExplicit = $isOptiMode -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['openRr'] -and ([string]$launcherDecisions.openRr -eq 'install')
 if ($wantOpenRr -and (-not $launcherDecisions) -and (-not (Test-GameHasNativeDlssd $game))) {

@@ -1151,8 +1151,10 @@ def install_rtx_remix_mc(
     openrr_override: Optional[dict] = None,
     rtx_mc_override: Optional[dict] = None,
     dlssnr_override: Optional[dict] = None,
+    want_camera_filters: bool = False,
+    camera_filters_override: Optional[dict] = None,
 ) -> int:
-    """Install RTX Remix for Minecraft AMD patch (OptiScaler.dll + patched remixbridge.dll + optional OpenRR/NR)
+    """Install RTX Remix for Minecraft AMD patch (OptiScaler.dll + patched remixbridge.dll + optional OpenRR/CameraFilters/NR)
     into a Wine/Proton Windows Minecraft ``remix-sdk/`` directory using the standard v2-per-file manifest."""
     root = pkg.root
     if not root or not pkg.has_rtx_remix_mc:
@@ -1251,6 +1253,7 @@ def install_rtx_remix_mc(
                 pkg, game, want_nr=want_nr, want_openrr=want_openrr, openrr_spoof=openrr_spoof,
                 want_optipatcher=want_optipatcher, dlssd_path=dlssd_path, log=log,
                 lang=lang, optipatcher_override=optipatcher_override, openrr_override=openrr_override,
+                want_camera_filters=want_camera_filters, camera_filters_override=camera_filters_override,
                 preserved_openrr=openrr_snap,
             )
             if rc != 0:

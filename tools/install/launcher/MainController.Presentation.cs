@@ -61,7 +61,7 @@ namespace OptScalerNR.Launcher
                 : unknown ? L("DLSS 超分辨率（仅 D3D12）· 适合 RX 9000；RDNA 3 / 3.5 为实验性支持", "DLSS Super Resolution (D3D12 only) · For RX 9000; experimental on RDNA 3 / 3.5")
                 : _gpuFamily == GpuFamily.Rdna3 ? L("DLSS 超分辨率（仅 D3D12）· RDNA 3 / 3.5 为实验性支持", "DLSS Super Resolution (D3D12 only) · Experimental on RDNA 3 / 3.5")
                 : L("当前显卡不在 OpenSR 支持范围内", "This GPU is not supported by OpenSR"), !unknown && _gpuFamily != GpuFamily.Rdna3 && _gpuFamily != GpuFamily.Rdna4);
-            SetGpuHint("CameraFiltersDescription", L("画质滤镜插件 · 调色 / 锐化 / HDR 等（游戏内按 Insert → PLUGINS 开启）", "Post-processing filter plugin · Grading / Sharpen / HDR (in-game: Insert → PLUGINS)"), false);
+            SetGpuHint("CameraFiltersDescription", L("画质滤镜插件 · 调色 / 锐化 / HDR 等", "Post-processing filter plugin · Grading / Sharpen / HDR"), false);
             var cfDescLabel = _window.FindName("CameraFiltersDescription") as TextBlock;
             if (cfDescLabel != null) cfDescLabel.ToolTip = null;
         }
