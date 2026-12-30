@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 2026102101,
-  "reviewed": "2026-10-21",
+  "revision": 2026123001,
+  "reviewed": "2026-12-30",
   "proxies": ["dxgi.dll", "winmm.dll", "d3d12.dll", "winhttp.dll", "wininet.dll", "dbghelp.dll", "version.dll"],
   "profiles": [
     {
@@ -104,9 +104,9 @@
       "names": ["Red Dead Redemption 2", "Red Dead Redemption II", "荒野大镖客：救赎 2", "荒野大镖客2", "碧血狂杀2"],
       "pathSegments": ["Red Dead Redemption 2", "RedDeadRedemption2", "RDR2", "荒野大镖客2"],
       "preferred": "winmm.dll",
-      "alternatives": ["version.dll"],
-      "notesEn": "Wiki detail (v0.9.4): winmm.dll (or version.dll; Vulkan DLSS needs OptiScaler.asi plus Ultimate ASI Loader and OptiPatcher). Spoofing is disabled by default (artifacts/crashes). Prefer DX12 with FSR2/DLSS inputs; OptiFG requires DX12.",
-      "notesZh": "Wiki 详情（0.9.4）：推荐 winmm.dll（或 version.dll；Vulkan 下用 DLSS 需 OptiScaler.asi + Ultimate ASI Loader + OptiPatcher）。默认关闭伪装（避免花屏/崩溃）。建议 DX12 + FSR2/DLSS 输入；OptiFG 仅支持 DX12。",
+      "alternatives": ["version.dll", "d3d12.dll"],
+      "notesEn": "Wiki detail (v0.9.4): winmm.dll (or version.dll; Vulkan DLSS needs OptiScaler.asi plus Ultimate ASI Loader and OptiPatcher). Spoofing is disabled by default (artifacts/crashes). Prefer DX12 with FSR2/DLSS inputs; OptiFG requires DX12. In DX12 mode, d3d12.dll can also be tried if winmm.dll crashes or triggers the Rockstar Safe Mode prompt on startup.",
+      "notesZh": "Wiki 详情（0.9.4）：推荐 winmm.dll（或 version.dll；Vulkan 下用 DLSS 需 OptiScaler.asi + Ultimate ASI Loader + OptiPatcher）。默认关闭伪装（避免花屏/崩溃）。建议 DX12 + FSR2/DLSS 输入；OptiFG 仅支持 DX12。DX12 模式下若 winmm.dll 启动崩溃或弹安全模式，也可尝试改用 d3d12.dll。",
       "source": "https://github.com/optiscaler/OptiScaler/wiki/Red-Dead-Redemption-II",
       "sourceFormat": "asciidoc",
       "upstreamVersion": "0.9.4"
