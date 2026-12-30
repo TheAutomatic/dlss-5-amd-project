@@ -14,6 +14,7 @@ Supports zero-bounce Draft Releases:
      is uploaded and flips draft=false atomically.
 """
 import argparse
+import concurrent.futures
 import hashlib
 import http.client
 import json
@@ -269,7 +270,7 @@ def main():
     parser.add_argument("--keep-draft", action="store_true")
     parser.add_argument("--expect-asset", action="append", default=[])
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--asset", type=Path)
+    mode.add_argument("--asset", action="append", type=Path)
     mode.add_argument("--verify-source", metavar="SHA")
     mode.add_argument("--prepare-draft", metavar="SHA")
     mode.add_argument("--publish-draft", type=int, metavar="RELEASE_ID")
@@ -284,7 +285,28 @@ def main():
     elif args.publish_draft is not None:
         publish_draft(client, args.publish_draft, args.expect_asset, keep_draft=args.keep_draft)
     else:
-        publish(client, args.tag, args.asset, release_id=args.release_id)
+        seen = set()
+        for asset_path in args.asset:
+            if asset_path.name in seen:
+                raise ValueError(f"Duplicate asset filename: {asset_path.name}")
+            seen.add(asset_path.name)
+        if len(args.asset) == 1:
+            publish(client, args.tag, args.asset[0], release_id=args.release_id)
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(args.asset)) as executor:
+                futures = [
+                    executor.submit(publish, client, args.tag, asset_path, release_id=args.release_id)
+                    for asset_path in args.asset
+                ]
+                first_error = None
+                for fut in concurrent.futures.as_completed(futures):
+                    try:
+                        fut.result()
+                    except Exception as exc:
+                        if first_error is None:
+                            first_error = exc
+                if first_error is not None:
+                    raise first_error
 
 
 if __name__ == "__main__":

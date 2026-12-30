@@ -436,16 +436,8 @@ jobs:
           python -B .github/scripts/publish_release_asset.py `
             --tag "$env:RELEASE_TAG" `
             --release-id "$env:RELEASE_ID" `
-            --asset "dist/RedOtter-Windows-$env:RELEASE_VERSION.zip"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -B .github/scripts/publish_release_asset.py `
-            --tag "$env:RELEASE_TAG" `
-            --release-id "$env:RELEASE_ID" `
-            --asset "dist/RedOtter-Windows-$env:RELEASE_VERSION.7z"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -B .github/scripts/publish_release_asset.py `
-            --tag "$env:RELEASE_TAG" `
-            --release-id "$env:RELEASE_ID" `
+            --asset "dist/RedOtter-Windows-$env:RELEASE_VERSION.zip" `
+            --asset "dist/RedOtter-Windows-$env:RELEASE_VERSION.7z" `
             --asset "dist/OptiScalerNR-Launcher-Update-Windows.zip"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
