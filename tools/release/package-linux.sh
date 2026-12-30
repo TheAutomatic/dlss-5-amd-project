@@ -206,6 +206,7 @@ opensr_version=$(pin_root opensr version)
 camera_filters_version=$(pin_root cameraFilters version)
 optiscaler_version=$(pin_root optiscaler version)
 rtx_mc_version=$(pin_root rtxRemixMc version)
+redrt_version=$(pin_root redrt version)
 epoch=${SOURCE_DATE_EPOCH:-$(git -C "$repo" log -1 --format=%ct 2> /dev/null || date +%s)}
 work=$(mktemp -d "${TMPDIR:-/tmp}/optiscaler-nr-linux.XXXXXX")
 
@@ -271,6 +272,11 @@ for a in "${arches[@]}"; do
         fetch_names+=("$(pin_root rtxRemixMc archiveName)")
         fetch_urls+=("$(pin_root rtxRemixMc archiveUrl)")
         fetch_shas+=("$(pin_root rtxRemixMc archiveSha256)")
+        fetch_keys+=("redrt")
+        fetch_kinds+=("pinned")
+        fetch_names+=("$(pin_root redrt archiveName)")
+        fetch_urls+=("$(pin_root redrt archiveUrl)")
+        fetch_shas+=("$(pin_root redrt archiveSha256)")
         fetch_keys+=("optipatcher")
         fetch_kinds+=("optipatcher")
         fetch_names+=("")
@@ -378,6 +384,7 @@ openrr_zip=""
 opensr_zip=""
 camera_filters_zip=""
 rtx_mc_zip=""
+redrt_tgz=""
 optipatcher_asi=""
 if [[ -f "$work/fetch-optiscaler.path" ]]; then
     optiscaler_7z=$(cat "$work/fetch-optiscaler.path")
@@ -397,6 +404,9 @@ fi
 if [[ -f "$work/fetch-rtx_mc.path" ]]; then
     rtx_mc_zip=$(cat "$work/fetch-rtx_mc.path")
 fi
+if [[ -f "$work/fetch-redrt.path" ]]; then
+    redrt_tgz=$(cat "$work/fetch-redrt.path")
+fi
 if [[ -f "$work/fetch-optipatcher.path" ]]; then
     optipatcher_asi=$(cat "$work/fetch-optipatcher.path")
 fi
@@ -410,7 +420,7 @@ build_arch() {
     local tgz upstream_install_sha tarball
     tgz=$(cat "$work/fetch-arch_$a.path")
 
-    echo "== $name (DLSSNR-AMD $upstream_version$([[ "$a" == x86_64 ]] && echo ", OptiScaler $optiscaler_version, OpenSR $opensr_version, OpenRR $openrr_version, CameraFilters $camera_filters_version, RTX-MC $rtx_mc_version" || true); jobs=$arch_jobs, $([[ "$have_pigz" -eq 1 ]] && echo "pigz -$gzip_level" || echo "gzip -$gzip_level"))"
+    echo "== $name (DLSSNR-AMD $upstream_version$([[ "$a" == x86_64 ]] && echo ", OptiScaler $optiscaler_version, OpenSR $opensr_version, OpenRR $openrr_version, CameraFilters $camera_filters_version, RTX-MC $rtx_mc_version, RedRT $redrt_version" || true); jobs=$arch_jobs, $([[ "$have_pigz" -eq 1 ]] && echo "pigz -$gzip_level" || echo "gzip -$gzip_level"))"
 
     # Validate members (refuse absolute paths, .. components, device nodes, escaping links)
     # via fast streaming decompression before extracting anything.
@@ -649,9 +659,9 @@ PY
             return 1
         fi
 
-        # CameraFilters (CameraFilters.asi + licenses)
+        # CameraFilters (CameraFilters.asi + optional v5 CameraFilters/ data + licenses)
         python3 - "$camera_filters_zip" "$stage" <<'PY'
-import os, shutil, sys, zipfile
+import os, re, shutil, sys, zipfile
 src, stage = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(src) as z:
     for info in z.infolist():
@@ -661,14 +671,28 @@ with zipfile.ZipFile(src) as z:
         parts = n.split("/")
         if n.startswith("/") or ".." in parts:
             sys.exit("unsafe entry in CameraFilters archive: %s" % n)
+        # Keep the v5 sidecar tree alongside CameraFilters.asi, including its own licenses.
+        m_side = re.match(r"^(?:OptiScaler/plugins/|plugins/)?(CameraFilters/(.+))$", n, re.IGNORECASE)
+        if m_side:
+            sub = m_side.group(2)
+            sub_parts = sub.split("/")
+            if ":" in sub or any(p in ("", ".", "..") or p.strip(". ") == "" for p in sub_parts):
+                sys.exit("unsafe CameraFilters sidecar entry: %s" % n)
+            side_target = os.path.join(stage, "optiscaler", "asi", "CameraFilters", *sub_parts)
+            os.makedirs(os.path.dirname(side_target), exist_ok=True)
+            with z.open(info) as r, open(side_target, "wb") as w:
+                shutil.copyfileobj(r, w)
+            if not re.match(r"^(LICENSE|THIRD_PARTY_NOTICES\.md|CREDITS\.md)$", sub, re.IGNORECASE):
+                continue
         leaf = os.path.basename(n)
+        in_third_party = "/third_party/" in ("/" + n.lower())
         if leaf.lower() == "camerafilters.asi":
             target = os.path.join(stage, "optiscaler", "asi", "CameraFilters.asi")
-        elif leaf == "LICENSE":
+        elif leaf == "LICENSE" and not in_third_party:
             target = os.path.join(stage, "licenses", "CameraFilters_LICENSE.txt")
-        elif leaf == "THIRD_PARTY_NOTICES.md":
+        elif leaf == "THIRD_PARTY_NOTICES.md" and not in_third_party:
             target = os.path.join(stage, "licenses", "CameraFilters_THIRD_PARTY_NOTICES.md")
-        elif leaf == "CREDITS.md":
+        elif leaf == "CREDITS.md" and not in_third_party:
             target = os.path.join(stage, "licenses", "CameraFilters_CREDITS.md")
         else:
             continue
@@ -717,6 +741,40 @@ PY
         # XeFGUnlock.asi: standalone ASI plugin (this project's build, GPL-3.0) that applies OptiScaler's
         # XeFG MFG unlock + >2X pacing patches to the bundled libxess_fg.dll in memory at runtime.
         cp -- "$repo/tools/linux/xefg-unlock/XeFGUnlock.asi" "$stage/optiscaler/asi/XeFGUnlock.asi"
+
+        # RedRT Vulkan layer (this fork: Mesa RADV + RDNA3 adaptation; user-level layer payload).
+        mkdir -p -- "$stage/redrt"
+        python3 - "$redrt_tgz" "$stage" <<'PY'
+import os, shutil, sys, tarfile
+src, stage = sys.argv[1], sys.argv[2]
+root = os.path.join(stage, "redrt")
+os.makedirs(root, exist_ok=True)
+with tarfile.open(src, "r:gz") as t:
+    for m in t:
+        n = m.name.replace("\\", "/")
+        if n.startswith("/") or ".." in n.split("/") or not (m.isfile() or m.isdir()):
+            sys.exit("unsafe member in RedRT archive: %s" % m.name)
+        rel = n
+        while rel.startswith("./"):
+            rel = rel[2:]
+        rel = rel.rstrip("/")
+        if not rel or rel == ".":
+            continue
+        parts = rel.split("/")
+        if any(p in ("", ".", "..") for p in parts):
+            sys.exit("unsafe path in RedRT archive: %s" % n)
+        target = os.path.join(root, *parts)
+        if m.isdir():
+            os.makedirs(target, exist_ok=True)
+            continue
+        if not os.path.abspath(target).startswith(os.path.abspath(root) + os.sep):
+            sys.exit("escaping path in RedRT archive: %s" % n)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with t.extractfile(m) as r, open(target, "wb") as w:
+            shutil.copyfileobj(r, w)
+PY
+        cp -- "$stage/redrt/LICENSE" "$stage/licenses/RedRT_LICENSE.txt"
+        cp -- "$stage/redrt/NOTICE" "$stage/licenses/RedRT_NOTICE.txt"
     fi
 
     # our overlay
@@ -761,9 +819,9 @@ rolled back and XeFG keeps its stock 2X behaviour.
 EOF
     fi
     printf '%s\n' "$version" > "$stage/VERSION"
-    python3 - "$stage/OptiScaler-NR-package.json" "$a" "$version" "$upstream_version" "$upstream_release_url" "$openrr_version" "$opensr_version" "$camera_filters_version" "$optiscaler_version" "$rtx_mc_version" <<'PY'
+    python3 - "$stage/OptiScaler-NR-package.json" "$a" "$version" "$upstream_version" "$upstream_release_url" "$openrr_version" "$opensr_version" "$camera_filters_version" "$optiscaler_version" "$rtx_mc_version" "$redrt_version" <<'PY'
 import json, sys
-path, arch, version, upstream, url, openrr_ver, opensr_ver, cf_ver, opti_ver, rtx_mc_ver = sys.argv[1:]
+path, arch, version, upstream, url, openrr_ver, opensr_ver, cf_ver, opti_ver, rtx_mc_ver, redrt_ver = sys.argv[1:]
 is64 = arch != "i686"
 meta = {
     "schema": 1,
@@ -779,6 +837,7 @@ meta = {
     "opensrVersion": opensr_ver if is64 else None,
     "cameraFiltersVersion": cf_ver if is64 else None,
     "rtxRemixMcVersion": rtx_mc_ver if is64 else None,
+    "redrtVersion": redrt_ver if is64 else None,
     "optipatcher": is64,
     "xefgUnlock": is64,
     "routes": (["optiscaler", "rtx-remix-mc"] if is64 else []) + ["reshade-feeder", "reshade-feeder-vulkan", "reshade-feeder-dx9"],
@@ -836,6 +895,10 @@ if arch == "x86_64":
         "licenses/OptiPatcher_SOURCE.txt", "licenses/CameraFilters_LICENSE.txt",
         "rtx-remix-mc/remixbridge.dll", "licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt",
         "licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt",
+        "redrt/redrt_layer.so", "redrt/profiles/rtx-remix-universal.toml",
+        "redrt/profiles/rtx-remix-universal-radv.toml", "redrt/VERSION",
+        "redrt/LICENSE", "redrt/NOTICE", "licenses/RedRT_LICENSE.txt", "licenses/RedRT_NOTICE.txt",
+        "launcher/redrt.py",
     ]
     has_rr_v2 = os.path.isfile(os.path.join(stage, "optiscaler", "asi", "OtterRR.asi"))
     has_rr_v1 = os.path.isfile(os.path.join(stage, "optiscaler", "asi", "openrr-amd.asi"))
@@ -867,6 +930,14 @@ if arch == "x86_64":
         sys.exit("x86_64 Linux package unexpectedly duplicates openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf")
     if not os.path.isfile(os.path.join(stage, "optiscaler", "asi", "opensr-amd.asi")) or not os.path.isdir(os.path.join(stage, "opensr-amd")):
         sys.exit("REQUIRED COMPONENT MISSING: OpenSR (optiscaler/asi/opensr-amd.asi + opensr-amd/)")
+    redrt_so = os.path.join(stage, "redrt", "redrt_layer.so")
+    try:
+        with open(redrt_so, "rb") as _rf:
+            _eh = _rf.read(20)
+    except OSError:
+        _eh = b""
+    if len(_eh) < 20 or _eh[:4] != b"\x7fELF" or int.from_bytes(_eh[18:20], "little") != 0x3E:
+        sys.exit("REQUIRED COMPONENT INVALID: redrt/redrt_layer.so is not an x86_64 ELF")
 else:
     required += ["reshade/dlssnr_amd.addon32"]
     if os.path.isdir(os.path.join(stage, "optiscaler")):
@@ -877,6 +948,8 @@ else:
         sys.exit("i686 package unexpectedly contains opensr-amd/")
     if os.path.isdir(os.path.join(stage, "rtx-remix-mc")):
         sys.exit("i686 package unexpectedly contains rtx-remix-mc/")
+    if os.path.isdir(os.path.join(stage, "redrt")):
+        sys.exit("i686 package unexpectedly contains redrt/")
 
 for rel in required:
     if not os.path.exists(os.path.join(stage, rel)):

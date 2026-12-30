@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -207,7 +208,9 @@ namespace OptScalerNR.Launcher
         public static string NormalizeGameTag(string game)
         {
             if (string.IsNullOrEmpty(game)) return "";
-            var name = Path.GetFileName(game);
+            var trimmed = game.Trim();
+            int sep = trimmed.LastIndexOfAny(new[] { '\\', '/' });
+            var name = sep >= 0 ? trimmed.Substring(sep + 1) : trimmed;
             return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
         }
         public static string SanitizeNote(string note)
@@ -346,6 +349,12 @@ namespace OptScalerNR.Launcher
             "ShaderDump", "ShaderHotReload", "PerfLog",
             "GpuTiming", "HdrHistogram", "DebugView", "HudDebug"
         };
+        static readonly HashSet<string> IgnoredLocalCameraFiltersKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "FilterGuard", "CompareFKey", "SkipVulkanHooks",
+            "GameHdrProbe11", "GameHdrLayout11", "GameHdrGraphTrace",
+            "UeTraceLut", "UeUiSurvey", "UeDump"
+        };
         static bool HasForbiddenControlChars(string value)
         {
             if (string.IsNullOrEmpty(value)) return false;
@@ -387,7 +396,7 @@ namespace OptScalerNR.Launcher
                 if (!assignment.Success) continue;
                 string key = assignment.Groups[2].Value.Trim();
                 string value = assignment.Groups[4].Value.Trim();
-                if (!CameraFiltersKeyRegex.IsMatch(key) || skip.Contains(key)) continue;
+                if (!CameraFiltersKeyRegex.IsMatch(key) || skip.Contains(key) || IgnoredLocalCameraFiltersKeys.Contains(key)) continue;
                 if (!IsSafeCameraFiltersValue(value)) continue;
                 if (!values.ContainsKey(key)) order.Add(key);
                 values[key] = new[] { key, value };
@@ -563,7 +572,8 @@ namespace OptScalerNR.Launcher
                         if (!CameraFiltersKeyRegex.IsMatch(key) || DisallowedCameraFiltersKeys.Contains(key)) throw new CodeException("unknown");
                         if (!IsSafeCameraFiltersValue(val)) throw new CodeException("value");
                         if (!seenCfKeys.Add(key)) throw new CodeException("duplicate");
-                        if (decoded.CameraFiltersEntries.Count >= MaxCameraFiltersEntries) throw new CodeException("range");
+                        if (seenCfKeys.Count > MaxCameraFiltersEntries) throw new CodeException("range");
+                        if (IgnoredLocalCameraFiltersKeys.Contains(key)) continue;
                         decoded.CameraFiltersEntries.Add(new Entry { Layer = 0, Section = "CameraFilters", Key = key, Value = val, IsCameraFilters = true });
                         continue;
                     }
@@ -786,6 +796,40 @@ namespace OptScalerNR.Launcher
         public static int TotalEntryCount(DecodedCode decoded)
         {
             return decoded == null ? 0 : decoded.Entries.Count + decoded.CameraFiltersEntries.Count;
+        }
+        public static string ContentFingerprint(DecodedCode decoded)
+        {
+            if (decoded == null) return "";
+            var rows = new List<string>(decoded.Entries.Count + decoded.CameraFiltersEntries.Count);
+            for (int i = 0; i < decoded.Entries.Count; i++)
+            {
+                var e = decoded.Entries[i];
+                if (e == null) continue;
+                var key = (e.Key ?? "").Trim().ToLowerInvariant();
+                var val = (e.Value ?? "").Trim().ToLowerInvariant();
+                if (e.Layer > 0)
+                    rows.Add("L\t" + e.Layer.ToString(Invariant) + "\t" + key + "\t" + val);
+                else
+                    rows.Add("G\t" + (e.Section ?? "").Trim().ToLowerInvariant() + "\t" + key + "\t" + val);
+            }
+            for (int i = 0; i < decoded.CameraFiltersEntries.Count; i++)
+            {
+                var e = decoded.CameraFiltersEntries[i];
+                if (e == null) continue;
+                var key = (e.Key ?? "").Trim().ToLowerInvariant();
+                var val = (e.Value ?? "").Trim().ToLowerInvariant();
+                rows.Add("C\tcamerafilters\t" + key + "\t" + val);
+            }
+            rows.Sort(StringComparer.Ordinal);
+            var canonical = string.Join("\n", rows.ToArray());
+            using (var sha = SHA256.Create())
+            {
+                var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(canonical));
+                var sb = new StringBuilder(hash.Length * 2);
+                for (int i = 0; i < hash.Length; i++)
+                    sb.Append(hash[i].ToString("x2", Invariant));
+                return sb.ToString();
+            }
         }
         static string PlacementText(string placement)
         {

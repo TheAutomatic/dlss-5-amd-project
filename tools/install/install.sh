@@ -174,7 +174,7 @@ put_tree() {
         rel="${f#"$src"/}"
         if [[ "$dst_rel" == "OptiScaler" ]]; then
             case "$rel" in
-                plugins/dlssnr-amd.asi|plugins/OtterRR.asi|plugins/openrr-amd.asi|plugins/openrr.asi|plugins/openrr-ngx-host.dll|plugins/OptiPatcher.asi|plugins/opensr-amd.asi|plugins/CameraFilters.asi|plugins/AmdSpoofing.asi) continue;;
+                plugins/dlssnr-amd.asi|plugins/OtterRR.asi|plugins/openrr-amd.asi|plugins/openrr.asi|plugins/openrr-ngx-host.dll|plugins/OptiPatcher.asi|plugins/opensr-amd.asi|plugins/CameraFilters.asi|plugins/CameraFilters/*|plugins/AmdSpoofing.asi) continue;;
             esac
         elif [[ "$dst_rel" == "OtterRR" || "$dst_rel" == "openrr-amd" ]]; then
             case "$rel" in
@@ -207,6 +207,7 @@ remove_legacy_tree() {
                 Streamlined_fetcher_windows.bat libxess.dll libxess_dx11.dll libxess_fg.dll libxell.dll \
                 D3D12_OptiScaler/D3D12Core.dll D3D12_OptiScaler/d3d12SDKLayers.dll \
                 Licenses/DirectX_LICENSE.txt Licenses/FidelityFX_v1_LICENSE.md Licenses/FidelityFX_v2_LICENSE.md Licenses/XeSS_LICENSE.txt \
+                "custom/Custom Plugins README.txt" \
                 plugins/dlssnr-amd.asi plugins/OtterRR.asi plugins/openrr-amd.asi plugins/openrr.asi plugins/openrr-ngx-host.dll plugins/OptiPatcher.asi \
                 plugins/OptScaler-NR-plugins-README.txt; do
                 rm -f -- "$game/OptiScaler/$sub"
@@ -247,6 +248,7 @@ remove_installed() {
             case "$rel" in /*|..*|*/..*) continue;; esac
             case "$kind" in
                 F|L) rm -f -- "$game/$rel";;
+                M) rmdir -- "$game/$rel" 2>/dev/null || true;;
                 D)
                     if [[ $is_v2_manifest == 0 ]] && ! grep -q -F "F $rel/" "$manifest" 2>/dev/null; then
                         remove_legacy_tree "$rel"

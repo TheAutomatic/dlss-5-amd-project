@@ -599,8 +599,12 @@ if ((Test-Path -LiteralPath $sharedCjkFont -PathType Leaf) -and (Test-Path -Lite
 }
 Get-ChildItem -LiteralPath (Join-Path $openSrPayload 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
 
-# 7d. Stage ASI 4: CameraFilters.asi + licenses
+# 7d. Stage ASI 4: CameraFilters.asi + optional v5 CameraFilters/ data + licenses
 Copy-Item -LiteralPath $cameraFiltersAsiSrc -Destination (Join-Path $optiPluginDst 'CameraFilters.asi') -Force
+$cfData = Join-Path (Split-Path -Parent $cameraFiltersAsiSrc) 'CameraFilters'
+if (Test-Path -LiteralPath $cfData -PathType Container) {
+    Copy-Item -LiteralPath $cfData -Destination $optiPluginDst -Recurse -Force
+}
 Get-ChildItem -LiteralPath (Join-Path $cameraFiltersPayload 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
 
 # 7e. Stage optional AmdSpoofing.asi (explicitly excluded from default auto-copy in Setup.ps1 / install.sh)
@@ -765,6 +769,52 @@ try {
 Write-Host "Product: $Version" -ForegroundColor Green
 Write-Host "Staged:  $stage" -ForegroundColor Green
 Write-Host "Zip:     $zip" -ForegroundColor Green
+
+$sevenZ = [IO.Path]::ChangeExtension($zip, '.7z')
+if ($sevenZip) {
+    if (Test-Path -LiteralPath $sevenZ) { Remove-Item -LiteralPath $sevenZ -Force }
+    try {
+        $psi7 = New-Object System.Diagnostics.ProcessStartInfo
+        $psi7.FileName = $sevenZip
+        $psi7.WorkingDirectory = $stage
+        $psi7.Arguments = ('a -t7z -m0=lzma2 -mx=7 -ms=on -mmt={0} -bd -y -- "{1}" *' -f $Jobs, $sevenZ)
+        $psi7.UseShellExecute = $false
+        $psi7.RedirectStandardOutput = $true
+        $psi7.RedirectStandardError = $true
+        $proc7 = [System.Diagnostics.Process]::Start($psi7)
+        try {
+            $stdout7 = $proc7.StandardOutput.ReadToEndAsync()
+            $stderr7 = $proc7.StandardError.ReadToEndAsync()
+            $proc7.WaitForExit()
+            if ($proc7.ExitCode -ne 0) {
+                throw ("7z creation failed (exit {0}): {1} {2}" -f $proc7.ExitCode, $stderr7.Result, $stdout7.Result)
+            }
+        } finally {
+            $proc7.Dispose()
+        }
+        $psiT = New-Object System.Diagnostics.ProcessStartInfo
+        $psiT.FileName = $sevenZip
+        $psiT.Arguments = ('t -bd -- "{0}"' -f $sevenZ)
+        $psiT.UseShellExecute = $false
+        $psiT.RedirectStandardOutput = $true
+        $psiT.RedirectStandardError = $true
+        $procT = [System.Diagnostics.Process]::Start($psiT)
+        try {
+            $stdoutT = $procT.StandardOutput.ReadToEndAsync()
+            $stderrT = $procT.StandardError.ReadToEndAsync()
+            $procT.WaitForExit()
+            if ($procT.ExitCode -ne 0) {
+                throw ("7z integrity test failed (exit {0}): {1} {2}" -f $procT.ExitCode, $stderrT.Result, $stdoutT.Result)
+            }
+        } finally {
+            $procT.Dispose()
+        }
+        Write-Host "7z:      $sevenZ" -ForegroundColor Green
+    } catch {
+        if (Test-Path -LiteralPath $sevenZ) { Remove-Item -LiteralPath $sevenZ -Force }
+        throw "Package 7z creation/validation failed; 7z removed: $($_.Exception.Message)"
+    }
+}
 
 # 12. Build compact launcher-only self-update zip from the ALREADY signed & BOM-normalized $stage.
 # Keep the archive filename and EXE entry name (OptiScalerNRLauncher.exe) compatible with older

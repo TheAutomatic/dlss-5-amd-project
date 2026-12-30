@@ -43,7 +43,7 @@ from unittest.mock import Mock, patch
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from launcher import addons, app as launcher_app, desktop, jobs, library, presets, updates  # noqa: E402
+from launcher import addons, app as launcher_app, desktop, jobs, library, presets, redrt, updates  # noqa: E402
 from launcher.package import Package, find_package, is_package_root  # noqa: E402
 from launcher.server import App, make_server  # noqa: E402
 from launcher.state import State  # noqa: E402
@@ -441,6 +441,20 @@ class TestLibrary(unittest.TestCase):
             ov = library.scan_all(home, [], {"steam:1002": str(ids["old"] / "Redist")})
             self.assertEqual(next(g for g in ov if g["id"] == "steam:1002")["folder"], str(ids["old"] / "Redist"))
 
+    def test_manual_game_walks_up_generic_subdirs(self):
+        self.assertEqual(
+            library.manual_game("/games/Where Winds Meet/Engine/Binaries/Win64r")["name"],
+            "Where Winds Meet",
+        )
+        self.assertEqual(
+            library.manual_game("/games/Wuthering Waves Game/Client/Binaries/Win64")["name"],
+            "Wuthering Waves Game",
+        )
+        # Do not collapse onto container folders
+        self.assertEqual(library.manual_game("/games/Win64")["name"], "Win64")
+        # Keep non-generic folders untouched
+        self.assertEqual(library.manual_game("/games/Cyberpunk 2077")["name"], "Cyberpunk 2077")
+
 
 class TestApiSecurity(unittest.TestCase):
     @classmethod
@@ -528,7 +542,7 @@ class TestApiSecurity(unittest.TestCase):
     def test_presets_api(self):
         status, info = self.c.call("/api/info")
         self.assertEqual(status, 200)
-        self.assertEqual(len(info["presets"]), 43)
+        self.assertEqual(len(info["presets"]), 44)
         self.assertTrue(len(info["presetCategories"]) >= 10)
         self.assertTrue(all(p["author"] == "Al菲比" for p in info["presets"]))
 
@@ -568,7 +582,8 @@ class TestApiSecurity(unittest.TestCase):
         self.assertIn("MenuKey = F9", updated)
         self.assertIn("Language = zh-CN", updated)
         self.assertIn("Layers=1", updated)
-        self.assertIn("[CC_SMALL_FP8_OPTIMIZED]\nLayers=3", updated)
+        self.assertNotIn("[CC_SMALL_FP8_OPTIMIZED]", updated)
+        self.assertNotIn("[CC_SILVER_AARDWOLD_OPTIMIZED]", updated)
         self.assertIn("[Layer1]", updated)
         self.assertIn("[Layer2]", updated)
         self.assertNotIn("[Layer3]", updated)
@@ -612,7 +627,8 @@ class TestApiSecurity(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual((pr["modelTagZh"], pr["modelTagEn"]), ("Small", "Small"))
             self.assertIn(b"Model = CC_SMALL_FP8_OPTIMIZED\n", raw)
-            self.assertIn(b"[CC_SMALL_FP8_OPTIMIZED]\nLayers = 3\n", raw)
+            self.assertNotIn(b"[CC_SMALL_FP8_OPTIMIZED]\n", raw)
+            self.assertNotIn(b"[CC_SILVER_AARDWOLD_OPTIMIZED]\n", raw)
             self.assertIn(b"[Layer1]\n", raw)
             self.assertEqual(b"[Layer2]\n" in raw, not "-single-" in pr["id"])
         status, game = self.c.call("/api/game?id=steam:1001")
@@ -626,7 +642,8 @@ class TestApiSecurity(unittest.TestCase):
         self.assertEqual((folder / applied["backup"]).read_bytes(), original)
         updated = ini.read_bytes()
         self.assertIn(b"Model=CC_SMALL_FP8_OPTIMIZED", updated)
-        self.assertIn(b"[CC_SMALL_FP8_OPTIMIZED]\nLayers=3", updated)
+        self.assertNotIn(b"[CC_SMALL_FP8_OPTIMIZED]", updated)
+        self.assertNotIn(b"[CC_SILVER_AARDWOLD_OPTIMIZED]", updated)
         self.assertIn(b"Placement=before", updated)
         self.assertIn(b"MenuKey = F9", updated)
         self.assertIn(b"Architecture = custom", updated)
@@ -647,7 +664,8 @@ class TestApiSecurity(unittest.TestCase):
         status, raw = self.c.call("/api/preset/export?preset=" + preset_id, raw=True)
         self.assertEqual(status, 200)
         self.assertRegex(raw, rb"Model\s*=\s*CC_SMALL_FP8_OPTIMIZED\b")
-        self.assertRegex(raw, rb"\[CC_SMALL_FP8_OPTIMIZED\]\s+Layers\s*=\s*3\b")
+        self.assertNotIn(b"[CC_SMALL_FP8_OPTIMIZED]", raw)
+        self.assertNotIn(b"[CC_SILVER_AARDWOLD_OPTIMIZED]", raw)
         self.assertRegex(raw, rb"\[Layer1\]\s+Enabled\s*=\s*1\s+Processing\s*=\s*wilsjo2\s+Placement\s*=\s*before")
         self.assertRegex(raw, rb"\[Layer2\]\s+Enabled\s*=\s*1\s+Processing\s*=\s*RenoDX\s+Placement\s*=\s*before")
         self.assertRegex(raw, rb"WorkingScale\s*=\s*0\.75\b")
@@ -684,6 +702,7 @@ class TestPresets(unittest.TestCase):
             "al-feibi-silver-palace-hyperreal-2",
             "al-feibi-stellar-blade-realistic", "al-feibi-nte-realistic",
             "al-feibi-silver-palace-hyperreal-3", "al-feibi-silver-palace-natural",
+            "al-feibi-silver-palace-realistic",
             "al-feibi-crimson-desert-natural", "al-feibi-wuwa-hyperreal-cg",
             "al-feibi-wuwa-hyperreal-texture",
         }]
@@ -724,8 +743,8 @@ class TestPresets(unittest.TestCase):
             expected_net = pr["requiredModels"][0][:-4]
             self.assertIn("Model=" + expected_net, out)
             self.assertIn("Network=" + expected_net, out)
-            self.assertIn("[CC_SMALL_FP8_OPTIMIZED]\r\nLayers=3", out)
-            self.assertIn("[CC_SILVER_AARDWOLD_OPTIMIZED]\r\nLayers=3", out)
+            self.assertIn("[CC_SMALL_FP8_OPTIMIZED]\r\n;Layers = 0", out)
+            self.assertIn("[CC_SILVER_AARDWOLD_OPTIMIZED]\r\n;Layers = 1", out)
             self.assertIn("; [Layer3] retired; local settings kept (inactive)", out)
             self.assertIn("; ToggleKey = F12", out)
 
@@ -745,6 +764,7 @@ class TestPresets(unittest.TestCase):
         self.assertEqual(presets.detect_category({"appid": "4115450"}), "pbz")
         self.assertEqual(presets.detect_category({"name": "白银之城"}), "silver-palace")
         self.assertEqual(presets.detect_category({"exe": "/games/SilverPalace/Game.exe"}), "silver-palace")
+        self.assertEqual(presets.detect_category({"exe": "/games/SilverPalaceClient-Win64-Shipping.exe"}), "silver-palace")
         self.assertEqual(presets.detect_category({"exe": "/games/FallenDoll/Binaries/Win64/FallenDoll-Win64-Shipping.exe"}), "fallendoll")
         self.assertEqual(presets.detect_category({"exe": "/games/The Witcher 3/bin/x64_dx12/witcher3.exe"}), "witcher3")
         self.assertEqual(presets.detect_category({"exe": "/games/PBZ/PBZ.exe"}), "pbz")
@@ -1143,9 +1163,17 @@ class TestUpdates(unittest.TestCase):
             self.assertEqual(len(presets.public_list(ov_file)), len(presets.PRESETS) + 1)
             self.assertEqual(presets.detect_category({"appid": "999999"}, overlay_path=ov_file), "demo-game")
             self.assertIsNotNone(presets.get_preset("al-feibi-demo-test", overlay_path=ov_file))
-        # Reject stale revision
+        # Reject stale revision (including pre-cleanup 2026122301 caches carrying old Layers=3)
         stale = dict(good, revision=presets.BASE_REVISION - 1)
         self.assertIsNone(presets.validate_overlay(stale))
+        stale_legacy = copy.deepcopy(good)
+        stale_legacy["revision"] = 2026122301
+        stale_legacy["presets"][0]["iniSource"] = "[Network]\nModel=CC_SMALL_FP8_OPTIMIZED\n[CC_SMALL_FP8_OPTIMIZED]\nLayers=3\n[NRControl]\nLayers=1\n[Layer1]\nEnabled=1\nProcessing=wilsjo2\nPlacement=present\nNetwork=CC_SMALL_FP8_OPTIMIZED\n"
+        self.assertIsNone(presets.validate_overlay(stale_legacy))
+        with tempfile.TemporaryDirectory() as td_stale:
+            stale_file = Path(td_stale) / "presets-overlay.json"
+            stale_file.write_text(json.dumps(stale_legacy), encoding="utf-8")
+            self.assertIsNone(presets.get_preset("al-feibi-demo-test", overlay_path=stale_file))
         # Reject path traversal in requiredModels
         bad_model = copy.deepcopy(good)
         bad_model["presets"][0]["requiredModels"] = ["../evil.bin"]
@@ -1168,11 +1196,11 @@ class TestUpdates(unittest.TestCase):
         ov_path = ov_candidate if (ov_candidate is not None and ov_candidate.is_file()) else None
         if ov_path is not None:
             ov_doc = json.loads(ov_path.read_text(encoding="utf-8"))
-            self.assertEqual(ov_doc["revision"], 2026122301)
-            self.assertEqual(len(ov_doc["presets"]), 28)
+            self.assertEqual(ov_doc["revision"], 2026122901)
+            self.assertEqual(len(ov_doc["presets"]), 29)
             self.assertIsNotNone(presets.validate_overlay(ov_doc))
-            cf_presets = [p for p in ov_doc["presets"][-7:] if p.get("cameraFiltersIni")]
-            self.assertEqual(len(cf_presets), 6)
+            cf_presets = [p for p in ov_doc["presets"][-8:] if p.get("cameraFiltersIni")]
+            self.assertEqual(len(cf_presets), 7)
         self.assertFalse(presets.get_preset("al-feibi-crimson-desert-natural", ov_path).get("cameraFiltersIni"))
         self.assertTrue(presets.get_preset("al-feibi-stellar-blade-realistic", ov_path).get("cameraFiltersIni"))
         self.assertEqual(presets.detect_category({"exe": r"D:\Games\SB\SB-Win64-Shipping.exe"}), "stellar-blade")
@@ -1227,7 +1255,8 @@ class TestUpdates(unittest.TestCase):
             self.assertEqual(cd["summaryZh"], "CC_SMALL_FP8_OPTIMIZED")
             self.assertIn("CC_SMALL_FP8_OPTIMIZED.bin", cd["requiredModels"])
             # P2-11: legacy OptimizedLayers migrated cleanly in presets.py
-            nte_res = presets.apply_preset_bytes(b"[Network]\nModel=CC_SMALL_FP8\n[CC_SILVER_AARDWOLD_OPTIMIZED]\nLayers=1\n", nte)
+            legacy_preset = dict(nte, iniSource="[Network]\nModel = CC_SMALL_FP8\nOptimizedLayers = 3\n[NRControl]\nLayers = 1\n[Layer1]\nEnabled = 1\nProcessing = RenoDX\n")
+            nte_res = presets.apply_preset_bytes(b"[Network]\nModel=CC_SMALL_FP8\n[CC_SILVER_AARDWOLD_OPTIMIZED]\nLayers=1\n", legacy_preset)
             self.assertIn(b"[CC_SILVER_AARDWOLD_OPTIMIZED]\nLayers=3", nte_res)
             self.assertNotIn(b"OptimizedLayers=3", nte_res)
             # P2-06: strict decode rejects corrupt/GBK CameraFilters.ini without clobbering
@@ -1588,12 +1617,130 @@ class TestUpdates(unittest.TestCase):
             mgr.reset("cameraFilters")
             self.assertIsNone(mgr.active_camera_filters_override())
 
+            # Schema 2 CameraFilters without CameraFilters/ data dir must fail closed
             bad_cf_zip = _io.BytesIO()
             with zipfile.ZipFile(bad_cf_zip, "w") as zf:
                 zf.writestr("CameraFilters.asi", pe64)
                 zf.writestr("compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 2}))
             with self.assertRaises(ValueError):
-                mgr._stage_camera_filters_archive(bad_cf_zip.getvalue(), "1.2.0", hashlib.sha256(bad_cf_zip.getvalue()).hexdigest(), "2026-12-02")
+                mgr._stage_camera_filters_archive(bad_cf_zip.getvalue(), "5.1.0", hashlib.sha256(bad_cf_zip.getvalue()).hexdigest(), "2026-12-28")
+
+            # Schema 2 CameraFilters with CameraFilters/ companion data stages and exposes dataDir
+            cf_v2_zip = _io.BytesIO()
+            with zipfile.ZipFile(cf_v2_zip, "w") as zf:
+                zf.writestr("CameraFilters.asi", pe64 + b"CF51")
+                zf.writestr("compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 2}))
+                zf.writestr("CameraFilters/GameHDR.cfpak", b"CFPAK")
+                zf.writestr("CameraFilters/Native82/catalog.ini", b"[Games]\n")
+            cf_v2_bytes = cf_v2_zip.getvalue()
+            self.assertTrue(mgr._stage_camera_filters_archive(cf_v2_bytes, "5.1.0", hashlib.sha256(cf_v2_bytes).hexdigest(), "2026-12-28"))
+            cf_v2_ov = mgr.active_camera_filters_override()
+            self.assertIsNotNone(cf_v2_ov)
+            self.assertEqual(cf_v2_ov["layoutSchema"], 2)
+            self.assertIsNotNone(cf_v2_ov["dataDir"])
+            self.assertEqual((cf_v2_ov["dataDir"] / "GameHDR.cfpak").read_bytes(), b"CFPAK")
+            mgr.reset("cameraFilters")
+            self.assertIsNone(mgr.active_camera_filters_override())
+
+            # Timeout during 7z extraction must fall back cleanly to .zip
+            cf7_url = "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/CameraFilters-v5.2.0-rc.1-win64.7z"
+            cfz_url = "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/CameraFilters-v5.2.0-rc.1-win64.zip"
+            cf7_bytes = b"FAKE-7Z"
+            cf7_sha = hashlib.sha256(cf7_bytes).hexdigest()
+            cfz_sha = hashlib.sha256(cf_v2_bytes).hexdigest()
+            requested = []
+            def fake_dl(url, *args, **kwargs):
+                requested.append(url)
+                if url == cf7_url:
+                    return cf7_bytes
+                if url == cfz_url:
+                    return cf_v2_bytes
+                raise AssertionError(f"unexpected url: {url}")
+            def fake_ext7z(*args, **kwargs):
+                raise subprocess.TimeoutExpired(cmd="7z", timeout=120)
+            mgr._state["manifest"] = {
+                "schema": 1,
+                "cameraFilters": {
+                    "version": "5.2.0-rc.1",
+                    "layoutSchema": 2,
+                    "updated": "2026-12-28",
+                    "url": cfz_url,
+                    "sha256": cfz_sha,
+                    "url7z": cf7_url,
+                    "sha256_7z": cf7_sha,
+                    "minLauncherVersion": "",
+                },
+            }
+            orig_find7z, orig_ext7z, orig_dl = updates._find_7z_cli, updates.safe_extract_7z, mgr._download_with_fallback
+            try:
+                updates._find_7z_cli = lambda: "/usr/bin/7z"
+                updates.safe_extract_7z = fake_ext7z
+                mgr._download_with_fallback = fake_dl
+                self.assertTrue(mgr._apply_one("cameraFilters", "", {"mode": "direct"}))
+            finally:
+                updates._find_7z_cli, updates.safe_extract_7z, mgr._download_with_fallback = orig_find7z, orig_ext7z, orig_dl
+            self.assertEqual(requested, [cf7_url, cfz_url])
+            fb_ov = mgr.active_camera_filters_override()
+            self.assertIsNotNone(fb_ov)
+            self.assertEqual(fb_ov["version"], "5.2.0-rc.1")
+            self.assertEqual(fb_ov["sha256"], cfz_sha)
+            mgr.reset("cameraFilters")
+            self.assertIsNone(mgr.active_camera_filters_override())
+
+            # Schema 3 CameraFilters must be rejected
+            cf_v3_zip = _io.BytesIO()
+            with zipfile.ZipFile(cf_v3_zip, "w") as zf:
+                zf.writestr("CameraFilters.asi", pe64)
+                zf.writestr("CameraFilters/GameHDR.cfpak", b"CFPAK")
+                zf.writestr("compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 3}))
+            with self.assertRaises(ValueError):
+                mgr._stage_camera_filters_archive(cf_v3_zip.getvalue(), "6.0.0", hashlib.sha256(cf_v3_zip.getvalue()).hexdigest(), "2026-12-28")
+
+            # Nested OptiScaler/plugins/CameraFilters/compat.json (layoutSchema 2) without companion data must be rejected
+            cf_nested_nodata = _io.BytesIO()
+            with zipfile.ZipFile(cf_nested_nodata, "w") as zf:
+                zf.writestr("OptiScaler/plugins/CameraFilters.asi", pe64)
+                zf.writestr("OptiScaler/plugins/CameraFilters/compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 2}))
+            with self.assertRaises(ValueError):
+                mgr._stage_camera_filters_archive(
+                    cf_nested_nodata.getvalue(), "5.1.1", hashlib.sha256(cf_nested_nodata.getvalue()).hexdigest(), "2026-12-28"
+                )
+
+            # Nested plugins/CameraFilters/compat.json (layoutSchema 2) WITH companion data succeeds
+            cf_plugins_compat = _io.BytesIO()
+            with zipfile.ZipFile(cf_plugins_compat, "w") as zf:
+                zf.writestr("plugins/CameraFilters.asi", pe64 + b"CFPL")
+                zf.writestr("plugins/CameraFilters/compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 2}))
+                zf.writestr("plugins/CameraFilters/GameHDR.cfpak", b"CFPAK2")
+            cf_pl_bytes = cf_plugins_compat.getvalue()
+            self.assertTrue(
+                mgr._stage_camera_filters_archive(cf_pl_bytes, "5.1.1", hashlib.sha256(cf_pl_bytes).hexdigest(), "2026-12-28", expected_layout_schema=2)
+            )
+            cf_pl_ov = mgr.active_camera_filters_override()
+            self.assertIsNotNone(cf_pl_ov)
+            self.assertEqual(cf_pl_ov["layoutSchema"], 2)
+            self.assertEqual((cf_pl_ov["dataDir"] / "GameHDR.cfpak").read_bytes(), b"CFPAK2")
+            mgr.reset("cameraFilters")
+
+            # Manifest expected_layout_schema=2 rejects archive missing companion data and rejects explicit schema 1 mismatch
+            cf_no_compat_nodata = _io.BytesIO()
+            with zipfile.ZipFile(cf_no_compat_nodata, "w") as zf:
+                zf.writestr("CameraFilters.asi", pe64)
+            with self.assertRaises(ValueError):
+                mgr._stage_camera_filters_archive(
+                    cf_no_compat_nodata.getvalue(), "5.1.2", hashlib.sha256(cf_no_compat_nodata.getvalue()).hexdigest(), "2026-12-28",
+                    expected_layout_schema=2,
+                )
+            cf_schema1_mismatch = _io.BytesIO()
+            with zipfile.ZipFile(cf_schema1_mismatch, "w") as zf:
+                zf.writestr("CameraFilters.asi", pe64)
+                zf.writestr("CameraFilters/GameHDR.cfpak", b"CFPAK")
+                zf.writestr("compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 1}))
+            with self.assertRaises(ValueError):
+                mgr._stage_camera_filters_archive(
+                    cf_schema1_mismatch.getvalue(), "5.1.2", hashlib.sha256(cf_schema1_mismatch.getvalue()).hexdigest(), "2026-12-28",
+                    expected_layout_schema=2,
+                )
 
             osr_buf = _io.BytesIO()
             with zipfile.ZipFile(osr_buf, "w") as zf:
@@ -1734,9 +1881,10 @@ class TestUpdates(unittest.TestCase):
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", 1))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("openrr", 2))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 1))
+            self.assertTrue(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 2))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 1))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("openrr", 3))
-            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 2))
+            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 3))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 2))
 
             # Linux schema 2 archive without int4/ succeeds, while schema 2 containing int4/ is rejected.
@@ -1920,6 +2068,29 @@ class TestUpdates(unittest.TestCase):
             mgr.restore_launcher_backup(pkg_root, res["backup"])
             self.assertFalse((pkg_root / res["backup"]).exists())
             self.assertEqual(json.loads((pkg_root / "OptiScaler-NR-package.json").read_text())["version"], "2.1.1-alpha6")
+
+            # Pre-swap --version smoke check rejects broken app.main() before touching live launcher/
+            bad_ver_app = (
+                b"def main(argv=None):\n"
+                b"    print('broken')\n"
+                b"    return 1\n"
+            )
+            with self.assertRaises(subprocess.CalledProcessError):
+                mgr.apply_launcher_tarball(launcher_tarball(bad_ver_app), "2.3.0")
+            self.assertEqual((pkg_root / "VERSION").read_bytes(), original_version)
+            self.assertFalse(list(pkg_root.glob(".launcher-stage-*")))
+            self.assertFalse(list(pkg_root.glob(".launcher-backup-*")))
+
+            good_ver_app = (
+                b"def main(argv=None):\n"
+                b"    assert '--version' in (argv or [])\n"
+                b"    print('RedOtter 2.3.0 (x86_64)')\n"
+                b"    return 0\n"
+            )
+            res_v = mgr.apply_launcher_tarball(launcher_tarball(good_ver_app), "2.3.0")
+            self.assertTrue(res_v["ok"])
+            self.assertEqual((pkg_root / "VERSION").read_text(encoding="utf-8").strip(), "2.2.0")
+            mgr.restore_launcher_backup(pkg_root, res_v["backup"])
 
     def test_optipatcher_live_rolling_freshness_guard_and_idle_row_force_check(self):
         import datetime as _dt
@@ -2133,6 +2304,29 @@ class TestUpdates(unittest.TestCase):
         self.assertIsNotNone(cf_sel)
         self.assertEqual(cf_sel["url"], "https://github.com/a/b/cf-win64.zip")
 
+        # CameraFilters 7z selector prefers win64/x64 .7z and ignores linux/source/.zip
+        cf_sel7z = updates._select_camera_filters_7z_asset([
+            {"name": "CameraFilters-v5.2.0-rc.1-win64.zip", "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/cf.zip"},
+            {"name": "CameraFilters-v5.2.0-rc.1-linux.7z", "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/cf-linux.7z"},
+            {"name": "CameraFilters-v5.2.0-rc.1-win64.7z", "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/cf-win64.7z"},
+        ])
+        self.assertIsNotNone(cf_sel7z)
+        self.assertEqual(cf_sel7z["url"], "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/cf-win64.7z")
+
+        if updates._find_7z_cli():
+            with tempfile.TemporaryDirectory() as td7:
+                t7 = Path(td7)
+                src7 = t7 / "src" / "pkg"
+                (src7 / "CameraFilters").mkdir(parents=True)
+                (src7 / "CameraFilters.asi").write_bytes(b"ASI")
+                (src7 / "CameraFilters" / "a.cfpak").write_bytes(b"CF")
+                arc7 = t7 / "test.7z"
+                subprocess.run([updates._find_7z_cli(), "a", "-t7z", "-bd", "-y", "--", str(arc7), "pkg"], cwd=str(t7 / "src"), check=True, stdout=subprocess.DEVNULL)
+                out7 = t7 / "out"
+                extracted = updates.safe_extract_7z(arc7.read_bytes(), out7, strip_single_root=True)
+                self.assertEqual(sorted(extracted), ["CameraFilters.asi", "CameraFilters/a.cfpak"])
+                self.assertEqual((out7 / "CameraFilters.asi").read_bytes(), b"ASI")
+
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             pkg_root = d / "pkg"
@@ -2160,6 +2354,32 @@ class TestUpdates(unittest.TestCase):
 
             pkg = Package(pkg_root)
             mgr = updates.UpdateManager(d / "cache", pkg)
+            # _validate_manifest accepts valid optional CameraFilters url7z + sha256_7z and drops untrusted url7z
+            parsed_cf7z = mgr._validate_manifest({
+                "schema": 1,
+                "cameraFilters": {
+                    "version": "5.2.0-rc.1",
+                    "layoutSchema": 2,
+                    "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/CameraFilters-v5.2.0-rc.1-win64.zip",
+                    "sha256": "26419c5ac9f982b2f5a52af8eac3a4ee4126eb76ab191208c1fa9fddc80fdc7b",
+                    "url7z": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/CameraFilters-v5.2.0-rc.1-win64.7z",
+                    "sha256_7z": "fc674bb63ba8de9b29c387986c67d41b9c97ac9cf869abb367e173ad92e693a9",
+                },
+            }, updates.MANIFEST_URL)
+            self.assertEqual(parsed_cf7z["cameraFilters"]["sha256_7z"], "fc674bb63ba8de9b29c387986c67d41b9c97ac9cf869abb367e173ad92e693a9")
+            parsed_cf7z_bad = mgr._validate_manifest({
+                "schema": 1,
+                "cameraFilters": {
+                    "version": "5.2.0-rc.1",
+                    "layoutSchema": 2,
+                    "url": "https://github.com/D-PhoebeFOX/CameraFilters/releases/download/v5.2.0-rc.1/CameraFilters-v5.2.0-rc.1-win64.zip",
+                    "sha256": "26419c5ac9f982b2f5a52af8eac3a4ee4126eb76ab191208c1fa9fddc80fdc7b",
+                    "url7z": "https://evil.example/cf.7z",
+                    "sha256_7z": "fc674bb63ba8de9b29c387986c67d41b9c97ac9cf869abb367e173ad92e693a9",
+                },
+            }, updates.MANIFEST_URL)
+            self.assertNotIn("url7z", parsed_cf7z_bad["cameraFilters"])
+            self.assertNotIn("sha256_7z", parsed_cf7z_bad["cameraFilters"])
             tgz_buf = _io.BytesIO()
             with _tf.open(fileobj=tgz_buf, mode="w:gz") as tf:
                 for rel, data in [
@@ -2396,6 +2616,63 @@ class TestLegacyModelMigration(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual((new if migrate else old).read_bytes(), data)
                     self.assertFalse((old if migrate else new).exists())
+
+
+class TestRedRtLayer(unittest.TestCase):
+    def _payload(self, root: Path) -> None:
+        payload = root / "redrt"
+        (payload / "profiles").mkdir(parents=True)
+        write(payload / "redrt_layer.so", "ELF")
+        write(payload / "VERSION", "0.2.1-rdna3-local\n")
+        write(payload / "LICENSE", "lic")
+        write(payload / "NOTICE", "not")
+        write(payload / "compat.json", '{"component":"redrt","layoutSchema":1}')
+        write(payload / "redrt_triage.py", "#")
+        write(payload / "VK_LAYER_REDRT_unlock.json", '{"layer":{"library_path":"./redrt_layer.so"}}')
+        write(payload / "VK_LAYER_REDRT_unlock_autostart.json",
+              '{"layer":{"name":"VK_LAYER_REDRT_unlock","library_path":"./redrt_layer.so",'
+              '"disable_environment":{"REDRT_DISABLE":"1"}}}')
+        write(payload / "profiles" / "rtx-remix-universal.toml", "#")
+        write(payload / "profiles" / "rtx-remix-universal-radv.toml", "#")
+
+    def test_install_status_uninstall_and_radv_profile(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "pkg"
+            self._payload(root)
+            home = Path(td) / "home"
+            data = Path(td) / "data"
+            st0 = redrt.status(root, home=home, data_home=data)
+            self.assertTrue(st0["available"])
+            self.assertFalse(st0["installed"])
+            self.assertEqual(st0["bundledVersion"], "0.2.1-rdna3-local")
+
+            st1 = redrt.install(root, home=home, data_home=data)
+            self.assertTrue(st1["installed"])
+            self.assertEqual(st1["mode"], "implicit")
+            self.assertEqual(st1["installedVersion"], "0.2.1-rdna3-local")
+            self.assertIn("rtx-remix-universal-radv.toml", st1["profiles"])
+            manifest = data / "vulkan" / "implicit_layer.d" / "VK_LAYER_REDRT_unlock.json"
+            doc = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual(doc["layer"]["library_path"], str(data / "redrt" / "redrt_layer.so"))
+            self.assertEqual(doc["layer"]["disable_environment"]["REDRT_DISABLE"], "1")
+
+            explicit = data / "vulkan" / "explicit_layer.d" / "VK_LAYER_REDRT_unlock.json"
+            explicit.parent.mkdir(parents=True, exist_ok=True)
+            explicit.write_text("{}", encoding="utf-8")
+            redrt.install(root, home=home, data_home=data)
+            self.assertFalse(explicit.exists())
+
+            st2 = redrt.uninstall(root, home=home, data_home=data)
+            self.assertFalse(st2["installed"])
+            self.assertFalse((data / "redrt" / "redrt_layer.so").exists())
+            self.assertFalse(manifest.exists())
+
+            bare = Path(td) / "i686"
+            bare.mkdir()
+            self.assertFalse(redrt.is_bundled(bare))
+            self.assertFalse(redrt.status(bare, home=home, data_home=data)["available"])
+            with self.assertRaises(ValueError):
+                redrt.install(bare, home=home, data_home=data)
 
 
 class TestDesktopEntry(unittest.TestCase):
@@ -3459,6 +3736,186 @@ class TestAddons(unittest.TestCase):
             self.assertFalse(st["openrr"])
             self.assertFalse(st["nr"])
 
+    def test_camera_filters_v5_companion_data_install_and_uninstall(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = d / "pkg"
+            game = d / "game"
+            (root / "optiscaler" / "release" / "OptiScaler").mkdir(parents=True)
+            (root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI_DLL")
+            (root / "optiscaler" / "release" / "OptiScaler.ini").write_bytes(
+                b"[Plugins]\r\nLoadAsiPlugins=auto\r\n"
+                b"[Menu]\r\nUseHQFont=auto\r\nFontSize=auto\r\nTTFFontPath=auto\r\n"
+            )
+            (root / "optiscaler" / "asi").mkdir(parents=True)
+            cf_bytes = make_pe(root / "optiscaler" / "asi" / "CameraFilters.asi", 64, 4096).read_bytes()
+            cf_data = root / "optiscaler" / "asi" / "CameraFilters"
+            (cf_data / "Native82" / "runtime").mkdir(parents=True)
+            (cf_data / "GameHDR.cfpak").write_bytes(b"CFPAK-DATA")
+            (cf_data / "Native82" / "catalog.ini").write_bytes(b"[Games]\n")
+            (cf_data / "Native82" / "runtime" / "ReShade-Addons.dll").write_bytes(b"RSADDON")
+            # Runtime/user state files in source must be skipped
+            (cf_data / "should_skip.flag").write_bytes(b"SKIP")
+            (cf_data / "CameraFilters.ini").write_bytes(b"[CameraFilters]\n")
+
+            pkg = Package(root)
+            logs = []
+            self.assertEqual(addons.install_optiscaler_only(pkg, game, lambda s, t: logs.append((s, t))), 0, logs)
+            self.assertEqual(
+                addons.apply_optiscaler_addons(
+                    pkg, game, want_nr=False, want_openrr=False, openrr_spoof="auto",
+                    want_optipatcher=False, dlssd_path=None, log=lambda s, t: logs.append((s, t)),
+                    lang="en", want_camera_filters=True,
+                ),
+                0,
+                logs,
+            )
+            dst_cf = game / "OptiScaler" / "plugins" / "CameraFilters"
+            self.assertEqual((game / "OptiScaler" / "plugins" / "CameraFilters.asi").read_bytes(), cf_bytes)
+            self.assertEqual((dst_cf / "GameHDR.cfpak").read_bytes(), b"CFPAK-DATA")
+            self.assertEqual((dst_cf / "Native82" / "catalog.ini").read_bytes(), b"[Games]\n")
+            self.assertEqual((dst_cf / "Native82" / "runtime" / "ReShade-Addons.dll").read_bytes(), b"RSADDON")
+            self.assertFalse((dst_cf / "should_skip.flag").exists())
+            self.assertFalse((dst_cf / "CameraFilters.ini").exists())
+
+            manifest_text = (game / addons.MANIFEST).read_text(encoding="utf-8")
+            self.assertIn("M OptiScaler/plugins/CameraFilters\n", manifest_text)
+            self.assertIn("F OptiScaler/plugins/CameraFilters/GameHDR.cfpak\n", manifest_text)
+            self.assertIn("F OptiScaler/plugins/CameraFilters/Native82/catalog.ini\n", manifest_text)
+
+            # User-created .flag and .ini inside CameraFilters/ must survive uninstall while bundled files are removed
+            (dst_cf / "user_keep.flag").write_bytes(b"USERFLAG")
+            (dst_cf / "user_custom.ini").write_bytes(b"[Custom]\n")
+            install_sh = next(
+                (
+                    cand for cand in (
+                        Path(__file__).resolve().parents[1] / "install.sh",
+                        Path(__file__).resolve().parents[2] / "install" / "install.sh",
+                    )
+                    if cand.is_file()
+                ),
+                None,
+            )
+            self.assertIsNotNone(install_sh, "install.sh not found in package or repository")
+            proc = subprocess.run(["bash", str(install_sh), str(game), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertFalse((game / "OptiScaler" / "plugins" / "CameraFilters.asi").exists())
+            self.assertFalse((dst_cf / "GameHDR.cfpak").exists())
+            self.assertFalse((dst_cf / "Native82").exists())
+            self.assertEqual((dst_cf / "user_keep.flag").read_bytes(), b"USERFLAG")
+            self.assertEqual((dst_cf / "user_custom.ini").read_bytes(), b"[Custom]\n")
+
+            # Clean install (via camera_filters_override dataDir) + remove without user files removes CameraFilters/ and OptiScaler/ completely
+            game2 = d / "game2"
+            ov_root = d / "cf-override"
+            (ov_root / "CameraFilters" / "Native82").mkdir(parents=True)
+            ov_asi = make_pe(ov_root / "CameraFilters.asi", 64, 4096)
+            (ov_root / "CameraFilters" / "GameHDR.cfpak").write_bytes(b"OV-CFPAK")
+            (ov_root / "CameraFilters" / "Native82" / "catalog.ini").write_bytes(b"[Games]\n")
+            cf_ov = {"asiPath": ov_asi, "dataDir": ov_root / "CameraFilters", "version": "5.1.0", "layoutSchema": 2}
+            self.assertEqual(addons.install_optiscaler_only(pkg, game2, lambda s, t: logs.append((s, t))), 0, logs)
+            self.assertEqual(
+                addons.apply_optiscaler_addons(
+                    pkg, game2, want_nr=False, want_openrr=False, openrr_spoof="auto",
+                    want_optipatcher=False, dlssd_path=None, log=lambda s, t: logs.append((s, t)),
+                    lang="en", want_camera_filters=True, camera_filters_override=cf_ov,
+                ),
+                0,
+                logs,
+            )
+            dst_cf2 = game2 / "OptiScaler" / "plugins" / "CameraFilters"
+            self.assertEqual((dst_cf2 / "GameHDR.cfpak").read_bytes(), b"OV-CFPAK")
+            proc2 = subprocess.run(["bash", str(install_sh), str(game2), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc2.returncode, 0, proc2.stderr)
+            self.assertFalse(dst_cf2.exists())
+            self.assertFalse((game2 / "OptiScaler").exists())
+
+    def test_optiscaler_custom_dir_preserved_on_reinstall_and_uninstall(self):
+        install_sh = next(
+            (
+                cand for cand in (
+                    Path(__file__).resolve().parents[1] / "install.sh",
+                    Path(__file__).resolve().parents[2] / "install" / "install.sh",
+                )
+                if cand.is_file()
+            ),
+            None,
+        )
+        self.assertIsNotNone(install_sh, "install.sh not found in package or repository")
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = d / "pkg"
+            game = d / "game"
+            opti_src = root / "optiscaler" / "release" / "OptiScaler"
+            (opti_src / "D3D12_OptiScaler").mkdir(parents=True)
+            (opti_src / "custom").mkdir(parents=True)
+            pkg_install_sh = root / "install.sh"
+            shutil.copy2(install_sh, pkg_install_sh)
+            (root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI_DLL")
+            (root / "optiscaler" / "release" / "OptiScaler.ini").write_bytes(b"[Plugins]\r\nLoadAsiPlugins=auto\r\n")
+            (opti_src / "amd_fidelityfx_upscaler_dx12.dll").write_bytes(b"FFX-V1")
+            (opti_src / "D3D12_OptiScaler" / "D3D12Core.dll").write_bytes(b"D3D12-V1")
+            (opti_src / "custom" / "Custom Plugins README.txt").write_bytes(b"BUNDLED-README")
+
+            pkg = Package(root)
+            logs = []
+            self.assertEqual(addons.install_optiscaler_only(pkg, game, lambda s, t: logs.append((s, t))), 0, logs)
+            self.assertEqual((game / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").read_bytes(), b"FFX-V1")
+            self.assertEqual((game / "OptiScaler" / "custom" / "Custom Plugins README.txt").read_bytes(), b"BUNDLED-README")
+
+            # Place user custom providers inside OptiScaler/custom/ and overwrite-reinstall.
+            user_rr = game / "OptiScaler" / "custom" / "MyRR" / "dlssd" / "nvngx_dlssd.dll"
+            user_rr.parent.mkdir(parents=True)
+            user_rr.write_bytes(b"USER-CUSTOM-RR")
+            user_note = game / "OptiScaler" / "custom" / "user_note.txt"
+            user_note.write_bytes(b"KEEP-ME")
+
+            (opti_src / "amd_fidelityfx_upscaler_dx12.dll").write_bytes(b"FFX-V2")
+            self.assertEqual(addons.install_optiscaler_only(pkg, game, lambda s, t: logs.append((s, t))), 0, logs)
+            self.assertEqual((game / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").read_bytes(), b"FFX-V2")
+            self.assertEqual(user_rr.read_bytes(), b"USER-CUSTOM-RR")
+            self.assertEqual(user_note.read_bytes(), b"KEEP-ME")
+
+            # Full uninstall (v2 manifest) removes owned files + bundled README, preserves user custom files.
+            proc = subprocess.run(["bash", str(pkg_install_sh), str(game), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertFalse((game / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").exists())
+            self.assertFalse((game / "OptiScaler" / "D3D12_OptiScaler").exists())
+            self.assertFalse((game / "OptiScaler" / "custom" / "Custom Plugins README.txt").exists())
+            self.assertEqual(user_rr.read_bytes(), b"USER-CUSTOM-RR")
+            self.assertEqual(user_note.read_bytes(), b"KEEP-ME")
+
+            # Clean install without user custom files removes OptiScaler/custom and OptiScaler completely.
+            game2 = d / "game2"
+            self.assertEqual(addons.install_optiscaler_only(pkg, game2, lambda s, t: logs.append((s, t))), 0, logs)
+            proc2 = subprocess.run(["bash", str(pkg_install_sh), str(game2), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc2.returncode, 0, proc2.stderr)
+            self.assertFalse((game2 / "OptiScaler").exists())
+
+            # Legacy manifest (D OptiScaler) uninstall preserves user custom files and removes bundled README.
+            game3 = d / "game3"
+            (game3 / "OptiScaler" / "custom" / "MyRR" / "dlssd").mkdir(parents=True)
+            (game3 / "dlssnr-amd-install.txt").write_text("D OptiScaler\n", encoding="utf-8")
+            (game3 / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").write_bytes(b"LEGACY-FFX")
+            (game3 / "OptiScaler" / "custom" / "Custom Plugins README.txt").write_bytes(b"LEGACY-README")
+            legacy_user_rr = game3 / "OptiScaler" / "custom" / "MyRR" / "dlssd" / "nvngx_dlssd.dll"
+            legacy_user_rr.write_bytes(b"LEGACY-USER-RR")
+            proc3 = subprocess.run(["bash", str(pkg_install_sh), str(game3), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc3.returncode, 0, proc3.stderr)
+            self.assertFalse((game3 / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").exists())
+            self.assertFalse((game3 / "OptiScaler" / "custom" / "Custom Plugins README.txt").exists())
+            self.assertEqual(legacy_user_rr.read_bytes(), b"LEGACY-USER-RR")
+
+            # Legacy manifest with README-only custom dir removes OptiScaler completely.
+            game4 = d / "game4"
+            (game4 / "OptiScaler" / "custom").mkdir(parents=True)
+            (game4 / "dlssnr-amd-install.txt").write_text("D OptiScaler\n", encoding="utf-8")
+            (game4 / "OptiScaler" / "amd_fidelityfx_upscaler_dx12.dll").write_bytes(b"LEGACY-FFX")
+            (game4 / "OptiScaler" / "custom" / "Custom Plugins README.txt").write_bytes(b"LEGACY-README")
+            proc4 = subprocess.run(["bash", str(pkg_install_sh), str(game4), "remove"], capture_output=True, text=True)
+            self.assertEqual(proc4.returncode, 0, proc4.stderr)
+            self.assertFalse((game4 / "OptiScaler").exists())
+
 
 def _lspci_without_gpu():
     """True when lspci exists but lists no VGA / Display / 3D controller (GPU-less CI virtual machines)."""
@@ -3927,6 +4384,78 @@ class E2E(unittest.TestCase):
             if e.rstrip("/") in library.RUNTIME_FILES:  # logs written by the game at run time
                 continue
             self.assertTrue((folder / e.rstrip("/")).exists(), "manifest entry missing: %s" % e)
+
+
+class TestAntiCheatDetector(unittest.TestCase):
+    def test_all_13_engines_order_depth_and_negatives(self):
+        cases = [
+            ("Easy Anti-Cheat", "EasyAntiCheat/"),
+            ("Easy Anti-Cheat", "start_protected_game.exe"),
+            ("Easy Anti-Cheat", "Game/Binaries/Win64/Client-Win64-Shipping_EAC_EOS.exe"),
+            ("BattlEye", "Game/Binaries/Win64/BattlEye/"),
+            ("BattlEye", "BEService_x64.exe"),
+            ("BattlEye", "DayZ_BE.exe"),
+            ("Riot Vanguard", "live/VALORANT.exe"),
+            ("nProtect GameGuard", "GameGuard/GameMon64.des"),
+            ("XIGNCODE3", "XIGNCODE/x3.xem"),
+            ("Ricochet", "atvi-randgrid_sr.sys"),
+            ("ACE", "AntiCheatExpert/"),
+            ("ACE", "SGuardSvc64.exe"),
+            ("mhyprot", "mhyprot3.sys"),
+            ("FACEIT", "FACEIT AC/"),
+            ("FACEIT", "faceitclient.exe"),
+            ("EA Javelin", "EAAntiCheat.GameServiceLauncher.exe"),
+            ("PunkBuster", "pb/PnkBstrA.exe"),
+            ("NetEase Anti-Cheat", "NeacSafe64.sys"),
+            ("EQU8", "EQU8/equ8_helper.dll"),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            for idx, (expected, rel) in enumerate(cases):
+                g = base / f"case_{idx}"
+                target = g / rel.rstrip("/")
+                if rel.endswith("/"):
+                    target.mkdir(parents=True)
+                else:
+                    write(target, "x")
+                write(g / "Game.exe", "x")
+                self.assertEqual(library.detect_anti_cheats(g), [expected], rel)
+
+            clean = base / "clean"
+            write(clean / "Game.exe", "x")
+            write(clean / "data" / "textures.pak", "x")
+            write(clean / "BE" / "readme.txt", "x")
+            write(clean / "pb" / "config.cfg", "x")
+            self.assertEqual(library.detect_anti_cheats(clean), [])
+
+            multi = base / "multi"
+            (multi / "BattlEye").mkdir(parents=True)
+            (multi / "EasyAntiCheat").mkdir(parents=True)
+            self.assertEqual(library.detect_anti_cheats(multi), ["Easy Anti-Cheat", "BattlEye"])
+
+            shallow = base / "depth_ok"
+            (shallow / "a" / "b" / "c" / "BattlEye").mkdir(parents=True)
+            self.assertEqual(library.detect_anti_cheats(shallow), ["BattlEye"])
+            too_deep = base / "depth_deep"
+            (too_deep / "a" / "b" / "c" / "d" / "BattlEye").mkdir(parents=True)
+            self.assertEqual(library.detect_anti_cheats(too_deep), [])
+
+            outside = base / "outside"
+            (outside / "EasyAntiCheat").mkdir(parents=True)
+            write(outside / "Game.exe", "x")
+            self.assertEqual(library.detect_anti_cheats(clean, outside / "Game.exe"), ["Easy Anti-Cheat"])
+
+            linked = base / "linked"
+            linked.mkdir()
+            (linked / "sub").symlink_to(outside)
+            self.assertEqual(library.detect_anti_cheats(linked), [])
+
+            self.assertEqual(library.detect_anti_cheats(base / "does-not-exist"), [])
+
+            # enrich() populates antiCheat on library entries
+            make_pe(multi / "Game.exe", 64)
+            entry = library.enrich({"id": "manual:ac", "source": "manual", "name": "AC Game", "installDir": str(multi), "art": {}})
+            self.assertEqual(entry["antiCheat"], ["Easy Anti-Cheat", "BattlEye"])
 
 
 def main() -> int:

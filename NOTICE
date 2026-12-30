@@ -79,13 +79,35 @@ respective licenses, with no additional restrictions imposed by this project.
    header (include/remix_c.h) under MIT License (see Licenses/NVIDIA-remix-c-api-MIT.txt
    when bundled).
 
-9. Proprietary Exclusions
+9. Launcher Utilities & Offline AMDGPU ISA Static Analysis Gates (MIT)
+   - OpenNR-Installer (https://github.com/zmodelerlover/OpenNR-Installer)
+     Copyright (c) 2026 cLohan
+     License: MIT License
+     Adapted components: 13-engine anti-cheat name/directory detector and atomic
+     launcher self-update swap & pre-swap --version smoke-check pattern.
+   - rdna4-study (https://github.com/j0nsh1n/rdna4-study) & rdna3-fp8
+     (https://github.com/j0nsh1n/rdna3-fp8)
+     Copyright (c) 2026 j0nsh1n
+     License: MIT License (full text in tools/isa-gates/LICENSE-MIT.txt)
+     Imported CPU-only AMDGPU ISA hazard, EXEC-mask, and permlane static scanners
+     under tools/isa-gates/.
+
+10. CameraFilters (CameraFilters.asi & optional CameraFilters/ companion data)
+   Source: https://github.com/D-PhoebeFOX/CameraFilters
+   Licenses (distributed as an independent aggregate):
+   - CameraFilters 4.x: MIT License (see Licenses/CameraFilters_LICENSE.txt)
+   - CameraFilters 5.x: CameraFilters Attribution and NonCommercial License 1.0
+     (LicenseRef-CameraFilters-BY-NC-1.0), together with bundled BSD-3-Clause
+     ReShade-Addons.dll and MIT RenoDX modules (see Licenses/CameraFilters_LICENSE.txt,
+     Licenses/CameraFilters_THIRD_PARTY_NOTICES.md, and CameraFilters/LICENSES/).
+
+11. Proprietary Exclusions
    Release archives exclude proprietary NVIDIA binaries (such as nvngx_dlssnr.dll and
    nvngx_dlssd.dll), extracted NVIDIA neural rendering weights, and closed-source runtimes.
    Users supply separately required files from their own legitimate copies under their
    applicable licenses.
 
-10. Trademark & Unofficial Project Notice
+12. Trademark & Unofficial Project Notice
     This is an independent, unofficial community launcher and compatibility patch
     distribution and is not affiliated with, endorsed by, or sponsored by NVIDIA
     Corporation, Advanced Micro Devices, Inc. (AMD), Valve Corporation, Microsoft

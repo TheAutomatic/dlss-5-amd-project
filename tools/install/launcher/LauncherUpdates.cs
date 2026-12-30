@@ -79,6 +79,8 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "updated", EmitDefaultValue = false)] public string Updated;
         [DataMember(Name = "url", EmitDefaultValue = false)] public string Url;
         [DataMember(Name = "sha256", EmitDefaultValue = false)] public string Sha256;
+        [DataMember(Name = "url7z", EmitDefaultValue = false)] public string Url7z;
+        [DataMember(Name = "sha256_7z", EmitDefaultValue = false)] public string Sha256_7z;
         [DataMember(Name = "minLauncherVersion", EmitDefaultValue = false)] public string MinLauncherVersion;
         [DataMember(Name = "source", EmitDefaultValue = false)] public string Source;
     }
@@ -221,6 +223,7 @@ namespace OptScalerNR.Launcher
         [DataMember(Name = "sha256", EmitDefaultValue = false)] public string Sha256;
         [DataMember(Name = "updated", EmitDefaultValue = false)] public string Updated;
         [DataMember(Name = "installedAt", EmitDefaultValue = false)] public long InstalledAt;
+        [DataMember(Name = "layoutSchema", EmitDefaultValue = false)] public int LayoutSchema;
         [DataMember(Name = "source", EmitDefaultValue = false)] public string Source;
         [DataMember(Name = "bundledAtInstall", EmitDefaultValue = false)] public string BundledAtInstall;
     }
@@ -1310,18 +1313,28 @@ namespace OptScalerNR.Launcher
 
         public static DirectAssetCandidate SelectCameraFiltersWinAsset(DirectAssetCandidate[] assets)
         {
+            return SelectCameraFiltersWinAssetByExt(assets, ".zip");
+        }
+
+        public static DirectAssetCandidate SelectCameraFiltersWin7zAsset(DirectAssetCandidate[] assets)
+        {
+            return SelectCameraFiltersWinAssetByExt(assets, ".7z");
+        }
+
+        static DirectAssetCandidate SelectCameraFiltersWinAssetByExt(DirectAssetCandidate[] assets, string ext)
+        {
             if (assets == null || assets.Length == 0) return null;
-            DirectAssetCandidate preferred = null, named = null, soleZip = null;
-            var zipCount = 0;
+            DirectAssetCandidate preferred = null, named = null, soleMatch = null;
+            var matchCount = 0;
             for (var i = 0; i < assets.Length; i++)
             {
                 var a = assets[i];
                 if (a == null || string.IsNullOrWhiteSpace(a.Name) || string.IsNullOrWhiteSpace(a.Url)) continue;
                 var n = a.Name.Trim().ToLowerInvariant();
-                if (!n.EndsWith(".zip", StringComparison.Ordinal)) continue;
+                if (!n.EndsWith(ext, StringComparison.Ordinal)) continue;
                 if (n.IndexOf("linux", StringComparison.Ordinal) >= 0 || n.IndexOf("source", StringComparison.Ordinal) >= 0) continue;
-                zipCount++;
-                soleZip = a;
+                matchCount++;
+                soleMatch = a;
                 if (n.IndexOf("camerafilters", StringComparison.Ordinal) >= 0)
                 {
                     if (named == null) named = a;
@@ -1333,7 +1346,7 @@ namespace OptScalerNR.Launcher
             }
             if (preferred != null) return preferred;
             if (named != null) return named;
-            return zipCount == 1 ? soleZip : null;
+            return matchCount == 1 ? soleMatch : null;
         }
 
         static bool IsBlockedHost(string host, bool resolveDns)
@@ -1838,7 +1851,241 @@ namespace OptScalerNR.Launcher
             return written;
         }
 
-        // --- Persistent State & Active Cache Resolution ---
+        // --- Safe 7z Extraction (7z.exe preferred, Win11 bsdtar >= 3.7 with liblzma fallback) ---
+
+        static readonly object SevenZipProbeGate = new object();
+        static bool _sevenZipProbed;
+        static string _sevenZipExe;
+        static bool _sevenZipIsTar;
+
+        static bool TryFind7zExtractor(out string exe, out bool isTar)
+        {
+            lock (SevenZipProbeGate)
+            {
+                if (_sevenZipProbed)
+                {
+                    exe = _sevenZipExe;
+                    isTar = _sevenZipIsTar;
+                    return !string.IsNullOrEmpty(exe);
+                }
+                _sevenZipProbed = true;
+                var candidates = new List<string>();
+                var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                if (!string.IsNullOrEmpty(pf)) candidates.Add(Path.Combine(pf, "7-Zip", "7z.exe"));
+                var pfx86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+                if (!string.IsNullOrEmpty(pfx86)) candidates.Add(Path.Combine(pfx86, "7-Zip", "7z.exe"));
+                var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+                foreach (var dir in pathEnv.Split(Path.PathSeparator))
+                {
+                    if (string.IsNullOrWhiteSpace(dir)) continue;
+                    try { candidates.Add(Path.Combine(dir.Trim(), "7z.exe")); } catch { }
+                }
+                for (var i = 0; i < candidates.Count; i++)
+                {
+                    var cand = candidates[i];
+                    if (File.Exists(cand) && !IsReparsePoint(cand))
+                    {
+                        _sevenZipExe = cand;
+                        _sevenZipIsTar = false;
+                        exe = cand;
+                        isTar = false;
+                        return true;
+                    }
+                }
+                var tar = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "tar.exe");
+                if (File.Exists(tar) && !IsReparsePoint(tar))
+                {
+                    try
+                    {
+                        var psi = new ProcessStartInfo
+                        {
+                            FileName = tar,
+                            Arguments = "--version",
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                            RedirectStandardOutput = true,
+                            RedirectStandardError = true
+                        };
+                        using (var p = Process.Start(psi))
+                        {
+                            var outTask = p.StandardOutput.ReadToEndAsync();
+                            var errTask = p.StandardError.ReadToEndAsync();
+                            if (p.WaitForExit(5000) && p.ExitCode == 0)
+                            {
+                                var verText = (outTask.Result ?? "") + " " + (errTask.Result ?? "");
+                                var m = Regex.Match(verText, @"libarchive\s+(\d+)\.(\d+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                                if (verText.IndexOf("liblzma", StringComparison.OrdinalIgnoreCase) >= 0 && m.Success)
+                                {
+                                    int maj = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                                    int min = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                                    if (maj > 3 || (maj == 3 && min >= 7))
+                                    {
+                                        _sevenZipExe = tar;
+                                        _sevenZipIsTar = true;
+                                        exe = tar;
+                                        isTar = true;
+                                        return true;
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                try { if (!p.HasExited) p.Kill(); } catch { }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+                exe = null;
+                isTar = false;
+                return false;
+            }
+        }
+
+        public static bool CanExtract7z()
+        {
+            string exe;
+            bool isTar;
+            return TryFind7zExtractor(out exe, out isTar);
+        }
+
+        static List<string> SafeExtract7z(
+            byte[] archiveBytes,
+            string destDir,
+            bool stripSingleRoot,
+            long maxExtractedBytes,
+            int maxEntries)
+        {
+            string exe;
+            bool isTar;
+            if (!TryFind7zExtractor(out exe, out isTar))
+                throw new InvalidOperationException("No 7z extractor available on this system.");
+            var tempRoot = Path.Combine(Path.GetTempPath(), "redotter-7z-" + Guid.NewGuid().ToString("N"));
+            var archivePath = Path.Combine(tempRoot, "archive.7z");
+            var extractDir = Path.Combine(tempRoot, "extract");
+            Directory.CreateDirectory(extractDir);
+            try
+            {
+                File.WriteAllBytes(archivePath, archiveBytes);
+                var args = isTar
+                    ? "-xf \"" + archivePath + "\" -C \"" + extractDir + "\""
+                    : "x -y -bd -o\"" + extractDir + "\" -- \"" + archivePath + "\"";
+                var psi = new ProcessStartInfo
+                {
+                    FileName = exe,
+                    Arguments = args,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                using (var proc = Process.Start(psi))
+                {
+                    if (proc == null)
+                        throw new InvalidOperationException("Failed to start 7z extractor.");
+                    var outTask = proc.StandardOutput.ReadToEndAsync();
+                    var errTask = proc.StandardError.ReadToEndAsync();
+                    if (!proc.WaitForExit(120000))
+                    {
+                        try { proc.Kill(); } catch { }
+                        throw new TimeoutException("7z extraction timed out.");
+                    }
+                    var exit = proc.ExitCode;
+                    var errText = (errTask.Result ?? "").Trim();
+                    var _out = outTask.Result;
+                    if (exit != 0)
+                        throw new InvalidDataException("7z extraction failed (exit " + exit.ToString(CultureInfo.InvariantCulture) + ")" + (errText.Length > 0 ? ": " + errText : "."));
+                }
+
+                // Walk extracted tree, reject reparse points/forbidden files, and enforce bounds.
+                var entries = 0;
+                long totalBytes = 0;
+                var files = new List<string>();
+                var stack = new Stack<string>();
+                stack.Push(extractDir);
+                var fullExtract = Path.GetFullPath(extractDir).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                while (stack.Count > 0)
+                {
+                    var cur = stack.Pop();
+                    foreach (var sub in Directory.GetDirectories(cur))
+                    {
+                        if (IsReparsePoint(sub))
+                            throw new InvalidDataException("Refusing symlink/reparse directory inside 7z archive.");
+                        entries++;
+                        if (entries > maxEntries)
+                            throw new InvalidDataException("7z archive contains too many entries.");
+                        stack.Push(sub);
+                    }
+                    foreach (var f in Directory.GetFiles(cur))
+                    {
+                        if (IsReparsePoint(f))
+                            throw new InvalidDataException("Refusing symlink/reparse file inside 7z archive.");
+                        entries++;
+                        if (entries > maxEntries)
+                            throw new InvalidDataException("7z archive contains too many entries.");
+                        var relRaw = Path.GetFullPath(f).Substring(fullExtract.Length);
+                        var rel = CleanZipRelPath(relRaw);
+                        if (string.IsNullOrEmpty(rel)) continue;
+                        var len = new FileInfo(f).Length;
+                        totalBytes += len;
+                        if (totalBytes > maxExtractedBytes)
+                            throw new InvalidDataException("7z archive expanded size exceeded safety limit.");
+                        files.Add(rel);
+                    }
+                }
+
+                string stripPrefix = "";
+                if (stripSingleRoot && files.Count > 0)
+                {
+                    string onlyRoot = null;
+                    bool allUnderRoot = true;
+                    for (var i = 0; i < files.Count; i++)
+                    {
+                        var slash = files[i].IndexOf('/');
+                        if (slash < 0) { allUnderRoot = false; break; }
+                        var top = files[i].Substring(0, slash);
+                        if (onlyRoot == null) onlyRoot = top;
+                        else if (!string.Equals(onlyRoot, top, StringComparison.OrdinalIgnoreCase)) { allUnderRoot = false; break; }
+                    }
+                    if (allUnderRoot && !string.IsNullOrEmpty(onlyRoot) &&
+                        !string.Equals(onlyRoot, "OptiScaler", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(onlyRoot, "OtterRR", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(onlyRoot, "openrr-amd", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(onlyRoot, "opensr-amd", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(onlyRoot, "dlssnr-amd", StringComparison.OrdinalIgnoreCase))
+                    {
+                        stripPrefix = onlyRoot + "/";
+                    }
+                }
+
+                Directory.CreateDirectory(destDir);
+                var fullDest = Path.GetFullPath(destDir).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                var written = new List<string>(files.Count);
+                for (var i = 0; i < files.Count; i++)
+                {
+                    var rel = files[i];
+                    var srcPath = Path.Combine(extractDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                    var dstRel = (stripPrefix.Length > 0 && rel.StartsWith(stripPrefix, StringComparison.OrdinalIgnoreCase))
+                        ? rel.Substring(stripPrefix.Length)
+                        : rel;
+                    if (string.IsNullOrEmpty(dstRel)) continue;
+                    var outPath = Path.GetFullPath(Path.Combine(destDir, dstRel.Replace('/', Path.DirectorySeparatorChar)));
+                    if (!outPath.StartsWith(fullDest, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Escaped destination path: " + dstRel);
+                    var parent = Path.GetDirectoryName(outPath);
+                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                    if (File.Exists(outPath))
+                        throw new InvalidDataException("Duplicate entry in 7z archive: " + dstRel);
+                    File.Move(srcPath, outPath);
+                    written.Add(dstRel);
+                }
+                return written;
+            }
+            finally
+            {
+                try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true); } catch { }
+            }
+        }
 
         UpdatesStateCache LoadState()
         {
@@ -1946,6 +2193,13 @@ namespace OptScalerNR.Launcher
             var asi = Path.Combine(root, "OptiScaler", "plugins", "CameraFilters.asi");
             if (!File.Exists(asi)) asi = Path.Combine(root, "CameraFilters.asi");
             if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024)) return null;
+            try
+            {
+                if (VerifyArchiveCompatJson(root, "cameraFilters", ptr.LayoutSchema) >= 2 &&
+                    string.IsNullOrEmpty(FindStagedCameraFiltersDataDir(root)))
+                    return null;
+            }
+            catch { return null; }
             return ptr;
         }
 
@@ -3076,6 +3330,15 @@ namespace OptScalerNR.Launcher
                 !string.IsNullOrEmpty(doc.CameraFilters.Sha256) &&
                 Sha256Regex.IsMatch(doc.CameraFilters.Sha256.ToLowerInvariant()))
             {
+                var cfUrl7z = "";
+                var cfSha7z = "";
+                if (!string.IsNullOrEmpty(doc.CameraFilters.Url7z) && !string.IsNullOrEmpty(doc.CameraFilters.Sha256_7z) &&
+                    IsAllowedManifestTargetUrl("cameraFilters", doc.CameraFilters.Url7z, manifestSourceUrl) &&
+                    Sha256Regex.IsMatch(doc.CameraFilters.Sha256_7z.ToLowerInvariant()))
+                {
+                    cfUrl7z = doc.CameraFilters.Url7z;
+                    cfSha7z = doc.CameraFilters.Sha256_7z.ToLowerInvariant();
+                }
                 clean.CameraFilters = new UpdateManifestBinaryItem
                 {
                     Version = doc.CameraFilters.Version.Trim(),
@@ -3083,6 +3346,8 @@ namespace OptScalerNR.Launcher
                     Updated = doc.CameraFilters.Updated ?? "",
                     Url = doc.CameraFilters.Url,
                     Sha256 = doc.CameraFilters.Sha256.ToLowerInvariant(),
+                    Url7z = cfUrl7z,
+                    Sha256_7z = cfSha7z,
                     MinLauncherVersion = doc.CameraFilters.MinLauncherVersion ?? ""
                 };
             }
@@ -3537,6 +3802,8 @@ namespace OptScalerNR.Launcher
                                 var selC = SelectCameraFiltersWinAsset(cands);
                                 if (selC != null && IsAllowedManifestTargetUrl("cameraFilters", selC.Url, repoUrl))
                                 {
+                                    var selC7z = SelectCameraFiltersWin7zAsset(cands);
+                                    var allowC7z = selC7z != null && IsAllowedManifestTargetUrl("cameraFilters", selC7z.Url, repoUrl);
                                     cfOut = new UpdateManifestBinaryItem
                                     {
                                         Version = ver,
@@ -3544,6 +3811,8 @@ namespace OptScalerNR.Launcher
                                         Updated = updated,
                                         Url = selC.Url,
                                         Sha256 = selC.Sha256 ?? "",
+                                        Url7z = allowC7z ? selC7z.Url : "",
+                                        Sha256_7z = allowC7z ? (selC7z.Sha256 ?? "") : "",
                                         Source = configuredSource
                                     };
                                     return;
@@ -3614,6 +3883,8 @@ namespace OptScalerNR.Launcher
                         var selC = SelectCameraFiltersWinAsset(cands);
                         if (selC != null && IsAllowedManifestTargetUrl("cameraFilters", selC.Url, repoUrl))
                         {
+                            var selC7z = SelectCameraFiltersWin7zAsset(cands);
+                            var allowC7z = selC7z != null && IsAllowedManifestTargetUrl("cameraFilters", selC7z.Url, repoUrl);
                             cfOut = new UpdateManifestBinaryItem
                             {
                                 Version = ver,
@@ -3621,6 +3892,8 @@ namespace OptScalerNR.Launcher
                                 Updated = updated,
                                 Url = selC.Url,
                                 Sha256 = "",
+                                Url7z = allowC7z ? selC7z.Url : "",
+                                Sha256_7z = "",
                                 Source = configuredSource
                             };
                             return;
@@ -4132,12 +4405,40 @@ namespace OptScalerNR.Launcher
                     var cmp = CompareComponentVersions(spec.Version, curVer);
                     if (!srcChanged && cmp.HasValue && cmp.Value <= 0) return false;
                     EnsureUpdatesDirWritable();
+                    var has7zSha = !string.IsNullOrEmpty(spec.Sha256_7z);
+                    var allow7z = CanExtract7z() && !string.IsNullOrEmpty(spec.Url7z) &&
+                        IsAllowedManifestTargetUrl("cameraFilters", spec.Url7z, urlRef) &&
+                        (has7zSha ? Sha256Regex.IsMatch(spec.Sha256_7z) : isDirect);
+                    if (allow7z)
+                    {
+                        var activationStarted = false;
+                        Action guardedCommit = delegate
+                        {
+                            activationStarted = true;
+                            if (beforeCommit != null) beforeCommit();
+                        };
+                        try
+                        {
+                            var arc7z = DownloadWithFallback(spec.Url7z, MaxComponentArchiveBytes, 0, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest, !has7zSha, onProgress, cancellation);
+                            var actual7z = Sha256Hex(arc7z);
+                            if (has7zSha && !string.Equals(actual7z, spec.Sha256_7z, StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidDataException("CameraFilters .7z archive SHA-256 mismatch.");
+                            cancellation.ThrowIfCancellationRequested();
+                            return StageCameraFiltersArchive(arc7z, true, spec.Version, actual7z, spec.Updated ?? "", spec.Source ?? "", guardedCommit, isDirect ? 0 : spec.LayoutSchema);
+                        }
+                        catch (Exception ex)
+                        {
+                            if (activationStarted ||
+                                !(ex is InvalidDataException || ex is InvalidOperationException || ex is WebException || ex is IOException || ex is TimeoutException || ex is System.ComponentModel.Win32Exception))
+                                throw;
+                        }
+                    }
                     var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 0, isDirect ? "" : cleanMirror, cleanProxy, isDirect || isCustomManifest, !hasSha, onProgress, cancellation);
                     var actual = Sha256Hex(zip);
                     if (hasSha && !string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("CameraFilters archive SHA-256 mismatch.");
                     cancellation.ThrowIfCancellationRequested();
-                    return StageCameraFiltersZip(zip, spec.Version, actual, spec.Updated ?? "", spec.Source ?? "", beforeCommit);
+                    return StageCameraFiltersZip(zip, spec.Version, actual, spec.Updated ?? "", spec.Source ?? "", beforeCommit, isDirect ? 0 : spec.LayoutSchema);
                 }
 
                 if (target == "dlssnr")
@@ -4259,27 +4560,57 @@ namespace OptScalerNR.Launcher
             if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2 || eff == 3;
             if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
             if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
-            if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase)) return eff == 1;
+            if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
             if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             if (string.Equals(component, "redrt", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             return true;
         }
 
-        int VerifyArchiveCompatJson(string stageDir, string component)
+        int VerifyArchiveCompatJson(string stageDir, string component, int expectedLayoutSchema = 0)
         {
-            var path = Path.Combine(stageDir, "compat.json");
-            if (!File.Exists(path))
+            string path = null;
+            if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase))
             {
-                string subPath = null;
-                if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase))
-                    subPath = Path.Combine(stageDir, "opensr-amd", "compat.json");
-                else if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase))
-                    subPath = Path.Combine(stageDir, "OtterRR", "compat.json");
-                else if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase))
-                    subPath = Path.Combine(stageDir, "components", "dlssnr", "compat.json");
-                if (subPath != null && File.Exists(subPath)) path = subPath;
-                else return 1;
+                var cfCandidates = new[]
+                {
+                    Path.Combine(stageDir, "compat.json"),
+                    Path.Combine(stageDir, "OptiScaler", "plugins", "compat.json"),
+                    Path.Combine(stageDir, "plugins", "compat.json"),
+                    Path.Combine(stageDir, "CameraFilters", "compat.json"),
+                    Path.Combine(stageDir, "OptiScaler", "plugins", "CameraFilters", "compat.json"),
+                    Path.Combine(stageDir, "plugins", "CameraFilters", "compat.json")
+                };
+                for (var i = 0; i < cfCandidates.Length; i++)
+                {
+                    if (File.Exists(cfCandidates[i]) || IsReparsePoint(cfCandidates[i]))
+                    {
+                        path = cfCandidates[i];
+                        break;
+                    }
+                }
             }
+            else
+            {
+                var rootCompat = Path.Combine(stageDir, "compat.json");
+                if (File.Exists(rootCompat) || IsReparsePoint(rootCompat))
+                {
+                    path = rootCompat;
+                }
+                else
+                {
+                    string subPath = null;
+                    if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase))
+                        subPath = Path.Combine(stageDir, "opensr-amd", "compat.json");
+                    else if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase))
+                        subPath = Path.Combine(stageDir, "OtterRR", "compat.json");
+                    else if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase))
+                        subPath = Path.Combine(stageDir, "components", "dlssnr", "compat.json");
+                    if (subPath != null && (File.Exists(subPath) || IsReparsePoint(subPath)))
+                        path = subPath;
+                }
+            }
+            if (path == null)
+                return expectedLayoutSchema > 0 ? Math.Max(1, expectedLayoutSchema) : 1;
             if (IsReparsePoint(path)) throw new InvalidDataException(component + " archive contains symlinked compat.json.");
             var info = new FileInfo(path);
             if (info.Length <= 0 || info.Length > 16384)
@@ -4291,12 +4622,15 @@ namespace OptScalerNR.Launcher
             if (meta == null) throw new InvalidDataException(component + " archive compat.json empty.");
             if (!string.IsNullOrWhiteSpace(meta.Component) && !string.Equals(meta.Component.Trim(), component, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Archive compat.json component mismatch: expected " + component + ", got " + meta.Component + ".");
-            var effSchema = meta.LayoutSchema > 0 ? meta.LayoutSchema : 1;
-            if (meta.LayoutSchema > 0 && !IsLayoutSchemaSupported(component, meta.LayoutSchema))
+            var hasExplicitSchema = meta.LayoutSchema > 0;
+            var compatSchema = hasExplicitSchema ? meta.LayoutSchema : 1;
+            if (hasExplicitSchema && !IsLayoutSchemaSupported(component, meta.LayoutSchema))
                 throw new InvalidDataException(component + " archive layoutSchema " + meta.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
+            if (hasExplicitSchema && expectedLayoutSchema > 0 && compatSchema != expectedLayoutSchema)
+                throw new InvalidDataException(component + " archive layoutSchema " + compatSchema.ToString(CultureInfo.InvariantCulture) + " does not match manifest layoutSchema " + expectedLayoutSchema.ToString(CultureInfo.InvariantCulture) + ".");
             if (!string.IsNullOrWhiteSpace(meta.MinLauncherVersion) && !MeetsMinVersion(meta.MinLauncherVersion))
                 throw new InvalidDataException(component + " archive requires launcher >= " + meta.MinLauncherVersion + ".");
-            return effSchema;
+            return expectedLayoutSchema > 0 ? Math.Max(compatSchema, expectedLayoutSchema) : compatSchema;
         }
 
         public bool StageOpenRrZip(byte[] zipBytes, string version, string sha256Hex, string updated)
@@ -4401,19 +4735,85 @@ namespace OptScalerNR.Launcher
             return StageCameraFiltersZip(zipBytes, version, sha256Hex, updated, source, null);
         }
 
-        bool StageCameraFiltersZip(byte[] zipBytes, string version, string sha256Hex, string updated, string source, Action beforeCommit)
+        static bool HasNonEmptyRegularFile(string dir)
+        {
+            var stack = new Stack<string>();
+            stack.Push(dir);
+            while (stack.Count > 0)
+            {
+                var cur = stack.Pop();
+                foreach (var f in Directory.GetFiles(cur))
+                {
+                    if (IsReparsePoint(f)) continue;
+                    var leaf = Path.GetFileName(f);
+                    if (!string.Equals(leaf, "compat.json", StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                foreach (var sub in Directory.GetDirectories(cur))
+                {
+                    if (!IsReparsePoint(sub)) stack.Push(sub);
+                }
+            }
+            return false;
+        }
+
+        static string FindStagedCameraFiltersDataDir(string root)
+        {
+            if (string.IsNullOrWhiteSpace(root)) return null;
+            var candidates = new[]
+            {
+                Path.Combine(root, "OptiScaler", "plugins", "CameraFilters"),
+                Path.Combine(root, "plugins", "CameraFilters"),
+                Path.Combine(root, "CameraFilters")
+            };
+            for (var i = 0; i < candidates.Length; i++)
+            {
+                var dir = candidates[i];
+                if (!Directory.Exists(dir) || IsReparsePoint(dir)) continue;
+                try
+                {
+                    if (HasNonEmptyRegularFile(dir)) return dir;
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        bool StageCameraFiltersZip(byte[] zipBytes, string version, string sha256Hex, string updated, string source, Action beforeCommit, int expectedLayoutSchema = 0)
+        {
+            return StageCameraFiltersArchive(zipBytes, false, version, sha256Hex, updated, source, beforeCommit, expectedLayoutSchema);
+        }
+
+        bool StageCameraFiltersArchive(byte[] archiveBytes, bool is7z, string version, string sha256Hex, string updated, string source, Action beforeCommit, int expectedLayoutSchema = 0)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(_cameraFiltersRoot);
             var stage = Path.Combine(_cameraFiltersRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
-                SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
-                VerifyArchiveCompatJson(stage, "cameraFilters");
+                if (is7z)
+                    SafeExtract7z(archiveBytes, stage, true, MaxComponentExtractedBytes, MaxComponentEntries);
+                else
+                    SafeExtractZip(archiveBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
+                var effectiveSchema = VerifyArchiveCompatJson(stage, "cameraFilters", expectedLayoutSchema);
                 CopyNormalizedFirst(stage, stage, new[] { "OptiScaler/plugins/CameraFilters.asi", "plugins/CameraFilters.asi", "CameraFilters.asi" }, "OptiScaler/plugins/CameraFilters.asi", false);
                 var asi = Path.Combine(stage, "OptiScaler", "plugins", "CameraFilters.asi");
                 if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024))
                     throw new InvalidDataException("CameraFilters archive missing valid 64-bit CameraFilters.asi.");
+                var dataDir = FindStagedCameraFiltersDataDir(stage);
+                if (effectiveSchema >= 2 && string.IsNullOrEmpty(dataDir))
+                    throw new InvalidDataException("CameraFilters layoutSchema 2 archive missing CameraFilters/ data directory.");
+                if (!string.IsNullOrEmpty(dataDir))
+                {
+                    var normalizedDataDir = Path.Combine(stage, "OptiScaler", "plugins", "CameraFilters");
+                    if (!string.Equals(Path.GetFullPath(dataDir).TrimEnd('\\', '/'), Path.GetFullPath(normalizedDataDir).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (Directory.Exists(normalizedDataDir)) Directory.Delete(normalizedDataDir, true);
+                        var parentDir = Path.GetDirectoryName(normalizedDataDir);
+                        if (!string.IsNullOrEmpty(parentDir)) Directory.CreateDirectory(parentDir);
+                        Directory.Move(dataDir, normalizedDataDir);
+                    }
+                }
                 lock (_gate)
                 {
                     var ptr = new ActiveComponentPointer
@@ -4422,6 +4822,7 @@ namespace OptScalerNR.Launcher
                         Sha256 = sha256Hex.ToLowerInvariant(),
                         Updated = updated ?? "",
                         InstalledAt = NowUnix(),
+                        LayoutSchema = effectiveSchema,
                         Source = source ?? "",
                         BundledAtInstall = !string.IsNullOrWhiteSpace(source) ? GetBundledVersion("cameraFilters") : null
                     };
@@ -4919,6 +5320,44 @@ namespace OptScalerNR.Launcher
             });
         }
 
+        // Pre-swap executable smoke check (--version) adapted from OpenNR-Installer (Copyright (c) 2026 cLohan, MIT License).
+        internal static bool VerifyStagedLauncherRuns(string stagedExe, out string output, int timeoutMs = 15000)
+        {
+            output = "";
+            if (string.IsNullOrWhiteSpace(stagedExe) || !File.Exists(stagedExe)) return false;
+            try
+            {
+                var info = new ProcessStartInfo(stagedExe, "--version")
+                {
+                    WorkingDirectory = Path.GetDirectoryName(stagedExe) ?? "",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                using (var proc = Process.Start(info))
+                {
+                    if (proc == null) return false;
+                    var outTask = proc.StandardOutput.ReadToEndAsync();
+                    var errTask = proc.StandardError.ReadToEndAsync();
+                    if (!proc.WaitForExit(timeoutMs))
+                    {
+                        try { proc.Kill(); } catch { }
+                        return false;
+                    }
+                    try { Task.WaitAll(new Task[] { outTask, errTask }, 2000); } catch { }
+                    output = outTask.IsCompleted && !outTask.IsFaulted ? (outTask.Result ?? "").Trim() : "";
+                    return proc.ExitCode == 0 &&
+                        (output.IndexOf("RedOtter", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         output.IndexOf("OptiScalerNR", StringComparison.OrdinalIgnoreCase) >= 0);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public static void ApplyLauncherUpdateZip(byte[] zipBytes, string installDir, string currentExe, Action beforeSwap, bool startNewProcess)
         {
             ApplyLauncherUpdateZip(zipBytes, installDir, currentExe, beforeSwap, startNewProcess, null);
@@ -4951,6 +5390,12 @@ namespace OptScalerNR.Launcher
                     var stagedExe = File.Exists(stagedPrimary) ? stagedPrimary : stagedLegacy;
                     if (!IsValidPeFile(stagedExe, true, false, MaxLauncherArchiveBytes))
                         throw new InvalidDataException("Staged launcher EXE failed PE64 validation.");
+                    if (startNewProcess)
+                    {
+                        string probeOut;
+                        if (!VerifyStagedLauncherRuns(stagedExe, out probeOut))
+                            throw new InvalidOperationException("The downloaded launcher update failed pre-swap --version verification. Nothing was replaced.");
+                    }
 
                     // Ensure every staged .ps1 has PowerShell 5.1 UTF-8 BOM
                     for (var i = 0; i < written.Count; i++)

@@ -21,7 +21,9 @@ import io
 import json
 import os
 import re
+import shutil
 import struct
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -431,12 +433,25 @@ def validate_opensr_zip(path: Path, expected_schema: int = 1) -> None:
         zf.close()
 
 
-def validate_camera_filters_zip(path: Path) -> None:
+def validate_camera_filters_zip(path: Path, expected_schema: int = 1) -> None:
     by_lower, zf = _zip_entries(path)
     try:
+        compat_schema = _read_compat_schema(by_lower, zf)
+        if compat_schema is not None and compat_schema != expected_schema:
+            raise ValueError(f"cameraFilters compat.json layoutSchema={compat_schema} != expected {expected_schema}")
         asi_key = next((k for k in by_lower if k.endswith("/camerafilters.asi") or k == "camerafilters.asi"), None)
         if not asi_key or not is_valid_pe64(zf.read(by_lower[asi_key])):
             raise ValueError("cameraFilters zip missing valid AMD64 CameraFilters.asi")
+        if expected_schema >= 2:
+            if compat_schema is None:
+                raise ValueError("cameraFilters layoutSchema 2 archive missing compat.json")
+            has_data = any(
+                (k.startswith("camerafilters/") or k.startswith("plugins/camerafilters/") or k.startswith("optiscaler/plugins/camerafilters/"))
+                and not k.endswith("/compat.json")
+                for k in by_lower
+            )
+            if not has_data:
+                raise ValueError("cameraFilters layoutSchema 2 archive missing CameraFilters/ data directory")
     finally:
         zf.close()
 
@@ -608,6 +623,65 @@ def sync_dlssnr(client: GitHubClient, cur: dict, tmp_dir: Path) -> tuple[dict, s
     return out, ver
 
 
+def find_sha256sums_entry(client: GitHubClient, assets: list[dict], asset_name: str) -> str:
+    target = asset_name.lower()
+    for a in assets:
+        nm = str(a.get("name") or "")
+        if nm.lower() == "sha256sums.txt" and a.get("browser_download_url"):
+            try:
+                txt = client.get_text(str(a["browser_download_url"]))
+            except Exception:
+                return ""
+            for line in txt.splitlines():
+                m = re.match(r"^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$", line)
+                if m and Path(m.group(2).replace("\\", "/")).name.lower() == target:
+                    return m.group(1).lower()
+            return ""
+    return ""
+
+
+def _resolve_camera_filters_7z(
+    client: GitHubClient,
+    assets: list[dict],
+    cur: dict,
+    ver: str,
+    updated: str,
+    tmp_dir: Path,
+) -> Optional[tuple[str, str]]:
+    asset7z = _match_single_asset(assets, r"^CameraFilters-.*-win64\.7z$")
+    if not asset7z:
+        return None
+    url7z = str(asset7z.get("browser_download_url") or "").strip()
+    name7z = str(asset7z.get("name") or "").strip()
+    if not url7z or not name7z:
+        return None
+    validate_https_url(url7z)
+    api_digest = parse_api_digest(asset7z)
+    cur_url7z = str(cur.get("url7z") or "")
+    cur_sha7z = str(cur.get("sha256_7z") or "").lower()
+    if url7z == cur_url7z and SHA256_RE.match(cur_sha7z):
+        if api_digest and api_digest == cur_sha7z:
+            return url7z, api_digest
+        if not api_digest and ver == cur.get("version") and updated == cur.get("updated"):
+            return url7z, cur_sha7z
+    sums_digest = find_sha256sums_entry(client, assets, name7z)
+    if api_digest and sums_digest and api_digest != sums_digest:
+        raise ValueError(f"Digest mismatch between GitHub API and SHA256SUMS.txt for {name7z}")
+    if api_digest:
+        return url7z, api_digest
+    if sums_digest:
+        return url7z, sums_digest
+    sevenz = shutil.which("7z") or shutil.which("7zz") or shutil.which("7za")
+
+    def _validate_7z(p: Path) -> None:
+        if sevenz:
+            res = subprocess.run([sevenz, "t", "-bd", "--", str(p)], capture_output=True, text=True, timeout=60)
+            if res.returncode != 0:
+                raise ValueError(f"CameraFilters .7z archive integrity test failed: {name7z}")
+
+    return download_and_verify_asset(client, asset7z, assets, tmp_dir, _validate_7z)
+
+
 def sync_single_zip_component(
     client: GitHubClient,
     comp: str,
@@ -635,8 +709,8 @@ def sync_single_zip_component(
         default_min = "2.4.0" if expected_schema >= 2 else "2.1.1-alpha6"
     elif comp == "cameraFilters":
         pat = r"^CameraFilters-.*-win64\.zip$"
-        validator = validate_camera_filters_zip
-        default_min = "2.2.0-alpha"
+        validator = lambda p: validate_camera_filters_zip(p, expected_schema)
+        default_min = "2.4.1" if expected_schema >= 2 else "2.2.0-alpha"
     elif comp == "rtxRemixMc":
         pat = r"^rtx-remix-minecraft-.*-amd-patch\.zip$"
         validator = validate_rtx_mc_zip
@@ -666,15 +740,25 @@ def sync_single_zip_component(
         if api_digest and api_digest == cur_sha:
             out["url"] = url
             out["sha256"] = api_digest
-            return out, ver
-        if not api_digest and ver == cur.get("version") and out["updated"] == cur.get("updated"):
+        elif not api_digest and ver == cur.get("version") and out["updated"] == cur.get("updated"):
             out["url"] = url
             out["sha256"] = cur_sha
-            return out, ver
+        else:
+            dl_url, sha = download_and_verify_asset(client, asset, assets, tmp_dir, validator)
+            out["url"] = dl_url
+            out["sha256"] = sha
+    else:
+        dl_url, sha = download_and_verify_asset(client, asset, assets, tmp_dir, validator)
+        out["url"] = dl_url
+        out["sha256"] = sha
 
-    dl_url, sha = download_and_verify_asset(client, asset, assets, tmp_dir, validator)
-    out["url"] = dl_url
-    out["sha256"] = sha
+    if comp == "cameraFilters":
+        resolved_7z = _resolve_camera_filters_7z(client, assets, cur, ver, out["updated"], tmp_dir)
+        if resolved_7z is not None:
+            out["url7z"], out["sha256_7z"] = resolved_7z
+        else:
+            out.pop("url7z", None)
+            out.pop("sha256_7z", None)
     return out, ver
 
 

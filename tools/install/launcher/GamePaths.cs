@@ -68,6 +68,98 @@ namespace OptScalerNR.Launcher
             }
             catch { return null; }
         }
+
+        static readonly HashSet<string> GenericSubdirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "bin", "binaries", "win64", "win64r", "win32", "wingdk",
+            "x64", "x86", "x64_dx12", "dx12", "dx11", "shipping",
+            "release", "retail", "windows", "windowsnoeditor",
+            "engine", "client", "content", "platform", "game"
+        };
+
+        static readonly HashSet<string> LibraryContainers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "common", "steamapps", "steam", "steamlibrary", "games", "pcgames",
+            "epic games", "gog games", "xboxgames", "program files", "program files (x86)",
+            "users", "desktop", "downloads", "documents"
+        };
+
+        public static bool IsGenericSubdirName(string name)
+        {
+            return !string.IsNullOrWhiteSpace(name) && GenericSubdirs.Contains(name.Trim());
+        }
+
+        public static bool IsLibraryContainerName(string name)
+        {
+            return !string.IsNullOrWhiteSpace(name) && LibraryContainers.Contains(name.Trim());
+        }
+
+        static string LeafName(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            var trimmed = path.Trim().TrimEnd('\\', '/');
+            if (trimmed.Length == 0 || trimmed.EndsWith(":", StringComparison.Ordinal)) return "";
+            int sep = trimmed.LastIndexOfAny(new[] { '\\', '/' });
+            return sep >= 0 ? trimmed.Substring(sep + 1) : trimmed;
+        }
+
+        static string ParentDir(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            var trimmed = path.Trim().TrimEnd('\\', '/');
+            if (trimmed.Length == 0 || trimmed.EndsWith(":", StringComparison.Ordinal)) return "";
+            int sep = trimmed.LastIndexOfAny(new[] { '\\', '/' });
+            if (sep <= 0) return "";
+            var parent = trimmed.Substring(0, sep).TrimEnd('\\', '/');
+            return (parent.Length == 0 || parent.EndsWith(":", StringComparison.Ordinal)) ? "" : parent;
+        }
+
+        public static string InferGameRootFromDir(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return "";
+            var cur = dir.Trim().TrimEnd('\\', '/');
+            if (cur.Length == 0 || cur.EndsWith(":", StringComparison.Ordinal)) return "";
+            for (int depth = 0; depth <= 4; depth++)
+            {
+                var leaf = LeafName(cur);
+                if (leaf.Length == 0) return "";
+                if (!IsGenericSubdirName(leaf))
+                    return IsLibraryContainerName(leaf) ? "" : cur;
+                var parent = ParentDir(cur);
+                if (parent.Length == 0 || string.Equals(parent, cur, StringComparison.OrdinalIgnoreCase))
+                    return "";
+                cur = parent;
+            }
+            return "";
+        }
+
+        public static string InferGameNameFromExe(string exePath, string rootDir = null)
+        {
+            if (!string.IsNullOrWhiteSpace(exePath))
+            {
+                var inferred = InferGameRootFromDir(ParentDir(exePath));
+                if (inferred.Length != 0)
+                {
+                    var leaf = LeafName(inferred);
+                    if (leaf.Length != 0) return leaf;
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(rootDir))
+            {
+                var inferred = InferGameRootFromDir(rootDir);
+                if (inferred.Length != 0)
+                {
+                    var leaf = LeafName(inferred);
+                    if (leaf.Length != 0) return leaf;
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(exePath))
+            {
+                var leaf = LeafName(exePath);
+                return leaf.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? leaf.Substring(0, leaf.Length - 4) : leaf;
+            }
+            return "";
+        }
     }
 
     public static class PeProbe
@@ -105,6 +197,32 @@ namespace OptScalerNR.Launcher
             catch { return false; }
         }
 
+        public static string[] GetOwnedOptiScalerProxies(string gameDir)
+        {
+            if (string.IsNullOrEmpty(gameDir)) return new string[0];
+            var owned = new List<string>();
+            try
+            {
+                foreach (var c in CandidateDlls)
+                {
+                    if (IsOptiScalerDll(Path.Combine(gameDir, c))) owned.Add(c);
+                }
+            }
+            catch { }
+            return owned.ToArray();
+        }
+
+        public static bool HasForeignProxyFile(string gameDir, string dllName)
+        {
+            if (string.IsNullOrEmpty(gameDir) || string.IsNullOrEmpty(dllName)) return false;
+            try
+            {
+                var p = Path.Combine(gameDir, dllName);
+                return File.Exists(p) && !IsOptiScalerDll(p);
+            }
+            catch { return false; }
+        }
+
         public static string QuickRecommend(string exePath)
         {
             if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath)) return null;
@@ -113,11 +231,9 @@ namespace OptScalerNR.Launcher
                 var dir = Path.GetDirectoryName(exePath);
                 if (!string.IsNullOrEmpty(dir))
                 {
-                    foreach (var c in CandidateDlls)
-                    {
-                        var p = Path.Combine(dir, c);
-                        if (IsOptiScalerDll(p)) return c;
-                    }
+                    var owned = GetOwnedOptiScalerProxies(dir);
+                    if (owned.Length == 1) return owned[0];
+                    if (owned.Length > 1) return null;
                 }
 
                 HashSet<string> imports = null;

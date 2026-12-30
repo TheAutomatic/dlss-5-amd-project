@@ -2,7 +2,7 @@
 
 Mirrors the Windows launcher's BuiltInAsiPresets.cs + MochizukiShareCode.Apply merge
 semantics: preserves user hotkeys, language, non-style sections and comments, resets
-conflicting style globals, writes [Layer1]/[Layer2] with Optimized-Ultra networks,
+conflicting style globals, writes [Layer1]/[Layer2] with Optimized networks,
 retires stale higher layers, and creates an atomic backup before replacing the INI.
 """
 from __future__ import annotations
@@ -147,6 +147,7 @@ _EXE_TO_CATEGORY = {
     "witcher3.exe": "witcher3",
     "pbz.exe": "pbz",
     "pbz-win64-shipping.exe": "pbz",
+    "silverpalaceclient-win64-shipping.exe": "silver-palace",
     "sb-win64-shipping.exe": "stellar-blade",
     "crimsondesert.exe": "crimson-desert",
 }
@@ -215,14 +216,14 @@ PRESETS = (
         "modelTagEn": 'Small',
         "titleZh": '通用 · 单双层参数（新模型）',
         "titleEn": 'General · Dual-Layer (New Model)',
-        "subtitleZh": '多游戏通用双层预设（双层 wilsjo2，新模型 Optimized-Ultra）',
-        "subtitleEn": 'General-purpose dual-layer preset (dual wilsjo2, Small Optimized-Ultra)',
+        "subtitleZh": '多游戏通用双层预设（双层 wilsjo2，新模型 Optimized）',
+        "subtitleEn": 'General-purpose dual-layer preset (dual wilsjo2, Small Optimized)',
         "summaryZh": 'ASI 画面 · CC_SMALL_FP8_OPTIMIZED · 2 个图层 · 双层 wilsjo2',
         "summaryEn": 'ASI look · CC_SMALL_FP8_OPTIMIZED · 2 layers · dual wilsjo2',
         "gameNoticeZh": '',
         "gameNoticeEn": '',
-        "tipsZh": '调参建议（画面表现不理想时按需微调）：\n1. 人物阴影过黑：优先调低第 2 层（电影风格）的皮肤细节，仍偏黑再调第 1 层皮肤细节；若无效（部分游戏人物阴影归在环境细节中），改调低环境细节。\n2. 人物肤色过红：优先调低第 1 层（标准风格）的皮肤颜色，仍偏红再调第 2 层皮肤颜色；若无效则改调低环境颜色。\n3. 画面强度不够 / 过强：优先调整第 1 层 Pass 次数，再调整第 2 层 Pass 次数。\n4. 人物边缘白边（电影风格 + Fast 叠层特性）：适当降低第 2 层细节强度（会略微降低整体 NR 强度），仍明显再降低第 1 层细节强度。\n5. 分辨率与帧数：为兼顾 4K 与中端配置，第 2 层默认 75% 分辨率（帧数接近单层 100%，效果优于单层）；配置充足可将两层分辨率均调至 100%。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均支持 Ultra Performance（INT4）；ReShade 路线请使用带 int4 层的备用启动选项。',
-        "tipsEn": 'Tuning guide (adjust if the image looks off in a specific game):\n1. Shadows on characters too dark: Lower Layer 2 (Cinematic) SkinDetail first, then Layer 1 SkinDetail; if ineffective, lower EnvironmentDetail (some games classify character shadows under environment).\n2. Skin tone too red: Lower Layer 1 (Standard) SkinColour first, then Layer 2 SkinColour; if ineffective, lower EnvironmentColour.\n3. Effect too weak or too strong: Adjust Layer 1 Passes first, then Layer 2 Passes.\n4. White edges around characters (Cinematic + Fast stacking): Lower Layer 2 detail strength slightly (reduces overall NR strength a little), then Layer 1 if still visible.\n5. Resolution & FPS: Layer 2 defaults to 75% scale for balanced 4K / mid-range performance (FPS near single-layer 100%, better visuals); raise both layers to 100% if you have GPU headroom.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 support Ultra Performance (INT4); on ReShade routes use the alternate launch options with the int4 layer.',
+        "tipsZh": '调参建议（画面表现不理想时按需微调）：\n1. 人物阴影过黑：优先调低第 2 层（电影风格）的皮肤细节，仍偏黑再调第 1 层皮肤细节；若无效（部分游戏人物阴影归在环境细节中），改调低环境细节。\n2. 人物肤色过红：优先调低第 1 层（标准风格）的皮肤颜色，仍偏红再调第 2 层皮肤颜色；若无效则改调低环境颜色。\n3. 画面强度不够 / 过强：优先调整第 1 层 Pass 次数，再调整第 2 层 Pass 次数。\n4. 人物边缘白边（电影风格 + Fast 叠层特性）：适当降低第 2 层细节强度（会略微降低整体 NR 强度），仍明显再降低第 1 层细节强度。\n5. 分辨率与帧数：为兼顾 4K 与中端配置，第 2 层默认 75% 分辨率（帧数接近单层 100%，效果优于单层）；配置充足可将两层分辨率均调至 100%。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'Tuning guide (adjust if the image looks off in a specific game):\n1. Shadows on characters too dark: Lower Layer 2 (Cinematic) SkinDetail first, then Layer 1 SkinDetail; if ineffective, lower EnvironmentDetail (some games classify character shadows under environment).\n2. Skin tone too red: Lower Layer 1 (Standard) SkinColour first, then Layer 2 SkinColour; if ineffective, lower EnvironmentColour.\n3. Effect too weak or too strong: Adjust Layer 1 Passes first, then Layer 2 Passes.\n4. White edges around characters (Cinematic + Fast stacking): Lower Layer 2 detail strength slightly (reduces overall NR strength a little), then Layer 1 if still visible.\n5. Resolution & FPS: Layer 2 defaults to 75% scale for balanced 4K / mid-range performance (FPS near single-layer 100%, better visuals); raise both layers to 100% if you have GPU headroom.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SMALL_FP8_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -231,10 +232,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 1\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -301,14 +298,14 @@ PRESETS = (
         "modelTagEn": 'Silver',
         "titleZh": '通用 · 单双层参数（旧模型）',
         "titleEn": 'General · Dual-Layer (Legacy Model)',
-        "subtitleZh": '多游戏通用双层预设（双层 wilsjo2，旧模型 Optimized-Ultra）',
-        "subtitleEn": 'General-purpose dual-layer preset (dual wilsjo2, Silver Optimized-Ultra)',
+        "subtitleZh": '多游戏通用双层预设（双层 wilsjo2，旧模型 Optimized）',
+        "subtitleEn": 'General-purpose dual-layer preset (dual wilsjo2, Silver Optimized)',
         "summaryZh": 'ASI 画面 · CC_SILVER_AARDWOLD_OPTIMIZED · 2 个图层 · 双层 wilsjo2',
         "summaryEn": 'ASI look · CC_SILVER_AARDWOLD_OPTIMIZED · 2 layers · dual wilsjo2',
         "gameNoticeZh": '',
         "gameNoticeEn": '',
-        "tipsZh": '调参建议（画面表现不理想时按需微调）：\n1. 人物阴影过黑：优先调低第 2 层（电影风格）的皮肤细节，仍偏黑再调第 1 层皮肤细节；若无效（部分游戏人物阴影归在环境细节中），改调低环境细节。\n2. 人物肤色过红：优先调低第 1 层（标准风格）的皮肤颜色，仍偏红再调第 2 层皮肤颜色；若无效则改调低环境颜色。\n3. 画面强度不够 / 过强：优先调整第 1 层 Pass 次数，再调整第 2 层 Pass 次数。\n4. 人物边缘白边（电影风格 + Fast 叠层特性）：适当降低第 2 层细节强度（会略微降低整体 NR 强度），仍明显再降低第 1 层细节强度。\n5. 分辨率与帧数：为兼顾 4K 与中端配置，第 2 层默认 75% 分辨率（帧数接近单层 100%，效果优于单层）；配置充足可将两层分辨率均调至 100%。\n\n模型与显卡说明：预设使用 CC_SILVER_AARDWOLD_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均原生支持 Ultra Performance（INT4）。',
-        "tipsEn": 'Tuning guide (adjust if the image looks off in a specific game):\n1. Shadows on characters too dark: Lower Layer 2 (Cinematic) SkinDetail first, then Layer 1 SkinDetail; if ineffective, lower EnvironmentDetail (some games classify character shadows under environment).\n2. Skin tone too red: Lower Layer 1 (Standard) SkinColour first, then Layer 2 SkinColour; if ineffective, lower EnvironmentColour.\n3. Effect too weak or too strong: Adjust Layer 1 Passes first, then Layer 2 Passes.\n4. White edges around characters (Cinematic + Fast stacking): Lower Layer 2 detail strength slightly (reduces overall NR strength a little), then Layer 1 if still visible.\n5. Resolution & FPS: Layer 2 defaults to 75% scale for balanced 4K / mid-range performance (FPS near single-layer 100%, better visuals); raise both layers to 100% if you have GPU headroom.\n\nModel & GPU note: Uses CC_SILVER_AARDWOLD_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 natively support Ultra Performance (INT4).',
+        "tipsZh": '调参建议（画面表现不理想时按需微调）：\n1. 人物阴影过黑：优先调低第 2 层（电影风格）的皮肤细节，仍偏黑再调第 1 层皮肤细节；若无效（部分游戏人物阴影归在环境细节中），改调低环境细节。\n2. 人物肤色过红：优先调低第 1 层（标准风格）的皮肤颜色，仍偏红再调第 2 层皮肤颜色；若无效则改调低环境颜色。\n3. 画面强度不够 / 过强：优先调整第 1 层 Pass 次数，再调整第 2 层 Pass 次数。\n4. 人物边缘白边（电影风格 + Fast 叠层特性）：适当降低第 2 层细节强度（会略微降低整体 NR 强度），仍明显再降低第 1 层细节强度。\n5. 分辨率与帧数：为兼顾 4K 与中端配置，第 2 层默认 75% 分辨率（帧数接近单层 100%，效果优于单层）；配置充足可将两层分辨率均调至 100%。\n\n模型与显卡说明：预设使用 CC_SILVER_AARDWOLD_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'Tuning guide (adjust if the image looks off in a specific game):\n1. Shadows on characters too dark: Lower Layer 2 (Cinematic) SkinDetail first, then Layer 1 SkinDetail; if ineffective, lower EnvironmentDetail (some games classify character shadows under environment).\n2. Skin tone too red: Lower Layer 1 (Standard) SkinColour first, then Layer 2 SkinColour; if ineffective, lower EnvironmentColour.\n3. Effect too weak or too strong: Adjust Layer 1 Passes first, then Layer 2 Passes.\n4. White edges around characters (Cinematic + Fast stacking): Lower Layer 2 detail strength slightly (reduces overall NR strength a little), then Layer 1 if still visible.\n5. Resolution & FPS: Layer 2 defaults to 75% scale for balanced 4K / mid-range performance (FPS near single-layer 100%, better visuals); raise both layers to 100% if you have GPU headroom.\n\nModel & GPU note: Uses CC_SILVER_AARDWOLD_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SILVER_AARDWOLD_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -317,10 +314,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 1\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -388,14 +381,14 @@ PRESETS = (
         "modelTagEn": 'Small',
         "titleZh": '鸣潮 · 单双层超写实质感增强',
         "titleEn": 'Wuthering Waves · Dual-Layer Hyper-Real',
-        "subtitleZh": '《鸣潮》日常双层超写实质感预设（wilsjo2 Present + RenoDX Before，新模型 Optimized-Ultra）',
-        "subtitleEn": 'Daily dual-layer hyper-real preset for Wuthering Waves (wilsjo2 Present + RenoDX Before, Small Optimized-Ultra)',
+        "subtitleZh": '《鸣潮》日常双层超写实质感预设（wilsjo2 Present + RenoDX Before，新模型 Optimized）',
+        "subtitleEn": 'Daily dual-layer hyper-real preset for Wuthering Waves (wilsjo2 Present + RenoDX Before, Small Optimized)',
         "summaryZh": 'ASI 画面 · CC_SMALL_FP8_OPTIMIZED · 2 个图层 · wilsjo2 (Present) + RenoDX (Before)',
         "summaryEn": 'ASI look · CC_SMALL_FP8_OPTIMIZED · 2 layers · wilsjo2 (Present) + RenoDX (Before)',
         "gameNoticeZh": '本预设为《鸣潮》特调，如果不是《鸣潮》，推荐尝试通用预设或其他预设。',
         "gameNoticeEn": 'This preset is tuned specifically for Wuthering Waves. If this is not Wuthering Waves, try a general preset or another preset instead.',
-        "tipsZh": '游戏内滤镜推荐（全局滤镜 → 默认，调色盘 (0, 0)）：\n色温 -643K｜锐化 18｜亮度 -16｜对比度 20｜饱和度 -15｜灰阶 -20｜阴影 20｜泛光 0｜晕影 0｜颗粒 0。\n\n帧数优化建议：如果帧数不够，可适当降低第 1 层 NR 分辨率（0.69–1.0 内对画面影响较小）。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均支持 Ultra Performance（INT4）；ReShade 路线请使用带 int4 层的备用启动选项。',
-        "tipsEn": 'Recommended in-game filter (Global Filter -> Default, Palette (0, 0)):\nColor Temp -643K | Sharpening 18 | Brightness -16 | Contrast 20 | Saturation -15 | Grayscale -20 | Shadows 20 | Bloom 0 | Vignette 0 | Grain 0.\n\nFPS tip: If FPS is too low, reduce Layer 1 NR resolution scale (0.69-1.0 has minimal visual impact).\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 support Ultra Performance (INT4); on ReShade routes use the alternate launch options with the int4 layer.',
+        "tipsZh": '游戏内滤镜推荐（全局滤镜 → 默认，调色盘 (0, 0)）：\n色温 -643K｜锐化 18｜亮度 -16｜对比度 20｜饱和度 -15｜灰阶 -20｜阴影 20｜泛光 0｜晕影 0｜颗粒 0。\n\n帧数优化建议：如果帧数不够，可适当降低第 1 层 NR 分辨率（0.69–1.0 内对画面影响较小）。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'Recommended in-game filter (Global Filter -> Default, Palette (0, 0)):\nColor Temp -643K | Sharpening 18 | Brightness -16 | Contrast 20 | Saturation -15 | Grayscale -20 | Shadows 20 | Bloom 0 | Vignette 0 | Grain 0.\n\nFPS tip: If FPS is too low, reduce Layer 1 NR resolution scale (0.69-1.0 has minimal visual impact).\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SMALL_FP8_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -404,10 +397,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 1\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -495,8 +484,8 @@ PRESETS = (
         "summaryEn": 'ASI look · CC_SMALL_FP8_OPTIMIZED · 2 layers · dual RenoDX (photo mode)',
         "gameNoticeZh": '本预设为《鸣潮》静态拍照特调：仅建议搭配阴天/雨天拍照使用，不建议日常游玩（画面很闪眼睛）；非《鸣潮》请尝试其他预设。',
         "gameNoticeEn": 'Photo-mode preset for Wuthering Waves: meant for static cloudy/rainy screenshots only—not recommended for daily gameplay (heavy flicker). For other games, choose another preset.',
-        "tipsZh": '适用场景：为特定场景下的极致静态画面调制，建议搭配阴天/雨天拍照使用；日常跑图请切换回「鸣潮 · 单双层超写实质感增强」。\n\n游戏内滤镜推荐（全局滤镜 → 默认，调色盘 (0, 0)）：\n色温 -643K｜锐化 18｜亮度 -16｜对比度 20｜饱和度 -15｜灰阶 -20｜阴影 20｜泛光 0｜晕影 0｜颗粒 0。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均支持 Ultra Performance（INT4）；ReShade 路线请使用带 int4 层的备用启动选项。',
-        "tipsEn": 'Usage: Tuned for extreme static screenshots in cloudy/rainy scenes; switch back to the Daily Wuthering Waves preset for normal gameplay.\n\nRecommended in-game filter (Global Filter -> Default, Palette (0, 0)):\nColor Temp -643K | Sharpening 18 | Brightness -16 | Contrast 20 | Saturation -15 | Grayscale -20 | Shadows 20 | Bloom 0 | Vignette 0 | Grain 0.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 support Ultra Performance (INT4); on ReShade routes use the alternate launch options with the int4 layer.',
+        "tipsZh": '适用场景：为特定场景下的极致静态画面调制，建议搭配阴天/雨天拍照使用；日常跑图请切换回「鸣潮 · 单双层超写实质感增强」。\n\n游戏内滤镜推荐（全局滤镜 → 默认，调色盘 (0, 0)）：\n色温 -643K｜锐化 18｜亮度 -16｜对比度 20｜饱和度 -15｜灰阶 -20｜阴影 20｜泛光 0｜晕影 0｜颗粒 0。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'Usage: Tuned for extreme static screenshots in cloudy/rainy scenes; switch back to the Daily Wuthering Waves preset for normal gameplay.\n\nRecommended in-game filter (Global Filter -> Default, Palette (0, 0)):\nColor Temp -643K | Sharpening 18 | Brightness -16 | Contrast 20 | Saturation -15 | Grayscale -20 | Shadows 20 | Bloom 0 | Vignette 0 | Grain 0.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SMALL_FP8_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -505,10 +494,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 0\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -585,14 +570,14 @@ PRESETS = (
         "modelTagEn": 'Small',
         "titleZh": '异环 · 单双层超写实质感增强',
         "titleEn": 'NTE · Dual-Layer Hyper-Real',
-        "subtitleZh": '《异环》特调双层超写实质感预设（wilsjo2 Present + RenoDX Before，新模型 Optimized-Ultra）',
-        "subtitleEn": 'Tuned dual-layer hyper-real preset for Neverness to Everness (wilsjo2 Present + RenoDX Before, Small Optimized-Ultra)',
+        "subtitleZh": '《异环》特调双层超写实质感预设（wilsjo2 Present + RenoDX Before，新模型 Optimized）',
+        "subtitleEn": 'Tuned dual-layer hyper-real preset for Neverness to Everness (wilsjo2 Present + RenoDX Before, Small Optimized)',
         "summaryZh": 'ASI 画面 · CC_SMALL_FP8_OPTIMIZED · 2 个图层 · wilsjo2 (Present) + RenoDX (Before)',
         "summaryEn": 'ASI look · CC_SMALL_FP8_OPTIMIZED · 2 layers · wilsjo2 (Present) + RenoDX (Before)',
         "gameNoticeZh": '本预设为《异环》特调，如果不是《异环》，推荐尝试通用预设或其他预设。',
         "gameNoticeEn": 'This preset is tuned specifically for Neverness to Everness (NTE). If this is not NTE, try a general preset or another preset instead.',
-        "tipsZh": '帧数优化建议：如果帧数不够，可适当降低第 1、2 层 NR 分辨率（0.69–1.0 内对画面影响较小）。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均支持 Ultra Performance（INT4）；ReShade 路线请使用带 int4 层的备用启动选项。',
-        "tipsEn": 'FPS tip: If FPS is too low, reduce Layer 1 and Layer 2 NR resolution scale (0.69-1.0 has minimal visual impact).\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 support Ultra Performance (INT4); on ReShade routes use the alternate launch options with the int4 layer.',
+        "tipsZh": '帧数优化建议：如果帧数不够，可适当降低第 1、2 层 NR 分辨率（0.69–1.0 内对画面影响较小）。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'FPS tip: If FPS is too low, reduce Layer 1 and Layer 2 NR resolution scale (0.69-1.0 has minimal visual impact).\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SMALL_FP8_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -601,10 +586,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 1\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -680,14 +661,14 @@ PRESETS = (
         "modelTagEn": 'Small',
         "titleZh": '异环 · 单双层超写实质感增强 2',
         "titleEn": 'NTE · Dual-Layer Hyper-Real 2',
-        "subtitleZh": '《异环》第二版双层超写实预设（双层 RenoDX，新模型 Optimized-Ultra）',
-        "subtitleEn": 'Alternative dual-layer hyper-real preset for Neverness to Everness (dual RenoDX, Small Optimized-Ultra)',
+        "subtitleZh": '《异环》第二版双层超写实预设（双层 RenoDX，新模型 Optimized）',
+        "subtitleEn": 'Alternative dual-layer hyper-real preset for Neverness to Everness (dual RenoDX, Small Optimized)',
         "summaryZh": 'ASI 画面 · CC_SMALL_FP8_OPTIMIZED · 2 个图层 · 双层 RenoDX',
         "summaryEn": 'ASI look · CC_SMALL_FP8_OPTIMIZED · 2 layers · dual RenoDX',
         "gameNoticeZh": '本预设为《异环》特调，如果不是《异环》，推荐尝试通用预设或其他预设。',
         "gameNoticeEn": 'This preset is tuned specifically for Neverness to Everness (NTE). If this is not NTE, try a general preset or another preset instead.',
-        "tipsZh": '说明：《异环》双层超写实第 2 套方案（双层 RenoDX 管线），可与第 1 套对比实机观感按喜好选用。\n帧数不足时可适当下调第 1 层 NR 分辨率（0.69–1.0）。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均支持 Ultra Performance（INT4）；ReShade 路线请使用带 int4 层的备用启动选项。',
-        "tipsEn": 'Notes: Second hyper-real variant for NTE using a dual RenoDX pipeline; compare in-game against Variant 1.\nReduce Layer 1 NR resolution scale (0.69-1.0) if you need more FPS.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 support Ultra Performance (INT4); on ReShade routes use the alternate launch options with the int4 layer.',
+        "tipsZh": '说明：《异环》双层超写实第 2 套方案（双层 RenoDX 管线），可与第 1 套对比实机观感按喜好选用。\n帧数不足时可适当下调第 1 层 NR 分辨率（0.69–1.0）。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'Notes: Second hyper-real variant for NTE using a dual RenoDX pipeline; compare in-game against Variant 1.\nReduce Layer 1 NR resolution scale (0.69-1.0) if you need more FPS.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SMALL_FP8_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -696,10 +677,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 1\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -869,8 +846,8 @@ PRESETS = (
         "summaryEn": 'ASI look · CC_SMALL_FP8_OPTIMIZED · 2 layers · dual RenoDX (strong look)',
         "gameNoticeZh": '本预设为《异环》强烈风格特调，适合重口味画面偏好与拍照使用；如果不是《异环》，推荐尝试其他预设。',
         "gameNoticeEn": 'High-impact preset tuned for Neverness to Everness (NTE), suited for dramatic looks and screenshots. For other games, try another preset.',
-        "tipsZh": '适用场景：适合重口味画面偏好与截图拍照使用；日常长玩如觉得反差偏强，可切回「异环 · 单双层超写实质感增强 1 / 2」。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均支持 Ultra Performance（INT4）；ReShade 路线请使用带 int4 层的备用启动选项。',
-        "tipsEn": 'Usage: Best for dramatic tastes and screenshots; switch to NTE Hyper-Real 1 or 2 if you prefer a lighter look for daily play.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 support Ultra Performance (INT4); on ReShade routes use the alternate launch options with the int4 layer.',
+        "tipsZh": '适用场景：适合重口味画面偏好与截图拍照使用；日常长玩如觉得反差偏强，可切回「异环 · 单双层超写实质感增强 1 / 2」。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'Usage: Best for dramatic tastes and screenshots; switch to NTE Hyper-Real 1 or 2 if you prefer a lighter look for daily play.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SMALL_FP8_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -879,10 +856,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 1\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -953,14 +926,14 @@ PRESETS = (
         "modelTagEn": 'Small',
         "titleZh": '赛博朋克 2077 · 单双层写实',
         "titleEn": 'Cyberpunk 2077 · Dual-Layer Realistic',
-        "subtitleZh": '《赛博朋克 2077》写实质感预设（双层 RenoDX，Style Grade=1，新模型 Optimized-Ultra）',
-        "subtitleEn": 'Realistic dual-layer preset for Cyberpunk 2077 (dual RenoDX, Style Grade=1, Small Optimized-Ultra)',
+        "subtitleZh": '《赛博朋克 2077》写实质感预设（双层 RenoDX，Style Grade=1，新模型 Optimized）',
+        "subtitleEn": 'Realistic dual-layer preset for Cyberpunk 2077 (dual RenoDX, Style Grade=1, Small Optimized)',
         "summaryZh": 'ASI 画面 · CC_SMALL_FP8_OPTIMIZED · 2 个图层 · 双层 RenoDX（写实）',
         "summaryEn": 'ASI look · CC_SMALL_FP8_OPTIMIZED · 2 layers · dual RenoDX (realistic)',
         "gameNoticeZh": '本预设为《赛博朋克 2077》特调，如果不是《赛博朋克 2077》，推荐尝试通用预设或其他预设。',
         "gameNoticeEn": 'This preset is tuned specifically for Cyberpunk 2077. If this is not Cyberpunk 2077, try a general preset or another preset instead.',
-        "tipsZh": '风格说明：偏自然写实的夜之城光影与质感增强（开启 Style Grade=1）；偏好更浓艳霓虹色彩可尝试同游戏的「鲜艳」版。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均支持 Ultra Performance（INT4）；ReShade 路线请使用带 int4 层的备用启动选项。',
-        "tipsEn": 'Style note: Natural realistic lighting and texture enhancement for Night City (Style Grade=1); try the Vivid variant for stronger neon colors.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 support Ultra Performance (INT4); on ReShade routes use the alternate launch options with the int4 layer.',
+        "tipsZh": '风格说明：偏自然写实的夜之城光影与质感增强（开启 Style Grade=1）；偏好更浓艳霓虹色彩可尝试同游戏的「鲜艳」版。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'Style note: Natural realistic lighting and texture enhancement for Night City (Style Grade=1); try the Vivid variant for stronger neon colors.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SMALL_FP8_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -969,10 +942,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 1\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -1131,14 +1100,14 @@ PRESETS = (
         "modelTagEn": 'Small',
         "titleZh": '赛博朋克 2077 · 单双层鲜艳',
         "titleEn": 'Cyberpunk 2077 · Dual-Layer Vivid',
-        "subtitleZh": '《赛博朋克 2077》鲜艳霓虹预设（双层 RenoDX，Style Grade=0，新模型 Optimized-Ultra）',
-        "subtitleEn": 'Vivid neon dual-layer preset for Cyberpunk 2077 (dual RenoDX, Style Grade=0, Small Optimized-Ultra)',
+        "subtitleZh": '《赛博朋克 2077》鲜艳霓虹预设（双层 RenoDX，Style Grade=0，新模型 Optimized）',
+        "subtitleEn": 'Vivid neon dual-layer preset for Cyberpunk 2077 (dual RenoDX, Style Grade=0, Small Optimized)',
         "summaryZh": 'ASI 画面 · CC_SMALL_FP8_OPTIMIZED · 2 个图层 · 双层 RenoDX（鲜艳）',
         "summaryEn": 'ASI look · CC_SMALL_FP8_OPTIMIZED · 2 layers · dual RenoDX (vivid)',
         "gameNoticeZh": '本预设为《赛博朋克 2077》特调，如果不是《赛博朋克 2077》，推荐尝试通用预设或其他预设。',
         "gameNoticeEn": 'This preset is tuned specifically for Cyberpunk 2077. If this is not Cyberpunk 2077, try a general preset or another preset instead.',
-        "tipsZh": '风格说明：关闭 Style Grade（0），突出更鲜艳饱和的霓虹色彩；偏爱写实自然色调可切换同游戏的「写实」版。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均支持 Ultra Performance（INT4）；ReShade 路线请使用带 int4 层的备用启动选项。',
-        "tipsEn": 'Style note: Style Grade=0 preserves richer, more vibrant neon colors; switch to the Realistic variant for a more natural tone.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 support Ultra Performance (INT4); on ReShade routes use the alternate launch options with the int4 layer.',
+        "tipsZh": '风格说明：关闭 Style Grade（0），突出更鲜艳饱和的霓虹色彩；偏爱写实自然色调可切换同游戏的「写实」版。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'Style note: Style Grade=0 preserves richer, more vibrant neon colors; switch to the Realistic variant for a more natural tone.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SMALL_FP8_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -1147,10 +1116,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 0\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -1309,14 +1274,14 @@ PRESETS = (
         "modelTagEn": 'Silver',
         "titleZh": '地平线 6 · 单双层写实',
         "titleEn": 'Forza Horizon 6 · Dual-Layer Realistic',
-        "subtitleZh": '《极限竞速：地平线 6》写实预设（双层 RenoDX，Style Grade=1，旧模型 Optimized-Ultra）',
-        "subtitleEn": 'Realistic dual-layer preset for Forza Horizon 6 (dual RenoDX, Style Grade=1, Silver Optimized-Ultra)',
+        "subtitleZh": '《极限竞速：地平线 6》写实预设（双层 RenoDX，Style Grade=1，旧模型 Optimized）',
+        "subtitleEn": 'Realistic dual-layer preset for Forza Horizon 6 (dual RenoDX, Style Grade=1, Silver Optimized)',
         "summaryZh": 'ASI 画面 · CC_SILVER_AARDWOLD_OPTIMIZED · 2 个图层 · 双层 RenoDX（写实）',
         "summaryEn": 'ASI look · CC_SILVER_AARDWOLD_OPTIMIZED · 2 layers · dual RenoDX (realistic)',
         "gameNoticeZh": '本预设为《极限竞速：地平线 6》特调，如果不是《地平线 6》，推荐尝试通用预设或其他预设。',
         "gameNoticeEn": 'This preset is tuned specifically for Forza Horizon 6. If this is not Forza Horizon 6, try a general preset or another preset instead.',
-        "tipsZh": '帧数优化建议：配置不够可将第 1 层 NR 分辨率调到 0.75，画面变化不大但帧数更高一些。\n风格说明：偏写实自然车漆与光照（Style Grade=1）；偏好明快色彩可选同游戏的「鲜艳」版。\n\n模型与显卡说明：预设使用 CC_SILVER_AARDWOLD_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均原生支持 Ultra Performance（INT4）。',
-        "tipsEn": 'FPS tip: If performance is tight, lower Layer 1 NR resolution scale to 0.75 for higher FPS with minimal visual difference.\nStyle note: Natural realistic car paint and lighting (Style Grade=1); try the Vivid variant for punchier colors.\n\nModel & GPU note: Uses CC_SILVER_AARDWOLD_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 natively support Ultra Performance (INT4).',
+        "tipsZh": '帧数优化建议：配置不够可将第 1 层 NR 分辨率调到 0.75，画面变化不大但帧数更高一些。\n风格说明：偏写实自然车漆与光照（Style Grade=1）；偏好明快色彩可选同游戏的「鲜艳」版。\n\n模型与显卡说明：预设使用 CC_SILVER_AARDWOLD_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'FPS tip: If performance is tight, lower Layer 1 NR resolution scale to 0.75 for higher FPS with minimal visual difference.\nStyle note: Natural realistic car paint and lighting (Style Grade=1); try the Vivid variant for punchier colors.\n\nModel & GPU note: Uses CC_SILVER_AARDWOLD_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SILVER_AARDWOLD_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -1325,10 +1290,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 1\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -1487,14 +1448,14 @@ PRESETS = (
         "modelTagEn": 'Silver',
         "titleZh": '地平线 6 · 单双层鲜艳',
         "titleEn": 'Forza Horizon 6 · Dual-Layer Vivid',
-        "subtitleZh": '《极限竞速：地平线 6》鲜艳预设（双层 RenoDX，Style Grade=0，旧模型 Optimized-Ultra）',
-        "subtitleEn": 'Vivid dual-layer preset for Forza Horizon 6 (dual RenoDX, Style Grade=0, Silver Optimized-Ultra)',
+        "subtitleZh": '《极限竞速：地平线 6》鲜艳预设（双层 RenoDX，Style Grade=0，旧模型 Optimized）',
+        "subtitleEn": 'Vivid dual-layer preset for Forza Horizon 6 (dual RenoDX, Style Grade=0, Silver Optimized)',
         "summaryZh": 'ASI 画面 · CC_SILVER_AARDWOLD_OPTIMIZED · 2 个图层 · 双层 RenoDX（鲜艳）',
         "summaryEn": 'ASI look · CC_SILVER_AARDWOLD_OPTIMIZED · 2 layers · dual RenoDX (vivid)',
         "gameNoticeZh": '本预设为《极限竞速：地平线 6》特调，如果不是《地平线 6》，推荐尝试通用预设或其他预设。',
         "gameNoticeEn": 'This preset is tuned specifically for Forza Horizon 6. If this is not Forza Horizon 6, try a general preset or another preset instead.',
-        "tipsZh": '帧数优化建议：配置不够可将第 1 层 NR 分辨率调到 0.75，画面变化不大但帧数更高一些。\n风格说明：色彩更鲜艳明快（Style Grade=0）；偏好自然写实可选同游戏的「写实」版。\n\n模型与显卡说明：预设使用 CC_SILVER_AARDWOLD_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均原生支持 Ultra Performance（INT4）。',
-        "tipsEn": 'FPS tip: If performance is tight, lower Layer 1 NR resolution scale to 0.75 for higher FPS with minimal visual difference.\nStyle note: Brighter, more vibrant colors (Style Grade=0); try the Realistic variant for a more natural look.\n\nModel & GPU note: Uses CC_SILVER_AARDWOLD_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 natively support Ultra Performance (INT4).',
+        "tipsZh": '帧数优化建议：配置不够可将第 1 层 NR 分辨率调到 0.75，画面变化不大但帧数更高一些。\n风格说明：色彩更鲜艳明快（Style Grade=0）；偏好自然写实可选同游戏的「写实」版。\n\n模型与显卡说明：预设使用 CC_SILVER_AARDWOLD_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'FPS tip: If performance is tight, lower Layer 1 NR resolution scale to 0.75 for higher FPS with minimal visual difference.\nStyle note: Brighter, more vibrant colors (Style Grade=0); try the Realistic variant for a more natural look.\n\nModel & GPU note: Uses CC_SILVER_AARDWOLD_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SILVER_AARDWOLD_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -1503,10 +1464,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 0\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -1665,14 +1622,14 @@ PRESETS = (
         "modelTagEn": 'Silver',
         "titleZh": '燕云十六声 · 单双层写实质感增强',
         "titleEn": 'Where Winds Meet · Dual-Layer Realistic',
-        "subtitleZh": '《燕云十六声》国风写实质感预设（双层 RenoDX，旧模型 Optimized-Ultra）',
-        "subtitleEn": 'Realistic dual-layer preset for Where Winds Meet (dual RenoDX, Silver Optimized-Ultra)',
+        "subtitleZh": '《燕云十六声》国风写实质感预设（双层 RenoDX，旧模型 Optimized）',
+        "subtitleEn": 'Realistic dual-layer preset for Where Winds Meet (dual RenoDX, Silver Optimized)',
         "summaryZh": 'ASI 画面 · CC_SILVER_AARDWOLD_OPTIMIZED · 2 个图层 · 双层 RenoDX',
         "summaryEn": 'ASI look · CC_SILVER_AARDWOLD_OPTIMIZED · 2 layers · dual RenoDX',
         "gameNoticeZh": '本预设为《燕云十六声》特调，如果不是《燕云十六声》，推荐尝试通用预设或其他预设。',
         "gameNoticeEn": 'This preset is tuned specifically for Where Winds Meet. If this is not Where Winds Meet, try a general preset or another preset instead.',
-        "tipsZh": '游戏内画面风格推荐：进入游戏内「推荐 → 作品 → 画面风格」，选用热门作品「DLSS5专用风格」搭配本预设效果最佳。\n\n模型与显卡说明：预设使用 CC_SILVER_AARDWOLD_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均原生支持 Ultra Performance（INT4）。',
-        "tipsEn": 'Recommended in-game visual style: Open the in-game Gallery (Recommend -> Works -> Visual Style) and apply the popular "DLSS5专用风格" preset alongside this profile.\n\nModel & GPU note: Uses CC_SILVER_AARDWOLD_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 natively support Ultra Performance (INT4).',
+        "tipsZh": '游戏内画面风格推荐：进入游戏内「推荐 → 作品 → 画面风格」，选用热门作品「DLSS5专用风格」搭配本预设效果最佳。\n\n模型与显卡说明：预设使用 CC_SILVER_AARDWOLD_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'Recommended in-game visual style: Open the in-game Gallery (Recommend -> Works -> Visual Style) and apply the popular "DLSS5专用风格" preset alongside this profile.\n\nModel & GPU note: Uses CC_SILVER_AARDWOLD_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SILVER_AARDWOLD_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -1681,10 +1638,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 1\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -1751,14 +1704,14 @@ PRESETS = (
         "modelTagEn": 'Small',
         "titleZh": '堕落玩偶 · 单双层写实质感增强',
         "titleEn": 'Fallen Doll · Dual-Layer Realistic',
-        "subtitleZh": '《堕落玩偶》写实质感增强预设（wilsjo2 Present + RenoDX Before，新模型 Optimized-Ultra）',
-        "subtitleEn": 'Realistic dual-layer preset for Operation Lovecraft: Fallen Doll (wilsjo2 Present + RenoDX Before, Small Optimized-Ultra)',
+        "subtitleZh": '《堕落玩偶》写实质感增强预设（wilsjo2 Present + RenoDX Before，新模型 Optimized）',
+        "subtitleEn": 'Realistic dual-layer preset for Operation Lovecraft: Fallen Doll (wilsjo2 Present + RenoDX Before, Small Optimized)',
         "summaryZh": 'ASI 画面 · CC_SMALL_FP8_OPTIMIZED · 2 个图层 · wilsjo2 (Present) + RenoDX (Before)',
         "summaryEn": 'ASI look · CC_SMALL_FP8_OPTIMIZED · 2 layers · wilsjo2 (Present) + RenoDX (Before)',
         "gameNoticeZh": '本预设为《堕落玩偶》特调，如果不是《堕落玩偶》，推荐尝试通用预设或其他预设。',
         "gameNoticeEn": 'This preset is tuned specifically for Operation Lovecraft: Fallen Doll. If this is not Fallen Doll, try a general preset or another preset instead.',
-        "tipsZh": '分辨率与性能提示：第 1 层与第 2 层默认分别运行在 0.75 / 0.85 NR 缩放倍率下；若显卡性能富裕，可在 NR Control 中适当调高分辨率倍率。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均支持 Ultra Performance（INT4）；ReShade 路线请使用带 int4 层的备用启动选项。',
-        "tipsEn": 'Resolution & FPS note: Layer 1 and Layer 2 default to 0.75 / 0.85 NR scale respectively; raise the scale in NR Control if you have GPU headroom.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 support Ultra Performance (INT4); on ReShade routes use the alternate launch options with the int4 layer.',
+        "tipsZh": '分辨率与性能提示：第 1 层与第 2 层默认分别运行在 0.75 / 0.85 NR 缩放倍率下；若显卡性能富裕，可在 NR Control 中适当调高分辨率倍率。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'Resolution & FPS note: Layer 1 and Layer 2 default to 0.75 / 0.85 NR scale respectively; raise the scale in NR Control if you have GPU headroom.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SMALL_FP8_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -1767,10 +1720,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 1\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -1833,14 +1782,14 @@ PRESETS = (
         "modelTagEn": 'Small',
         "titleZh": '巫师 3 · 单双层写实质感增强',
         "titleEn": 'The Witcher 3 · Dual-Layer Realistic',
-        "subtitleZh": '《巫师 3：狂猎》写实质感增强预设（wilsjo2 Before + RenoDX Present，新模型 Optimized-Ultra）',
-        "subtitleEn": 'Realistic dual-layer preset for The Witcher 3: Wild Hunt (wilsjo2 Before + RenoDX Present, Small Optimized-Ultra)',
+        "subtitleZh": '《巫师 3：狂猎》写实质感增强预设（wilsjo2 Before + RenoDX Present，新模型 Optimized）',
+        "subtitleEn": 'Realistic dual-layer preset for The Witcher 3: Wild Hunt (wilsjo2 Before + RenoDX Present, Small Optimized)',
         "summaryZh": 'ASI 画面 · CC_SMALL_FP8_OPTIMIZED · 2 个图层 · wilsjo2 (Before) + RenoDX (Present)',
         "summaryEn": 'ASI look · CC_SMALL_FP8_OPTIMIZED · 2 layers · wilsjo2 (Before) + RenoDX (Present)',
         "gameNoticeZh": '本预设为《巫师 3：狂猎》特调，如果不是《巫师 3》，推荐尝试通用预设或其他预设。',
         "gameNoticeEn": 'This preset is tuned specifically for The Witcher 3: Wild Hunt. If this is not The Witcher 3, try a general preset or another preset instead.',
-        "tipsZh": '运行提示：请使用 DX12 模式（bin\\x64_dx12）运行《巫师 3：狂猎》以获得最佳兼容性。第 1 层与第 2 层默认运行在 0.85 / 0.75 NR 缩放倍率下，配置富裕可适当调高。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均支持 Ultra Performance（INT4）；ReShade 路线请使用带 int4 层的备用启动选项。',
-        "tipsEn": 'Usage note: Run The Witcher 3: Wild Hunt in DX12 mode (bin\\x64_dx12) for best compatibility. Layer 1 and Layer 2 default to 0.85 / 0.75 NR scale respectively; raise them if you have GPU headroom.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 support Ultra Performance (INT4); on ReShade routes use the alternate launch options with the int4 layer.',
+        "tipsZh": '运行提示：请使用 DX12 模式（bin\\x64_dx12）运行《巫师 3：狂猎》以获得最佳兼容性。第 1 层与第 2 层默认运行在 0.85 / 0.75 NR 缩放倍率下，配置富裕可适当调高。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'Usage note: Run The Witcher 3: Wild Hunt in DX12 mode (bin\\x64_dx12) for best compatibility. Layer 1 and Layer 2 default to 0.85 / 0.75 NR scale respectively; raise them if you have GPU headroom.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SMALL_FP8_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -1849,10 +1798,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 1\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -1920,14 +1865,14 @@ PRESETS = (
         "modelTagEn": 'Small',
         "titleZh": '影之刃零 · 单双层写实质感增强',
         "titleEn": 'Phantom Blade Zero · Dual-Layer Realistic',
-        "subtitleZh": '《影之刃零》双层 Before 写实质感增强预设（wilsjo2 Before + RenoDX Before，新模型 Optimized-Ultra）',
-        "subtitleEn": 'Realistic dual-Before preset for Phantom Blade Zero (wilsjo2 Before + RenoDX Before, Small Optimized-Ultra)',
+        "subtitleZh": '《影之刃零》双层 Before 写实质感增强预设（wilsjo2 Before + RenoDX Before，新模型 Optimized）',
+        "subtitleEn": 'Realistic dual-Before preset for Phantom Blade Zero (wilsjo2 Before + RenoDX Before, Small Optimized)',
         "summaryZh": 'ASI 画面 · CC_SMALL_FP8_OPTIMIZED · 2 个图层 · wilsjo2 (Before) + RenoDX (Before)',
         "summaryEn": 'ASI look · CC_SMALL_FP8_OPTIMIZED · 2 layers · wilsjo2 (Before) + RenoDX (Before)',
         "gameNoticeZh": '本预设为《影之刃零》特调，如果不是《影之刃零》，推荐尝试通用预设或其他预设。',
         "gameNoticeEn": 'This preset is tuned specifically for Phantom Blade Zero. If this is not Phantom Blade Zero, try a general preset or another preset instead.',
-        "tipsZh": '分辨率与性能提示（原作者建议）：为兼顾中低配置流畅度，双层均运行在超分前（Before）且 NR 分辨率默认设为 0.75 / 0.85（帧数与画质均优于单层 Present 方案）；若显卡性能有富裕，可将两层 NR 分辨率重置回 1.0 获得更佳画面。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（Ultra Performance）；RX 9000 与 RX 7000 均支持 Ultra Performance（INT4）；ReShade 路线请使用带 int4 层的备用启动选项。',
-        "tipsEn": 'Resolution & FPS tip (author note): Both layers run Before upscaling at 0.75 / 0.85 NR scale for higher FPS and better visuals than a single Present layer on mid/low-spec GPUs. If you have GPU headroom, reset both layers\' NR resolution scale to 1.0 for maximum image quality.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (Ultra Performance). Both RX 9000 and RX 7000 support Ultra Performance (INT4); on ReShade routes use the alternate launch options with the int4 layer.',
+        "tipsZh": '分辨率与性能提示（原作者建议）：为兼顾中低配置流畅度，双层均运行在超分前（Before）且 NR 分辨率默认设为 0.75 / 0.85（帧数与画质均优于单层 Present 方案）；若显卡性能有富裕，可将两层 NR 分辨率重置回 1.0 获得更佳画面。\n\n模型与显卡说明：预设使用 CC_SMALL_FP8_OPTIMIZED（优化版模型），运行时自动匹配当前显卡的优化档位。',
+        "tipsEn": 'Resolution & FPS tip (author note): Both layers run Before upscaling at 0.75 / 0.85 NR scale for higher FPS and better visuals than a single Present layer on mid/low-spec GPUs. If you have GPU headroom, reset both layers\' NR resolution scale to 1.0 for maximum image quality.\n\nModel & GPU note: Uses CC_SMALL_FP8_OPTIMIZED (optimized model); the runtime automatically picks the matching optimized tier for your GPU.',
         "requiredModels": ['CC_SMALL_FP8_OPTIMIZED.bin'],
         "iniSource": (
             '[Network]\n'
@@ -1936,10 +1881,6 @@ PRESETS = (
             'Resize History = 0\n'
             'Style Grade = 1\n'
             'History Precision = 16\n'
-            '[CC_SMALL_FP8_OPTIMIZED]\n'
-            'Layers = 3\n'
-            '[CC_SILVER_AARDWOLD_OPTIMIZED]\n'
-            'Layers = 3\n'
             '[Preprocess]\n'
             'Enabled = 0\n'
             '[RenoDX]\n'
@@ -2103,7 +2044,7 @@ _ALLOWED_REQUIRED_MODELS = frozenset({
 })
 PRESETS += _load_filter_presets()
 _BY_ID = {p["id"]: p for p in PRESETS}
-BASE_REVISION = 2026122301
+BASE_REVISION = 2026122901
 
 _CF_KEY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$", re.ASCII)
 _CF_NUM_RE = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$", re.ASCII)

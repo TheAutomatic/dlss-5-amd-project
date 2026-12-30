@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import addons, desktop, library, presets, state as state_mod, updates
+from . import addons, desktop, library, presets, redrt, state as state_mod, updates
 from .jobs import JobRunner, build_command, path_ok_for_dll
 from .package import MODELS, Package
 from .state import State
@@ -146,8 +146,9 @@ class App:
     def public_game(self, g: dict) -> dict:
         snap = self.state.snapshot()
         keys = ("id", "source", "store", "appid", "name", "folder", "installDir", "exe", "exeBits", "folderBits",
-                "isRtxRemixMc", "status", "hasNativeDlssd", "missing", "manual", "override")
+                "isRtxRemixMc", "status", "hasNativeDlssd", "antiCheat", "missing", "manual", "override")
         out = {k: g.get(k) for k in keys}
+        out["antiCheat"] = list(out.get("antiCheat") or ())
         out["art"] = {k: True for k in (g.get("art") or {})}
         out["record"] = snap["installs"].get(g["folder"]) if g["status"]["installed"] else None
         out["choices"] = snap["choices"].get(g["id"])
@@ -537,6 +538,7 @@ class App:
                                                                     "ready": False, "complete": False},
             "dlssd": self.pkg.dlssd_status() if self.pkg.ok else {"cached": False, "path": None},
             "enabler": self.pkg.enabler_status() if self.pkg.ok else {"cached": False, "path": None},
+            "redrt": redrt.status(self.pkg.root if self.pkg else None, self.home),
             "presets": presets.public_list(ov_path),
             "presetCategories": presets.public_categories(ov_path),
             "updates": self.updates.status(include_prerelease=inc_pre),
@@ -1067,6 +1069,24 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "bad_path", "folder not found")
         return {"ok": desktop.open_path(str(path))}
 
+    def api_redrt(self, q, b):
+        action = str(b.get("action") or "").strip().lower()
+        if action not in ("install", "uninstall"):
+            raise ApiError(400, "bad_action", "action must be install or uninstall")
+        if action == "install" and not (self.app.pkg.ok and self.app.pkg.has_redrt):
+            raise ApiError(400, "redrt_unavailable", "RedRT is only available in the x86_64 package.")
+        try:
+            with self.app.operation():
+                if action == "install":
+                    st = redrt.install(self.app.pkg.root, home=self.app.home)
+                else:
+                    st = redrt.uninstall(self.app.pkg.root, home=self.app.home)
+        except ValueError as e:
+            raise ApiError(400, "redrt_invalid", str(e))
+        except OSError as e:
+            raise ApiError(403, "redrt_io", str(e.strerror or e))
+        return {"ok": True, "redrt": st}
+
     def api_desktop(self, q, b):
         if b.get("action") == "remove":
             return {"ok": True, "removed": desktop.remove_desktop()}
@@ -1163,6 +1183,7 @@ ROUTES = {
     ("POST", "/api/preset/apply"): Handler.api_preset_apply,
     ("POST", "/api/open"): Handler.api_open,
     ("POST", "/api/desktop"): Handler.api_desktop,
+    ("POST", "/api/redrt"): Handler.api_redrt,
     ("POST", "/api/heartbeat"): Handler.api_heartbeat,
     ("POST", "/api/quit"): Handler.api_quit,
 }

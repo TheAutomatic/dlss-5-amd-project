@@ -16,10 +16,28 @@ namespace OptScalerNR.Launcher
         static ImageSource _titleIcon;
         static bool _iconLoaded;
 
+        static string ReadProductVersion()
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            var infoAttr = (AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(
+                asm, typeof(AssemblyInformationalVersionAttribute));
+            if (infoAttr != null && !string.IsNullOrWhiteSpace(infoAttr.InformationalVersion))
+                return infoAttr.InformationalVersion.Trim();
+            var ver = asm.GetName().Version;
+            return ver != null ? ver.ToString() : "0.0.0";
+        }
+
         [STAThread]
         public static int Main(string[] args)
         {
             StartedUtc = DateTime.UtcNow;
+            if (args != null && args.Length == 1 &&
+                (string.Equals(args[0], "--version", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(args[0], "-V", StringComparison.Ordinal)))
+            {
+                Console.WriteLine("RedOtter " + ReadProductVersion());
+                return 0;
+            }
             if (LauncherUpdateManager.TryMigrateLegacyExeName(args)) return 0;
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;

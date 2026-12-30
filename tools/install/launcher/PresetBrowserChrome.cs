@@ -17,6 +17,7 @@ namespace OptScalerNR.Launcher
         internal int Count;
         internal bool IsCurrentGame;
         internal bool IsPinned;
+        internal bool IsBottom;
         internal bool UseSparkle;
     }
 
@@ -45,7 +46,7 @@ namespace OptScalerNR.Launcher
                 for (int i = 0; i < ordered.Length; i++)
                 {
                     var cat = ordered[i];
-                    var text = cat.Label + " (" + cat.Count.ToString(CultureInfo.CurrentCulture) + ")" + (cat.IsCurrentGame ? " ★" : "");
+                    var text = (cat.UseSparkle ? "✦ " : "") + cat.Label + " (" + cat.Count.ToString(CultureInfo.CurrentCulture) + ")" + (cat.IsCurrentGame ? " ★" : "");
                     CategoryCombo.Items.Add(new ComboBoxItem { Content = text, Tag = cat.Key });
                     if (string.Equals(cat.Key, _selectedCategory, StringComparison.OrdinalIgnoreCase))
                         selectedIndex = i;
@@ -87,6 +88,8 @@ namespace OptScalerNR.Launcher
                 .OrderBy(item => string.Equals(item.Key, "all", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
                 .ThenBy(item => item.IsCurrentGame ? 0 : 1)
                 .ThenBy(item => item.IsPinned ? 0 : 1)
+                .ThenBy(item => item.IsBottom ? 1 : 0)
+                .ThenByDescending(item => item.Count)
                 .ThenBy(item => item.Label ?? "", StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
@@ -124,7 +127,7 @@ namespace OptScalerNR.Launcher
             string searchAccessibleName)
         {
             var bar = new PresetBrowserFilterBar();
-            var grid = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            var grid = new Grid { Margin = new Thickness(0, 0, 0, 12) };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -214,61 +217,6 @@ namespace OptScalerNR.Launcher
             bar.ClearButton = clear;
             bar.Placeholder = placeholder;
             return bar;
-        }
-
-        internal static void RenderQuickPills(
-            WrapPanel host,
-            PresetBrowserCategory[] ordered,
-            string activeKey,
-            int maxNonPinnedGames,
-            Func<PresetBrowserCategory, bool, object> labelFactory,
-            Func<bool, Brush> bgFactory,
-            Func<bool, Brush> fgFactory,
-            Func<bool, Brush> borderFactory,
-            Action<string> onSelect)
-        {
-            host.Children.Clear();
-            var shown = new List<PresetBrowserCategory>();
-            var addedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            int nonPinnedCount = 0;
-            for (int i = 0; i < ordered.Length; i++)
-            {
-                var cat = ordered[i];
-                bool alwaysShow = string.Equals(cat.Key, "all", StringComparison.OrdinalIgnoreCase) ||
-                                  cat.IsCurrentGame || cat.IsPinned ||
-                                  string.Equals(cat.Key, activeKey, StringComparison.OrdinalIgnoreCase);
-                if (alwaysShow || nonPinnedCount < maxNonPinnedGames)
-                {
-                    if (addedKeys.Add(cat.Key))
-                    {
-                        shown.Add(cat);
-                        if (!string.Equals(cat.Key, "all", StringComparison.OrdinalIgnoreCase) &&
-                            !cat.IsCurrentGame && !cat.IsPinned)
-                            nonPinnedCount++;
-                    }
-                }
-            }
-            foreach (var cat in shown)
-            {
-                var captured = cat;
-                bool isActive = string.Equals(activeKey, captured.Key, StringComparison.OrdinalIgnoreCase);
-                var btn = new Button {
-                    Tag = captured.Key,
-                    Content = labelFactory(captured, isActive),
-                    Height = 28,
-                    Padding = new Thickness(10, 0, 10, 0),
-                    Margin = new Thickness(0, 0, 6, 6),
-                    FontSize = 12,
-                    FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
-                    Background = bgFactory(isActive),
-                    Foreground = fgFactory(isActive),
-                    BorderBrush = borderFactory(isActive),
-                    BorderThickness = new Thickness(1),
-                    Cursor = Cursors.Hand
-                };
-                btn.Click += delegate { if (onSelect != null) onSelect(captured.Key); };
-                host.Children.Add(btn);
-            }
         }
     }
 }

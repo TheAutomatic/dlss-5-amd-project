@@ -21,10 +21,13 @@ namespace OptScalerNR.Launcher
             internal CommunityPreset Preset;
             internal MochizukiShareCode.DecodedCode Decoded;
             internal string GameKey;
+            internal string ContentFingerprint;
         }
 
         sealed class CommunityPublishSelection
         {
+            internal string GameName;
+            internal bool Whitelisted;
             internal string[] Tags;
             internal string Kind;
             internal string Code;
@@ -33,11 +36,7 @@ namespace OptScalerNR.Launcher
 
         string CommunityScopeBadge(string kind, bool chinese)
         {
-            if (string.Equals(kind, CommunityPresetClient.PresetKindCombined, StringComparison.OrdinalIgnoreCase))
-                return chinese ? "NR + 滤镜" : "NR + CF";
-            if (string.Equals(kind, CommunityPresetClient.PresetKindCameraFilters, StringComparison.OrdinalIgnoreCase))
-                return chinese ? "仅滤镜" : "CF Only";
-            return null;
+            return CommunityPresetClient.ScopeBadge(kind, chinese);
         }
 
         string CommunityParamCountLabel(MochizukiShareCode.DecodedCode decoded, bool detail)
@@ -123,6 +122,8 @@ namespace OptScalerNR.Launcher
             var selectedGame = _selectedGame;
             var executable = selectedGame == null ? null : selectedGame.Exe;
             var gameTag = MochizukiShareCode.NormalizeGameTag(executable);
+            var detectedCategory = BuiltInAsiPresets.DetectCategory(selectedGame);
+            var resolvedGameName = CommunityPresetClient.ResolvePublishGameName(selectedGame, gameTag);
             string dlssnrPath = "";
             string cfPath = "";
             bool hasDlssnrSource = false;
@@ -179,13 +180,10 @@ namespace OptScalerNR.Launcher
 
             var filterBar = PresetBrowserChrome.CreateFilterBar(
                 TryFindResourceString,
-                L("搜索游戏名、exe、标签或范围…", "Search game, exe, tag, or scope…"),
+                L("搜索游戏名、#编号、exe、标签或范围…", "Search game, #ID, exe, tag, or scope…"),
                 L("选择游戏筛选", "Select game filter"),
                 L("搜索社区作品", "Search community styles"));
             root.Children.Add(filterBar.Root);
-
-            var catPanel = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-            root.Children.Add(catPanel);
 
             var split = new Grid { Height = 390 };
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(260) });
@@ -266,6 +264,7 @@ namespace OptScalerNR.Launcher
                 CommunityPresetEntry selectedEntry = null;
                 string activeCategory = "all";
                 var tagCatalog = CommunityTagCatalog.Default;
+                var gameCatalog = CommunityGameCatalog.Default;
                 string communityUnavailable = L("调色工坊暂不可用。", "Style Workshop is unavailable.");
                 string publishingUnavailable = L("投稿暂不可用，仍可浏览和应用社区作品。", "Publishing is unavailable. You can still browse and apply community styles.");
 
@@ -323,20 +322,7 @@ namespace OptScalerNR.Launcher
                         if (!string.Equals(activeCategory, "all", StringComparison.OrdinalIgnoreCase) &&
                             !string.Equals(entry.GameKey, activeCategory, StringComparison.OrdinalIgnoreCase))
                             return false;
-                        if (string.IsNullOrEmpty(query)) return true;
-                        var p = entry.Preset;
-                        var tagTexts = (p.Tags ?? new string[0])
-                            .SelectMany(id => new[] { id, tagCatalog.Label(id, zh) ?? "", tagCatalog.Label(id, !zh) ?? "" })
-                            .ToArray();
-                        var fields = new List<string>(tagTexts.Length + 10) {
-                            p.DisplayName(zh), p.DisplayName(!zh),
-                            p.GameName, p.GameNameZh, p.GameNameEn,
-                            p.Game, p.Exe, p.Kind,
-                            CommunityScopeBadge(p.Kind, zh) ?? "",
-                            CommunityScopeBadge(p.Kind, !zh) ?? ""
-                        };
-                        fields.AddRange(tagTexts);
-                        return PresetBrowserChrome.MatchesQuery(query, fields.ToArray());
+                        return CommunityPresetClient.MatchesSearch(entry.Preset, query, tagCatalog, zh);
                     }).ToArray();
                 };
 
@@ -363,15 +349,16 @@ namespace OptScalerNR.Launcher
                     foreach (var pair in grouped)
                     {
                         var sample = pair.Value[0];
-                        bool isCurrent = !string.IsNullOrEmpty(gameTag) &&
+                        bool isBottom = string.Equals(pair.Key, "unclassified", StringComparison.OrdinalIgnoreCase);
+                        bool isCurrent = !isBottom && !string.IsNullOrEmpty(gameTag) &&
                             pair.Value.Any(e =>
-                                CommunityPresetClient.MatchesGameTag(e.Preset.Exe, gameTag) ||
-                                CommunityPresetClient.MatchesGameTag(e.Preset.Game, gameTag));
+                                CommunityPresetClient.MatchesCurrentGame(e.Preset, selectedGame, gameTag, detectedCategory, resolvedGameName, gameCatalog));
                         list.Add(new PresetBrowserCategory {
                             Key = pair.Key,
                             Label = sample.Preset.DisplayName(zh),
                             Count = pair.Value.Count,
-                            IsCurrentGame = isCurrent
+                            IsCurrentGame = isCurrent,
+                            IsBottom = isBottom
                         });
                     }
                     return PresetBrowserChrome.OrderCategories(list);
@@ -408,7 +395,7 @@ namespace OptScalerNR.Launcher
                         Padding = new Thickness(6, 2, 6, 2),
                         Margin = new Thickness(0, 0, 6, 4),
                         Child = new TextBlock {
-                            Text = L("社区作品", "Community"),
+                            Text = L("社区作品 #", "Community #") + preset.Id,
                             FontSize = 10.5,
                             FontWeight = FontWeights.SemiBold,
                             Foreground = commTagFg
@@ -620,13 +607,26 @@ namespace OptScalerNR.Launcher
                         bool isSel = selectedEntry != null && captured.Preset.Id == selectedEntry.Preset.Id;
 
                         var itemContent = new StackPanel();
-                        itemContent.Children.Add(new TextBlock {
+                        var titleRow = new DockPanel();
+                        var idBadge = new TextBlock {
+                            Text = "#" + captured.Preset.Id,
+                            FontSize = 11,
+                            FontWeight = FontWeights.SemiBold,
+                            Margin = new Thickness(8, 0, 0, 0),
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Foreground = isSel ? commTagFg : TryFindResourceString("ThemeMuted")
+                        };
+                        DockPanel.SetDock(idBadge, Dock.Right);
+                        titleRow.Children.Add(idBadge);
+                        titleRow.Children.Add(new TextBlock {
                             Text = captured.Preset.DisplayName(zh),
                             FontSize = 12.5,
                             FontWeight = isSel ? FontWeights.SemiBold : FontWeights.Normal,
                             Foreground = TryFindResourceString("ThemeInk"),
-                            TextTrimming = TextTrimming.CharacterEllipsis
+                            TextTrimming = TextTrimming.CharacterEllipsis,
+                            VerticalAlignment = VerticalAlignment.Center
                         });
+                        itemContent.Children.Add(titleRow);
 
                         var cardScope = CommunityScopeBadge(captured.Preset.Kind, zh);
                         var tags = (captured.Preset.Tags ?? new string[0])
@@ -731,21 +731,6 @@ namespace OptScalerNR.Launcher
                         activeCategory = "all";
                     }
                     filterBar.SetCategories(categories, activeCategory, zh);
-                    PresetBrowserChrome.RenderQuickPills(
-                        catPanel,
-                        categories,
-                        activeCategory,
-                        6,
-                        (cat, isActive) => (object)(cat.Label + " (" + cat.Count.ToString(CultureInfo.CurrentCulture) + ")" + (cat.IsCurrentGame ? " ★" : "")),
-                        isActive => isActive ? commAccent : TryFindResourceString("ThemeControl"),
-                        isActive => isActive ? whiteBrush : TryFindResourceString("ThemeInk"),
-                        isActive => isActive ? commAccent : TryFindResourceString("ThemeBorder"),
-                        delegate (string key)
-                        {
-                            activeCategory = key;
-                            renderCategories();
-                            renderList();
-                        });
                 };
                 filterBar.Changed = delegate
                 {
@@ -804,10 +789,12 @@ namespace OptScalerNR.Launcher
                         var client = new CommunityPresetClient(config, CurrentUpdateProxy(), _updates);
                         var indexTask = client.ListAsync(token);
                         var tagsTask = client.LoadTagsAsync(token);
-                        await Task.WhenAll(indexTask, tagsTask);
+                        var aliasesTask = client.LoadAliasesAsync(token);
+                        await Task.WhenAll(indexTask, tagsTask, aliasesTask);
                         if (closed) return;
 
                         tagCatalog = tagsTask.Result;
+                        gameCatalog = aliasesTask.Result;
                         var validEntries = new List<CommunityPresetEntry>();
                         foreach (var item in CommunityPresetClient.SelectPresets(indexTask.Result, null))
                         {
@@ -827,7 +814,8 @@ namespace OptScalerNR.Launcher
                             validEntries.Add(new CommunityPresetEntry {
                                 Preset = item,
                                 Decoded = decoded,
-                                GameKey = gKey.Trim()
+                                GameKey = gKey.Trim(),
+                                ContentFingerprint = MochizukiShareCode.ContentFingerprint(decoded)
                             });
                         }
                         entries = validEntries.ToArray();
@@ -838,8 +826,7 @@ namespace OptScalerNR.Launcher
                             if (!string.IsNullOrEmpty(gameTag))
                             {
                                 var match = entries.FirstOrDefault(e =>
-                                    CommunityPresetClient.MatchesGameTag(e.Preset.Exe, gameTag) ||
-                                    CommunityPresetClient.MatchesGameTag(e.Preset.Game, gameTag));
+                                    CommunityPresetClient.MatchesCurrentGame(e.Preset, selectedGame, gameTag, detectedCategory, resolvedGameName, gameCatalog));
                                 activeCategory = match != null ? match.GameKey : "all";
                             }
                             else
@@ -897,8 +884,8 @@ namespace OptScalerNR.Launcher
                     refreshSourceState();
                     updateActions();
                     if (busy || !hasPresetSource || !canAccessGame()) return;
-                    string gameName = CommunityPresetClient.DisplayText(selectedGame.Name, 120);
-                    if (gameName.Length == 0) gameName = gameTag;
+                    string gameName = resolvedGameName;
+                    if (string.IsNullOrEmpty(gameName)) gameName = gameTag;
                     busy = true;
                     updateActions();
                     string previousStatus = status.Text;
@@ -928,12 +915,16 @@ namespace OptScalerNR.Launcher
                         }
                         var versions = GetCommunityPresetVersions();
                         var hardwareTask = Task.Run(new Func<CommunityPresetHardware>(CommunityPresetHardwareReader.Read), token);
-                        var tagsTask = new CommunityPresetClient(config, CurrentUpdateProxy(), _updates).LoadTagsAsync(token);
-                        await Task.WhenAll(hardwareTask, tagsTask);
+                        var refreshClient = new CommunityPresetClient(config, CurrentUpdateProxy(), _updates);
+                        var tagsTask = refreshClient.LoadTagsAsync(token);
+                        var aliasesTask = refreshClient.LoadAliasesAsync(token);
+                        await Task.WhenAll(hardwareTask, tagsTask, aliasesTask);
                         if (closed) return;
                         var hardware = hardwareTask.Result;
                         tagCatalog = tagsTask.Result;
-                        var selection = ChooseCommunityTags(dialog, gameName, executable, dlssnrBytes, cfBytes, hardware, versions, tagCatalog);
+                        gameCatalog = aliasesTask.Result;
+                        bool hasCustomGameName = selectedGame != null && !string.IsNullOrWhiteSpace(selectedGame.CustomName);
+                        var selection = ChooseCommunityTags(dialog, gameTag, gameName, hasCustomGameName, executable, dlssnrBytes, cfBytes, hardware, versions, tagCatalog, gameCatalog, entries, selectedGame, detectedCategory, resolvedGameName);
                         if (selection == null) { setStatus(previousStatus, previousKind); return; }
                         if (!canAccessGame()) return;
                         setStatus(L("正在提交到调色工坊中转服务…", "Submitting to Style Workshop relay…"), "info");
@@ -961,18 +952,25 @@ namespace OptScalerNR.Launcher
                             DialogTheme.Show(dialog, publishingUnavailable, L("发布失败", "Publish Failed"), MessageBoxButton.OK, MessageBoxImage.Warning);
                             return;
                         }
+                        var submitGameName = string.IsNullOrEmpty(selection.GameName) ? gameName : selection.GameName;
                         string relayId = await new CommunityPresetClient(config, CurrentUpdateProxy(), _updates)
-                            .PublishAsync(selection.Kind, gameTag, gameName, selection.Code, hardware, selection.Tags, selection.Versions, token);
+                            .PublishAsync(selection.Kind, gameTag, submitGameName, selection.Code, hardware, selection.Tags, selection.Versions, token);
                         if (!closed)
                         {
-                            setStatus(
-                                L("投稿已收到（编号 " + relayId + "），将在下次自动校验同步后显示在调色工坊列表。",
-                                  "Submission received (ID " + relayId + "). It will appear in Style Workshop after the next automated sync."),
-                                "success");
+                            string okBanner = selection.Whitelisted
+                                ? L("投稿已收到（编号 " + relayId + "），将在下次自动校验同步后显示在调色工坊列表。",
+                                    "Submission received (ID " + relayId + "). It will appear in Style Workshop after the next automated sync.")
+                                : L("投稿已收到（编号 " + relayId + "），已进入待审核队列，收录该游戏后将自动展示。",
+                                    "Submission received (ID " + relayId + ") and queued for review. It will appear once this game is added to the whitelist.");
+                            string okBody = selection.Whitelisted
+                                ? L("投稿已收到！\n\n你的画风参数已提交至社区中转服务并进入私有收件队列（编号：" + relayId + "），将在下次主仓自动校验同步后显示在调色工坊列表中。",
+                                    "Submission received!\n\nYour visual preset has been accepted by the community relay (ID: " + relayId + ") and will appear in Style Workshop after the next automated sync.")
+                                : L("投稿已收到！\n\n你填写的游戏名暂未命中白名单，投稿已安全存入私有待审核队列（编号：" + relayId + "），维护者审核并收录该游戏后将自动展示在调色工坊中。",
+                                    "Submission received!\n\nYour custom game title is not yet on the whitelist. The submission has been saved to the private review queue (ID: " + relayId + ") and will appear in Style Workshop once the game is added.");
+                            setStatus(okBanner, "success");
                             DialogTheme.Show(
                                 dialog,
-                                L("投稿已收到！\n\n你的画风参数已提交至社区中转服务并进入私有收件队列（编号：" + relayId + "），将在下次主仓自动校验同步后显示在调色工坊列表中。",
-                                  "Submission received!\n\nYour visual preset has been accepted by the community relay (ID: " + relayId + ") and will appear in Style Workshop after the next automated sync."),
+                                okBody,
                                 L("投稿已提交", "Submission Sent"),
                                 MessageBoxButton.OK,
                                 MessageBoxImage.Information);
@@ -1050,17 +1048,95 @@ namespace OptScalerNR.Launcher
             return labels.ToArray();
         }
 
-        CommunityPublishSelection ChooseCommunityTags(Window owner, string gameName, string executable,
-            byte[] dlssnrBytes, byte[] cfBytes, CommunityPresetHardware hardware,
-            CommunityPresetVersions baseVersions, CommunityTagCatalog catalog)
+        bool? ConfirmCommunityGameSuggestion(Window owner, string typed, CommunityGameEntry entry, bool chinese)
         {
-            bool chinese = _language == "zh";
-            var dialog = DialogTheme.Create(owner, L("分享到调色工坊", "Share to Style Workshop"), 590);
-            var body = new StackPanel();
-            body.Children.Add(new TextBlock {
-                Text = gameName, FontSize = 15, FontWeight = FontWeights.SemiBold,
+            var dlg = DialogTheme.Create(owner, L("确认游戏名称", "Confirm Game Title"), 480);
+            var suggested = entry.PromptLabel(chinese);
+            var message = chinese
+                ? "你输入的是「" + typed + "」，是否是指「" + suggested + "」？\n\n选择「是」将按规范名称走白名单快速上线；选择「否」将按你填写的原名提交至待审核队列。"
+                : "You entered \"" + typed + "\". Did you mean \"" + suggested + "\"?\n\nChoose \"Yes\" to publish via the whitelist fast-track, or \"No, submit as entered\" to send your custom title for review.";
+            var panel = new StackPanel { Margin = new Thickness(20, 18, 20, 12) };
+            panel.Children.Add(new TextBlock {
+                Text = message,
+                FontSize = 12.5,
+                LineHeight = 20,
                 TextWrapping = TextWrapping.Wrap
             });
+            bool? decision = null;
+            var controls = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var back = new Button { Content = L("返回修改", "Back"), IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
+            back.SetResourceReference(FrameworkElement.StyleProperty, "GhostButton");
+            var submitRaw = new Button { Content = L("否，直接提交审核", "No, submit as entered"), Margin = new Thickness(0, 0, 8, 0) };
+            submitRaw.SetResourceReference(FrameworkElement.StyleProperty, "GhostButton");
+            var accept = new Button { Content = L("是，使用该名称", "Yes, use this title") };
+            DialogTheme.Primary(dlg, accept);
+            submitRaw.Click += delegate { decision = false; dlg.DialogResult = true; };
+            accept.Click += delegate { decision = true; dlg.DialogResult = true; };
+            controls.Children.Add(back);
+            controls.Children.Add(submitRaw);
+            controls.Children.Add(accept);
+            DialogTheme.SetContent(dlg, panel, controls);
+            return dlg.ShowDialog() == true ? decision : null;
+        }
+
+        CommunityPublishSelection ChooseCommunityTags(Window owner, string gameTag, string gameName, bool hasCustomGameName, string executable,
+            byte[] dlssnrBytes, byte[] cfBytes, CommunityPresetHardware hardware,
+            CommunityPresetVersions baseVersions, CommunityTagCatalog catalog, CommunityGameCatalog gameCatalog,
+            CommunityPresetEntry[] existingEntries, GameInfo selectedGame, string detectedCategory, string resolvedGameName)
+        {
+            bool chinese = _language == "zh";
+            var existingPresets = existingEntries == null ? new CommunityPreset[0] : existingEntries.Select(e => e.Preset).ToArray();
+            var existingFingerprints = existingEntries == null ? new string[0] : existingEntries.Select(e => e.ContentFingerprint).ToArray();
+            var dialog = DialogTheme.Create(owner, L("分享到调色工坊", "Share to Style Workshop"), 590);
+            var body = new StackPanel();
+            bool isGenericExe = CommunityPresetClient.IsGenericExeTag(gameTag);
+            var exeEntry = !isGenericExe ? gameCatalog.FindByExe(gameTag) : null;
+            string initialGameName;
+            if (exeEntry != null && !hasCustomGameName)
+            {
+                initialGameName = exeEntry.LocalizedLabel(chinese);
+            }
+            else if (isGenericExe)
+            {
+                if (CommunityPresetClient.IsUsableCustomGameName(gameName, gameTag))
+                {
+                    var initialMatch = gameCatalog.Match(gameName, gameTag);
+                    initialGameName = initialMatch.Kind == CommunityGameMatchKind.Exact
+                        ? initialMatch.Entry.LocalizedLabel(chinese)
+                        : gameName;
+                }
+                else
+                {
+                    initialGameName = "";
+                }
+            }
+            else
+            {
+                initialGameName = gameName;
+            }
+            body.Children.Add(new TextBlock {
+                Text = isGenericExe ? L("游戏名称（必填）", "Game name (required)") : L("游戏名称", "Game name"),
+                FontWeight = FontWeights.SemiBold,
+                FontSize = 12
+            });
+            var gameNameBox = new TextBox {
+                Text = initialGameName,
+                MaxLength = 120,
+                Height = 30,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 5, 0, 4)
+            };
+            AutomationProperties.SetName(gameNameBox, L("游戏名称", "Game name"));
+            body.Children.Add(gameNameBox);
+            var nameHint = CommunityDetailText(
+                isGenericExe
+                    ? L("检测到通用引擎程序名（" + gameTag + "），请填写具体游戏名称。命中白名单将快速上线，未命中将先进入待审核队列。",
+                        "Generic engine executable detected (" + gameTag + "). Enter the actual game title. Whitelisted titles publish via fast-track; others go to review.")
+                    : L("可核对或修正游戏名称。命中白名单将快速上线，未命中将先进入待审核队列（不会直接公开显示）。",
+                        "Confirm or adjust the game title. Whitelisted titles publish via fast-track; others enter a private review queue."),
+                new Thickness(0, 0, 0, 4));
+            nameHint.TextWrapping = TextWrapping.Wrap;
+            body.Children.Add(nameHint);
             var notice = CommunityDetailText(
                 L("会公开当前画风参数、组件版本和下列硬件摘要。", "Your visual settings, component versions, and this hardware summary will be public."),
                 new Thickness(0, 6, 0, 5));
@@ -1157,6 +1233,14 @@ namespace OptScalerNR.Launcher
             defaultWarn.SetResourceReference(TextBlock.ForegroundProperty, "ThemeWarning");
             previewStack.Children.Add(defaultWarn);
 
+            var duplicateWarn = new TextBlock {
+                FontSize = 11.5,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8),
+                Visibility = Visibility.Collapsed
+            };
+            previewStack.Children.Add(duplicateWarn);
+
             var previewActions = new WrapPanel { Margin = new Thickness(0, 0, 0, 0) };
             var paramsToggle = new Button {
                 Height = 28,
@@ -1217,6 +1301,8 @@ namespace OptScalerNR.Launcher
 
             string currentCode = "";
             string currentKind = CommunityPresetClient.PresetKind;
+            string currentFingerprint = "";
+            CommunityPresetDuplicate currentDuplicate = null;
             CommunityPresetVersions currentVersions = baseVersions;
             int currentEntryCount = 0;
             bool encodingValid = false;
@@ -1273,15 +1359,52 @@ namespace OptScalerNR.Launcher
             Action updateSubmitState = delegate
             {
                 int count = selectedTags().Length;
-                submit.IsEnabled = encodingValid && count <= catalog.MaxTags;
+                bool gameNameValid = isGenericExe
+                    ? CommunityPresetClient.IsUsableCustomGameName(gameNameBox.Text, gameTag)
+                    : CommunityPresetClient.DisplayText(gameNameBox.Text, 120).Length > 0;
+                currentDuplicate = encodingValid && !string.IsNullOrEmpty(currentFingerprint)
+                    ? CommunityPresetClient.FindDuplicatePreset(
+                        existingPresets, existingFingerprints, currentFingerprint,
+                        gameTag, gameNameBox.Text, selectedGame, detectedCategory, resolvedGameName, gameCatalog)
+                    : null;
+                if (currentDuplicate != null && currentDuplicate.IsSameGame)
+                {
+                    var dup = currentDuplicate.Preset;
+                    duplicateWarn.Text = L(
+                        "⚠ 当前参数与社区作品「" + dup.DisplayName(true) + " #" + dup.Id + "」完全一致，无需重复投稿。",
+                        "⚠ These settings are identical to community style \"" + dup.DisplayName(false) + " #" + dup.Id + "\" and cannot be submitted again.");
+                    duplicateWarn.FontWeight = FontWeights.Bold;
+                    duplicateWarn.SetResourceReference(TextBlock.ForegroundProperty, "ThemeDanger");
+                    duplicateWarn.Visibility = Visibility.Visible;
+                }
+                else if (currentDuplicate != null)
+                {
+                    var dup = currentDuplicate.Preset;
+                    duplicateWarn.Text = L(
+                        "提示：当前参数与「" + dup.DisplayName(true) + " #" + dup.Id + "」完全一致；如确认适用于当前游戏仍可发布。",
+                        "Note: These settings match \"" + dup.DisplayName(false) + " #" + dup.Id + "\"; you can still publish if intended for this game.");
+                    duplicateWarn.FontWeight = FontWeights.Normal;
+                    duplicateWarn.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+                    duplicateWarn.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    duplicateWarn.Text = "";
+                    duplicateWarn.Visibility = Visibility.Collapsed;
+                }
+                bool sameGameDuplicate = currentDuplicate != null && currentDuplicate.IsSameGame;
+                submit.IsEnabled = encodingValid && gameNameValid && !sameGameDuplicate && count <= catalog.MaxTags;
                 string maximum = catalog.MaxTags.ToString(CultureInfo.CurrentCulture);
                 tagLimit.Text = L("最多 " + maximum + " 个标签 · 已选 ", "Up to " + maximum + " tags · Selected ") + count.ToString(CultureInfo.CurrentCulture);
             };
+            gameNameBox.TextChanged += delegate { updateSubmitState(); };
             Action refreshScopePreview = delegate
             {
                 bool useNr = scopeAll.IsChecked == true || scopeNr.IsChecked == true;
                 bool useCf = scopeAll.IsChecked == true || scopeCf.IsChecked == true;
                 currentCode = "";
+                currentFingerprint = "";
+                currentDuplicate = null;
                 currentEntryCount = 0;
                 encodingValid = false;
                 paramsHost.Children.Clear();
@@ -1303,6 +1426,7 @@ namespace OptScalerNR.Launcher
                     if (useNr && useCf && (!decoded.HasDlssnr || !decoded.HasCameraFilters || decoded.Entries.Count == 0))
                     {
                         currentCode = "";
+                        currentFingerprint = "";
                         currentEntryCount = 0;
                         encodingValid = false;
                         envInfoText.Text = string.Join("  ·  ", CommunityVersionLabels(baseVersions, null)) + "\n" + CommunityHardwareSummary(hardware, true);
@@ -1313,6 +1437,7 @@ namespace OptScalerNR.Launcher
                     else
                     {
                         encodingValid = !(useCf && !useNr && currentEntryCount == 0);
+                        currentFingerprint = encodingValid ? MochizukiShareCode.ContentFingerprint(decoded) : "";
                         envInfoText.Text = string.Join("  ·  ", CommunityVersionLabels(currentVersions, null)) + "\n" + CommunityHardwareSummary(hardware, true);
                         previewSummary.Text = MochizukiShareCode.Summary(decoded, chinese) + "  ·  " + CommunityParamCountLabel(decoded, true);
                         defaultWarn.Visibility = currentEntryCount == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -1321,6 +1446,7 @@ namespace OptScalerNR.Launcher
                     }
                 } catch (MochizukiShareCode.CodeException ex) {
                     currentCode = "";
+                    currentFingerprint = "";
                     currentEntryCount = 0;
                     encodingValid = false;
                     envInfoText.Text = string.Join("  ·  ", CommunityVersionLabels(baseVersions, null)) + "\n" + CommunityHardwareSummary(hardware, true);
@@ -1337,10 +1463,62 @@ namespace OptScalerNR.Launcher
             scopeCf.Checked += delegate { refreshScopePreview(); };
             foreach (var combo in choices) combo.SelectionChanged += delegate { updateSubmitState(); };
             foreach (var check in checks) check.Click += delegate { updateSubmitState(); };
-            submit.Click += delegate { if (submit.IsEnabled) dialog.DialogResult = true; };
+            string finalGameName = "";
+            bool finalWhitelisted = false;
+            submit.Click += delegate
+            {
+                if (!submit.IsEnabled) return;
+                var typed = CommunityPresetClient.DisplayText(gameNameBox.Text, 120);
+                var match = gameCatalog.Match(typed, gameTag);
+                if (match.Kind == CommunityGameMatchKind.Exact)
+                {
+                    finalGameName = match.Entry.DisplayName;
+                    finalWhitelisted = isGenericExe || exeEntry != null;
+                    dialog.DialogResult = true;
+                    return;
+                }
+                if (match.Kind == CommunityGameMatchKind.Fuzzy)
+                {
+                    var decision = ConfirmCommunityGameSuggestion(dialog, typed, match.Entry, chinese);
+                    if (decision == null) return;
+                    if (decision == true)
+                    {
+                        var confirmedDup = CommunityPresetClient.FindDuplicatePreset(
+                            existingPresets, existingFingerprints, currentFingerprint,
+                            gameTag, match.Entry.DisplayName, selectedGame, detectedCategory, resolvedGameName, gameCatalog);
+                        if (confirmedDup != null && confirmedDup.IsSameGame)
+                        {
+                            var dup = confirmedDup.Preset;
+                            DialogTheme.Show(
+                                dialog,
+                                L(
+                                    "当前参数与社区作品「" + dup.DisplayName(true) + " #" + dup.Id + "」完全一致，无需重复投稿。",
+                                    "These settings are identical to community style \"" + dup.DisplayName(false) + " #" + dup.Id + "\" and cannot be submitted again."),
+                                L("重复参数", "Duplicate Preset"),
+                                MessageBoxButton.OK,
+                                MessageBoxImage.Warning);
+                            return;
+                        }
+                        finalGameName = match.Entry.DisplayName;
+                        finalWhitelisted = isGenericExe || exeEntry != null;
+                    }
+                    else
+                    {
+                        finalGameName = typed;
+                        finalWhitelisted = !isGenericExe && exeEntry != null;
+                    }
+                    dialog.DialogResult = true;
+                    return;
+                }
+                finalGameName = typed;
+                finalWhitelisted = !isGenericExe && exeEntry != null;
+                dialog.DialogResult = true;
+            };
             refreshScopePreview();
             if (dialog.ShowDialog() != true) return null;
             return new CommunityPublishSelection {
+                GameName = finalGameName,
+                Whitelisted = finalWhitelisted,
                 Tags = selectedTags(),
                 Kind = currentKind,
                 Code = currentCode,

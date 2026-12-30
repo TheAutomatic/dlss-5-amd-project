@@ -490,10 +490,18 @@ def _select_dlssnr_linux_asset(assets: list, arch: str = "x86_64") -> Optional[d
 
 
 def _select_camera_filters_asset(assets: list) -> Optional[dict]:
+    return _select_camera_filters_asset_by_ext(assets, ".zip")
+
+
+def _select_camera_filters_7z_asset(assets: list) -> Optional[dict]:
+    return _select_camera_filters_asset_by_ext(assets, ".7z")
+
+
+def _select_camera_filters_asset_by_ext(assets: list, ext: str) -> Optional[dict]:
     preferred = None
     named = None
-    sole_zip = None
-    zip_count = 0
+    sole_match = None
+    match_count = 0
     for item in assets or ():
         if not isinstance(item, dict):
             continue
@@ -502,19 +510,19 @@ def _select_camera_filters_asset(assets: list) -> Optional[dict]:
         if not name or not url:
             continue
         n = name.lower()
-        if not n.endswith(".zip"):
+        if not n.endswith(ext):
             continue
         if "linux" in n or "source" in n:
             continue
-        zip_count += 1
-        sole_zip = item
+        match_count += 1
+        sole_match = item
         if "camerafilters" in n:
             if named is None:
                 named = item
             if "win64" in n or "x64" in n or "optiscaler" in n:
                 if preferred is None:
                     preferred = item
-    return preferred or named or (sole_zip if zip_count == 1 else None)
+    return preferred or named or (sole_match if match_count == 1 else None)
 
 
 def _has_allowed_launcher_repo_prefix(url: str, host_prefix: str, suffix: str) -> bool:
@@ -1748,6 +1756,103 @@ def safe_extract_zip(
     return written
 
 
+def _find_7z_cli() -> Optional[str]:
+    for name in ("7z", "7zz", "7za"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def safe_extract_7z(
+    data: bytes,
+    dest_dir: Path,
+    *,
+    strip_single_root: bool = True,
+    max_bytes: int = MAX_COMPONENT_EXTRACTED_BYTES,
+    max_entries: int = MAX_COMPONENT_ENTRIES,
+) -> list[str]:
+    """Safely extract a ``.7z`` byte payload into ``dest_dir`` via 7z CLI with symlink and size guards."""
+    sevenz = _find_7z_cli()
+    if not sevenz:
+        raise ValueError("No 7z CLI available on this system.")
+    tmp_root = Path(tempfile.mkdtemp(prefix="redotter-7z-"))
+    try:
+        arc_path = tmp_root / "archive.7z"
+        ext_dir = tmp_root / "extract"
+        ext_dir.mkdir(parents=True, exist_ok=True)
+        arc_path.write_bytes(data)
+        res = subprocess.run(
+            [sevenz, "x", "-y", "-bd", f"-o{ext_dir}", "--", str(arc_path)],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if res.returncode != 0:
+            detail = (res.stderr or res.stdout or "").strip()
+            raise ValueError(f"7z extraction failed (exit {res.returncode}){': ' + detail if detail else '.'}")
+
+        entries = 0
+        total_bytes = 0
+        files: list[str] = []
+        for root_str, dirnames, filenames in os.walk(ext_dir, followlinks=False):
+            root_p = Path(root_str)
+            for d in dirnames:
+                dp = root_p / d
+                if dp.is_symlink():
+                    raise ValueError(f"Refusing symlink directory in 7z archive: {d}")
+                entries += 1
+                if entries > max_entries:
+                    raise ValueError("7z archive contains too many entries.")
+            for fn in filenames:
+                fp = root_p / fn
+                if fp.is_symlink():
+                    raise ValueError(f"Refusing symlink in 7z archive: {fn}")
+                entries += 1
+                if entries > max_entries:
+                    raise ValueError("7z archive contains too many entries.")
+                rel_raw = fp.relative_to(ext_dir).as_posix()
+                rel = _clean_archive_relpath(rel_raw)
+                if not rel:
+                    continue
+                total_bytes += fp.stat().st_size
+                if total_bytes > max_bytes:
+                    raise ValueError("7z archive expanded size exceeded safety limit.")
+                files.append(rel)
+
+        prefix = ""
+        if strip_single_root and files:
+            roots = {r.split("/", 1)[0] for r in files}
+            if len(roots) == 1:
+                only = next(iter(roots))
+                if all(r.startswith(only + "/") for r in files) and only.lower() not in (
+                    "optiscaler", "otterrr", "openrr-amd", "opensr-amd", "dlssnr-amd"
+                ):
+                    prefix = only + "/"
+
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest_root = dest_dir.resolve()
+        written: list[str] = []
+        for rel in files:
+            dst_rel = rel[len(prefix):] if prefix and rel.startswith(prefix) else rel
+            if not dst_rel:
+                continue
+            out_path = (dest_root / dst_rel).resolve()
+            try:
+                out_path.relative_to(dest_root)
+            except ValueError:
+                raise ValueError(f"Escaped destination path: {dst_rel}")
+            if out_path.exists():
+                raise ValueError(f"Duplicate entry in 7z archive: {dst_rel}")
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(ext_dir / rel), str(out_path))
+            os.chmod(out_path, 0o644)
+            written.append(dst_rel)
+        return written
+    finally:
+        shutil.rmtree(tmp_root, ignore_errors=True)
+
+
 # ---------------------------------------------------------------------------
 # UpdateManager
 # ---------------------------------------------------------------------------
@@ -1925,8 +2030,49 @@ class UpdateManager:
         ptr["asiPath"], ptr["assetsDir"] = found
         return ptr
 
+    @staticmethod
+    def _dir_has_regular_file(directory: Path) -> bool:
+        if not directory.is_dir() or directory.is_symlink():
+            return False
+        stack = [directory]
+        while stack:
+            cur = stack.pop()
+            try:
+                entries = list(os.scandir(cur))
+            except OSError:
+                continue
+            for item in entries:
+                if item.is_symlink():
+                    continue
+                if item.is_dir(follow_symlinks=False):
+                    stack.append(Path(item.path))
+                elif item.is_file(follow_symlinks=False) and item.name.lower() != "compat.json":
+                    return True
+        return False
+
+    @classmethod
+    def _find_camera_filters_stage_layout(cls, root: Path) -> Optional[tuple[Path, Optional[Path]]]:
+        asi = root / "OptiScaler" / "plugins" / "CameraFilters.asi"
+        if not asi.is_file():
+            asi = root / "plugins" / "CameraFilters.asi"
+        if not asi.is_file():
+            asi = root / "CameraFilters.asi"
+        if not _is_valid_pe_file(asi, bits=64):
+            return None
+        data_dir: Optional[Path] = None
+        for cand in (
+            asi.parent / "CameraFilters",
+            root / "OptiScaler" / "plugins" / "CameraFilters",
+            root / "plugins" / "CameraFilters",
+            root / "CameraFilters",
+        ):
+            if cls._dir_has_regular_file(cand):
+                data_dir = cand
+                break
+        return asi, data_dir
+
     def active_camera_filters_override(self) -> Optional[dict]:
-        """Return active hot-updated CameraFilters pointer ``{path, version, sha256, ...}`` if valid & newer than bundled."""
+        """Return active hot-updated CameraFilters pointer ``{path, version, sha256, asiPath, dataDir, layoutSchema, ...}`` if valid & newer than bundled."""
         if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_camera_filters):
             return None
         ptr = self._read_active_pointer(self._camera_filters_root)
@@ -1936,14 +2082,22 @@ class UpdateManager:
         if _superseded_by_bundled(ptr, bundled_ver):
             return None
         root = ptr["path"]
-        asi = root / "OptiScaler" / "plugins" / "CameraFilters.asi"
-        if not asi.is_file():
-            asi = root / "plugins" / "CameraFilters.asi"
-        if not asi.is_file():
-            asi = root / "CameraFilters.asi"
-        if not _is_valid_pe_file(asi, bits=64):
+        found = self._find_camera_filters_stage_layout(root)
+        if not found:
+            return None
+        asi, data_dir = found
+        try:
+            compat_schema = self._verify_archive_compat(root, "cameraFilters")
+        except ValueError:
+            return None
+        stored_schema = ptr.get("layoutSchema")
+        if isinstance(stored_schema, int) and stored_schema > compat_schema:
+            compat_schema = stored_schema
+        if compat_schema >= 2 and data_dir is None:
             return None
         ptr["asiPath"] = asi
+        ptr["dataDir"] = data_dir
+        ptr["layoutSchema"] = compat_schema
         return ptr
 
     def active_rtx_mc_override(self) -> Optional[dict]:
@@ -2148,7 +2302,7 @@ class UpdateManager:
             except (TypeError, ValueError):
                 ls = 0
             if ver and _is_allowed_manifest_target_url("cameraFilters", url, manifest_source_url) and _SHA256_RE.match(sha):
-                out["cameraFilters"] = {
+                entry = {
                     "version": ver,
                     "layoutSchema": ls,
                     "updated": str(cf.get("updated") or ""),
@@ -2156,6 +2310,12 @@ class UpdateManager:
                     "sha256": sha,
                     "minLauncherVersion": str(cf.get("minLauncherVersion") or ""),
                 }
+                url7z = str(cf.get("url7z") or "")
+                sha7z = str(cf.get("sha256_7z") or "").lower()
+                if url7z and sha7z and _is_allowed_manifest_target_url("cameraFilters", url7z, manifest_source_url) and _SHA256_RE.match(sha7z):
+                    entry["url7z"] = url7z
+                    entry["sha256_7z"] = sha7z
+                out["cameraFilters"] = entry
 
         # RTX Remix Minecraft AMD Patch component
         rtx = doc.get("rtxRemixMc")
@@ -2600,7 +2760,7 @@ class UpdateManager:
                         else:
                             sel = _select_camera_filters_asset(cands)
                             if sel and _is_allowed_manifest_target_url("cameraFilters", sel["url"], repo_url):
-                                return {
+                                entry = {
                                     "version": ver,
                                     "layoutSchema": 1,
                                     "updated": updated,
@@ -2608,7 +2768,12 @@ class UpdateManager:
                                     "sha256": sel.get("sha256") or "",
                                     "minLauncherVersion": "",
                                     "source": configured_source,
-                                }, ""
+                                }
+                                sel7z = _select_camera_filters_7z_asset(cands)
+                                if sel7z and _is_allowed_manifest_target_url("cameraFilters", sel7z["url"], repo_url):
+                                    entry["url7z"] = sel7z["url"]
+                                    entry["sha256_7z"] = sel7z.get("sha256") or ""
+                                return entry, ""
                 return None, "No compatible archive found in GitHub releases."
 
             gl_url = f"https://gitlab.com/api/v4/projects/{urllib.parse.quote(repo_path, safe='')}/releases?per_page=8"
@@ -2645,7 +2810,7 @@ class UpdateManager:
                 else:
                     sel = _select_camera_filters_asset(cands)
                     if sel and _is_allowed_manifest_target_url("cameraFilters", sel["url"], repo_url):
-                        return {
+                        entry = {
                             "version": ver,
                             "layoutSchema": 1,
                             "updated": updated,
@@ -2653,7 +2818,12 @@ class UpdateManager:
                             "sha256": "",
                             "minLauncherVersion": "",
                             "source": configured_source,
-                        }, ""
+                        }
+                        sel7z = _select_camera_filters_7z_asset(cands)
+                        if sel7z and _is_allowed_manifest_target_url("cameraFilters", sel7z["url"], repo_url):
+                            entry["url7z"] = sel7z["url"]
+                            entry["sha256_7z"] = ""
+                        return entry, ""
             return None, "No compatible archive found in GitLab releases."
         except Exception as e:
             return None, str(e)
@@ -3191,6 +3361,32 @@ class UpdateManager:
                 not _SHA256_RE.match(expected_sha) if has_sha else not is_direct
             ):
                 raise ValueError("Invalid CameraFilters manifest entry.")
+            expected_schema = 0 if is_direct else int(spec.get("layoutSchema") or 0)
+            url7z = str(spec.get("url7z") or "")
+            expected_sha7z = str(spec.get("sha256_7z") or "").lower()
+            has_sha7z = bool(expected_sha7z)
+            allow_7z = (
+                bool(_find_7z_cli())
+                and bool(url7z)
+                and _is_allowed_manifest_target_url("cameraFilters", url7z, url_ref)
+                and (_SHA256_RE.match(expected_sha7z) if has_sha7z else is_direct)
+            )
+            if allow_7z:
+                try:
+                    data7z = download(
+                        url7z, MAX_COMPONENT_ARCHIVE_BYTES, None, "" if is_direct else clean_mirror, clean_proxy,
+                        allow_custom_origin=is_direct or is_custom_manifest, same_host_only=not has_sha7z,
+                    )
+                    actual_sha7z = hashlib.sha256(data7z).hexdigest().lower()
+                    if has_sha7z and actual_sha7z != expected_sha7z:
+                        raise ValueError("CameraFilters .7z archive SHA-256 mismatch.")
+                    return self._stage_camera_filters_archive(
+                        data7z, remote_ver, actual_sha7z, str(spec.get("updated") or ""),
+                        source=spec_source, transfer=transfer, expected_layout_schema=expected_schema, is_7z=True,
+                    )
+                except (ValueError, OSError, urllib.error.URLError, http.client.HTTPException, TimeoutError, subprocess.SubprocessError):
+                    if transfer is not None and not getattr(transfer, "_accepting_cancel", True):
+                        raise
             data = download(
                 url, MAX_COMPONENT_ARCHIVE_BYTES, None, "" if is_direct else clean_mirror, clean_proxy,
                 allow_custom_origin=is_direct or is_custom_manifest, same_host_only=not has_sha,
@@ -3198,7 +3394,10 @@ class UpdateManager:
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if has_sha and actual_sha != expected_sha:
                 raise ValueError("CameraFilters archive SHA-256 mismatch.")
-            return self._stage_camera_filters_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source, transfer=transfer)
+            return self._stage_camera_filters_archive(
+                data, remote_ver, actual_sha, str(spec.get("updated") or ""),
+                source=spec_source, transfer=transfer, expected_layout_schema=expected_schema, is_7z=False,
+            )
 
         if item_key == "rtxRemixMc":
             if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_rtx_remix_mc):
@@ -3273,7 +3472,7 @@ class UpdateManager:
         "dlssnr": (1, 2, 3),
         "openrr": (1, 2),
         "opensr": (1, 2),
-        "cameraFilters": (1,),
+        "cameraFilters": (1, 2),
         "rtxRemixMc": (1,),
     }
 
@@ -3290,18 +3489,32 @@ class UpdateManager:
             return False
         return val in allowed
 
-    def _verify_archive_compat(self, stage: Path, component: str) -> int:
-        compat_path = stage / "compat.json"
-        if not compat_path.exists():
-            sub_map = {
-                "opensr": stage / "opensr-amd" / "compat.json",
-                "openrr": stage / "OtterRR" / "compat.json",
-            }
-            fallback = sub_map.get(component)
-            if fallback is not None and fallback.exists():
-                compat_path = fallback
+    def _verify_archive_compat(self, stage: Path, component: str, *, expected_layout_schema: int = 0) -> int:
+        compat_path: Optional[Path] = None
+        if component == "cameraFilters":
+            cf_candidates = (
+                stage / "compat.json",
+                stage / "OptiScaler" / "plugins" / "compat.json",
+                stage / "plugins" / "compat.json",
+                stage / "CameraFilters" / "compat.json",
+                stage / "OptiScaler" / "plugins" / "CameraFilters" / "compat.json",
+                stage / "plugins" / "CameraFilters" / "compat.json",
+            )
+            compat_path = next((p for p in cf_candidates if p.exists() or p.is_symlink()), None)
+        else:
+            root_compat = stage / "compat.json"
+            if root_compat.exists() or root_compat.is_symlink():
+                compat_path = root_compat
             else:
-                return 1
+                sub_map = {
+                    "opensr": stage / "opensr-amd" / "compat.json",
+                    "openrr": stage / "OtterRR" / "compat.json",
+                }
+                fallback = sub_map.get(component)
+                if fallback is not None and (fallback.exists() or fallback.is_symlink()):
+                    compat_path = fallback
+        if compat_path is None:
+            return max(1, int(expected_layout_schema)) if expected_layout_schema > 0 else 1
         if compat_path.is_symlink() or not compat_path.is_file() or compat_path.stat().st_size > 16384:
             raise ValueError(f"{component} archive contains invalid compat.json.")
         try:
@@ -3319,9 +3532,13 @@ class UpdateManager:
         if min_ver and not self._min_version_ok(min_ver):
             raise ValueError(f"{component} archive requires launcher >= {min_ver}.")
         raw_schema = doc.get("layoutSchema")
-        if raw_schema is None or raw_schema == "":
-            return 1
-        return int(raw_schema)
+        has_explicit = raw_schema is not None and raw_schema != ""
+        compat_schema = int(raw_schema) if has_explicit else 1
+        if has_explicit and expected_layout_schema > 0 and compat_schema != expected_layout_schema:
+            raise ValueError(
+                f"{component} archive layoutSchema {compat_schema} does not match manifest layoutSchema {expected_layout_schema}."
+            )
+        return max(compat_schema, int(expected_layout_schema)) if expected_layout_schema > 0 else compat_schema
 
     def _stage_rtx_mc_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, transfer=None) -> bool:
         sha12 = sha256_hex[:12]
@@ -3437,21 +3654,26 @@ class UpdateManager:
             shutil.rmtree(stage, ignore_errors=True)
             raise
 
-    def _stage_camera_filters_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "", transfer=None) -> bool:
+    def _stage_camera_filters_archive(
+        self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str,
+        source: str = "", transfer=None, expected_layout_schema: int = 0, is_7z: bool = False,
+    ) -> bool:
         sha12 = sha256_hex[:12]
         self._camera_filters_root.mkdir(parents=True, exist_ok=True)
         stage = self._camera_filters_root / f".stage-{sha12}-{secrets.token_hex(4)}"
         final_dir = self._camera_filters_root / sha12
         try:
-            safe_extract_zip(zip_bytes, stage, strip_single_root=True)
-            self._verify_archive_compat(stage, "cameraFilters")
-            asi = stage / "OptiScaler" / "plugins" / "CameraFilters.asi"
-            if not asi.is_file():
-                asi = stage / "plugins" / "CameraFilters.asi"
-            if not asi.is_file():
-                asi = stage / "CameraFilters.asi"
-            if not _is_valid_pe_file(asi, bits=64):
+            if is_7z:
+                safe_extract_7z(zip_bytes, stage, strip_single_root=True)
+            else:
+                safe_extract_zip(zip_bytes, stage, strip_single_root=True)
+            effective_schema = self._verify_archive_compat(stage, "cameraFilters", expected_layout_schema=expected_layout_schema)
+            found = self._find_camera_filters_stage_layout(stage)
+            if not found:
                 raise ValueError("CameraFilters archive missing valid 64-bit CameraFilters.asi.")
+            _asi, data_dir = found
+            if effective_schema >= 2 and data_dir is None:
+                raise ValueError("CameraFilters layoutSchema 2 archive missing CameraFilters/ data directory.")
             with self._lock:
                 _begin_update_commit(transfer)
                 if final_dir.exists():
@@ -3463,6 +3685,7 @@ class UpdateManager:
                     "sha256": sha256_hex,
                     "updated": updated,
                     "installedAt": int(time.time()),
+                    "layoutSchema": effective_schema,
                     "source": source or "",
                     "bundledAtInstall": self.pkg.camera_filters_version if source else "",
                 }
@@ -3672,11 +3895,22 @@ class UpdateManager:
             for req in ("launcher/__main__.py", "launcher/updates.py", "launcher/web/app.js", "VERSION"):
                 if req not in written:
                     raise ValueError(f"Launcher update archive missing required file: {req}")
+            # Pre-swap smoke check: syntax-compile every module, import launcher.app, and when
+            # main() is present verify `--version` exits 0 with a recognizable banner (CheckRuns
+            # pattern adapted from OpenNR-Installer, MIT).
             subprocess.run(
                 [sys.executable, "-IB", "-c",
-                 "import sys; from pathlib import Path; "
+                 "import contextlib, io, sys; from pathlib import Path; "
                  "[compile(p.read_bytes(), str(p), 'exec') for p in Path('launcher').glob('*.py')]; "
-                 "sys.path.insert(0, '.'); import launcher.app"],
+                 "sys.path.insert(0, '.'); import launcher.app as _app\n"
+                 "if hasattr(_app, 'main'):\n"
+                 "    _buf = io.StringIO()\n"
+                 "    with contextlib.redirect_stdout(_buf):\n"
+                 "        _rc = _app.main(['--version', '--package', sys.argv[1]])\n"
+                 "    _out = _buf.getvalue().strip()\n"
+                 "    if _rc != 0 or not any(k in _out for k in ('RedOtter', 'OptiScaler')):\n"
+                 "        sys.exit(2)\n",
+                 str(root)],
                 cwd=stage, check=True, timeout=30, capture_output=True,
             )
 

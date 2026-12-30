@@ -76,12 +76,15 @@ static class LauncherSmoke
 
     static void PreviewFilterPresets(Window dialog, string theme, string lang)
     {
-        var general = FindDialogChild<Button>(dialog, b => object.Equals(b.Tag, "universal"));
-        Check(general != null, "universal category is present");
-        if (general == null) return;
-        Check(general.Content is StackPanel && PanelLabelText(general.Content).Contains(lang == "zh" ? "通用 (3)" : "General (3)"),
-            "universal category pill displays sparkle star and count: " + theme + "-" + lang);
-        general.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(SelectPresetCategory(dialog, "universal"), "universal category is present and selectable");
+        var selector = FindDialogChild<ComboBox>(dialog, c => c.Items.Cast<object>().OfType<ComboBoxItem>()
+            .Any(item => object.Equals(item.Tag, "universal")));
+        var generalItem = selector != null ? selector.SelectedItem as ComboBoxItem : null;
+        Check(generalItem != null && generalItem.Content is string &&
+            ((string)generalItem.Content).Contains("✦ ") &&
+            ((string)generalItem.Content).Contains(lang == "zh" ? "通用 (3)" : "General (3)"),
+            "universal category dropdown item displays sparkle star and count: " + theme + "-" + lang);
+        if (generalItem == null) return;
         var firstCard = FindDialogChild<Border>(dialog, b => object.Equals(b.Tag, "al-feibi-filter-native-dual-realistic"));
         var cardParent = firstCard != null ? VisualTreeHelper.GetParent(firstCard) as StackPanel : null;
         Check(cardParent != null && cardParent.Children.Count > 0 && ReferenceEquals(cardParent.Children[0], firstCard),
@@ -131,8 +134,7 @@ static class LauncherSmoke
         Pump(150);
         ShotWindow(dialog, "win-preset-universal-performance-" + theme + "-" + lang);
 
-        // Quick pills are deliberately limited to six games. The full category
-        // selector must still expose every category, regardless of locale/order.
+        // The full category selector must expose every category, regardless of locale/order.
         Check(SelectPresetCategory(dialog, "wuwa"), "Wuthering Waves category is present and selectable");
         Check(PickPresetCard(dialog, "al-feibi-wuwa-hyperreal"), "built-in Wuthering Waves daily preset is present");
         Pump(150);
@@ -757,9 +759,11 @@ static class LauncherSmoke
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "openrr", 3 }), "unsupported layoutSchema 3 rejected for openrr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "opensr", 1 }), "layoutSchema 1 supported for opensr");
         Check((bool)schemaMethod.Invoke(null, new object[] { "opensr", 2 }), "layoutSchema 2 supported for opensr");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 1 }), "layoutSchema 1 supported for cameraFilters");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 2 }), "layoutSchema 2 supported for cameraFilters");
         Check((bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 1 }), "layoutSchema 1 supported for rtxRemixMc");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "opensr", 3 }), "unsupported layoutSchema 3 rejected for opensr");
-        Check(!(bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 2 }), "unsupported layoutSchema 2 rejected for cameraFilters");
+        Check(!(bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 3 }), "unsupported layoutSchema 3 rejected for cameraFilters");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 2 }), "unsupported layoutSchema 2 rejected for rtxRemixMc");
 
         var iniProfilesType = asm.GetType("OptScalerNR.Launcher.IniProfiles", true);
@@ -1640,6 +1644,73 @@ static class LauncherSmoke
                 Check(osrV3Rejected, "StageOpenSrZip rejects unsupported layoutSchema 3");
                 if (osrMgr is IDisposable) ((IDisposable)osrMgr).Dispose();
 
+                // Verify CameraFilters layoutSchema 2 staging (compat.json + CameraFilters/ companion dir normalized next to ASI)
+                var cfV2Compat = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"cameraFilters\",\"layoutSchema\":2,\"minLauncherVersion\":\"2.4.1\"}");
+                var cfV3Compat = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"cameraFilters\",\"layoutSchema\":3}");
+                var cfMgr = Activator.CreateInstance(updType, new object[] { Path.Combine(migRoot, "cf-v2"), "2.4.1" });
+                var cfV2Zip = BuildSmokeZip(
+                    new[] { "CameraFilters.asi", "compat.json", "CameraFilters/GameHDR.cfpak", "CameraFilters/Native82/catalog.ini" },
+                    new[] { pe64, cfV2Compat, dummySpv, dummySpv });
+                Check((bool)stageCfMethod.Invoke(cfMgr, new object[] { cfV2Zip, "9.9.0", (string)shaMethod.Invoke(null, new object[] { cfV2Zip }), "2026-12-28" }),
+                    "StageCameraFiltersZip accepts layoutSchema 2 archive with compat.json and CameraFilters/ data");
+                var cfV2Ptr = resolveCfMethod.Invoke(cfMgr, null);
+                var cfV2Bin = (string)updType.GetMethod("ResolveActiveBinaryPath", BindingFlags.Instance | BindingFlags.Public).Invoke(cfMgr, new object[] { "cameraFilters" });
+                Check(cfV2Ptr != null && !string.IsNullOrEmpty(cfV2Bin) && File.Exists(Path.Combine(Path.GetDirectoryName(cfV2Bin), "CameraFilters", "GameHDR.cfpak")),
+                    "StageCameraFiltersZip normalizes CameraFilters/ data beside OptiScaler/plugins/CameraFilters.asi");
+
+                var cfNoDataZip = BuildSmokeZip(
+                    new[] { "CameraFilters.asi", "compat.json" },
+                    new[] { pe64, cfV2Compat });
+                bool cfNoDataRejected = false;
+                try { stageCfMethod.Invoke(cfMgr, new object[] { cfNoDataZip, "9.9.1", (string)shaMethod.Invoke(null, new object[] { cfNoDataZip }), "2026-12-28" }); }
+                catch (TargetInvocationException tex) { cfNoDataRejected = tex.InnerException is InvalidDataException; }
+                Check(cfNoDataRejected, "StageCameraFiltersZip rejects layoutSchema 2 archive missing CameraFilters/ data");
+
+                var cfV3Zip = BuildSmokeZip(
+                    new[] { "CameraFilters.asi", "compat.json", "CameraFilters/GameHDR.cfpak" },
+                    new[] { pe64, cfV3Compat, dummySpv });
+                bool cfV3Rejected = false;
+                try { stageCfMethod.Invoke(cfMgr, new object[] { cfV3Zip, "9.9.2", (string)shaMethod.Invoke(null, new object[] { cfV3Zip }), "2026-12-28" }); }
+                catch (TargetInvocationException tex) { cfV3Rejected = tex.InnerException is InvalidDataException; }
+                Check(cfV3Rejected, "StageCameraFiltersZip rejects unsupported layoutSchema 3");
+
+                // Nested OptiScaler/plugins/CameraFilters/compat.json with NO companion data must be rejected (compat.json is not companion data)
+                var cfNestedNoDataZip = BuildSmokeZip(
+                    new[] { "OptiScaler/plugins/CameraFilters.asi", "OptiScaler/plugins/CameraFilters/compat.json" },
+                    new[] { pe64, cfV2Compat });
+                bool cfNestedNoDataRejected = false;
+                try { stageCfMethod.Invoke(cfMgr, new object[] { cfNestedNoDataZip, "9.9.3", (string)shaMethod.Invoke(null, new object[] { cfNestedNoDataZip }), "2026-12-28" }); }
+                catch (TargetInvocationException tex) { cfNestedNoDataRejected = tex.InnerException is InvalidDataException; }
+                Check(cfNestedNoDataRejected, "StageCameraFiltersZip rejects nested OptiScaler/plugins/CameraFilters/compat.json without companion data");
+
+                // Nested plugins/CameraFilters/compat.json with companion data succeeds
+                var cfPluginsCompatZip = BuildSmokeZip(
+                    new[] { "plugins/CameraFilters.asi", "plugins/CameraFilters/compat.json", "plugins/CameraFilters/GameHDR.cfpak" },
+                    new[] { pe64, cfV2Compat, dummySpv });
+                Check((bool)stageCfMethod.Invoke(cfMgr, new object[] { cfPluginsCompatZip, "9.9.4", (string)shaMethod.Invoke(null, new object[] { cfPluginsCompatZip }), "2026-12-28" }),
+                    "StageCameraFiltersZip accepts plugins/CameraFilters/compat.json with companion data");
+
+                // Manifest expectedLayoutSchema=2 enforcement: rejects schema-1 mismatch and missing companion data
+                var stageCfInternal = updType.GetMethod("StageCameraFiltersZip", BindingFlags.Instance | BindingFlags.NonPublic, null,
+                    new[] { typeof(byte[]), typeof(string), typeof(string), typeof(string), typeof(string), typeof(Action), typeof(int) }, null);
+                var cfV1Compat = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"cameraFilters\",\"layoutSchema\":1}");
+                var cfSchemaMismatchZip = BuildSmokeZip(
+                    new[] { "CameraFilters.asi", "compat.json", "CameraFilters/GameHDR.cfpak" },
+                    new[] { pe64, cfV1Compat, dummySpv });
+                bool cfMismatchRejected = false;
+                try { stageCfInternal.Invoke(cfMgr, new object[] { cfSchemaMismatchZip, "9.9.5", (string)shaMethod.Invoke(null, new object[] { cfSchemaMismatchZip }), "2026-12-28", "", null, 2 }); }
+                catch (TargetInvocationException tex) { cfMismatchRejected = tex.InnerException is InvalidDataException; }
+                Check(cfMismatchRejected, "StageCameraFiltersZip rejects archive layoutSchema 1 when manifest expects layoutSchema 2");
+
+                var cfManifestV2NoDataZip = BuildSmokeZip(
+                    new[] { "CameraFilters.asi" },
+                    new[] { pe64 });
+                bool cfManifestV2NoDataRejected = false;
+                try { stageCfInternal.Invoke(cfMgr, new object[] { cfManifestV2NoDataZip, "9.9.6", (string)shaMethod.Invoke(null, new object[] { cfManifestV2NoDataZip }), "2026-12-28", "", null, 2 }); }
+                catch (TargetInvocationException tex) { cfManifestV2NoDataRejected = tex.InnerException is InvalidDataException; }
+                Check(cfManifestV2NoDataRejected, "StageCameraFiltersZip rejects archive without CameraFilters/ data when manifest expects layoutSchema 2");
+                if (cfMgr is IDisposable) ((IDisposable)cfMgr).Dispose();
+
                 var orrZip = BuildSmokeZip(new[] { "OptiScaler/plugins/openrr-amd.asi", "openrr-amd/shaders/s.spv" }, new[] { pe64, dummySpv });
                 var orrSha = (string)shaMethod.Invoke(null, new object[] { orrZip });
                 Check((bool)stageDlssnrMethod.Invoke(legMgr, new object[] { zip64, null, "0.9.0m99", sha64, "2026-12-04", pkgEmpty }),
@@ -2256,8 +2327,8 @@ static class LauncherSmoke
 
     static void CheckCommunityLinks()
     {
-        var names = new[] { "GithubButton", "MochizukiAuthorButton", "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "BilibiliButton", "OverclockersButton" };
-        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OtterRR", "https://github.com/TheAutomatic/OpenSR-ACO", "https://github.com/D-PhoebeFOX/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://space.bilibili.com/291088", "https://github.com/Overclockers" };
+        var names = new[] { "GithubButton", "BilibiliButton", "MochizukiAuthorButton", "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "RedRtButton", "OverclockersButton" };
+        var urls = new[] { "https://github.com/TheAutomatic/dlss-5-amd-project", "https://space.bilibili.com/291088", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "https://github.com/TheAutomatic/OtterRR", "https://github.com/TheAutomatic/OpenSR-ACO", "https://github.com/D-PhoebeFOX/CameraFilters", "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch", "https://github.com/TheAutomatic/RedRT", "https://github.com/Overclockers" };
         var panel = (Panel)VisualTreeHelper.GetParent((Button)Find(names[0]));
         Check(panel.Children.Count == names.Length && _window.FindName("OpenRrAuthorButton") == null, "community links replace the old OpenRR button");
         for (int i = 0; i < names.Length; i++) {
@@ -2273,6 +2344,7 @@ static class LauncherSmoke
             Check((string)((Button)Find("OpenSrButton")).Content == "OpenSR", "OpenSR community label: " + language);
             Check((string)((Button)Find("CameraFiltersButton")).Content == "CameraFilters", "CameraFilters community label: " + language);
             Check((string)((Button)Find("RtxRemixMcPatchButton")).Content == (language == "zh" ? "RTX Remix MC 补丁" : "RTX Remix MC patch"), "RTX Remix community label: " + language);
+            Check((string)((Button)Find("RedRtButton")).Content == "RedRT", "RedRT community label: " + language);
         }
         Invoke("SetTheme", "light");
         ((Button)Find("SettingsTab")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(150);
@@ -2573,6 +2645,478 @@ static class LauncherSmoke
             reqFail(new InvalidDataException("data")) &&
             !reqFail(new InvalidOperationException("op")),
             "community preset request failure classification includes socket errors");
+
+        // Generic EXE inference, publish game-name resolution, and current-game matching
+        var gamePaths = asm.GetType("OptScalerNR.Launcher.GamePaths", true);
+        var inferName = gamePaths.GetMethod("InferGameNameFromExe", BindingFlags.Static | BindingFlags.Public);
+        Check((string)inferName.Invoke(null, new object[] { @"D:\鸣潮\Wuthering Waves Game\Client\Binaries\Win64\Client-Win64-Shipping.exe", null }) == "Wuthering Waves Game",
+            "InferGameNameFromExe walks up WuWa UE directories");
+        Check((string)inferName.Invoke(null, new object[] { @"D:\Where Winds Meet\Engine\Binaries\Win64r\yysls.exe", null }) == "Where Winds Meet",
+            "InferGameNameFromExe walks up WWM Engine/Binaries/Win64r");
+        Check((string)inferName.Invoke(null, new object[] { @"D:\SilverPalace\Binaries\Win64\SilverPalaceClient-Win64-Shipping.exe", null }) == "SilverPalace",
+            "InferGameNameFromExe walks up Silver Palace Binaries/Win64");
+        Check((string)inferName.Invoke(null, new object[] { @"D:\Cyberpunk 2077\bin\x64\Cyberpunk2077.exe", null }) == "Cyberpunk 2077",
+            "InferGameNameFromExe walks up Cyberpunk bin/x64");
+        Check((string)inferName.Invoke(null, new object[] { @"D:\Games\Client-Win64-Shipping.exe", null }) == "Client-Win64-Shipping",
+            "InferGameNameFromExe stops before container folder Games");
+
+        var isGenericTag = client.GetMethod("IsGenericExeTag", staticMethods);
+        Check((bool)isGenericTag.Invoke(null, new object[] { "Client-Win64-Shipping" }) &&
+            (bool)isGenericTag.Invoke(null, new object[] { "Client-Win64-Shipping.exe" }) &&
+            !(bool)isGenericTag.Invoke(null, new object[] { "SilverPalaceClient-Win64-Shipping" }) &&
+            !(bool)isGenericTag.Invoke(null, new object[] { "Game | 4K" }) &&
+            !(bool)isGenericTag.Invoke(null, new object[] { "Game \"Test\"" }),
+            "IsGenericExeTag matches generic engine exe names only and handles invalid path chars");
+
+        var isUsableName = client.GetMethod("IsUsableCustomGameName", staticMethods);
+        Check((bool)isUsableName.Invoke(null, new object[] { "Game | 4K", "Client-Win64-Shipping" }) &&
+            (bool)isUsableName.Invoke(null, new object[] { "Game \"Test\"", "Client-Win64-Shipping" }),
+            "IsUsableCustomGameName accepts titles containing pipe or quotes without throwing");
+
+        var gameInfoType = asm.GetType("OptScalerNR.Launcher.GameInfo", true);
+        var resolveName = client.GetMethod("ResolvePublishGameName", staticMethods);
+        var matchesCurrent = client.GetMethod("MatchesCurrentGame", staticMethods);
+        Func<string, string, string, string, object> makeGame = (name, custom, exe, root) => {
+            var g = Activator.CreateInstance(gameInfoType);
+            SetMember(g, "Name", name);
+            SetMember(g, "CustomName", custom);
+            SetMember(g, "Exe", exe);
+            SetMember(g, "Root", root);
+            return g;
+        };
+        var wuwaLegacy = makeGame("Client-Win64-Shipping", "", @"D:\鸣潮\Wuthering Waves Game\Client\Binaries\Win64\Client-Win64-Shipping.exe", @"D:\鸣潮\Wuthering Waves Game\Client\Binaries\Win64");
+        Check((string)resolveName.Invoke(null, new object[] { wuwaLegacy, "Client-Win64-Shipping" }) == "Wuthering Waves",
+            "ResolvePublishGameName recovers WuWa from legacy Client-Win64-Shipping cache");
+        var wwmLegacy = makeGame("Win64r", "", @"D:\Where Winds Meet\Engine\Binaries\Win64r\yysls.exe", @"D:\Where Winds Meet\Engine\Binaries\Win64r");
+        Check((string)resolveName.Invoke(null, new object[] { wwmLegacy, "yysls" }) == "Where Winds Meet",
+            "ResolvePublishGameName recovers WWM from legacy Win64r cache");
+        var customRenamed = makeGame("Client-Win64-Shipping", "My Custom WuWa", @"D:\鸣潮\Wuthering Waves Game\Client\Binaries\Win64\Client-Win64-Shipping.exe", @"D:\鸣潮");
+        Check((string)resolveName.Invoke(null, new object[] { customRenamed, "Client-Win64-Shipping" }) == "My Custom WuWa",
+            "ResolvePublishGameName prefers non-generic CustomName");
+        var specialCharCustom = makeGame("Client-Win64-Shipping", "Game | 4K", @"D:\Games\Client-Win64-Shipping.exe", @"D:\Games");
+        Check((string)resolveName.Invoke(null, new object[] { specialCharCustom, "Client-Win64-Shipping" }) == "Game | 4K",
+            "ResolvePublishGameName handles CustomName with pipe character without throwing");
+        var otherGeneric = makeGame("Client-Win64-Shipping", "", @"D:\Games\Client-Win64-Shipping.exe", @"D:\Games");
+        Check((string)resolveName.Invoke(null, new object[] { otherGeneric, "Client-Win64-Shipping" }) == "Client-Win64-Shipping",
+            "ResolvePublishGameName does not false-identify unrelated Client-Win64-Shipping game");
+
+        var wuwaPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"9\",\"exe\":\"Client-Win64-Shipping\",\"game\":\"wuwa\",\"gameName\":\"Wuthering Waves\",\"gameNameZh\":\"鸣潮\",\"gameNameEn\":\"Wuthering Waves\",\"code\":\"placeholder\"}"
+        });
+        Check((bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves", null }),
+            "MatchesCurrentGame matches WuWa community preset for WuWa game");
+        Check(!(bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, otherGeneric, "Client-Win64-Shipping", "", "Client-Win64-Shipping", null }),
+            "MatchesCurrentGame does not star WuWa for unrelated Client-Win64-Shipping game");
+        var otherGenericWithTitle = makeGame("Some Other UE Game", "", @"D:\Some Other UE Game\Client\Binaries\Win64\Client-Win64-Shipping.exe", @"D:\Some Other UE Game");
+        Check(!(bool)matchesCurrent.Invoke(null, new object[] { wuwaPreset, otherGenericWithTitle, "Client-Win64-Shipping", "", "Some Other UE Game", null }),
+            "MatchesCurrentGame does not star WuWa for differently named generic UE game");
+        var nteGame = makeGame("异环", "", @"D:\NTE\Game.exe", @"D:\NTE");
+        var ntePreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"20\",\"exe\":\"Game\",\"game\":\"HT-Win64-Shipping\",\"gameName\":\"Neverness to Everness\",\"gameNameZh\":\"异环\",\"gameNameEn\":\"Neverness to Everness\",\"code\":\"placeholder\"}"
+        });
+        Check((bool)matchesCurrent.Invoke(null, new object[] { ntePreset, nteGame, "Game", "nte", "NTE", null }),
+            "MatchesCurrentGame matches NTE generic-EXE preset to HT-Win64-Shipping archive entry");
+        var rawGenericPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"21\",\"exe\":\"Client-Win64-Shipping\",\"game\":\"Client-Win64-Shipping\",\"gameName\":\"Client-Win64-Shipping\",\"code\":\"placeholder\"}"
+        });
+        var uncatGenericPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"22\",\"exe\":\"Client-Win64-Shipping\",\"game\":\"unclassified\",\"gameName\":\"Uncategorized\",\"gameNameZh\":\"未分类\",\"gameNameEn\":\"Uncategorized\",\"code\":\"placeholder\"}"
+        });
+        Check(!(bool)matchesCurrent.Invoke(null, new object[] { rawGenericPreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves", null }),
+            "MatchesCurrentGame does not star unclassified generic-EXE preset for WuWa");
+        Check(!(bool)matchesCurrent.Invoke(null, new object[] { uncatGenericPreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves", null }),
+            "MatchesCurrentGame does not star unclassified bucket preset for WuWa");
+
+        var catType = asm.GetType("OptScalerNR.Launcher.PresetBrowserCategory", true);
+        var chromeType = asm.GetType("OptScalerNR.Launcher.PresetBrowserChrome", true);
+        var cats = Array.CreateInstance(catType, 4);
+        var catAll = Activator.CreateInstance(catType); SetMember(catAll, "Key", "all"); SetMember(catAll, "Label", "全部");
+        var catUncat = Activator.CreateInstance(catType); SetMember(catUncat, "Key", "unclassified"); SetMember(catUncat, "Label", "AAA 未分类"); SetMember(catUncat, "IsBottom", true);
+        var catZ = Activator.CreateInstance(catType); SetMember(catZ, "Key", "zzz"); SetMember(catZ, "Label", "ZZZ"); SetMember(catZ, "Count", 2);
+        var catA = Activator.CreateInstance(catType); SetMember(catA, "Key", "aaa"); SetMember(catA, "Label", "AAA"); SetMember(catA, "Count", 1);
+        cats.SetValue(catUncat, 0); cats.SetValue(catA, 1); cats.SetValue(catZ, 2); cats.SetValue(catAll, 3);
+        var ordered = (Array)chromeType.GetMethod("OrderCategories", staticMethods).Invoke(null, new object[] { cats });
+        Check((string)Member(ordered.GetValue(0), "Key") == "all" &&
+            (string)Member(ordered.GetValue(1), "Key") == "zzz" &&
+            (string)Member(ordered.GetValue(2), "Key") == "aaa" &&
+            (string)Member(ordered.GetValue(3), "Key") == "unclassified",
+            "OrderCategories orders regular games by count descending and keeps unclassified bucket at the bottom");
+
+        // CommunityGameCatalog deserialization, exact/regex/nickname/typo matching, and locale prompt labels
+        var aliasDocType = asm.GetType("OptScalerNR.Launcher.CommunityAliasDocument", true);
+        var gameCatalogType = asm.GetType("OptScalerNR.Launcher.CommunityGameCatalog", true);
+        var aliasJson =
+            "{\"schema\":1,\"aliases\":{" +
+            "\"ZenlessZoneZero\":{\"canonicalExe\":\"ZenlessZoneZero\",\"displayName\":\"Zenless Zone Zero\",\"displayNameZh\":\"绝区零\",\"displayNameEn\":\"Zenless Zone Zero\",\"nicknames\":[\"ZZZ\",\"绝区0\"]}," +
+            "\"b1-Win64-Shipping\":{\"canonicalExe\":\"b1-Win64-Shipping\",\"displayName\":\"Black Myth: Wukong\",\"displayNameZh\":\"黑神话：悟空\",\"displayNameEn\":\"Black Myth: Wukong\",\"nicknames\":[\"BMW\",\"Wukong\",\"黑猴\"]}," +
+            "\"HT-Win64-Shipping\":{\"canonicalExe\":\"HT-Win64-Shipping\",\"displayName\":\"Neverness to Everness\",\"displayNameZh\":\"异环\",\"displayNameEn\":\"Neverness to Everness\",\"nicknames\":[\"NTE\"]}," +
+            "\"SilverPalaceClient-Win64-Shipping\":{\"canonicalExe\":\"SilverPalaceClient-Win64-Shipping\",\"displayName\":\"Silver Palace\",\"displayNameZh\":\"白银之城\",\"displayNameEn\":\"Silver Palace\",\"nicknames\":[\"白银城\"]}," +
+            "\"re2\":{\"canonicalExe\":\"re2\",\"displayName\":\"Resident Evil 2\",\"displayNameZh\":\"生化危机 2 重制版\",\"displayNameEn\":\"Resident Evil 2\",\"nicknames\":[\"RE2\",\"生化危机2\"]}," +
+            "\"re3\":{\"canonicalExe\":\"re3\",\"displayName\":\"Resident Evil 3\",\"displayNameZh\":\"生化危机 3 重制版\",\"displayNameEn\":\"Resident Evil 3\",\"nicknames\":[\"RE3\",\"生化危机3\"]}" +
+            "},\"nameAliases\":[" +
+            "{\"canonicalExe\":\"wuwa\",\"displayName\":\"Wuthering Waves\",\"displayNameZh\":\"鸣潮\",\"displayNameEn\":\"Wuthering Waves\",\"names\":[\"Wuthering Waves\",\"鸣潮\",\"WuWa\",\"鸣朝\"]}" +
+            "]}";
+        var aliasDoc = json.MakeGenericMethod(aliasDocType).Invoke(null, new object[] { aliasJson });
+        var gameCat = gameCatalogType.GetMethod("FromDocument", staticMethods).Invoke(null, new[] { aliasDoc });
+        var matchMethod = gameCatalogType.GetMethod("Match", BindingFlags.Instance | BindingFlags.NonPublic);
+        Func<string, string, Tuple<string, string, string, string>> runMatch = (input, exe) => {
+            var m = matchMethod.Invoke(gameCat, new object[] { input, exe });
+            var kind = Member(m, "Kind").ToString();
+            var entry = Member(m, "Entry");
+            if (entry == null) return Tuple.Create(kind, "", "", "");
+            var prompt = entry.GetType().GetMethod("PromptLabel", BindingFlags.Instance | BindingFlags.NonPublic);
+            return Tuple.Create(
+                kind,
+                (string)Member(entry, "DisplayName"),
+                (string)prompt.Invoke(entry, new object[] { true }),
+                (string)prompt.Invoke(entry, new object[] { false }));
+        };
+        var mWuwaExact = runMatch("鸣潮", "Client-Win64-Shipping");
+        Check(mWuwaExact.Item1 == "Exact" && mWuwaExact.Item2 == "Wuthering Waves", "CommunityGameCatalog exact matches 鸣潮");
+        var mWuwaEnExact = runMatch("Wuthering Waves", "Client-Win64-Shipping");
+        Check(mWuwaEnExact.Item1 == "Exact" && mWuwaEnExact.Item2 == "Wuthering Waves", "CommunityGameCatalog exact matches Wuthering Waves");
+        var mZzzExact = runMatch("绝区零", "ZenlessZoneZero");
+        Check(mZzzExact.Item1 == "Exact" && mZzzExact.Item2 == "Zenless Zone Zero", "CommunityGameCatalog exact matches 绝区零");
+        var mWuwaFuzzy = runMatch("鸣潮a", "Client-Win64-Shipping");
+        Check(mWuwaFuzzy.Item1 == "Fuzzy" && mWuwaFuzzy.Item2 == "Wuthering Waves" &&
+            mWuwaFuzzy.Item3 == "鸣潮（Wuthering Waves）" && mWuwaFuzzy.Item4 == "Wuthering Waves",
+            "CommunityGameCatalog fuzzy matches 鸣潮a and formats localized prompt labels without English parens");
+        var mZzzNick = runMatch("ZZZ", "Game");
+        var mZzzVer = runMatch("zzz 1.5", "Game");
+        Check(mZzzNick.Item1 == "Fuzzy" && mZzzNick.Item2 == "Zenless Zone Zero" &&
+            mZzzVer.Item1 == "Fuzzy" && mZzzVer.Item2 == "Zenless Zone Zero",
+            "CommunityGameCatalog fuzzy matches ZZZ and zzz 1.5");
+        var mWukongNick = runMatch("黑猴", "Game");
+        Check(mWukongNick.Item1 == "Fuzzy" && mWukongNick.Item2 == "Black Myth: Wukong",
+            "CommunityGameCatalog fuzzy matches 黑猴 nickname");
+        var mSpTypo = runMatch("白银之诚", "Game");
+        var mWuwaTypo = runMatch("Wutherng Waves", "Game");
+        Check(mSpTypo.Item1 == "Fuzzy" && mSpTypo.Item2 == "Silver Palace" &&
+            mWuwaTypo.Item1 == "Fuzzy" && mWuwaTypo.Item2 == "Wuthering Waves",
+            "CommunityGameCatalog fuzzy matches single-char CJK and Latin typos");
+        Check(runMatch("content", "Game").Item1 == "None" &&
+            runMatch("Random Unlisted Indie", "Game").Item1 == "None" &&
+            runMatch("Game | 4K", "Game").Item1 == "None",
+            "CommunityGameCatalog does not false-match content/unlisted/special-char titles");
+        Check(runMatch("生化危机2", "re3").Item2 == "Resident Evil 2",
+            "CommunityGameCatalog distinguishes sequel numbers cleanly");
+        var mExactSeq = runMatch("生化危机2", "Game");
+        Check(mExactSeq.Item1 == "Fuzzy" && mExactSeq.Item2 == "Resident Evil 2",
+            "CommunityGameCatalog never confuses 生化危机2 with 生化危机3");
+
+        // NFKC + Roman + CJK sequel-numeral folding parity with sync_community_presets.py
+        var normName = client.GetMethod("NormalizeNameKey", staticMethods);
+        Func<string, string> nk = s => (string)normName.Invoke(null, new object[] { s });
+        Check(nk("暗黑4") == "暗黑4" && nk("暗黑 4") == "暗黑4" && nk("暗黑 IV") == "暗黑4" &&
+            nk("暗黑IV") == "暗黑4" && nk("暗黑四") == "暗黑4" && nk("暗黑 ４") == "暗黑4",
+            "NormalizeNameKey folds Diablo 4 spacing, Roman, CJK, and full-width variants");
+        Check(nk("Dark Souls 3") == nk("DARK SOULS III") &&
+            nk("FINAL FANTASY 7 REBIRTH") == nk("FINAL FANTASY VII REBIRTH") &&
+            nk("Witcher III") == nk("Witcher 3") &&
+            nk("GTA 5") == nk("GTA V"),
+            "NormalizeNameKey folds Latin Roman numerals cleanly");
+        Check(nk("AI LIMIT") == "ailimit" &&
+            nk("I Am Alive") == "iamalive" &&
+            nk("燕云十六声") == "燕云十六声" &&
+            nk("二重螺旋") == "二重螺旋" &&
+            nk("Resident Evil Village") == "residentevilvillage",
+            "NormalizeNameKey does not mangle non-sequel words");
+
+        var d4Doc = json.MakeGenericMethod(aliasDocType).Invoke(null, new object[] {
+            "{\"schema\":1,\"aliases\":{\"Diablo IV\":{\"canonicalExe\":\"Diablo IV\",\"displayName\":\"Diablo IV\",\"displayNameZh\":\"暗黑破坏神 4\",\"displayNameEn\":\"Diablo IV\",\"nicknames\":[\"D4\",\"暗黑4\",\"暗黑破坏神4\"]}}}"
+        });
+        var d4Cat = gameCatalogType.GetMethod("FromDocument", staticMethods).Invoke(null, new[] { d4Doc });
+        foreach (var v in new[] { "暗黑4", "暗黑 4", "暗黑 IV", "暗黑IV", "暗黑四", "暗黑 ４" })
+        {
+            var m = matchMethod.Invoke(d4Cat, new object[] { v, "Game" });
+            var entry = Member(m, "Entry");
+            var prompt = entry.GetType().GetMethod("PromptLabel", BindingFlags.Instance | BindingFlags.NonPublic);
+            Check(Member(m, "Kind").ToString() == "Fuzzy" &&
+                (string)Member(entry, "DisplayName") == "Diablo IV" &&
+                (string)prompt.Invoke(entry, new object[] { true }) == "暗黑破坏神 4（Diablo IV）" &&
+                (string)prompt.Invoke(entry, new object[] { false }) == "Diablo IV",
+                "CommunityGameCatalog fuzzy-matches Diablo IV variant: " + v);
+        }
+        foreach (var v in new[] { "暗黑破坏神 IV", "Diablo 4" })
+        {
+            var m = matchMethod.Invoke(d4Cat, new object[] { v, "Game" });
+            Check(Member(m, "Kind").ToString() == "Exact" &&
+                (string)Member(Member(m, "Entry"), "DisplayName") == "Diablo IV",
+                "CommunityGameCatalog exact-matches Diablo IV canonical variant: " + v);
+        }
+
+        // Sequel-number guard, compact Roman prefix, CJK edition suffix, unified catalog match, and null Exe guard
+        var seqDoc = json.MakeGenericMethod(aliasDocType).Invoke(null, new object[] {
+            "{\"schema\":1,\"aliases\":{" +
+            "\"tlou-i\":{\"canonicalExe\":\"tlou-i\",\"displayName\":\"The Last of Us Part I\",\"displayNameZh\":\"最后生还者 第一部\",\"displayNameEn\":\"The Last of Us Part I\",\"nicknames\":[\"TLOU1\",\"The Last of Us 1\"]}," +
+            "\"tlou-ii\":{\"canonicalExe\":\"tlou-ii\",\"displayName\":\"The Last of Us Part II Remastered\",\"displayNameZh\":\"最后生还者 第二部 重制版\",\"displayNameEn\":\"The Last of Us Part II Remastered\",\"nicknames\":[\"TLOU2\",\"The Last of Us Part 2\"]}," +
+            "\"Spider-Man\":{\"canonicalExe\":\"Spider-Man\",\"displayName\":\"Marvel's Spider-Man Remastered\",\"displayNameZh\":\"漫威蜘蛛侠：重制版\",\"displayNameEn\":\"Marvel's Spider-Man Remastered\",\"nicknames\":[\"Spider-Man 1\",\"Spider-Man Remastered\"]}," +
+            "\"Spider-Man2\":{\"canonicalExe\":\"Spider-Man2\",\"displayName\":\"Marvel's Spider-Man 2\",\"displayNameZh\":\"漫威蜘蛛侠 2\",\"displayNameEn\":\"Marvel's Spider-Man 2\",\"nicknames\":[\"Spider-Man 2\"]}," +
+            "\"DeathStranding\":{\"canonicalExe\":\"DeathStranding\",\"displayName\":\"Death Stranding\",\"displayNameZh\":\"死亡搁浅\",\"displayNameEn\":\"Death Stranding\",\"nicknames\":[\"DeathStranding\"]}," +
+            "\"re4\":{\"canonicalExe\":\"re4\",\"displayName\":\"Resident Evil 4\",\"displayNameZh\":\"生化危机 4 重制版\",\"displayNameEn\":\"Resident Evil 4\",\"nicknames\":[\"RE4\",\"生化危机4重制版\"]}," +
+            "\"ff7rebirth_\":{\"canonicalExe\":\"ff7rebirth_\",\"displayName\":\"FINAL FANTASY VII REBIRTH\",\"displayNameZh\":\"最终幻想 7：重生\",\"displayNameEn\":\"FINAL FANTASY VII REBIRTH\",\"nicknames\":[\"FF7Rebirth\"]}," +
+            "\"b1-Win64-Shipping\":{\"canonicalExe\":\"b1-Win64-Shipping\",\"displayName\":\"Black Myth: Wukong\",\"displayNameZh\":\"黑神话：悟空\",\"displayNameEn\":\"Black Myth: Wukong\",\"nicknames\":[\"BMW\",\"Wukong\",\"黑猴\",\"黑神话悟空\"]}," +
+            "\"GenshinImpact\":{\"canonicalExe\":\"GenshinImpact\",\"displayName\":\"Genshin Impact\",\"displayNameZh\":\"原神\",\"displayNameEn\":\"Genshin Impact\",\"nicknames\":[\"Genshin\"]}," +
+            "\"YuanShen\":{\"canonicalExe\":\"GenshinImpact\",\"displayName\":\"Genshin Impact\",\"displayNameZh\":\"原神\",\"displayNameEn\":\"Genshin Impact\",\"nicknames\":[\"YuanShen\"]}," +
+            "\"ZenlessZoneZero\":{\"canonicalExe\":\"ZenlessZoneZero\",\"displayName\":\"Zenless Zone Zero\",\"displayNameZh\":\"绝区零\",\"displayNameEn\":\"Zenless Zone Zero\",\"nicknames\":[\"ZZZ\"]}" +
+            "}}"
+        });
+        var seqCat = gameCatalogType.GetMethod("FromDocument", staticMethods).Invoke(null, new[] { seqDoc });
+        Func<string, string> seqMatchName = input => {
+            var m = matchMethod.Invoke(seqCat, new object[] { input, "Game" });
+            var e = Member(m, "Entry");
+            return e == null ? "" : (string)Member(e, "DisplayName");
+        };
+        Check(seqMatchName("The Last of Us Part II PC") == "The Last of Us Part II Remastered" &&
+            seqMatchName("Spider-Man II PC") == "Marvel's Spider-Man 2" &&
+            seqMatchName("Death Stranding 2") == "" &&
+            seqMatchName("生化危机20") == "" &&
+            seqMatchName("黑神话：钟馗") == "" &&
+            seqMatchName("生化危机四重制版") == "Resident Evil 4" &&
+            seqMatchName("FFVII Rebirth") == "FINAL FANTASY VII REBIRTH",
+            "CommunityGameCatalog enforces sequel-number guard and folds compact Roman/CJK edition forms");
+
+        var yuanGame = makeGame("原神", "", @"D:\Games\YuanShen.exe", @"D:\Games");
+        var genshinPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"30\",\"exe\":\"GenshinImpact\",\"game\":\"GenshinImpact\",\"gameName\":\"Genshin Impact\",\"code\":\"placeholder\"}"
+        });
+        Check((bool)matchesCurrent.Invoke(null, new object[] { genshinPreset, yuanGame, "YuanShen", "", "Genshin Impact", seqCat }),
+            "MatchesCurrentGame matches YuanShen to GenshinImpact via shared catalog");
+        var zzzLocal = makeGame("ZZZ", "", @"D:\Games\Game.exe", @"D:\Games");
+        var zzzPreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"31\",\"exe\":\"ZenlessZoneZero\",\"game\":\"ZenlessZoneZero\",\"gameNameZh\":\"绝区零\",\"code\":\"placeholder\"}"
+        });
+        Check((bool)matchesCurrent.Invoke(null, new object[] { zzzPreset, zzzLocal, "Game", "", "ZZZ", seqCat }),
+            "MatchesCurrentGame matches local ZZZ to ZenlessZoneZero via shared catalog");
+        var nullExePreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"32\",\"game\":\"wuwa\",\"gameName\":\"Wuthering Waves\",\"code\":\"placeholder\"}"
+        });
+        Check((bool)matchesCurrent.Invoke(null, new object[] { nullExePreset, wuwaLegacy, "Client-Win64-Shipping", "wuwa", "Wuthering Waves", seqCat }),
+            "MatchesCurrentGame handles legacy preset with null Exe without NullReferenceException");
+
+        // Global #ID search matching (exact #<digits> matching vs normal bare-digit search)
+        var matchesSearch = client.GetMethod("MatchesSearch", staticMethods);
+        var preset1 = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"1\",\"exe\":\"Cyberpunk2077\",\"game\":\"Cyberpunk2077\",\"gameName\":\"Cyberpunk 2077\",\"gameNameZh\":\"赛博朋克 2077\",\"code\":\"placeholder\"}"
+        });
+        var preset10 = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"10\",\"exe\":\"SilverPalaceClient-Win64-Shipping\",\"game\":\"SilverPalaceClient-Win64-Shipping\",\"gameName\":\"Silver Palace\",\"code\":\"placeholder\"}"
+        });
+        var preset11 = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"11\",\"exe\":\"yysls\",\"game\":\"wwm\",\"gameName\":\"Where Winds Meet\",\"code\":\"placeholder\"}"
+        });
+        var wwmPreset19 = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"19\",\"kind\":\"dlssnr-cf-mz6\",\"exe\":\"yysls\",\"game\":\"wwm\",\"gameName\":\"Where Winds Meet\",\"gameNameZh\":\"燕云十六声\",\"gameNameEn\":\"Where Winds Meet\",\"tags\":[\"cinematic\"],\"code\":\"placeholder\"}"
+        });
+        var wuwaPreset90 = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"90\",\"exe\":\"Client-Win64-Shipping\",\"game\":\"wuwa\",\"gameName\":\"Wuthering Waves\",\"gameNameZh\":\"鸣潮\",\"code\":\"placeholder\"}"
+        });
+        Func<object, string, bool> searchHit = (p, q) => (bool)matchesSearch.Invoke(null, new object[] { p, q, defaults, true });
+        Check(searchHit(wuwaPreset, "9") &&
+            searchHit(wuwaPreset, "#9") &&
+            searchHit(wuwaPreset, "鸣潮 #9") &&
+            !searchHit(wuwaPreset90, "#9") &&
+            !searchHit(wuwaPreset90, "鸣潮 #9") &&
+            !searchHit(wwmPreset19, "#9") &&
+            searchHit(wwmPreset19, "#19") &&
+            searchHit(wwmPreset19, "19") &&
+            !searchHit(wuwaPreset, "#19") &&
+            searchHit(preset1, "#1") &&
+            !searchHit(preset10, "#1") &&
+            !searchHit(preset11, "#1") &&
+            !searchHit(wwmPreset19, "#1") &&
+            searchHit(preset1, "1") &&
+            searchHit(preset10, "1") &&
+            searchHit(preset11, "1") &&
+            searchHit(wwmPreset19, "1"),
+            "MatchesSearch matches #<digits> exactly (#1 != #10/#11/#19, 鸣潮 #9 != #90) while keeping bare digits searchable");
+
+        // MochizukiShareCode.ContentFingerprint parity with Python sync_community_presets.preset_content_sha256
+        var shareCodeType = asm.GetType("OptScalerNR.Launcher.MochizukiShareCode", true);
+        var crc16Method = shareCodeType.GetMethod("Crc16", BindingFlags.Static | BindingFlags.Public);
+        var decodeCodeMethod = shareCodeType.GetMethod("Decode", BindingFlags.Static | BindingFlags.Public);
+        var fingerprintMethod = shareCodeType.GetMethod("ContentFingerprint", BindingFlags.Static | BindingFlags.Public);
+        Func<string, string, string[], string> buildShareCode = (prefix, tag, rows) => {
+            var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", rows)));
+            var payload = "1|" + tag + "||" + b64;
+            var crc = (ushort)crc16Method.Invoke(null, new object[] { payload });
+            return prefix + ":" + payload + ";" + crc.ToString("X4", System.Globalization.CultureInfo.InvariantCulture);
+        };
+        const string expectedParitySha = "3b94370b4d92c6f4c9e48bd7b6dcd175bd711d94eab4e91c15b59b72bd3fdf3b";
+        var fpCodeA = buildShareCode("MZ6", "yysls", new[] {
+            "L\t2\tNRStyle\t1",
+            "G\tRenoDX\tNRIntensity\t0.85",
+            "C\tCameraFilters\tCasEnable\tTrue",
+            "L\t1\tProcessing\tRenoDX",
+            "G\tNetwork\tModel\tCC_SMALL_FP8_OPTIMIZED"
+        });
+        var fpCodeB = buildShareCode("MZ6", "wwm", new[] {
+            "C\tcamerafilters\tcasenable\ttrue",
+            "G\tnetwork\tmodel\tcc_small_fp8_optimized",
+            "G\trenodx\tnrintensity\t0.85",
+            "L\t1\tprocessing\trenodx",
+            "L\t2\tnrstyle\t1"
+        });
+        var fpA = (string)fingerprintMethod.Invoke(null, new[] { decodeCodeMethod.Invoke(null, new object[] { fpCodeA }) });
+        var fpB = (string)fingerprintMethod.Invoke(null, new[] { decodeCodeMethod.Invoke(null, new object[] { fpCodeB }) });
+        Check(fpA == expectedParitySha && fpB == expectedParitySha,
+            "ContentFingerprint matches Python parity SHA-256 vector across row order, case, and game tag");
+
+        var fpMz5 = (string)fingerprintMethod.Invoke(null, new[] {
+            decodeCodeMethod.Invoke(null, new object[] { buildShareCode("MZ5", "yysls", new[] { "G\tRenoDX\tNRIntensity\t0.85", "L\t1\tEnabled\t1" }) })
+        });
+        var fpMz6 = (string)fingerprintMethod.Invoke(null, new[] {
+            decodeCodeMethod.Invoke(null, new object[] { buildShareCode("MZ6", "wwm", new[] { "L\t1\tenabled\t1", "G\trenodx\tnrintensity\t0.85" }) })
+        });
+        Check(fpMz5 == fpMz6 && fpMz5.Length == 64 &&
+            (string)fingerprintMethod.Invoke(null, new object[] { null }) == "",
+            "ContentFingerprint unifies MZ5/MZ6 identical parameters and handles null cleanly");
+
+        // MZ4 & legacy migration SHA-256 parity vectors shared verbatim with Python test_sync_community_presets.py
+        const string expectedMz4FastSha = "327a38b5242da7b2044f27008755c0f0d1aa85a56220df0745895c89eef7869d";
+        const string expectedLegacyModelSha = "0f6ca1b2acbba694bca03978af869ab5142cbcc796aaae055d5cd53643813694";
+        const string expectedOptLayersSha = "dde33e5acce1cc5c099b33b23a89776bfc037beb54b1b0b0379646ef677160d4";
+        var fpMz4Fast = (string)fingerprintMethod.Invoke(null, new object[] {
+            decodeCodeMethod.Invoke(null, new object[] { buildShareCode("MZ4", "Cyberpunk2077", new[] { "G\tRenoDX\tNRFastMethod\t0", "L\t1\tFastMethod\t4" }) })
+        });
+        var fpMz5Fast = (string)fingerprintMethod.Invoke(null, new object[] {
+            decodeCodeMethod.Invoke(null, new object[] { buildShareCode("MZ5", "Cyberpunk2077", new[] { "G\tRenoDX\tNRFastMethod\t1", "L\t1\tFastMethod\t0" }) })
+        });
+        var fpLegacyModel = (string)fingerprintMethod.Invoke(null, new object[] {
+            decodeCodeMethod.Invoke(null, new object[] { buildShareCode("MZ5", "Cyberpunk2077", new[] { "G\tNetwork\tModel\tCC_SMALL_FP8_EXPERIMENTAL", "L\t1\tNetwork\tCC_SMALL_FP8_EXPERIMENTAL" }) })
+        });
+        var fpOptLayersSolo = (string)fingerprintMethod.Invoke(null, new object[] {
+            decodeCodeMethod.Invoke(null, new object[] { buildShareCode("MZ5", "Cyberpunk2077", new[] { "G\tNetwork\tOptimizedLayers\t2" }) })
+        });
+        var fpOptLayersBoth = (string)fingerprintMethod.Invoke(null, new object[] {
+            decodeCodeMethod.Invoke(null, new object[] { buildShareCode("MZ5", "Cyberpunk2077", new[] { "G\tNetwork\tOptimizedLayers\t1", "G\tCC_SILVER_AARDWOLD_OPTIMIZED\tLayers\t2" }) })
+        });
+        Check(fpMz4Fast == expectedMz4FastSha && fpMz5Fast == expectedMz4FastSha &&
+            fpLegacyModel == expectedLegacyModelSha &&
+            fpOptLayersSolo == expectedOptLayersSha && fpOptLayersBoth == expectedOptLayersSha,
+            "ContentFingerprint matches Python parity SHA-256 vectors for MZ4 FastMethod, CC_SMALL_FP8_EXPERIMENTAL, and Network.OptimizedLayers");
+
+        // 2-tier CameraFilters ignored local keys: omitted on Encode, silently dropped on Decode, preserved on ApplyCameraFilters, parity SHA-256
+        const string expectedCfIgnoredSha = "f1019182dfc8de8a8c34a4fdb0a8ea4fd1fc6226444ad87273bfc4eb80841913";
+        var encodeCfMethod = shareCodeType.GetMethod("Encode", BindingFlags.Static | BindingFlags.Public, null,
+            new[] { typeof(byte[]), typeof(byte[]), typeof(string), typeof(string) }, null);
+        var applyCfMethod = shareCodeType.GetMethod("ApplyCameraFilters", BindingFlags.Static | BindingFlags.Public);
+        var cfSrcIni = System.Text.Encoding.UTF8.GetBytes(
+            "[CameraFilters]\r\nFilterGuard=0\r\nCompareFKey=4\r\nSkipVulkanHooks=1\r\nUeDump=1\r\nEnable=1\r\nSaturation=1.2\r\n");
+        var encodedCfClean = (string)encodeCfMethod.Invoke(null, new object[] { null, cfSrcIni, "Cyberpunk2077", null });
+        var decodedCfClean = decodeCodeMethod.Invoke(null, new object[] { encodedCfClean });
+        var cleanCfEntries = (System.Collections.IList)Member(decodedCfClean, "CameraFiltersEntries");
+        Check(cleanCfEntries.Count == 2 &&
+            (string)fingerprintMethod.Invoke(null, new object[] { decodedCfClean }) == expectedCfIgnoredSha,
+            "Encode omits ignored local CameraFilters keys (FilterGuard, CompareFKey, SkipVulkanHooks, UeDump)");
+
+        var oldCfWithLocal = buildShareCode("MZ6", "Cyberpunk2077", new[] {
+            "C\tCameraFilters\tFilterGuard\t0",
+            "C\tCameraFilters\tCompareFKey\t4",
+            "C\tCameraFilters\tEnable\t1",
+            "C\tCameraFilters\tSaturation\t1.2"
+        });
+        var decodedOldCf = decodeCodeMethod.Invoke(null, new object[] { oldCfWithLocal });
+        var oldCfEntries = (System.Collections.IList)Member(decodedOldCf, "CameraFiltersEntries");
+        Check(oldCfEntries.Count == 2 &&
+            (string)fingerprintMethod.Invoke(null, new object[] { decodedOldCf }) == expectedCfIgnoredSha,
+            "Decode silently drops ignored local CameraFilters keys and matches clean Python parity SHA-256");
+
+        var existingTargetCf = System.Text.Encoding.UTF8.GetBytes(
+            "[CameraFilters]\r\nFilterGuard=1\r\nCompareFKey=7\r\nSaturation=0.9\r\n");
+        var appliedTargetCfBytes = (byte[])applyCfMethod.Invoke(null, new object[] { existingTargetCf, oldCfWithLocal });
+        var appliedTargetCf = appliedTargetCfBytes.Length >= 2 && appliedTargetCfBytes[0] == 0xFF && appliedTargetCfBytes[1] == 0xFE
+            ? System.Text.Encoding.Unicode.GetString(appliedTargetCfBytes, 2, appliedTargetCfBytes.Length - 2)
+            : System.Text.Encoding.UTF8.GetString(appliedTargetCfBytes);
+        Check(appliedTargetCf.Contains("FilterGuard=1") &&
+            appliedTargetCf.Contains("CompareFKey=7") &&
+            appliedTargetCf.Contains("Saturation=1.2") &&
+            !appliedTargetCf.Contains("FilterGuard=0") &&
+            !appliedTargetCf.Contains("CompareFKey=4"),
+            "ApplyCameraFilters preserves target FilterGuard/CompareFKey when applying legacy MZ6 code");
+
+        var onlyIgnoredCfCode = buildShareCode("MZ6", "Cyberpunk2077", new[] { "C\tCameraFilters\tFilterGuard\t0" });
+        bool onlyIgnoredRejected = false;
+        try { decodeCodeMethod.Invoke(null, new object[] { onlyIgnoredCfCode }); }
+        catch (TargetInvocationException tex) { onlyIgnoredRejected = tex.InnerException != null && tex.InnerException.GetType().Name == "CodeException"; }
+        Check(onlyIgnoredRejected, "Decode rejects CF-only MZ6 containing only ignored local keys");
+
+        var shippedPresetsPath = Environment.GetEnvironmentVariable("REDOTTER_SMOKE_COMMUNITY_PRESETS");
+        if (!string.IsNullOrEmpty(shippedPresetsPath) && File.Exists(shippedPresetsPath))
+        {
+            var matchesKindAndCode = client.GetMethod("MatchesKindAndCode", staticMethods);
+            var presetListType = client.GetNestedType("PresetList", BindingFlags.NonPublic);
+            var shippedList = json.MakeGenericMethod(presetListType).Invoke(null, new object[] { File.ReadAllText(shippedPresetsPath, System.Text.Encoding.UTF8) });
+            var shippedArr = (Array)Member(shippedList, "Presets");
+            Check(shippedArr.Length >= 15, "shipped community presets.json contains at least 15 presets");
+            for (int si = 0; si < shippedArr.Length; si++)
+            {
+                var sp = shippedArr.GetValue(si);
+                var dec = decodeCodeMethod.Invoke(null, new object[] { Member(sp, "Code") });
+                var okKind = (bool)matchesKindAndCode.Invoke(null, new object[] { Member(sp, "Kind"), dec });
+                Check(okKind, "shipped community preset #" + Member(sp, "Id") + " decodes cleanly in C#");
+            }
+        }
+
+        // CommunityPresetClient.FindDuplicatePreset same-game vs cross-game detection (aliases, generic EXEs, fuzzy names)
+        var findDup = client.GetMethod("FindDuplicatePreset", staticMethods);
+        var dmcPreset7 = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"7\",\"exe\":\"DevilMayCry5\",\"game\":\"DevilMayCry5\",\"gameName\":\"Devil May Cry 5\",\"gameNameZh\":\"鬼泣 5\",\"gameNameEn\":\"Devil May Cry 5\",\"code\":\"placeholder\"}"
+        });
+        var pbzPreset8 = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"8\",\"exe\":\"PBZ\",\"game\":\"PBZ\",\"gameName\":\"Phantom Blade Zero\",\"gameNameZh\":\"影之刃零\",\"gameNameEn\":\"Phantom Blade Zero\",\"code\":\"placeholder\"}"
+        });
+        var customUePreset = json.MakeGenericMethod(presetType).Invoke(null, new object[] {
+            "{\"id\":\"40\",\"exe\":\"Client-Win64-Shipping\",\"game\":\"CustomUE\",\"gameName\":\"Some Custom UE Game\",\"code\":\"placeholder\"}"
+        });
+        var dupPresets = Array.CreateInstance(presetType, 5);
+        dupPresets.SetValue(dmcPreset7, 0);
+        dupPresets.SetValue(pbzPreset8, 1);
+        dupPresets.SetValue(wuwaPreset, 2);
+        dupPresets.SetValue(wwmPreset19, 3);
+        dupPresets.SetValue(customUePreset, 4);
+        var dupFps = new[] { fpA, fpA, fpMz5, fpMz6, fpMz5 };
+
+        // 1. Prefers same-game (#8 PBZ) over earlier cross-game (#7 DMC5) with identical fingerprint
+        var pbzGame = makeGame("影之刃零", "", @"D:\Games\PBZ\PBZ.exe", @"D:\Games\PBZ");
+        var dupPbz = findDup.Invoke(null, new object[] { dupPresets, dupFps, fpA, "PBZ", "影之刃零", pbzGame, "pbz", "Phantom Blade Zero", null });
+        Check(dupPbz != null && (bool)Member(dupPbz, "IsSameGame") && (string)Member(Member(dupPbz, "Preset"), "Id") == "8",
+            "FindDuplicatePreset prefers same-game match (#8) over earlier cross-game match (#7)");
+
+        // 2. Cross-game only returns first match with IsSameGame == false
+        var cpGame = makeGame("Cyberpunk 2077", "", @"D:\Games\Cyberpunk2077.exe", @"D:\Games");
+        var dupCross = findDup.Invoke(null, new object[] { dupPresets, dupFps, fpA, "Cyberpunk2077", "赛博朋克 2077", cpGame, "cp2077", "Cyberpunk 2077", null });
+        Check(dupCross != null && !(bool)Member(dupCross, "IsSameGame") && (string)Member(Member(dupCross, "Preset"), "Id") == "7",
+            "FindDuplicatePreset reports cross-game duplicate with IsSameGame=false");
+
+        // 3. EXE alias (wwm publishing against archived yysls/wwm #19) -> same game
+        var wwmGlobalGame = makeGame("Where Winds Meet", "", @"D:\Steam\wwm.exe", @"D:\Steam");
+        var dupWwmAlias = findDup.Invoke(null, new object[] { dupPresets, dupFps, fpMz6, "wwm", "Where Winds Meet", wwmGlobalGame, "wwm", "Where Winds Meet", null });
+        Check(dupWwmAlias != null && (bool)Member(dupWwmAlias, "IsSameGame") && (string)Member(Member(dupWwmAlias, "Preset"), "Id") == "19",
+            "FindDuplicatePreset matches EXE alias wwm to archived yysls/wwm preset #19");
+
+        // 4. Generic EXE (Client-Win64-Shipping): 鸣潮 hits #9 as same-game, 异环 does NOT hit #9 as same-game
+        var dupWuwa = findDup.Invoke(null, new object[] { dupPresets, dupFps, fpMz5, "Client-Win64-Shipping", "鸣潮", wuwaLegacy, "wuwa", "Wuthering Waves", null });
+        Check(dupWuwa != null && (bool)Member(dupWuwa, "IsSameGame") && (string)Member(Member(dupWuwa, "Preset"), "Id") == "9",
+            "FindDuplicatePreset treats Client-Win64-Shipping + 鸣潮 as same game as #9");
+        var dupNteOnGeneric = findDup.Invoke(null, new object[] { dupPresets, dupFps, fpMz5, "Client-Win64-Shipping", "异环", wuwaLegacy, "wuwa", "Wuthering Waves", null });
+        Check(dupNteOnGeneric != null && !(bool)Member(dupNteOnGeneric, "IsSameGame"),
+            "FindDuplicatePreset does NOT treat Client-Win64-Shipping + 异环 as same game as 鸣潮 #9");
+
+        // 5. Fuzzy nickname ("燕云") stays cross-game until confirmed as canonical "Where Winds Meet"
+        var dupFuzzyBefore = findDup.Invoke(null, new object[] { dupPresets, dupFps, fpMz6, "Client-Win64-Shipping", "燕云", otherGeneric, "", "Client-Win64-Shipping", null });
+        Check(dupFuzzyBefore != null && !(bool)Member(dupFuzzyBefore, "IsSameGame"),
+            "FindDuplicatePreset waits for confirmation on unconfirmed fuzzy nickname on generic EXE");
+        var dupFuzzyConfirmed = findDup.Invoke(null, new object[] { dupPresets, dupFps, fpMz6, "Client-Win64-Shipping", "Where Winds Meet", otherGeneric, "", "Client-Win64-Shipping", null });
+        Check(dupFuzzyConfirmed != null && (bool)Member(dupFuzzyConfirmed, "IsSameGame") && (string)Member(Member(dupFuzzyConfirmed, "Preset"), "Id") == "19",
+            "FindDuplicatePreset detects same-game duplicate after confirming canonical game title");
+
+        // 6. Unlisted generic EXE matches same custom name, never mismatches WuWa, and unique hash returns null
+        var dupCustomSame = findDup.Invoke(null, new object[] { dupPresets, dupFps, fpMz5, "Client-Win64-Shipping", "Some Custom UE Game", otherGeneric, "", "Some Custom UE Game", null });
+        Check(dupCustomSame != null && (bool)Member(dupCustomSame, "IsSameGame") && (string)Member(Member(dupCustomSame, "Preset"), "Id") == "40",
+            "FindDuplicatePreset matches unlisted generic-EXE game by normalized title");
+        var dupNone = findDup.Invoke(null, new object[] { dupPresets, dupFps, "0000000000000000000000000000000000000000000000000000000000000000", "Cyberpunk2077", "Cyberpunk 2077", cpGame, "cp2077", "Cyberpunk 2077", null });
+        Check(dupNone == null, "FindDuplicatePreset returns null when no fingerprint matches");
     }
 
     static void CheckGameBitness(string settingsDirectory)
@@ -2772,7 +3316,16 @@ static class LauncherSmoke
         Check((string)Member(asiStore, "RootDirectory") != (string)Member(optiStore, "RootDirectory"), "profile stores have independent folders");
         var builtInType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.BuiltInAsiPresets", true);
         var builtInPresets = (Array)builtInType.GetField("All").GetValue(null);
-        Check(builtInPresets.Length == 43, "fifteen original presets, eighteen universal variants, three previous game presets and seven new game presets registered");
+        Check(builtInPresets.Length == 44, "fifteen original presets, eighteen universal variants, three previous game presets and eight new game presets registered");
+        var expectedCards = 0;
+        var hasUniversalVariant = false;
+        foreach (var cardObj in builtInPresets)
+        {
+            var tierZh = (string)cardObj.GetType().GetField("TierZh").GetValue(cardObj);
+            if (string.IsNullOrEmpty(tierZh)) expectedCards++;
+            else hasUniversalVariant = true;
+        }
+        if (hasUniversalVariant) expectedCards++;
         var shareType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.MochizukiShareCode", true);
         var decodeMethod = shareType.GetMethod("Decode", new[] { typeof(string) });
         var applyMethod = shareType.GetMethod("Apply", new[] { typeof(byte[]), typeof(string) });
@@ -2816,8 +3369,11 @@ static class LauncherSmoke
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\影之刃零\Game.exe", @"D:\影之刃零", "影之刃零" }) == "pbz", "DetectCategory matches Phantom Blade Zero CN by path/title");
         Check((string)detectCat.Invoke(null, new object[] { "", "", "", "白银之城" }) == "silver-palace", "DetectCategory matches Silver Palace by localized title");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\SilverPalace\Game.exe", "", "" }) == "silver-palace", "DetectCategory matches Silver Palace by path");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\SP\SilverPalaceClient-Win64-Shipping.exe", "", "" }) == "silver-palace", "DetectCategory matches Silver Palace by unique EXE");
         var presetLibBtn = (Button)Find("PresetLibraryButton");
-        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("26"), "PresetLibraryButton visible with 26 preset cards");
+        var expectedCardsText = expectedCards.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains(expectedCardsText),
+            "PresetLibraryButton visible with " + expectedCardsText + " preset cards");
         Check(styleInBtn.IsEnabled, "StyleInButton becomes enabled once dlssnr-amd.ini exists");
         Check(((ComboBox)Find("IniProfileCombo")).Items.Count == 2 && ((ComboBox)Find("AsiProfileCombo")).Items.Count == 2, "both profile dropdowns stay pure (current + user profiles)");
         var changed = "[NR]\r\nEnabled=false\r\n";

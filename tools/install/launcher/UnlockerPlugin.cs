@@ -8,14 +8,6 @@ namespace OptScalerNR.Launcher
 {
     internal static class UnlockerPlugin
     {
-        public static string DestinationName(string source)
-        {
-            var extension = Path.GetExtension(source);
-            if (!string.Equals(extension, ".asi", StringComparison.OrdinalIgnoreCase) && !string.Equals(extension, ".dll", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Select an .asi or .dll plugin.");
-            return string.Equals(extension, ".dll", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(source) + ".asi" : Path.GetFileName(source);
-        }
-
         public static void ValidatePe(string path)
         {
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -156,14 +148,6 @@ namespace OptScalerNR.Launcher
                 return backup;
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
-        }
-
-        public static bool HasMultipleUnlockers(string directory)
-        {
-            var count = 0;
-            foreach (var file in Directory.GetFiles(directory, "*.asi", SearchOption.TopDirectoryOnly))
-                if (Regex.IsMatch(Path.GetFileName(file), @"(mfg.*unlock|xefg.*unlock).*\.asi$", RegexOptions.IgnoreCase) && ++count >= 2) return true;
-            return false;
         }
     }
 }

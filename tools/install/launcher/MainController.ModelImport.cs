@@ -1209,6 +1209,12 @@ namespace OptScalerNR.Launcher
             var peInfo = PeProbe.AnalyzeTarget(exe);
             _lastPeInfo = peInfo;
             var recommend = !string.IsNullOrEmpty(fastProxy) ? fastProxy : PeProbe.QuickRecommend(exe);
+            var fastConflicts = new List<Conflict>();
+            foreach (var c in ProxyRecommendations.ProxyNames)
+            {
+                if (PeProbe.HasForeignProxyFile(gameDir, c))
+                    fastConflicts.Add(new Conflict { Name = c, Kind = "foreign-proxy", Detail = "same-name DLL is not this project" });
+            }
             var immediateResult = new LauncherResult
             {
                 Schema = 1,
@@ -1217,6 +1223,7 @@ namespace OptScalerNR.Launcher
                 EffectiveGameDir = gameDir,
                 ResolvedProxy = recommend,
                 Recommend = recommend,
+                Conflicts = fastConflicts.ToArray(),
                 PackageRoot = pkgRoot,
                 Fingerprint = ComputeDirFingerprint(exe, gameDir),
                 Backends = ComputeFastBackends(pkgRoot, gameDir, sourceDll, _updates, _decisions != null ? _decisions.DlssnrGpu : null),

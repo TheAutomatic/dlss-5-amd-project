@@ -654,6 +654,47 @@ def _put_files(
             _put_file(game, p, child_rel, entries, owned, owned_dirs)
 
 
+def _put_camera_filters_data(
+    game: Path,
+    src_dir: Path,
+    dst_rel: str,
+    entries: list[str],
+    owned: set[str],
+    owned_dirs: set[str],
+) -> int:
+    """Copy CameraFilters v5 companion data using per-file manifest entries (M dirs + F files).
+    Skips runtime/user state files (.flag/.log/.dat/.asi/.exe/.dmp and non-catalog .ini) and refuses symlinks."""
+    if not src_dir.is_dir() or src_dir.is_symlink():
+        raise ValueError("Invalid or symlinked CameraFilters data directory: %s" % src_dir)
+    target_root = game / dst_rel
+    if target_root.is_symlink():
+        raise ValueError("Refusing symlinked CameraFilters target directory: %s" % target_root)
+    if src_dir.resolve() == target_root.resolve():
+        return 0
+    _put_dir(game, dst_rel, entries, owned, owned_dirs)
+    copied = 0
+    for item in sorted(os.scandir(src_dir), key=lambda x: x.name):
+        if item.is_symlink():
+            raise ValueError("Refusing symlinked CameraFilters entry: %s" % item.path)
+        name = item.name
+        child_rel = _norm_rel(f"{dst_rel}/{name}")
+        p = Path(item.path)
+        if item.is_dir(follow_symlinks=False):
+            copied += _put_camera_filters_data(game, p, child_rel, entries, owned, owned_dirs)
+            continue
+        low = name.lower()
+        if low.endswith((".flag", ".log", ".dat", ".asi", ".exe", ".dmp")):
+            continue
+        if low.endswith(".ini") and low not in ("catalog.ini", "native50.ini"):
+            continue
+        dst_path = game / child_rel
+        if dst_path.is_symlink():
+            raise ValueError("Refusing symlinked CameraFilters target file: %s" % dst_path)
+        _put_file(game, p, child_rel, entries, owned, owned_dirs)
+        copied += 1
+    return copied
+
+
 def _record_logs(game: Path, rels, entries: list[str], owned: set[str]) -> None:
     for rel in rels:
         rel = _norm_rel(rel)
@@ -872,7 +913,7 @@ def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, st
             if proc.returncode != 0:
                 return proc.returncode
 
-        _record_logs(game, ("OptiScaler.log",), entries, owned)
+        _record_logs(game, ("OptiScaler.log", "OptiScaler.dred"), entries, owned)
         manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
         manifest_written = True
         log("out", "Installed the optiscaler route into: %s" % game)
@@ -1133,6 +1174,25 @@ def apply_optiscaler_addons(
                 return 1
             _put_dir(game, "OptiScaler/plugins", new_entries, owned, owned_dirs)
             _put_file(game, Path(cf_asi_src), "OptiScaler/plugins/CameraFilters.asi", new_entries, owned, owned_dirs)
+            cf_data_src: Optional[Path] = None
+            if camera_filters_override:
+                raw_data = camera_filters_override.get("dataDir")
+                if raw_data:
+                    cf_data_src = Path(raw_data)
+            else:
+                for cand_data in (Path(cf_asi_src).parent / "CameraFilters", root / "optiscaler" / "asi" / "CameraFilters"):
+                    if cand_data.is_dir() and not cand_data.is_symlink():
+                        cf_data_src = cand_data
+                        break
+            cf_data_copied = 0
+            if cf_data_src is not None and cf_data_src.is_dir():
+                try:
+                    cf_data_copied = _put_camera_filters_data(
+                        game, cf_data_src, "OptiScaler/plugins/CameraFilters", new_entries, owned, owned_dirs
+                    )
+                except ValueError as exc:
+                    log("err", str(exc))
+                    return 1
             # Configure OptiScaler's menu CJK font unconditionally (only when TTFFontPath is unset/auto)
             # so zh-CN/zh-TW/zh-HK/ja-JP and in-game language switching work on any Linux locale.
             if cjk_font_path is None:
@@ -1151,7 +1211,10 @@ def apply_optiscaler_addons(
                             cjk_font_path = _to_wine_path(game / "OptiScaler" / "fonts" / "NotoSansCJKsc-Regular.ttf")
                         break
             _record_logs(game, ("CameraFilters.log",), new_entries, owned)
-            log("out", "CameraFilters %s installed into OptiScaler/plugins/ (LoadAsiPlugins=true)." % cf_ver_label)
+            if cf_data_copied > 0:
+                log("out", "CameraFilters %s (+ CameraFilters/ companion data, %d files) installed into OptiScaler/plugins/ (LoadAsiPlugins=true)." % (cf_ver_label, cf_data_copied))
+            else:
+                log("out", "CameraFilters %s installed into OptiScaler/plugins/ (LoadAsiPlugins=true)." % cf_ver_label)
 
         if want_opensr:
             osr_asi = Path((opensr_override or {}).get("asiPath") or (root / "optiscaler/asi/opensr-amd.asi"))
@@ -1327,7 +1390,7 @@ def install_rtx_remix_mc(
                     _put_file(game, ini_src, "dlssnr-amd.ini", entries, owned, owned_dirs)
                 _record_logs(game, ("dlssnr-amd.log",), entries, owned)
 
-            _record_logs(game, ("OptiScaler.log",), entries, owned)
+            _record_logs(game, ("OptiScaler.log", "OptiScaler.dred"), entries, owned)
             manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
             manifest_written = True
 

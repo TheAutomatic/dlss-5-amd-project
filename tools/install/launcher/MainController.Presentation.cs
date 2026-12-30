@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -93,6 +94,24 @@ namespace OptScalerNR.Launcher
         ComboBox _themeCombo;
         Button _themeToggle;
         static readonly Brush HeroMutedBrush = LauncherTheme.Brush("ThemeHeroMuted");
+        static Brush FrozenBrush(string hex)
+        {
+            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            b.Freeze();
+            return b;
+        }
+        static readonly Brush HeroWarnBrush = FrozenBrush("#FFD580");
+        static readonly Brush HeroDotGreenBrush = FrozenBrush("#5FD68D");
+        static readonly Brush HeroDotBlueBrush = FrozenBrush("#93C5FD");
+        static readonly Brush HeroDotAmberBrush = FrozenBrush("#FCD34D");
+        static readonly Brush HeroPillQuietBg = FrozenBrush("#0FFFFFFF");
+        static readonly Brush HeroPillQuietBorder = FrozenBrush("#20FFFFFF");
+        static readonly Brush HeroPillFallbackBg = FrozenBrush("#1C93C5FD");
+        static readonly Brush HeroPillFallbackBorder = FrozenBrush("#4793C5FD");
+        static readonly Brush HeroPillFallbackFg = FrozenBrush("#D6E7FF");
+        static readonly Brush HeroPillWarnBg = FrozenBrush("#2EF59E0B");
+        static readonly Brush HeroPillWarnBorder = FrozenBrush("#85F59E0B");
+        int _proxyPulseGeneration;
         // 16px line icons (stroked by the icon button template).
         static readonly Geometry SunGlyph = Glyph("M 5.25 8 A 2.75 2.75 0 1 1 10.75 8 A 2.75 2.75 0 1 1 5.25 8 Z M 8 1.5 V 3 M 8 13 V 14.5 M 1.5 8 H 3 M 13 8 H 14.5 M 3.4 3.4 L 4.46 4.46 M 11.54 11.54 L 12.6 12.6 M 3.4 12.6 L 4.46 11.54 M 11.54 4.46 L 12.6 3.4");
         static readonly Geometry MoonGlyph = Glyph("M 13.25 9.75 A 5.75 5.75 0 1 1 6.25 2.75 A 4.5 4.5 0 0 0 13.25 9.75 Z");
@@ -106,6 +125,32 @@ namespace OptScalerNR.Launcher
             g.Freeze();
             return g;
         }
+        void FocusProxyCard()
+        {
+            var details = _window.FindName("ProxyDetails") as StackPanel;
+            if (details != null) details.Visibility = Visibility.Visible;
+            RefreshProxySummary();
+            var card = _window.FindName("ProxyCard") as Border;
+            if (card == null) return;
+            card.BringIntoView();
+            int gen = ++_proxyPulseGeneration;
+            bool isBlocked = string.IsNullOrEmpty(CurrentSelectedProxy);
+            Color startColor = LauncherTheme.ColorOf(isBlocked ? "ThemeWarning" : "ThemeAccent");
+            Color endColor = LauncherTheme.ColorOf("ThemeHairline");
+            var pulseBrush = new SolidColorBrush(startColor);
+            card.BorderBrush = pulseBrush;
+            card.BorderThickness = new Thickness(1.5);
+            var anim = new ColorAnimation(startColor, endColor, new Duration(TimeSpan.FromMilliseconds(1100)))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            anim.Completed += delegate {
+                if (_proxyPulseGeneration != gen) return;
+                card.ClearValue(Border.BorderBrushProperty);
+                card.ClearValue(Border.BorderThicknessProperty);
+            };
+            pulseBrush.BeginAnimation(SolidColorBrush.ColorProperty, anim);
+        }
         void InitPresentation()
         {
             _logView.TextChanged += delegate { RefreshSectionCards(); };
@@ -114,11 +159,9 @@ namespace OptScalerNR.Launcher
                 RefreshSectionCards();
                 SaveSettings();
             };
-            ((Button)_window.FindName("ProxyRequiredButton")).Click += delegate {
-                ((StackPanel)_window.FindName("ProxyDetails")).Visibility = Visibility.Visible;
-                RefreshProxySummary();
-                ((Border)_window.FindName("ProxyCard")).BringIntoView();
-            };
+            ((Button)_window.FindName("ProxyRequiredButton")).Click += delegate { FocusProxyCard(); };
+            var heroProxyHint = _window.FindName("HeroProxyHintButton") as Button;
+            if (heroProxyHint != null) heroProxyHint.Click += delegate { FocusProxyCard(); };
             var hero = (Border)_window.FindName("HeroCard");
             hero.SizeChanged += delegate {
                 hero.Clip = new RectangleGeometry(new Rect(0, 0, hero.ActualWidth, hero.ActualHeight), 8, 8);
@@ -261,16 +304,133 @@ namespace OptScalerNR.Launcher
         void RefreshProxySummary()
         {
             var proxy = CurrentSelectedProxy;
+            var res = _lastProxyResolution;
             string manual;
             bool hasManual = _selectedGame != null && _proxyChoices.TryGetValue(_selectedGame.Id, out manual) && ProxyRecommendations.Supports(manual);
             var profile = _recommendations == null || _selectedGame == null ? null : _recommendations.Match(_selectedGame);
-            var origin = hasManual ? L(" · 手动选择", " · Manual")
-                : profile != null ? (profile.IsOverride ? L(" · 启动器推荐", " · Launcher recommended") : L(" · Wiki 推荐", " · Wiki recommended"))
-                : L(" · 本地检测", " · Local detection");
+            string origin;
+            if (hasManual && profile != null && string.Equals(proxy, profile.Preferred, StringComparison.OrdinalIgnoreCase))
+                origin = L(" · 手动选择（与推荐一致）", " · Manual (matches recommendation)");
+            else if (hasManual)
+                origin = L(" · 手动选择", " · Manual");
+            else if (profile != null)
+                origin = profile.IsOverride ? L(" · 启动器推荐", " · Launcher recommended") : L(" · Wiki 推荐", " · Wiki recommended");
+            else if (res != null && res.Kind == ProxyResolutionKind.DefaultFallback && string.Equals(proxy, "dxgi.dll", StringComparison.OrdinalIgnoreCase))
+                origin = L(" · 默认预选（未识别导入）", " · Default fallback (no import match)");
+            else
+                origin = L(" · 本地检测", " · Local detection");
             SetLabel("ProxySummary", "代理：" + (string.IsNullOrEmpty(proxy) ? "未选择" : proxy + origin), "Proxy: " + (string.IsNullOrEmpty(proxy) ? "Not selected" : proxy + origin));
             var required = (Button)_window.FindName("ProxyRequiredButton");
-            required.Content = L("⚠ 尚无可用代理，请选择代理…", "⚠ No proxy available. Choose a proxy…");
+            if (res != null && res.BlockReason == ProxyBlockReason.MultipleOwnedProxies)
+                required.Content = L("⚠ 目录中存在多个本项目代理，请手动选择…", "⚠ Multiple project proxies found. Choose a proxy…");
+            else if (res != null && res.BlockReason == ProxyBlockReason.ForeignDxgiConflict)
+                required.Content = L("⚠ 目录中已存在第三方 dxgi.dll 冲突，请手动选择代理…", "⚠ Foreign dxgi.dll conflict detected. Choose a proxy…");
+            else
+                required.Content = L("⚠ 尚无可用代理，请选择代理…", "⚠ No proxy available. Choose a proxy…");
             required.Visibility = _selectedGame != null && _selectedGame.HasExecutable && IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected() && string.IsNullOrEmpty(proxy) ? Visibility.Visible : Visibility.Collapsed;
+            RefreshHeroProxyHint();
+        }
+        void RefreshHeroProxyHint()
+        {
+            if (_window == null) return;
+            var pill = _window.FindName("HeroProxyHintButton") as Button;
+            if (pill == null) return;
+            bool showForMode = _selectedGame != null && _selectedGame.HasExecutable &&
+                IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected();
+            var r = _lastInspectResult;
+            bool inspectReady = r != null && (string.IsNullOrEmpty(r.Status) || r.Status == "success");
+            bool busy = _presentationBusy || _writeBusy || _folderScan != null || (_session != null && _session.IsRunning);
+            if (!showForMode || !inspectReady || busy)
+            {
+                pill.Visibility = Visibility.Collapsed;
+                return;
+            }
+            var proxy = CurrentSelectedProxy;
+            var res = _lastProxyResolution;
+            string manual;
+            bool hasManual = _proxyChoices.TryGetValue(_selectedGame.Id, out manual) && ProxyRecommendations.Supports(manual);
+            var profile = _recommendations == null ? null : _recommendations.Match(_selectedGame);
+
+            if (string.IsNullOrEmpty(proxy))
+            {
+                pill.Background = HeroPillWarnBg;
+                pill.BorderBrush = HeroPillWarnBorder;
+                pill.Foreground = HeroWarnBrush;
+                pill.Tag = null;
+                if (res != null && res.BlockReason == ProxyBlockReason.MultipleOwnedProxies)
+                {
+                    var ownedList = string.Join(", ", res.OwnedProxies ?? new string[0]);
+                    pill.Content = L("存在多个代理 · 去选择", "Multiple proxies · Choose");
+                    pill.ToolTip = L("游戏目录中存在多个本项目代理（" + ownedList + "），未自动选择。点击跳转到下方注入代理卡片手动指定。",
+                        "Multiple project proxies exist in this folder (" + ownedList + "). Click to jump to the proxy section and choose one.");
+                }
+                else if (res != null && res.BlockReason == ProxyBlockReason.ForeignDxgiConflict)
+                {
+                    pill.Content = L("dxgi.dll 冲突 · 选代理", "dxgi.dll conflict · Choose");
+                    pill.ToolTip = L("未识别到 PE 导入且目录中已存在非本项目的 dxgi.dll（可能为其他 Mod），未自动预选。点击前往下方代理区改选或手动指定。",
+                        "No PE import matched and a foreign dxgi.dll exists in this folder, so dxgi.dll was not auto-selected. Click to choose a proxy.");
+                }
+                else
+                {
+                    pill.Content = L("请先选择代理 DLL", "Choose proxy DLL");
+                    pill.ToolTip = L("当前尚未选择拦截代理 DLL。点击跳转到下方注入代理卡片选择一个 DLL 后即可安装。",
+                        "No proxy DLL is currently selected. Click to jump to the proxy section and choose one before installing.");
+                }
+                pill.Visibility = Visibility.Visible;
+                return;
+            }
+
+            if (res != null && res.Kind == ProxyResolutionKind.DefaultFallback &&
+                !hasManual && profile == null &&
+                string.Equals(proxy, "dxgi.dll", StringComparison.OrdinalIgnoreCase))
+            {
+                pill.Background = HeroPillFallbackBg;
+                pill.BorderBrush = HeroPillFallbackBorder;
+                pill.Foreground = HeroPillFallbackFg;
+                pill.Tag = HeroDotBlueBrush;
+                pill.Content = L("默认 dxgi.dll · 切换", "Default: dxgi.dll · Change");
+                pill.ToolTip = L("未从程序导入表识别到代理且目录无冲突，已默认预选 dxgi.dll。若启动后未生效可点击前往切换其他代理。",
+                    "No PE import candidate detected and no conflict found; preselected dxgi.dll by default. Click to switch if needed.");
+                pill.Visibility = Visibility.Visible;
+                return;
+            }
+
+            pill.Background = HeroPillQuietBg;
+            pill.BorderBrush = HeroPillQuietBorder;
+            pill.Foreground = HeroMutedBrush;
+
+            if (profile != null && string.Equals(proxy, profile.Preferred, StringComparison.OrdinalIgnoreCase))
+            {
+                pill.Tag = HeroDotGreenBrush;
+                pill.Content = L(proxy + " · 与推荐一致", proxy + " · Recommended");
+                pill.ToolTip = profile.IsOverride
+                    ? L("当前代理 " + proxy + " 与启动器优先推荐一致。点击前往代理区查看详情或切换。",
+                        "Current proxy " + proxy + " matches the launcher recommendation. Click to view or change.")
+                    : L("当前代理 " + proxy + " 与 OptiScaler 官方 Wiki 推荐一致。点击前往代理区查看详情或切换。",
+                        "Current proxy " + proxy + " matches the official OptiScaler Wiki recommendation. Click to view or change.");
+            }
+            else if (hasManual && profile != null)
+            {
+                pill.Tag = HeroDotAmberBrush;
+                pill.Content = L("已选 " + proxy + " · 切换", "Manual: " + proxy);
+                pill.ToolTip = L("已手动选择代理 " + proxy + "（当前游戏推荐为 " + profile.Preferred + "）。点击前往代理区切换或一键恢复推荐。",
+                    "Manually selected " + proxy + " (recommended for this game: " + profile.Preferred + "). Click to change or restore suggestion.");
+            }
+            else if (hasManual)
+            {
+                pill.Tag = HeroDotBlueBrush;
+                pill.Content = L("已选 " + proxy + " · 切换", "Selected: " + proxy);
+                pill.ToolTip = L("已手动选择代理 " + proxy + "。点击前往下方代理区切换。",
+                    "Manually selected proxy " + proxy + ". Click to change in the proxy section.");
+            }
+            else
+            {
+                pill.Tag = HeroDotGreenBrush;
+                pill.Content = L(proxy + " · 自动识别", proxy + " · Auto-detected");
+                pill.ToolTip = L("已根据程序导入表或现有安装自动识别代理 " + proxy + "。点击前往下方代理区查看或切换。",
+                    "Auto-detected proxy " + proxy + " from executable imports or existing install. Click to view or change.");
+            }
+            pill.Visibility = Visibility.Visible;
         }
         void RefreshHardwareText()
         {
@@ -511,30 +671,48 @@ namespace OptScalerNR.Launcher
         void RefreshHeroState()
         {
             if (_heroKicker == null) return;
-            UpdatePrimaryActionText();
-            _heroKicker.Foreground = HeroMutedBrush;
-            _heroKicker.ToolTip = PackageDiffers(_selectedGame) && _primaryButton != null ? _primaryButton.ToolTip : null;
-            ((Button)_window.FindName("AddMenuButton")).IsEnabled = PresentationIdle;
-            if (!PresentationIdle) ((Popup)_window.FindName("AddMenuPopup")).IsOpen = false;
-            ((Button)_window.FindName("RefreshBackendsButton")).IsEnabled = PresentationIdle && _selectedGame != null && _selectedGame.HasExecutable;
-            if (_presentationBusy) {
-                _heroKicker.Text = StageText(_presentationAction);
-                return;
+            try
+            {
+                UpdatePrimaryActionText();
+                _heroKicker.Foreground = HeroMutedBrush;
+                _heroKicker.ToolTip = PackageDiffers(_selectedGame) && _primaryButton != null ? _primaryButton.ToolTip : null;
+                ((Button)_window.FindName("AddMenuButton")).IsEnabled = PresentationIdle;
+                if (!PresentationIdle) ((Popup)_window.FindName("AddMenuPopup")).IsOpen = false;
+                ((Button)_window.FindName("RefreshBackendsButton")).IsEnabled = PresentationIdle && _selectedGame != null && _selectedGame.HasExecutable;
+                if (_presentationBusy) {
+                    _heroKicker.Text = StageText(_presentationAction);
+                    return;
+                }
+                if (_selectedGame == null) { _heroKicker.Text = L("游戏库 · 准备开始", "LIBRARY · GET STARTED"); return; }
+                if (!_selectedGame.HasExecutable) { _heroKicker.Text = L("文件夹已添加 · 待选择 EXE", "FOLDER ADDED · CHOOSE EXE"); return; }
+                var r = _lastInspectResult;
+                if (r == null) { _heroKicker.Text = L("正在检查安装环境…", "CHECKING INSTALLATION…"); return; }
+                if (!string.IsNullOrEmpty(r.Status) && r.Status != "success") { _heroKicker.Text = L("检查未完成 · 请重试", "INSPECTION INCOMPLETE · RETRY"); return; }
+                bool missing = string.IsNullOrEmpty(r.PackageRoot);
+                if (r.Backends != null) foreach (var backend in r.Backends)
+                    if (backend != null && IsBackendSelected(backend.Id) && backend.MissingPackageFiles != null && backend.MissingPackageFiles.Length > 0) missing = true;
+                string importMessage;
+                missing |= SelectedBackendNeedsImport(out importMessage);
+                if (missing) { _heroKicker.Text = L("待准备", "Setup needed"); return; }
+                if (IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected() && string.IsNullOrEmpty(CurrentSelectedProxy)) {
+                    _heroKicker.Foreground = HeroWarnBrush;
+                    var res = _lastProxyResolution;
+                    if (res != null && res.BlockReason == ProxyBlockReason.MultipleOwnedProxies)
+                        _heroKicker.Text = L("检测到多个代理 · 请手动选择", "Multiple proxies found · Choose one");
+                    else if (res != null && res.BlockReason == ProxyBlockReason.ForeignDxgiConflict)
+                        _heroKicker.Text = L("dxgi.dll 存在冲突 · 请选择代理", "dxgi.dll conflict · Choose proxy");
+                    else
+                        _heroKicker.Text = L("待选择注入代理", "Proxy DLL required");
+                    return;
+                }
+                _heroKicker.Text = _selectedGame.Installed ? (PackageDiffers(_selectedGame)
+                    ? L("已安装 · 可更新", "Installed · Update available")
+                    : PackageStatusText(_selectedGame)) : L("准备就绪 · 可安装", "Ready to install");
             }
-            if (_selectedGame == null) { _heroKicker.Text = L("游戏库 · 准备开始", "LIBRARY · GET STARTED"); return; }
-            if (!_selectedGame.HasExecutable) { _heroKicker.Text = L("文件夹已添加 · 待选择 EXE", "FOLDER ADDED · CHOOSE EXE"); return; }
-            var r = _lastInspectResult;
-            if (r == null) { _heroKicker.Text = L("正在检查安装环境…", "CHECKING INSTALLATION…"); return; }
-            if (!string.IsNullOrEmpty(r.Status) && r.Status != "success") { _heroKicker.Text = L("检查未完成 · 请重试", "INSPECTION INCOMPLETE · RETRY"); return; }
-            bool missing = string.IsNullOrEmpty(r.PackageRoot);
-            if (r.Backends != null) foreach (var backend in r.Backends)
-                if (backend != null && IsBackendSelected(backend.Id) && backend.MissingPackageFiles != null && backend.MissingPackageFiles.Length > 0) missing = true;
-            string importMessage;
-            missing |= SelectedBackendNeedsImport(out importMessage);
-            if (missing) { _heroKicker.Text = L("待准备", "Setup needed"); return; }
-            _heroKicker.Text = _selectedGame.Installed ? (PackageDiffers(_selectedGame)
-                ? L("已安装 · 可更新", "Installed · Update available")
-                : PackageStatusText(_selectedGame)) : L("准备就绪 · 可安装", "Ready to install");
+            finally
+            {
+                RefreshHeroProxyHint();
+            }
         }
         bool PresentationIdle
         {

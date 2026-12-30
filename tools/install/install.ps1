@@ -293,6 +293,49 @@ function Remove-OwnedTreeSafe([string]$dir) {
     [IO.Directory]::Delete($longPath, $true)
 }
 
+function Clear-OptiScalerOwnedDeps([string]$gameOptiDir, [string]$pkgOptiDir, [hashtable]$keepFiles) {
+    if ([string]::IsNullOrEmpty($gameOptiDir) -or -not (Test-Path -LiteralPath $gameOptiDir -PathType Container)) { return }
+    $null = Assert-LmxxfUnlinkedPath $gameOptiDir
+
+    # Whitelist only OptiScaler-owned subdirectories and dependency files so user-managed folders
+    # (such as OptiScaler\plugins, OptiScaler\custom, OptiScaler\streamline) and user-placed files
+    # (e.g. amdxc64.dll, nvngx_dlss*.dll) are never deleted during overwrite install/update.
+    $ownedDirs = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($d in @('D3D12_OptiScaler', 'Licenses')) { [void]$ownedDirs.Add($d) }
+
+    $ownedRootFiles = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($f in @(
+        'amd_fidelityfx_dx12.dll', 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll',
+        'amd_fidelityfx_framegeneration_dx12.dll', 'amd_fidelityfx_denoiser_dx12.dll',
+        'amd_fidelityfx_vk.dll', 'amd_fidelityfx_loader_vk.dll', 'amd_fidelityfx_upscaler_vk.dll',
+        'amd_fidelityfx_framegeneration_vk.dll', 'dlssg_to_fsr3_amd_is_better.dll',
+        'Streamlined_fetcher_windows.bat', 'libxess.dll', 'libxess_dx11.dll', 'libxess_fg.dll', 'libxell.dll'
+    )) { [void]$ownedRootFiles.Add($f) }
+
+    if ($pkgOptiDir -and (Test-Path -LiteralPath $pkgOptiDir -PathType Container)) {
+        foreach ($pkgChild in @(Get-ChildItem -LiteralPath $pkgOptiDir -Force -ErrorAction SilentlyContinue)) {
+            if ($pkgChild.PSIsContainer) {
+                if ($pkgChild.Name -ine 'plugins' -and $pkgChild.Name -ine 'custom' -and $pkgChild.Name -ine 'streamline') {
+                    [void]$ownedDirs.Add($pkgChild.Name)
+                }
+            } else {
+                [void]$ownedRootFiles.Add($pkgChild.Name)
+            }
+        }
+    }
+
+    foreach ($child in @(Get-ChildItem -LiteralPath $gameOptiDir -Force -ErrorAction SilentlyContinue)) {
+        if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if ($child.PSIsContainer) {
+            if ($ownedDirs.Contains($child.Name)) {
+                Remove-OwnedTreeSafe $child.FullName
+            }
+        } elseif ($ownedRootFiles.Contains($child.Name) -and (-not $keepFiles -or -not $keepFiles.ContainsKey($child.Name))) {
+            Remove-Item -LiteralPath $child.FullName -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 function Reset-ModelResourceTree([string]$dir, [string[]]$keep) {
     # Same-volume renames preserve the only copy, including on a partial restore.
     $stage = Join-Path (Split-Path -Parent $dir) ('.dlssnr-models-stage-' + [guid]::NewGuid().ToString('N'))
@@ -2210,6 +2253,9 @@ if ($uninstallFirst) {
 
 # --- inspect common injection DLLs after the optional uninstall ---
 $priorExternalPlugins = @{}
+$priorCameraFiltersDataDir = $null
+$priorCameraFiltersDataFiles = New-Object System.Collections.Generic.List[string]
+$priorCameraFiltersExtFiles = @{}
 $priorInstallMark = Join-Path $game 'amd-presr-install.txt'
 $gameRootPrefixForExt = [IO.Path]::GetFullPath($game).TrimEnd('\', '/') + '\'
 if (Test-Path -LiteralPath $priorInstallMark -PathType Leaf) {
@@ -2223,9 +2269,28 @@ if (Test-Path -LiteralPath $priorInstallMark -PathType Leaf) {
                     -not $extPath.StartsWith($gameRootPrefixForExt, [StringComparison]::OrdinalIgnoreCase)) {
                     $priorExternalPlugins[$extPath] = $extSha
                 }
+            } elseif ($cleanLine -match '^(?i)cameraFiltersDataDir=(.+)$') {
+                $cfDirRaw = $Matches[1].Trim()
+                if ($cfDirRaw) { $priorCameraFiltersDataDir = [IO.Path]::GetFullPath($cfDirRaw) }
+            } elseif ($cleanLine -match '^(?i)cameraFiltersDataFile=(.+)$') {
+                $cfRel = $Matches[1].Trim().Replace('\', '/').TrimStart('/')
+                if ($cfRel -and $cfRel -notmatch '(^|/)\.\.(/|$)' -and $cfRel -notmatch '[:]') {
+                    $priorCameraFiltersDataFiles.Add($cfRel)
+                }
+            } elseif ($cleanLine -match '^(?i)cameraFiltersExtFile=([a-f0-9]{64})\|(.+)$') {
+                $cfExtSha = $Matches[1].ToLowerInvariant()
+                $cfExtPath = [IO.Path]::GetFullPath($Matches[2].Trim())
+                if (-not $cfExtPath.StartsWith($gameRootPrefixForExt, [StringComparison]::OrdinalIgnoreCase)) {
+                    $priorCameraFiltersExtFiles[$cfExtPath] = $cfExtSha
+                }
             }
         }
-    } catch { $priorExternalPlugins = @{} }
+    } catch {
+        $priorExternalPlugins = @{}
+        $priorCameraFiltersDataDir = $null
+        $priorCameraFiltersDataFiles = New-Object System.Collections.Generic.List[string]
+        $priorCameraFiltersExtFiles = @{}
+    }
 }
 function Remove-PluginFileChecked([string]$pluginPath) {
     if (-not $pluginPath -or -not (Test-Path -LiteralPath $pluginPath -PathType Leaf)) { return $false }
@@ -2633,16 +2698,7 @@ if ($isOptiMode) {
         $gameOptiDir = Join-Path $game 'OptiScaler'
         if (Test-Path -LiteralPath $gameOptiDir -PathType Container) {
             try {
-                $null = Assert-LmxxfUnlinkedPath $gameOptiDir
-                foreach ($child in @(Get-ChildItem -LiteralPath $gameOptiDir -Force -ErrorAction SilentlyContinue)) {
-                    if ($child.Name -ieq 'plugins') { continue }
-                    if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
-                    if ($child.PSIsContainer) {
-                        Remove-OwnedTreeSafe $child.FullName
-                    } elseif (-not $keep.ContainsKey($child.Name)) {
-                        Remove-Item -LiteralPath $child.FullName -Force -ErrorAction SilentlyContinue
-                    }
-                }
+                Clear-OptiScalerOwnedDeps $gameOptiDir $deps $keep
             } catch {
                 Write-Host "NOTE: could not pre-clean OptiScaler dependency folder: $($_.Exception.Message)" -ForegroundColor Yellow
             }
@@ -4283,7 +4339,124 @@ if ($wantOpenSr) {
     }
 }
 
-# CameraFilters ASI plugin (CameraFilters.asi; preserves CameraFilters.ini on toggle-off)
+function Test-CameraFiltersUserStateFile([string]$fileName) {
+    if ([string]::IsNullOrEmpty($fileName)) { return $false }
+    if ($fileName -match '(?i)\.flag$') { return $true }
+    if ($fileName -match '(?i)\.ini$' -and $fileName -notin @('catalog.ini', 'native50.ini')) { return $true }
+    return $false
+}
+
+# Copy only the selected release's companion files. Never mirror/delete user settings.
+function Copy-CameraFiltersData(
+    [string]$source,
+    [string]$target,
+    [string]$relPrefix,
+    [System.Collections.Generic.List[string]]$recordedRel,
+    [bool]$recordExternalSha,
+    [System.Collections.Generic.List[string]]$recordedExt
+) {
+    if (-not (Test-Path -LiteralPath $source -PathType Container)) { return }
+    foreach ($dir in @($source, $target)) {
+        if ([IO.Directory]::Exists($dir) -and ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Refusing linked CameraFilters directory: $dir"
+        }
+    }
+    if ([IO.Path]::GetFullPath($source) -ieq [IO.Path]::GetFullPath($target)) { return }
+    [void][IO.Directory]::CreateDirectory($target)
+    foreach ($entry in Get-ChildItem -LiteralPath $source -Force -ErrorAction Stop) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked CameraFilters entry: $entry" }
+        $dest = Join-Path $target $entry.Name
+        $childRel = if ($relPrefix) { $relPrefix + '/' + $entry.Name } else { $entry.Name }
+        if ($entry.PSIsContainer) {
+            Copy-CameraFiltersData $entry.FullName $dest $childRel $recordedRel $recordExternalSha $recordedExt
+            continue
+        }
+        if ($entry.Name -match '(?i)\.(flag|log|dat|asi|exe|dmp)$' -or
+            ($entry.Extension -ieq '.ini' -and $entry.Name -notin @('catalog.ini', 'native50.ini'))) { continue }
+        if ([IO.File]::Exists($dest)) {
+            $destAttrs = [IO.File]::GetAttributes($dest)
+            if ($destAttrs -band [IO.FileAttributes]::ReparsePoint) { throw "Linked CameraFilters file: $dest" }
+            if (-not (Test-FilesEqualFast $entry.FullName $dest)) {
+                if ($destAttrs -band [IO.FileAttributes]::ReadOnly) {
+                    [IO.File]::SetAttributes($dest, ($destAttrs -band (-bnot [IO.FileAttributes]::ReadOnly)))
+                }
+                # Replace the directory entry, not the contents of a potentially hard-linked runtime.
+                $temp = Join-Path $target ([IO.Path]::GetRandomFileName())
+                [IO.File]::Copy($entry.FullName, $temp)
+                try { [IO.File]::Replace($temp, $dest, [NullString]::Value) }
+                finally { if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) } }
+            }
+        } else {
+            [IO.File]::Copy($entry.FullName, $dest)
+        }
+        if ($null -ne $recordedRel) { $recordedRel.Add($childRel) }
+        if ($recordExternalSha -and $null -ne $recordedExt) {
+            $recordedExt.Add(("{0}|{1}" -f (Get-Sha256 $dest).ToLowerInvariant(), [IO.Path]::GetFullPath($dest)))
+        }
+    }
+}
+
+function Prune-EmptyDirectoriesSafe([string]$dir, [string]$stopAt) {
+    if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return }
+    try {
+        $dirFull = [IO.Path]::GetFullPath($dir).TrimEnd('\', '/')
+        $stopFull = if ($stopAt) { [IO.Path]::GetFullPath($stopAt).TrimEnd('\', '/') } else { $null }
+        $item = Get-Item -LiteralPath $dirFull -Force -ErrorAction SilentlyContinue
+        if (-not $item -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return }
+        foreach ($sub in Get-ChildItem -LiteralPath $dirFull -Directory -Force -ErrorAction SilentlyContinue) {
+            if ($sub.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            Prune-EmptyDirectoriesSafe $sub.FullName $null
+        }
+        if (@(Get-ChildItem -LiteralPath $dirFull -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+            [IO.Directory]::Delete($dirFull, $false)
+        }
+        if ($stopFull -and $dirFull -ine $stopFull) {
+            $cur = [IO.Path]::GetDirectoryName($dirFull)
+            while ($cur -and $cur.TrimEnd('\', '/') -ine $stopFull) {
+                $curItem = Get-Item -LiteralPath $cur -Force -ErrorAction SilentlyContinue
+                if (-not $curItem -or ($curItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { break }
+                if (@(Get-ChildItem -LiteralPath $cur -Force -ErrorAction SilentlyContinue).Count -ne 0) { break }
+                [IO.Directory]::Delete($cur, $false)
+                $cur = [IO.Path]::GetDirectoryName($cur)
+            }
+        }
+    } catch { }
+}
+
+# Remove bundled CameraFilters/ companion data on toggle-off while preserving user .ini and .flag files.
+# Strictly ownership-based: without an explicit receipt list, never delete files.
+function Remove-CameraFiltersDataOnToggleOff([string]$targetDir, [string[]]$recordedRel) {
+    if (-not $targetDir -or -not (Test-Path -LiteralPath $targetDir -PathType Container)) { return }
+    if (-not $recordedRel -or $recordedRel.Count -eq 0) { return }
+    $fullTarget = [IO.Path]::GetFullPath($targetDir).TrimEnd('\', '/')
+    if (-not $fullTarget.StartsWith($gameRootPrefixForExt, [StringComparison]::OrdinalIgnoreCase)) { return }
+    try {
+        $safeTarget = Assert-LmxxfUnlinkedPath $fullTarget
+        $targetPrefix = $safeTarget.TrimEnd('\', '/') + '\'
+        foreach ($rel in $recordedRel) {
+            if (-not $rel) { continue }
+            $normRel = $rel.Replace('/', '\').TrimStart('\')
+            if (-not $normRel -or [IO.Path]::IsPathRooted($normRel) -or $normRel -match '(^|\\)\.\.(\\|$)' -or $normRel -match '[:]') { continue }
+            $cand = [IO.Path]::GetFullPath((Join-Path $safeTarget $normRel))
+            if (-not $cand.StartsWith($targetPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+            if (Test-CameraFiltersUserStateFile ([IO.Path]::GetFileName($cand))) { continue }
+            if (Test-Path -LiteralPath $cand -PathType Leaf) {
+                $fi = Get-Item -LiteralPath $cand -Force -ErrorAction SilentlyContinue
+                if ($fi -and -not ($fi.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    if ($fi.IsReadOnly) { $fi.IsReadOnly = $false }
+                    Remove-Item -LiteralPath $cand -Force -ErrorAction SilentlyContinue
+                }
+            }
+        }
+        Prune-EmptyDirectoriesSafe $safeTarget $null
+    } catch { }
+}
+
+$script:installedCameraFiltersDataDir = $null
+$script:installedCameraFiltersDataFiles = New-Object System.Collections.Generic.List[string]
+$script:installedCameraFiltersExtFiles = New-Object System.Collections.Generic.List[string]
+
+# CameraFilters ASI plugin (CameraFilters.asi + optional v5 CameraFilters/ data; preserves user .ini/.flag on toggle-off)
 if ($wantCameraFilters) {
     $camFiltersAsiSrc = $null
     $camFiltersAsiCands = @()
@@ -4303,6 +4476,7 @@ if ($wantCameraFilters) {
         [void][IO.Directory]::CreateDirectory($openRrPluginDir)
     }
     $camFiltersTargetFull = [IO.Path]::GetFullPath((Join-Path $openRrPluginDir 'CameraFilters.asi'))
+    $camFiltersDataTargetFull = [IO.Path]::GetFullPath((Join-Path $openRrPluginDir 'CameraFilters'))
     $camFiltersTargetRel = if ($camFiltersTargetFull.StartsWith($gameFullPrefixForRr, [StringComparison]::OrdinalIgnoreCase)) {
         $camFiltersTargetFull.Substring($gameFullPrefixForRr.Length)
     } else { $null }
@@ -4314,7 +4488,102 @@ if ($wantCameraFilters) {
             [void](Remove-PluginFileChecked $staleCfAsi)
         }
     }
+    $staleCfDataDirs = New-Object System.Collections.Generic.List[string]
+    foreach ($staleCand in @(
+        (Join-Path $game 'OptiScaler\plugins\CameraFilters'),
+        (Join-Path $game 'plugins\CameraFilters')
+    )) {
+        $staleNorm = [IO.Path]::GetFullPath($staleCand).TrimEnd('\', '/')
+        if ($staleCfDataDirs -notcontains $staleNorm) { $staleCfDataDirs.Add($staleNorm) }
+    }
+    if ($priorCameraFiltersDataDir) {
+        $priorNorm = $priorCameraFiltersDataDir.TrimEnd('\', '/')
+        if ($staleCfDataDirs -notcontains $priorNorm) { $staleCfDataDirs.Add($priorNorm) }
+    }
+    $targetDataNorm = $camFiltersDataTargetFull.TrimEnd('\', '/')
+    foreach ($staleCfDataDir in $staleCfDataDirs) {
+        if ($staleCfDataDir -ine $targetDataNorm -and (Test-Path -LiteralPath $staleCfDataDir -PathType Container)) {
+            $staleRec = if ($priorCameraFiltersDataDir -and $staleCfDataDir -ieq $priorCameraFiltersDataDir.TrimEnd('\', '/') -and $priorCameraFiltersDataFiles.Count -gt 0) {
+                $priorCameraFiltersDataFiles.ToArray()
+            } else { $null }
+            Remove-CameraFiltersDataOnToggleOff $staleCfDataDir $staleRec
+        }
+    }
+    if ($priorCameraFiltersExtFiles.Count -gt 0 -and $priorCameraFiltersDataDir -and
+        $priorCameraFiltersDataDir.TrimEnd('\', '/') -ine $targetDataNorm -and
+        -not $priorCameraFiltersDataDir.StartsWith($gameRootPrefixForExt, [StringComparison]::OrdinalIgnoreCase)) {
+        foreach ($extCfPath in @($priorCameraFiltersExtFiles.Keys)) {
+            if (Test-CameraFiltersUserStateFile ([IO.Path]::GetFileName($extCfPath))) { continue }
+            if (-not (Test-Path -LiteralPath $extCfPath -PathType Leaf)) { continue }
+            try {
+                $safeExtCf = Assert-LmxxfUnlinkedPath $extCfPath
+                if ((Get-Sha256 $safeExtCf).ToLowerInvariant() -eq $priorCameraFiltersExtFiles[$extCfPath]) {
+                    $fi = Get-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
+                    if ($fi -and $fi.IsReadOnly) { $fi.IsReadOnly = $false }
+                    Remove-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
+                }
+            } catch { }
+        }
+        Prune-EmptyDirectoriesSafe $priorCameraFiltersDataDir $null
+    }
     if ($camFiltersAsiSrc -and (Test-ValidPePlugin $camFiltersAsiSrc)) {
+        $cfData = Join-Path (Split-Path -Parent $camFiltersAsiSrc) 'CameraFilters'
+        # Hot updates normalize the ASI path but older caches may retain the archive's original data layout.
+        if ($hotCameraFiltersRoot -and $camFiltersAsiSrc -eq $camFiltersAsiCands[0] -and
+            -not (Test-Path -LiteralPath $cfData -PathType Container)) {
+            foreach ($layout in @('plugins', '')) {
+                $folder = if ($layout) { Join-Path $hotCameraFiltersRoot $layout } else { $hotCameraFiltersRoot }
+                $data = Join-Path $folder 'CameraFilters'
+                $original = Join-Path $folder 'CameraFilters.asi'
+                if ((Test-Path -LiteralPath $data -PathType Container) -and
+                    (Test-Path -LiteralPath $original -PathType Leaf) -and
+                    (Get-Sha256 $original) -eq (Get-Sha256 $camFiltersAsiSrc)) {
+                    $cfData = $data
+                    break
+                }
+            }
+        }
+        $cfTargetIsExternal = -not $camFiltersDataTargetFull.StartsWith($gameRootPrefixForExt, [StringComparison]::OrdinalIgnoreCase)
+        if (Test-Path -LiteralPath $cfData -PathType Container) {
+            Copy-CameraFiltersData $cfData $camFiltersDataTargetFull '' $script:installedCameraFiltersDataFiles $cfTargetIsExternal $script:installedCameraFiltersExtFiles
+            if ($script:installedCameraFiltersDataFiles.Count -gt 0) {
+                $script:installedCameraFiltersDataDir = $camFiltersDataTargetFull
+            }
+        }
+        if ($priorCameraFiltersDataDir -and $priorCameraFiltersDataDir.TrimEnd('\', '/') -ieq $targetDataNorm) {
+            if (-not $cfTargetIsExternal -and $priorCameraFiltersDataFiles.Count -gt 0) {
+                $newRelSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                foreach ($relItem in $script:installedCameraFiltersDataFiles) {
+                    if ($relItem) { [void]$newRelSet.Add($relItem.Replace('/', '\').TrimStart('\')) }
+                }
+                $obsoleteRel = @($priorCameraFiltersDataFiles | Where-Object { $_ -and -not $newRelSet.Contains($_.Replace('/', '\').TrimStart('\')) })
+                if ($obsoleteRel.Count -gt 0) {
+                    Remove-CameraFiltersDataOnToggleOff $camFiltersDataTargetFull $obsoleteRel
+                }
+            } elseif ($cfTargetIsExternal -and $priorCameraFiltersExtFiles.Count -gt 0) {
+                $newExtSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                foreach ($extRec in $script:installedCameraFiltersExtFiles) {
+                    $bar = $extRec.IndexOf('|')
+                    if ($bar -ge 0 -and ($bar + 1) -lt $extRec.Length) {
+                        [void]$newExtSet.Add([IO.Path]::GetFullPath($extRec.Substring($bar + 1)))
+                    }
+                }
+                foreach ($extCfPath in @($priorCameraFiltersExtFiles.Keys)) {
+                    if ($newExtSet.Contains([IO.Path]::GetFullPath($extCfPath))) { continue }
+                    if (Test-CameraFiltersUserStateFile ([IO.Path]::GetFileName($extCfPath))) { continue }
+                    if (-not (Test-Path -LiteralPath $extCfPath -PathType Leaf)) { continue }
+                    try {
+                        $safeExtCf = Assert-LmxxfUnlinkedPath $extCfPath
+                        if ((Get-Sha256 $safeExtCf).ToLowerInvariant() -eq $priorCameraFiltersExtFiles[$extCfPath]) {
+                            $fi = Get-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
+                            if ($fi -and $fi.IsReadOnly) { $fi.IsReadOnly = $false }
+                            Remove-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
+                        }
+                    } catch { }
+                }
+                Prune-EmptyDirectoriesSafe $camFiltersDataTargetFull $null
+            }
+        }
         if ($camFiltersTargetRel) {
             Install-One $camFiltersAsiSrc $camFiltersTargetRel
             Write-Host "Installed CameraFilters ASI plugin ($camFiltersTargetRel)." -ForegroundColor Green
@@ -4340,6 +4609,41 @@ if ($wantCameraFilters) {
     )) {
         if (Test-Path -LiteralPath $staleCfPlugin -PathType Leaf) {
             [void](Remove-PluginFileChecked $staleCfPlugin)
+        }
+    }
+    $cfDirsToClean = New-Object System.Collections.Generic.List[string]
+    foreach ($candDir in @(
+        (Join-Path $openRrPluginDir 'CameraFilters'),
+        (Join-Path $game 'OptiScaler\plugins\CameraFilters'),
+        (Join-Path $game 'plugins\CameraFilters')
+    )) {
+        $fullCand = [IO.Path]::GetFullPath($candDir)
+        if ($cfDirsToClean -notcontains $fullCand) { $cfDirsToClean.Add($fullCand) }
+    }
+    if ($priorCameraFiltersDataDir -and ($cfDirsToClean -notcontains $priorCameraFiltersDataDir)) {
+        $cfDirsToClean.Add($priorCameraFiltersDataDir)
+    }
+    foreach ($cleanDir in $cfDirsToClean) {
+        $recList = if ($priorCameraFiltersDataDir -and $cleanDir.TrimEnd('\', '/') -ieq $priorCameraFiltersDataDir.TrimEnd('\', '/') -and $priorCameraFiltersDataFiles.Count -gt 0) {
+            $priorCameraFiltersDataFiles.ToArray()
+        } else { $null }
+        Remove-CameraFiltersDataOnToggleOff $cleanDir $recList
+    }
+    if ($priorCameraFiltersExtFiles.Count -gt 0) {
+        foreach ($extCfPath in @($priorCameraFiltersExtFiles.Keys)) {
+            if (Test-CameraFiltersUserStateFile ([IO.Path]::GetFileName($extCfPath))) { continue }
+            if (-not (Test-Path -LiteralPath $extCfPath -PathType Leaf)) { continue }
+            try {
+                $safeExtCf = Assert-LmxxfUnlinkedPath $extCfPath
+                if ((Get-Sha256 $safeExtCf).ToLowerInvariant() -eq $priorCameraFiltersExtFiles[$extCfPath]) {
+                    $fi = Get-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
+                    if ($fi -and $fi.IsReadOnly) { $fi.IsReadOnly = $false }
+                    Remove-Item -LiteralPath $safeExtCf -Force -ErrorAction SilentlyContinue
+                }
+            } catch { }
+        }
+        if ($priorCameraFiltersDataDir -and -not $priorCameraFiltersDataDir.StartsWith($gameRootPrefixForExt, [StringComparison]::OrdinalIgnoreCase)) {
+            Prune-EmptyDirectoriesSafe $priorCameraFiltersDataDir $null
         }
     }
 }
@@ -4523,6 +4827,15 @@ try {
     foreach ($extPath in ($finalExternalPlugins.Keys | Sort-Object)) {
         $markLines += ("extPlugin={0}|{1}" -f $finalExternalPlugins[$extPath], $extPath)
     }
+    if ($script:installedCameraFiltersDataDir) {
+        $markLines += ('cameraFiltersDataDir=' + $script:installedCameraFiltersDataDir)
+        foreach ($cfRel in ($script:installedCameraFiltersDataFiles | Sort-Object -Unique)) {
+            $markLines += ('cameraFiltersDataFile=' + $cfRel)
+        }
+        foreach ($cfExtEntry in ($script:installedCameraFiltersExtFiles | Sort-Object -Unique)) {
+            $markLines += ('cameraFiltersExtFile=' + $cfExtEntry)
+        }
+    }
     [IO.File]::WriteAllText($installMark, (($markLines -join "`r`n") + "`r`n"), [Text.UTF8Encoding]::new($true))
     Write-Host "Wrote install record: $installMark" -ForegroundColor Green
 } catch {
@@ -4669,7 +4982,8 @@ if ($wantOpenSr) {
     Write-Host "  OpenSR ASI:     Installed (OptiScaler/plugins/opensr-amd.asi + opensr-amd/{shaders,shaders-gfx11,lang}, Dx12Upscaler=OpenSR)" -ForegroundColor Green
 }
 if ($wantCameraFilters) {
-    Write-Host "  CameraFilters:  Installed (OptiScaler/plugins/CameraFilters.asi, LoadAsiPlugins=true)" -ForegroundColor Green
+    $cfSummary = if ($script:installedCameraFiltersDataDir) { 'OptiScaler/plugins/CameraFilters.asi + CameraFilters/, LoadAsiPlugins=true' } else { 'OptiScaler/plugins/CameraFilters.asi, LoadAsiPlugins=true' }
+    Write-Host "  CameraFilters:  Installed ($cfSummary)" -ForegroundColor Green
 }
 if ($installedOptiPatcher) {
     Write-Host "  OptiPatcher:    Installed (DLSS spoofing enhancement, LoadAsiPlugins=true)" -ForegroundColor Green

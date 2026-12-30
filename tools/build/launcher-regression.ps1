@@ -304,6 +304,31 @@ try {
     Assert ((Get-Content (Join-Path $custom 'custom-plugins/unrelated.asi') -Raw) -ceq 'unrelated.asi') 'Uninstall touched foreign plugin'
     Write-Host 'PASS Custom plugin removal preserved unrelated sibling.'
 
+    $optiCustomKeep = Join-Path $work 'optiscaler-custom-keep-uninstall'
+    Put (Join-Path $optiCustomKeep 'dlssnr-amd-install.txt') "# format=v2-per-file`r`nD OptiScaler`r`nD OptiScaler/custom`r`n"
+    Put (Join-Path $optiCustomKeep 'OptiScaler/amd_fidelityfx_upscaler_dx12.dll') 'ffx'
+    Put (Join-Path $optiCustomKeep 'OptiScaler/D3D12_OptiScaler/D3D12Core.dll') 'd3d12'
+    Put (Join-Path $optiCustomKeep 'OptiScaler/plugins/OtterRR.asi') 'otterrr'
+    Put (Join-Path $optiCustomKeep 'OptiScaler/custom/Custom Plugins README.txt') 'bundled readme'
+    Put (Join-Path $optiCustomKeep 'OptiScaler/custom/MyRR/dlssd/nvngx_dlssd.dll') 'user-custom-rr'
+    Put (Join-Path $optiCustomKeep 'OptiScaler/custom/user_note.txt') 'keep-me'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $install 'uninstall.ps1') -GameDir $optiCustomKeep -NonInteractive -NoPause
+    Assert ($LASTEXITCODE -eq 0) 'OptiScaler\custom preserve uninstall failed'
+    Assert (!(Test-Path -LiteralPath (Join-Path $optiCustomKeep 'OptiScaler/amd_fidelityfx_upscaler_dx12.dll'))) 'Owned OptiScaler DLL survived uninstall'
+    Assert (!(Test-Path -LiteralPath (Join-Path $optiCustomKeep 'OptiScaler/D3D12_OptiScaler'))) 'Owned D3D12_OptiScaler dir survived uninstall'
+    Assert (!(Test-Path -LiteralPath (Join-Path $optiCustomKeep 'OptiScaler/plugins'))) 'Owned OptiScaler\plugins dir survived uninstall'
+    Assert (!(Test-Path -LiteralPath (Join-Path $optiCustomKeep 'OptiScaler/custom/Custom Plugins README.txt'))) 'Bundled Custom Plugins README.txt survived uninstall'
+    Assert ([IO.File]::ReadAllText((Join-Path $optiCustomKeep 'OptiScaler/custom/MyRR/dlssd/nvngx_dlssd.dll')) -ceq 'user-custom-rr') 'Uninstall wiped user OptiScaler\custom provider'
+    Assert ([IO.File]::ReadAllText((Join-Path $optiCustomKeep 'OptiScaler/custom/user_note.txt')) -ceq 'keep-me') 'Uninstall wiped user OptiScaler\custom file'
+
+    $optiCustomEmpty = Join-Path $work 'optiscaler-custom-readme-only-uninstall'
+    Put (Join-Path $optiCustomEmpty 'OptiScaler/amd_fidelityfx_upscaler_dx12.dll') 'ffx'
+    Put (Join-Path $optiCustomEmpty 'OptiScaler/custom/Custom Plugins README.txt') 'bundled readme'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $install 'uninstall.ps1') -GameDir $optiCustomEmpty -NonInteractive -NoPause
+    Assert ($LASTEXITCODE -eq 0) 'OptiScaler README-only custom uninstall failed'
+    Assert (!(Test-Path -LiteralPath (Join-Path $optiCustomEmpty 'OptiScaler'))) 'README-only OptiScaler dir was not fully removed on uninstall'
+    Write-Host 'PASS Full uninstall preserves user OptiScaler\custom and removes README-only OptiScaler.'
+
     $v3Rdna4Target = Join-Path $work 'schema3-rdna4'
     [void][IO.Directory]::CreateDirectory($v3Rdna4Target)
     Copy-Item -LiteralPath (Join-Path $bitnessDir 'Game64.exe') -Destination (Join-Path $v3Rdna4Target 'Game.exe')
@@ -429,6 +454,33 @@ try {
     Assert ($unhide.Invoke($ctrl, @('xbox:winapps')) -and -not $hidden.ContainsKey('xbox:winapps')) 'UnhideGame could not clear WindowsApps block'
     Write-Host 'PASS direct XboxGames, WindowsApps worker/cache rejection, indexed merge and selection'
 
+    # Verify OptiScaler proxy fallback, conflict blocking, Wiki match, and manual override classification.
+    $resolveProxy = $type.GetMethod('ResolveOptiScalerProxy', $static)
+    Assert ($null -ne $resolveProxy) 'ResolveOptiScalerProxy method missing'
+    $rFallback = $resolveProxy.Invoke($null, @($null, $null, $false, $null, [string[]]@(), $false))
+    Assert ($rFallback.SelectedProxy -ceq 'dxgi.dll' -and $rFallback.Kind.ToString() -eq 'DefaultFallback') "Expected DefaultFallback dxgi.dll: $($rFallback.SelectedProxy) / $($rFallback.Kind)"
+    $rForeign = $resolveProxy.Invoke($null, @($null, $null, $false, $null, [string[]]@(), $true))
+    Assert ($rForeign.SelectedProxy -ceq '' -and $rForeign.Kind.ToString() -eq 'ConflictBlocked' -and $rForeign.BlockReason.ToString() -eq 'ForeignDxgiConflict') 'Foreign dxgi.dll should block default fallback'
+    $rMulti = $resolveProxy.Invoke($null, @($null, 'dxgi.dll', $false, 'dxgi.dll', [string[]]@('dxgi.dll', 'winmm.dll'), $false))
+    Assert ($rMulti.SelectedProxy -ceq '' -and $rMulti.Kind.ToString() -eq 'ConflictBlocked' -and $rMulti.BlockReason.ToString() -eq 'MultipleOwnedProxies') 'Multiple owned proxies should block auto selection'
+    $rMultiManual = $resolveProxy.Invoke($null, @('winmm.dll', $null, $false, $null, [string[]]@('dxgi.dll', 'winmm.dll'), $true))
+    Assert ($rMultiManual.SelectedProxy -ceq 'winmm.dll' -and $rMultiManual.Kind.ToString() -eq 'Manual' -and $rMultiManual.IsManual) 'Manual choice must resolve multi-proxy/conflict block'
+    $rWiki = $resolveProxy.Invoke($null, @($null, 'winmm.dll', $false, 'dxgi.dll', [string[]]@(), $true))
+    Assert ($rWiki.SelectedProxy -ceq 'winmm.dll' -and $rWiki.Kind.ToString() -eq 'WikiMatch' -and -not $rWiki.IsManual) 'Wiki recommendation should classify as WikiMatch'
+    $rManualSame = $resolveProxy.Invoke($null, @('winmm.dll', 'winmm.dll', $true, $null, [string[]]@(), $false))
+    Assert ($rManualSame.SelectedProxy -ceq 'winmm.dll' -and $rManualSame.Kind.ToString() -eq 'WikiMatch' -and $rManualSame.IsManual -and $rManualSame.IsOverrideProfile) 'Manual selection matching recommendation should classify as WikiMatch'
+    $rManualDiff = $resolveProxy.Invoke($null, @('version.dll', 'dxgi.dll', $false, $null, [string[]]@(), $false))
+    Assert ($rManualDiff.SelectedProxy -ceq 'version.dll' -and $rManualDiff.Kind.ToString() -eq 'ManualOverride' -and $rManualDiff.RecommendedProxy -ceq 'dxgi.dll') 'Manual selection differing from Wiki should classify as ManualOverride'
+    $rDetected = $resolveProxy.Invoke($null, @($null, $null, $false, 'd3d12.dll', [string[]]@(), $true))
+    Assert ($rDetected.SelectedProxy -ceq 'd3d12.dll' -and $rDetected.Kind.ToString() -eq 'LocalDetected') 'Local import candidate should classify as LocalDetected'
+    $peProbeType = $asm.GetType('OptScalerNR.Launcher.PeProbe', $true)
+    $foreignDir = Join-Path $work 'proxy-conflict-dir'
+    Put (Join-Path $foreignDir 'dxgi.dll') 'foreign-reshade-dll'
+    Assert ($peProbeType::HasForeignProxyFile($foreignDir, 'dxgi.dll')) 'HasForeignProxyFile did not detect non-OptiScaler dxgi.dll'
+    Assert (-not $peProbeType::HasForeignProxyFile($foreignDir, 'winmm.dll')) 'HasForeignProxyFile false-positived on missing winmm.dll'
+    Assert (@($peProbeType::GetOwnedOptiScalerProxies($foreignDir)).Count -eq 0) 'GetOwnedOptiScalerProxies misclassified foreign dxgi.dll'
+    Write-Host 'PASS OptiScaler proxy resolution fallback, conflict blocking, Wiki match and manual override.'
+
     $exe = Join-Path $games[0].Root 'bin\星.exe'
     Put $exe 'game'
     $g = Game 'logs' $exe $games[0].Root
@@ -468,9 +520,40 @@ try {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path "$install\install.ps1"), [ref]$null, [ref]$errors)
     Assert (-not $errors) "Installer parse failure: $errors"
     foreach ($fn in $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and
-        $n.Name -in 'Reset-ModelResourceTree','Remove-OwnedTreeSafe','Assert-LmxxfUnlinkedPath'}, $false)) {
+        $n.Name -in 'Reset-ModelResourceTree','Remove-OwnedTreeSafe','Clear-OptiScalerOwnedDeps','Assert-LmxxfUnlinkedPath'}, $false)) {
         . ([scriptblock]::Create($fn.Extent.Text))
     }
+    # Overwrite pre-clean must remove only OptiScaler-owned deps, preserving custom/streamline/plugins and user files.
+    $optiGame = Join-Path $work 'optiscaler-preclean\game\OptiScaler'
+    $optiPkg  = Join-Path $work 'optiscaler-preclean\pkg\OptiScaler'
+    Put "$optiPkg\amd_fidelityfx_upscaler_dx12.dll" 'pkg-ffx'
+    Put "$optiPkg\D3D12_OptiScaler\D3D12Core.dll" 'pkg-d3d12'
+    Put "$optiPkg\custom\Custom Plugins README.txt" 'pkg-readme'
+    Put "$optiPkg\plugins\OtterRR.asi" 'pkg-otterrr'
+    Put "$optiGame\amd_fidelityfx_dx12.dll" 'stale-ffx'
+    Put "$optiGame\amd_fidelityfx_upscaler_dx12.dll" 'old-ffx'
+    Put "$optiGame\libxess.dll" 'kept-xess'
+    Put "$optiGame\D3D12_OptiScaler\stale.dll" 'stale-d3d12'
+    Put "$optiGame\Licenses\old.txt" 'old-license'
+    Put "$optiGame\custom\Custom Plugins README.txt" 'old-readme'
+    Put "$optiGame\custom\MyRR\dlssd\nvngx_dlssd.dll" 'user-custom-rr'
+    Put "$optiGame\custom\user_note.txt" 'user-note'
+    Put "$optiGame\streamline\sl.interposer.dll" 'user-streamline'
+    Put "$optiGame\plugins\UserMod.asi" 'user-mod'
+    Put "$optiGame\amdxc64.dll" 'user-amdxc'
+    Clear-OptiScalerOwnedDeps $optiGame $optiPkg @{ 'libxess.dll' = $true }
+    Assert (!(Test-Path -LiteralPath "$optiGame\amd_fidelityfx_dx12.dll")) 'Stale owned FFX DLL survived pre-clean'
+    Assert (!(Test-Path -LiteralPath "$optiGame\amd_fidelityfx_upscaler_dx12.dll")) 'Incoming owned FFX DLL survived pre-clean'
+    Assert ([IO.File]::ReadAllText("$optiGame\libxess.dll") -ceq 'kept-xess') 'Pre-clean deleted file listed in keepFiles'
+    Assert (!(Test-Path -LiteralPath "$optiGame\D3D12_OptiScaler")) 'Owned D3D12_OptiScaler dir survived pre-clean'
+    Assert (!(Test-Path -LiteralPath "$optiGame\Licenses")) 'Owned Licenses dir survived pre-clean'
+    Assert ([IO.File]::ReadAllText("$optiGame\custom\MyRR\dlssd\nvngx_dlssd.dll") -ceq 'user-custom-rr') 'Pre-clean wiped user OptiScaler\custom provider'
+    Assert ([IO.File]::ReadAllText("$optiGame\custom\user_note.txt") -ceq 'user-note') 'Pre-clean wiped user OptiScaler\custom file'
+    Assert ([IO.File]::ReadAllText("$optiGame\custom\Custom Plugins README.txt") -ceq 'old-readme') 'Pre-clean unexpectedly touched OptiScaler\custom README'
+    Assert ([IO.File]::ReadAllText("$optiGame\streamline\sl.interposer.dll") -ceq 'user-streamline') 'Pre-clean wiped OptiScaler\streamline'
+    Assert ([IO.File]::ReadAllText("$optiGame\plugins\UserMod.asi") -ceq 'user-mod') 'Pre-clean wiped OptiScaler\plugins'
+    Assert ([IO.File]::ReadAllText("$optiGame\amdxc64.dll") -ceq 'user-amdxc') 'Pre-clean wiped user root DLL inside OptiScaler'
+    Write-Host 'PASS Clear-OptiScalerOwnedDeps preserves custom, streamline, plugins and user files.'
     foreach ($locked in 'second.bin','stale.dat') {
         $parent = Join-Path $work $locked
         $tree = Join-Path $parent 'dlssnr-amd'

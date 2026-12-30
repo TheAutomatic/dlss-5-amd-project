@@ -18,7 +18,7 @@
         BorderThickness="1"
         AllowDrop="True">
   <!-- GlassFrameThickness 0,0,0,1 keeps the native DWM shadow without a visible glass strip.
-       NativeFrame upgrades this to a full Mica frame on Windows 11 22H2+ (see LauncherTheme.cs). -->
+       All themes keep solid opaque surfaces so Windows 11 titlebar accent colours cannot bleed through. -->
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="48"
                   ResizeBorderThickness="6"
@@ -655,7 +655,10 @@
                     <TextBlock x:Name="HeroMeta" Foreground="{DynamicResource ThemeHeroMuted}" FontSize="12" TextWrapping="Wrap" MaxHeight="36" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="HeroPath" Foreground="{DynamicResource ThemeHeroMuted}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,6,0,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                   </StackPanel>
-                  <Button x:Name="PrimaryButton" Grid.Column="1" Style="{DynamicResource PrimaryButton}" Height="40" MinWidth="196" MaxWidth="300" VerticalAlignment="Center" Padding="20,0" IsEnabled="False"/>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <Button x:Name="PrimaryButton" Style="{DynamicResource PrimaryButton}" Height="40" MinWidth="196" MaxWidth="300" HorizontalAlignment="Stretch" Padding="20,0" IsEnabled="False" ToolTipService.ShowOnDisabled="True"/>
+                    <Button x:Name="HeroProxyHintButton" Style="{DynamicResource HeroProxyHint}" Margin="0,8,0,0" HorizontalAlignment="Right" Visibility="Collapsed"/>
+                  </StackPanel>
                   <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,0" LastChildFill="False">
                     <Button x:Name="LaunchGameButton" Style="{DynamicResource HeroButton}" Height="30" Padding="10,0,12,0" IsEnabled="False"
                             local:DialogTheme.Icon="M 5 3.25 L 12.5 8 L 5 12.75 Z"/>
@@ -893,6 +896,10 @@
                         <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Margin="0,0,5,0" Fill="{Binding Foreground, ElementName=CameraFiltersStatusText}"/><TextBlock x:Name="CameraFiltersStatusText" FontSize="11" Foreground="{DynamicResource ThemeMuted}"/></StackPanel>
                       </Border>
                     </StackPanel>
+                    <WrapPanel Margin="52,6,0,0">
+                      <Button x:Name="CfFeedbackButton" Style="{DynamicResource GhostButton}" Height="30" FontSize="12" Margin="0,4,8,0"/>
+                      <Button x:Name="CfPresetButton" Style="{DynamicResource GhostButton}" Height="30" FontSize="12" Margin="0,4,0,0"/>
+                    </WrapPanel>
                   </StackPanel>
                 </Border>
                 <Border x:Name="BeforeInstallChecklist" Margin="0,24,0,0" Visibility="Collapsed">
@@ -1040,9 +1047,7 @@
                     </WrapPanel>
                     <DockPanel Margin="0,12,0,0">
                       <WrapPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="PluginHeading" Foreground="{DynamicResource ThemeMuted}" FontSize="12" VerticalAlignment="Center"/>
-                        <Button x:Name="UnlockerImportButton" Style="{DynamicResource CardAction}" Margin="12,0,8,0" Visibility="Collapsed"
-                                local:DialogTheme.Icon="M 8 2.5 V 10 M 5 7 L 8 10 L 11 7 M 3 8.5 V 13.5 H 13 V 8.5"/>
+                        <TextBlock x:Name="PluginHeading" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <Button x:Name="WwmSpoofPluginButton" Style="{DynamicResource CardAction}" Margin="4,0,8,0" Visibility="Collapsed"
                                 ToolTip="https://github.com/Overclockers/OptiScaler-Releases/releases/tag/amd_spoofing_enhance_0.0.1"
                                 local:DialogTheme.Icon="M 8 2.5 V 10 M 5 7 L 8 10 L 11 7 M 3 8.5 V 13.5 H 13 V 8.5"/>
@@ -1727,19 +1732,21 @@
                 <UniformGrid Columns="3">
                   <Button x:Name="GithubButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/dlss-5-amd-project"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
-                  <Button x:Name="MochizukiAuthorButton" Content="mochizuki0323" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://gitlab.com/mochizuki0323/DLSSNR-AMD"
+                  <Button x:Name="BilibiliButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://space.bilibili.com/291088"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
-                  <Button x:Name="OpenRrAsiButton" Content="OtterRR" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OtterRR"
+                  <Button x:Name="MochizukiAuthorButton" Content="mochizuki0323" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://gitlab.com/mochizuki0323/DLSSNR-AMD"
+                          local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
+                  <Button x:Name="OpenRrAsiButton" Content="OtterRR" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OtterRR"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                   <Button x:Name="OpenSrButton" Content="OpenSR" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/OpenSR-ACO"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
-                  <Button x:Name="CameraFiltersButton" Content="CameraFilters" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/D-PhoebeFOX/CameraFilters"
+                  <Button x:Name="CameraFiltersButton" Content="CameraFilters" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/D-PhoebeFOX/CameraFilters"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
-                  <Button x:Name="RtxRemixMcPatchButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch"
+                  <Button x:Name="RtxRemixMcPatchButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
-                  <Button x:Name="BilibiliButton" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://space.bilibili.com/291088"
+                  <Button x:Name="RedRtButton" Content="RedRT" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/TheAutomatic/RedRT"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
-                  <Button x:Name="OverclockersButton" Content="Overclockers" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/Overclockers"
+                  <Button x:Name="OverclockersButton" Content="Overclockers" Style="{DynamicResource CardAction}" Height="30" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip="https://github.com/Overclockers"
                           local:DialogTheme.Icon="M 9 2.5 H 13.5 V 7 M 13.5 2.5 L 7.5 8.5 M 11.5 9.5 V 13.5 H 2.5 V 4.5 H 6.5"/>
                 </UniformGrid>
               </Border>

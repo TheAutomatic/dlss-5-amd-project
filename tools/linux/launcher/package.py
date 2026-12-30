@@ -177,6 +177,20 @@ class Package:
             return str(ver)
         return "0.1.2plus1" if self.has_opensr else ""
 
+    @property
+    def has_redrt(self) -> bool:
+        return bool(
+            self.root and self.bits == 64
+            and (self.root / "redrt" / "redrt_layer.so").is_file()
+            and (self.root / "redrt" / "profiles" / "rtx-remix-universal-radv.toml").is_file()
+        )
+
+    @property
+    def redrt_version(self) -> str:
+        if self.meta.get("redrtVersion"):
+            return str(self.meta["redrtVersion"])
+        return "0.2.1-rdna3-local" if self.has_redrt else ""
+
     def enabler_status(self) -> dict:
         """User-imported dlss-enabler-headless.dll cached in this package (multi-frame generation)."""
         if not self.root:
@@ -293,6 +307,7 @@ class Package:
             "opensr": {"available": self.has_opensr, "version": self.opensr_version},
             "cameraFilters": {"available": self.has_camera_filters, "version": self.camera_filters_version},
             "rtxRemixMc": {"available": self.has_rtx_remix_mc, "version": self.rtx_remix_mc_version},
+            "redrt": {"available": self.has_redrt, "version": self.redrt_version},
             "optipatcher": self.has_optipatcher,
             "enabler": self.enabler_status(),
             "routes": self.routes(),

@@ -169,7 +169,7 @@ namespace OptScalerNR.Launcher
             window.Resources.MergedDictionaries.Add(DialogTheme.Resources());
             var controller = new MainController(window, args, settingsDirectory);
             window.Tag = controller;
-            // Win11: native rounded corners, dark caption sync and (22H2+) Mica. Win10 keeps the solid frame.
+            // Win11: native rounded corners, border color and dark caption sync. Win10 keeps the solid frame.
             NativeFrame.Attach(window, true);
             return window;
         }
@@ -264,6 +264,7 @@ namespace OptScalerNR.Launcher
             }
             if (_cameraFiltersToggle != null)
             {
+                InitCameraFilterTools();
                 _cameraFiltersToggle.Checked += (s, e) => { RememberCameraFiltersChoice(); RefreshCameraFiltersCard(); };
                 _cameraFiltersToggle.Unchecked += (s, e) => { RememberCameraFiltersChoice(); RefreshCameraFiltersCard(); };
             }
@@ -289,7 +290,7 @@ namespace OptScalerNR.Launcher
             if (githubBtn != null) githubBtn.Click += (s, e) => OpenUrl("https://github.com/TheAutomatic/dlss-5-amd-project");
             var bilibiliBtn = window.FindName("BilibiliButton") as Button;
             if (bilibiliBtn != null) bilibiliBtn.Click += (s, e) => OpenUrl("https://space.bilibili.com/291088");
-            foreach (var name in new[] { "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "MochizukiAuthorButton", "OverclockersButton" }) {
+            foreach (var name in new[] { "OpenRrAsiButton", "OpenSrButton", "CameraFiltersButton", "RtxRemixMcPatchButton", "RedRtButton", "MochizukiAuthorButton", "OverclockersButton" }) {
                 var author = window.FindName(name) as Button;
                 if (author != null) author.Click += (s, e) => OpenUrl((string)((Button)s).ToolTip);
             }
@@ -483,34 +484,38 @@ namespace OptScalerNR.Launcher
             var previousSelectionMode = _selectingProxy;
             _selectingProxy = true;
             try {
-            if (string.IsNullOrEmpty(dllName))
-            {
-                if (_proxyPills != null)
+                if (string.IsNullOrEmpty(dllName))
                 {
-                    foreach (var p in _proxyPills.Values) p.IsChecked = false;
-                }
-                if (_proxyCombo != null) _proxyCombo.SelectedIndex = 0;
-                return;
-            }
-
-            if (_proxyPills != null && _proxyPills.ContainsKey(dllName))
-            {
-                _proxyPills[dllName].IsChecked = true;
-            }
-
-            if (_proxyCombo != null)
-            {
-                for (int i = 0; i < _proxyCombo.Items.Count; i++)
-                {
-                    if (string.Equals(Convert.ToString(_proxyCombo.Items[i]), dllName, StringComparison.OrdinalIgnoreCase))
+                    if (_proxyPills != null)
                     {
-                        _proxyCombo.SelectedIndex = i;
-                        break;
+                        foreach (var p in _proxyPills.Values) p.IsChecked = false;
+                    }
+                    if (_proxyCombo != null) _proxyCombo.SelectedIndex = 0;
+                }
+                else
+                {
+                    if (_proxyPills != null && _proxyPills.ContainsKey(dllName))
+                    {
+                        _proxyPills[dllName].IsChecked = true;
+                    }
+
+                    if (_proxyCombo != null)
+                    {
+                        for (int i = 0; i < _proxyCombo.Items.Count; i++)
+                        {
+                            if (string.Equals(Convert.ToString(_proxyCombo.Items[i]), dllName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                _proxyCombo.SelectedIndex = i;
+                                break;
+                            }
+                        }
                     }
                 }
+            } finally {
+                _selectingProxy = previousSelectionMode;
+                RefreshProxySummary();
+                UpdatePrimaryButtonState();
             }
-            UpdatePrimaryButtonState();
-            } finally { _selectingProxy = previousSelectionMode; RefreshProxySummary(); }
         }
 
         string CurrentSelectedProxy
@@ -813,6 +818,8 @@ namespace OptScalerNR.Launcher
                 SetLabel("OpenSrExperimentalTag", "实验性", "Experimental");
                 RefreshOpenSrCard();
                 if (_openSrToggle != null) _openSrToggle.ToolTip = L("勾选时部署 opensr-amd.asi 与 opensr-amd/（RDNA 4 / RDNA 3 着色器与语言包），自动设置 Dx12Upscaler=OpenSR。运行时自动加载游戏自带或 opensr-amd/ 内的 nvngx_dlss.dll（Preset K/L/M 需 310.5.3+）。取消勾选时移除 opensr-amd.asi。", "Installs opensr-amd.asi and opensr-amd/ (RDNA 4 / RDNA 3 shaders and languages) and sets Dx12Upscaler=OpenSR. Automatically loads nvngx_dlss.dll from opensr-amd/ or the game directory at runtime (310.5.3+ for Preset K/L/M). Uncheck to remove opensr-amd.asi.");
+                SetLabel("CfFeedbackButton", "分析滤镜反馈", "Analyze filter report");
+                SetLabel("CfPresetButton", "滤镜预设分享", "Share filter presets");
                 SetLabel("CameraFiltersToggle", "CameraFilters " + CurrentBundledVersion("cameraFilters"), "CameraFilters " + CurrentBundledVersion("cameraFilters"));
                 RefreshCameraFiltersCard();
                 if (_cameraFiltersToggle != null) _cameraFiltersToggle.ToolTip = L("勾选时部署 OptiScaler\\plugins\\CameraFilters.asi（集成到 OptiScaler 菜单 Insert → PLUGINS → Camera Filters，支持调色、CAS 锐化、去色带、泛光、景深、LUT 与 HDR）并启用 LoadAsiPlugins=true。取消勾选时移除 CameraFilters.asi（保留用户 CameraFilters.ini 配置）。", "Installs OptiScaler\\plugins\\CameraFilters.asi (OptiScaler menu: Insert → PLUGINS → Camera Filters; color grading, CAS sharpen, deband, bloom, DoF, LUT & HDR) and enables LoadAsiPlugins=true. Uncheck to remove CameraFilters.asi (preserves CameraFilters.ini).");
@@ -951,6 +958,7 @@ namespace OptScalerNR.Launcher
             RefreshBackendHints();
             RefreshModelImportBar();
             if (!failed) UpdateProxyRecommendation();
+            else { _lastProxyResolution = null; RefreshProxySummary(); }
         }
 
         string BackendHintText(BackendInfo backend)
@@ -1520,16 +1528,12 @@ namespace OptScalerNR.Launcher
             if (found == null)
             {
                 var dir = Path.GetDirectoryName(norm);
-                var gameRoot = !string.IsNullOrEmpty(ueRoot) ? ueRoot : dir;
+                var inferredRoot = string.IsNullOrEmpty(ueRoot) ? GamePaths.InferGameRootFromDir(dir) : null;
+                var gameRoot = !string.IsNullOrEmpty(ueRoot) ? ueRoot : (!string.IsNullOrEmpty(inferredRoot) ? inferredRoot : dir);
                 var folderName = string.IsNullOrEmpty(gameRoot) ? "" : Path.GetFileName(gameRoot.TrimEnd('\\', '/'));
                 var name = !string.IsNullOrEmpty(ueRoot)
                     ? (!string.IsNullOrEmpty(folderName) ? folderName : Path.GetFileNameWithoutExtension(origNorm))
-                    : Path.GetFileNameWithoutExtension(norm);
-                if (string.IsNullOrEmpty(ueRoot) && !string.IsNullOrEmpty(folderName) && !folderName.Equals("bin", StringComparison.OrdinalIgnoreCase)
-                    && !folderName.Equals("win64", StringComparison.OrdinalIgnoreCase) && !folderName.Equals("wingdk", StringComparison.OrdinalIgnoreCase))
-                {
-                    name = folderName;
-                }
+                    : GamePaths.InferGameNameFromExe(norm, gameRoot);
                 found = new GameInfo
                 {
                     Id = "manual:" + Guid.NewGuid().ToString("N"),
@@ -2015,6 +2019,18 @@ namespace OptScalerNR.Launcher
                         ? L("已安装的 RedOtter 与当前选择的安装包不同（文件哈希不同），不一定是旧版本。按当前选项更新，无需先卸载；取消勾选“覆盖现有 INI”可保留现有配置。", "The installed RedOtter differs from the package you selected (different file hashes); it is not necessarily older. Update with your current options without uninstalling first. Uncheck Replace INI to keep your current configuration.")
                         : L("重新安装并应用当前模式、模型和配置选项。取消勾选“覆盖现有 INI”可保留现有配置。", "Reinstall and apply your current mode, model and configuration options. Uncheck Replace INI to keep your current configuration.");
                 }
+            }
+            if (_selectedGame != null && _selectedGame.HasExecutable &&
+                IsOptiScalerSelectedMode() && !IsRtxRemixMinecraftSelected() &&
+                string.IsNullOrEmpty(CurrentSelectedProxy))
+            {
+                var res = _lastProxyResolution;
+                if (res != null && res.BlockReason == ProxyBlockReason.MultipleOwnedProxies)
+                    _primaryButton.ToolTip = L("目录中存在多个本项目代理，请先点击下方提示前往选择要保留的代理 DLL。", "Multiple project proxies exist in this folder. Click the hint below to choose which proxy DLL to keep.");
+                else if (res != null && res.BlockReason == ProxyBlockReason.ForeignDxgiConflict)
+                    _primaryButton.ToolTip = L("目录中已存在非本项目的 dxgi.dll 冲突，请先点击下方提示前往选择代理 DLL。", "A foreign dxgi.dll conflict exists in this folder. Click the hint below to choose a proxy DLL first.");
+                else
+                    _primaryButton.ToolTip = L("请先点击下方提示前往选择一个拦截代理 DLL。", "Click the hint below to choose a proxy DLL first.");
             }
         }
 
@@ -3321,6 +3337,22 @@ namespace OptScalerNR.Launcher
                         }
                     }
                     checkedBackends.Add("none");
+                }
+            }
+            if (installing && !isRtxMc && !keepModelChoice)
+            {
+                var antiCheats = FolderGameScanner.DetectAntiCheats(_selectedGame.RootDirectory, _selectedGame.Exe);
+                if (antiCheats.Length > 0)
+                {
+                    var names = string.Join(", ", antiCheats);
+                    var acWarn = L(
+                        "检测到该游戏目录包含反作弊组件：" + names + "。\n\n向受反作弊保护的联机游戏目录注入代理 DLL / ASI 插件可能导致游戏被拦截启动，甚至存在封号风险。请仅在确认安全（如离线/单人模式或已关闭反作弊）时继续。\n\n是否仍要继续安装？",
+                        "Anti-cheat detected in this game folder: " + names + ".\n\nInjecting proxy DLLs or ASI plugins into anti-cheat protected online games may prevent launch or risk an account ban. Continue only if you are sure it is safe (e.g. offline/single-player mode).\n\nContinue installing anyway?");
+                    if (DialogTheme.Show(_window, acWarn, _window.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    {
+                        ReleaseLock();
+                        return;
+                    }
                 }
             }
             if (installing && !PrepareMissingModelSource(action, checkedBackends)) { ReleaseLock(); return; }

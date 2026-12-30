@@ -117,6 +117,7 @@ const STR = {
     sum_need_model: 'Choose the model file first', sum_need_plugin: 'Enable Mochizuki NR, OtterRR, or CameraFilters first', sum_busy: 'Working…',
     w_bits: '{exe} is {b}-bit, but this is the {pb}-bit package. Its DLLs will not load — use the RedOtter Linux {other} package.',
     w_bits_t: 'Bitness mismatch', w_foreign_t: 'Another mod', w_foreign: '{file} is in the game folder but was not installed by RedOtter. Installing replaces it.',
+    w_ac_t: 'Anti-cheat detected', w_ac: 'Found {names}. Injecting proxy DLLs into anti-cheat protected online games may prevent launch or risk an account ban.',
     w_noexe_t: 'No game exe', w_noexe: 'No Windows .exe was found here. Use “Change…” to pick the folder that holds the game’s exe (for Unreal games: <project>/Binaries/Win64).',
     w_missing: 'This folder does not exist any more.', w_nopkg_t: 'Package not found', w_nopkg: 'install.sh was not found next to the launcher. Run OptiScalerNR-Launcher.sh from the extracted package.',
     ok_install: 'Installed {route}', ok_remove: 'Uninstalled', ok_logs: 'Logs packed', failed_t: 'Failed',
@@ -128,6 +129,8 @@ const STR = {
     set_author: 'Author: TheAutomatic', set_prev: 'Previously OptiScalerNR', set_license: 'Free · Noncommercial (PolyForm 1.0.0)',
     set_pkg: 'Package', set_ver: 'Version', set_arch: 'Architecture', set_up: 'DLSSNR-AMD', set_openrr: 'OtterRR', set_cf: 'CameraFilters', set_rtx_mc: 'RTX Remix MC', set_path: 'Folder', set_model: 'Model cache',
     set_int: 'Integration', set_desktop: 'App menu entry', set_desktop_d: 'Adds “RedOtter” to your application menu (~/.local/share/applications).',
+    set_redrt: 'RedRT ray-tracing layer', set_redrt_d: 'Installs the bundled RedRT Vulkan implicit layer (VK_LAYER_REDRT_unlock, RDNA 3 + Mesa RADV support) under ~/.local/share/redrt for RTX Remix sparse ray tracing. User-level only; bypass per game with REDRT_DISABLE=1.',
+    set_redrt_on: 'Installed · {ver}', set_redrt_off: 'Not installed', redrtInstalled: 'RedRT layer installed', redrtRemoved: 'RedRT layer removed',
     add: 'Add', remove: 'Remove', set_quit: 'Quit launcher', set_quit_d: 'Stops the local server. Closing this window does the same after a moment.',
     quit: 'Quit', open: 'Open',
     mc_ok: 'cached', mc_missing: 'missing', mc_bad: 'damaged',
@@ -312,6 +315,7 @@ const STR = {
     sum_need_model: '请先选择模型文件', sum_need_plugin: '请至少启用 Mochizuki NR、OtterRR 或 CameraFilters', sum_busy: '处理中…',
     w_bits: '{exe} 是 {b} 位程序，而这是 {pb} 位包，其 DLL 无法加载 —— 请使用 RedOtter Linux {other} 包。',
     w_bits_t: '位数不匹配', w_foreign_t: '其他模组', w_foreign: '游戏文件夹中有 {file}，但并非 RedOtter 安装。安装会替换它。',
+    w_ac_t: '检测到反作弊组件', w_ac: '检测到 {names}。向受反作弊保护的联机游戏注入代理 DLL / 插件可能导致无法启动或存在封号风险，请谨慎使用。',
     w_noexe_t: '未找到游戏 exe', w_noexe: '此处没有找到 Windows .exe。请用“更改…”选择游戏 exe 所在的文件夹（虚幻引擎游戏：<项目>/Binaries/Win64）。',
     w_missing: '此文件夹已不存在。', w_nopkg_t: '未找到安装包', w_nopkg: '启动器旁没有找到 install.sh。请从解压后的包中运行 OptiScalerNR-Launcher.sh。',
     ok_install: '已安装 {route}', ok_remove: '已卸载', ok_logs: '日志已打包', failed_t: '失败',
@@ -323,6 +327,8 @@ const STR = {
     set_author: '作者：TheAutomatic', set_prev: '原 OptiScalerNR', set_license: '免费开源 · 仅限非商业使用 (PolyForm 1.0.0)',
     set_pkg: '安装包', set_ver: '版本', set_arch: '架构', set_up: 'DLSSNR-AMD', set_openrr: 'OtterRR', set_cf: 'CameraFilters', set_rtx_mc: 'RTX Remix MC', set_path: '位置', set_model: '模型缓存',
     set_int: '系统集成', set_desktop: '应用菜单项', set_desktop_d: '将“RedOtter”添加到应用菜单（~/.local/share/applications）。',
+    set_redrt: 'RedRT 光追加速层', set_redrt_d: '在 ~/.local/share/redrt 安装随包附带的 RedRT Vulkan 隐式层（VK_LAYER_REDRT_unlock，已适配 RDNA 3 与 Mesa RADV），用于 RTX Remix 稀疏光追加速。仅当前用户生效；单个游戏可用 REDRT_DISABLE=1 绕过。',
+    set_redrt_on: '已安装 · {ver}', set_redrt_off: '未安装', redrtInstalled: 'RedRT 层已安装', redrtRemoved: 'RedRT 层已卸载',
     add: '添加', remove: '移除', set_quit: '退出启动器', set_quit_d: '停止本地服务。关闭此窗口片刻后也会自动退出。',
     quit: '退出', open: '打开',
     mc_ok: '已缓存', mc_missing: '缺失', mc_bad: '已损坏',
@@ -751,6 +757,7 @@ function renderDetail() {
   if (g.missing) alerts.push(infobar('bad', t('st_missing'), esc(t('w_missing'))));
   else if (!g.exe && !g.isRtxRemixMc) alerts.push(infobar('warn', t('w_noexe_t'), esc(t('w_noexe'))));
   if (g.bitsMismatch) alerts.push(infobar('warn', t('w_bits_t'), esc(t('w_bits', { exe: g.exe, b: g.exeBits, pb: p.bits, other: p.bits === 64 ? 'i686' : 'x86_64' }))));
+  if (g.antiCheat && g.antiCheat.length) alerts.push(infobar('warn', t('w_ac_t'), esc(t('w_ac', { names: g.antiCheat.join(', ') }))));
   if (g.status.foreign && !installed) alerts.push(infobar('warn', t('w_foreign_t'), esc(t('w_foreign', { file: g.status.foreign }))));
 
   // route cards (RTX Remix MC gets a single dedicated card; regular games see the 4 normal routes)
@@ -1467,6 +1474,8 @@ function settingsHtml() {
   const hasOpenRr = !!(p.openrr && p.openrr.available);
   const hasCameraFilters = !!(p.cameraFilters && p.cameraFilters.available);
   const hasRtxMc = !!(p.rtxRemixMc && p.rtxRemixMc.available);
+  const hasRedRt = !!(p.redrt && p.redrt.available);
+  const rdt = info.redrt || {};
   const mc = (k) => `<span class="mstat ${m[k] || 'missing'}">${icon(m[k] === 'ok' ? 'checkCircle' : m[k] === 'bad' ? 'error' : 'info')}${k === 'aardwold' ? 'CC_SILVER_AARDWOLD' : 'CC_SMALL_FP8'} · ${esc(t('mc_' + (m[k] || 'missing')))}</span>`;
   const dc = hasOpenRr ? `<span class="mstat ${dl.cached ? 'ok' : 'missing'}">${icon(dl.cached ? 'checkCircle' : 'info')}nvngx_dlssd.dll · ${esc(t(dl.cached ? 'mc_ok' : 'mc_missing'))}</span>` : '';
   const seg = (act, cur, items) => `<div class="seg">${items.map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
@@ -1492,10 +1501,12 @@ function settingsHtml() {
         ${hasOpenRr ? `<dt>${esc(t('set_openrr'))}</dt><dd>${esc(p.openrr.version || '0.1.7.1plus6')}${p.optipatcher ? ' · OptiPatcher' : ''}</dd>` : ''}
         ${hasCameraFilters ? `<dt>${esc(t('set_cf'))}</dt><dd>${esc(p.cameraFilters.version || '2.0.0')}</dd>` : ''}
         ${hasRtxMc ? `<dt>${esc(t('set_rtx_mc'))}</dt><dd>${esc(p.rtxRemixMc.version || '0.1.1-amd.3')}</dd>` : ''}
+        ${hasRedRt ? `<dt>${esc(t('set_redrt'))}</dt><dd>${esc(p.redrt.version || rdt.bundledVersion || '0.2.1-rdna3-local')}</dd>` : ''}
         <dt>${esc(t('set_path'))}</dt><dd title="${esc(p.root || '')}">${esc(p.root || '—')}</dd>
         <dt>${esc(t('set_model'))}</dt><dd class="wrap">${mc('small')}${mc('aardwold')}${dc}</dd>
       </dl></div></div>
       <div class="settings-group"><div class="lbl">${esc(t('set_int'))}</div><div class="card">
+        ${hasRedRt ? `<div class="row">${icon('layers')}<div><div class="t">${esc(t('set_redrt'))}</div><div class="d">${esc(t('set_redrt_d'))}</div><div class="d">${esc(rdt.installed ? t('set_redrt_on', { ver: rdt.installedVersion || rdt.bundledVersion || '' }) : t('set_redrt_off'))}</div></div><div class="ctl">${rdt.installed ? `<button class="btn sm" data-act="redrt-remove" ${busy() ? 'disabled' : ''}>${esc(t('remove'))}</button>` : `<button class="btn sm" data-act="redrt-install" ${busy() ? 'disabled' : ''}>${esc(t('install'))}</button>`}</div></div>` : ''}
         <div class="row">${icon('menu')}<div><div class="t">${esc(t('set_desktop'))}</div><div class="d">${esc(t('set_desktop_d'))}</div></div>
           <div class="ctl">${info.desktopInstalled ? `<button class="btn sm" data-act="desktop-remove">${esc(t('remove'))}</button>` : `<button class="btn sm" data-act="desktop-add" ${p.ok ? '' : 'disabled'}>${esc(t('add'))}</button>`}</div></div>
         <div class="row">${icon('folder')}<div><div class="t">${esc(t('set_pkg'))}</div><div class="d">${esc(p.root || '')}</div></div>
@@ -2138,6 +2149,8 @@ const ACT = {
   },
   async 'reset-folder'() { const g = selected(); try { await api('/api/library/override', { id: g.id, folder: null }); await loadGames(false); } catch (e) { toast(errText(e), true); } },
   async 'remove-manual'() { const g = selected(); try { await api('/api/library/remove', { id: g.id }); S.selId = null; await loadGames(false); } catch (e) { toast(errText(e), true); } },
+  async 'redrt-install'() { try { await api('/api/redrt', { action: 'install' }); S.info = await api('/api/info'); renderDialog(); toast(t('redrtInstalled')); } catch (e) { toast(errText(e), true); } },
+  async 'redrt-remove'() { try { await api('/api/redrt', { action: 'uninstall' }); S.info = await api('/api/info'); renderDialog(); toast(t('redrtRemoved')); } catch (e) { toast(errText(e), true); } },
   async 'desktop-add'() { try { await api('/api/desktop', { action: 'install' }); S.info = await api('/api/info'); renderDialog(); toast(t('desktopAdded')); } catch (e) { toast(errText(e), true); } },
   async 'desktop-remove'() { try { await api('/api/desktop', { action: 'remove' }); S.info = await api('/api/info'); renderDialog(); toast(t('desktopRemoved')); } catch (e) { toast(errText(e), true); } },
   async quit() { try { await api('/api/quit', {}); } catch (e) { if (e.code === 'busy') { toast(errText(e), true); return; } } closeDialog(); if (es) es.close(); stopped(); },

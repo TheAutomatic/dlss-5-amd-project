@@ -180,13 +180,13 @@ namespace OptScalerNR.Launcher
             {
                 Text = L(
                     "压缩包包含以下内容：\n" +
-                    "• 游戏目录（含受保护目录的 Documents / LocalAppData）下的 OptiScaler / mochizuki / OtterRR / ReShade 运行日志、崩溃转储与 INI 配置文件\n" +
-                    "• 启动器安装日志、系统硬件概况（显卡型号、驱动版本、内存容量）\n" +
+                    "• 游戏目录（含受保护目录的 Documents / LocalAppData）下的 OptiScaler / mochizuki / OtterRR / ReShade 运行日志、GPU 挂起转储 (.dred)、崩溃转储与 INI 配置文件\n" +
+                    "• 启动器安装日志、系统硬件概况（显卡型号、驱动版本、内存容量、WER LocalDumps 状态）\n" +
                     "• 近两天的显卡驱动超时重置 (TDR) 与游戏崩溃记录\n\n" +
                     "向开发者反馈问题时，请直接发送该压缩包。",
                     "The archive contains:\n" +
-                    "• OptiScaler / mochizuki / OtterRR / ReShade runtime logs, crash dumps, and INI configs (including Documents / LocalAppData for protected folders)\n" +
-                    "• Launcher install log and system summary (GPU, driver version, RAM capacity)\n" +
+                    "• OptiScaler / mochizuki / OtterRR / ReShade runtime logs, GPU hang dumps (.dred), crash dumps, and INI configs (including Documents / LocalAppData for protected folders)\n" +
+                    "• Launcher install log and system summary (GPU, driver version, RAM capacity, WER LocalDumps status)\n" +
                     "• Graphics driver timeout reset (TDR) and game crash events from the past 2 days\n\n" +
                     "When reporting an issue to the developer, please share this archive directly."
                 ),
@@ -260,8 +260,8 @@ namespace OptScalerNR.Launcher
         }
 
         static readonly string[] GameLogPatterns = {
-            "OptiScaler.log", "OptiScaler.?.log", "OptiScaler.ini",
-            "OtterRR.log", "OtterRR*.log", "OtterRR.dred", "OtterRR.ini", "OtterRR-crash.dmp",
+            "OptiScaler.log", "OptiScaler.?.log", "OptiScaler.dred", "OptiScaler*.dred", "OptiScaler.ini",
+            "OtterRR.log", "OtterRR*.log", "OtterRR.dred", "OtterRR*.dred", "OtterRR.ini", "OtterRR-crash.dmp",
             "opennr_rr.log", "opennr_rr*.log", "openrr.log", "openrr*.log", "openrr.ini", "openrr-amd.log", "openrr-amd*.log", "openrr-amd.dred", "openrr-amd.ini", "openrr-amd-crash.dmp",
             "opensr.log", "opensr*.log", "opensr-amd.log", "opensr-amd*.log", "opensr-amd-crash.dmp",
             "CameraFilters.log", "CameraFilters*.log", "CameraFilters.ini",
@@ -343,6 +343,12 @@ namespace OptScalerNR.Launcher
             for (int i = 1; i < dirs.Count; i++)
                 sb.AppendLine("extra dir: " + dirs[i]);
             sb.AppendLine("launcher log: " + (launcherLog ?? ""));
+            var acList = game != null ? FolderGameScanner.DetectAntiCheats(game.RootDirectory, game.Exe) : new string[0];
+            if (acList.Length > 0)
+                sb.AppendLine("anti-cheat: " + string.Join(", ", acList));
+            sb.AppendLine();
+
+            AppendCrashDiagnosticsSummary(sb, game != null ? game.Exe : null, dirs);
             sb.AppendLine();
 
             sb.AppendLine("GPU (registry):");
@@ -399,6 +405,79 @@ namespace OptScalerNR.Launcher
             }
             catch (Exception ex) { sb.AppendLine("  (listing failed: " + ex.Message + ")"); }
             return sb.ToString();
+        }
+
+        static void AppendCrashDiagnosticsSummary(StringBuilder sb, string gameExe, IList<string> dirs)
+        {
+            var dredFound = new List<string>();
+            if (dirs != null)
+            {
+                for (int i = 0; i < dirs.Count; i++)
+                {
+                    if (!Directory.Exists(dirs[i])) continue;
+                    foreach (var pat in new[] { "OptiScaler*.dred", "OtterRR*.dred", "openrr-amd*.dred" })
+                    {
+                        try
+                        {
+                            foreach (var file in Directory.GetFiles(dirs[i], pat))
+                            {
+                                var fi = new FileInfo(file);
+                                dredFound.Add(fi.Name + " (" + fi.Length + " B)");
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            sb.AppendLine("DRED GPU hang dumps: " + (dredFound.Count > 0 ? string.Join(", ", dredFound.ToArray()) : "none found in game dir"));
+
+            var exeName = string.IsNullOrEmpty(gameExe) ? null : Path.GetFileName(gameExe);
+            bool globalConfigured = false;
+            bool exeConfigured = false;
+            string dumpFolder = null;
+            object dumpType = null;
+            try
+            {
+                const string werBase = @"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps";
+                using (var rootKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(werBase))
+                {
+                    if (rootKey != null)
+                    {
+                        globalConfigured = true;
+                        dumpFolder = rootKey.GetValue("DumpFolder") as string;
+                        dumpType = rootKey.GetValue("DumpType");
+                        if (!string.IsNullOrEmpty(exeName))
+                        {
+                            using (var exeKey = rootKey.OpenSubKey(exeName))
+                            {
+                                if (exeKey != null)
+                                {
+                                    exeConfigured = true;
+                                    var subFolder = exeKey.GetValue("DumpFolder") as string;
+                                    if (!string.IsNullOrEmpty(subFolder)) dumpFolder = subFolder;
+                                    var subType = exeKey.GetValue("DumpType");
+                                    if (subType != null) dumpType = subType;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            if (exeConfigured || globalConfigured)
+            {
+                sb.AppendLine("WER LocalDumps: configured (" + (exeConfigured ? "per-exe " + exeName : "global") +
+                    ", DumpType=" + (dumpType != null ? dumpType.ToString() : "default") +
+                    ", DumpFolder=" + (string.IsNullOrEmpty(dumpFolder) ? @"%LOCALAPPDATA%\CrashDumps" : dumpFolder) + ")");
+            }
+            else
+            {
+                var target = string.IsNullOrEmpty(exeName) ? "<Game.exe>" : exeName;
+                sb.AppendLine("WER LocalDumps: not configured.");
+                sb.AppendLine(@"  Hint (for hard CTD crash dumps): enable HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\" + target +
+                    @" with REG_DWORD DumpType=2 (or 1 for minidump), DumpCount=5; dumps save to %LOCALAPPDATA%\CrashDumps.");
+            }
         }
 
         // Returns null when event logs cannot be read (permissions, service disabled).
