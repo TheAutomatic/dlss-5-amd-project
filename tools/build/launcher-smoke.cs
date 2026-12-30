@@ -958,6 +958,37 @@ static class LauncherSmoke
             }
             Check(rejectedBadSchema, "StageDlssnrZips rejects unsupported compat.json layoutSchema 4");
 
+            // Verify long-path DLSSNR staging/activation/cleanup (>265 chars total path).
+            var toLongMethod = updType.GetMethod("ToLongPath", BindingFlags.Static | BindingFlags.NonPublic);
+            var safeDelMethod = updType.GetMethod("SafeDeleteDirectory", BindingFlags.Static | BindingFlags.Public);
+            var deepBase = Path.Combine(tmpUpdRoot, "lp-test");
+            var deepRoot = Path.Combine(deepBase, new string('a', 45), new string('b', 45), new string('c', 45));
+            var deepSpvRel = "dlssnr-amd/aco/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED-performance/shaders/temporal/temporal_post_fp32h16_grade.spv";
+            object deepUpdMgr = null;
+            try
+            {
+                deepUpdMgr = Activator.CreateInstance(updType, new object[] { deepRoot, "2.4.4" });
+                var deepZip = BuildSmokeZip(
+                    new[] { "optiscaler/asi/dlssnr-amd.asi", "dlssnr-amd/shaders/t.spv", "dlssnr-amd/aco/d3d12_outer.nra", deepSpvRel, "compat.json" },
+                    new[] { pe64, dummySpv, dummySpv, dummySpv, compatOk });
+                var deepSha = (string)shaMethod.Invoke(null, new object[] { deepZip });
+                var deepStaged = (bool)stageDlssnrMethod.Invoke(deepUpdMgr, new object[] { deepZip, null, "0.9.9m1", deepSha, "2026-12-29", "" });
+                Check(deepStaged, "StageDlssnrZips stages archive under deeply nested root (>265 char file path)");
+                var deepPtr = resolveDlssnrMethod.Invoke(deepUpdMgr, null);
+                Check(deepPtr != null, "ResolveActiveDlssnr returns staged >265 char override");
+                if (deepPtr != null)
+                {
+                    var deepFile = Path.Combine(deepRoot, "updates", "dlssnr", (string)Member(deepPtr, "Dir"), deepSpvRel.Replace('/', Path.DirectorySeparatorChar));
+                    var deepIoFile = toLongMethod != null ? (string)toLongMethod.Invoke(null, new object[] { deepFile }) : deepFile;
+                    Check(deepFile.Length > 265 && File.Exists(deepIoFile), "StageDlssnrZips writes >265 char entry and reads it via ToLongPath");
+                }
+            }
+            finally
+            {
+                if (deepUpdMgr is IDisposable) ((IDisposable)deepUpdMgr).Dispose();
+                if (safeDelMethod != null) { var args = new object[] { deepBase, null }; safeDelMethod.Invoke(null, args); }
+            }
+
             // Verify schema 3 validation, forbidden *_RDNA4.bin rejection, CJK lang copy from components/dlssnr/, and legacy root model migration.
             var dummyTxt = System.Text.Encoding.UTF8.GetBytes("9999 rdna4\n");
             var dummyHash = System.Text.Encoding.UTF8.GetBytes("0000000000000000000000000000000000000000000000000000000000000000  x.bin\n");
@@ -2214,6 +2245,30 @@ static class LauncherSmoke
                     if ((string)Member(f, "Code") == "OPTISCALER_UE_BOOTSTRAPPER") cleanFlaggedBoot = true;
             }
             Check(!cleanFlaggedBoot, "RtLogTriage does not false-flag normal Shipping EXE OptiScaler.log");
+
+            var rrFailDir = Path.Combine(tmpRoot, "triage-otterrr-split");
+            Directory.CreateDirectory(rrFailDir);
+            File.WriteAllText(Path.Combine(rrFailDir, "OtterRR.log"),
+                "OtterRR 2.1.2\r\n" +
+                "D3D12 backend off, Vulkan from now on: a network kernel did not build on D3D12: enc_stage_128_128_160_f\r\n" +
+                "[OtterRR] Vulkan bridge cannot split command list (disabled by coexistence rule)\r\n");
+            var rrFailReport = analyzeMethod.Invoke(null, new object[] { rrFailDir, stubExe });
+            Check(rrFailReport != null && Convert.ToString(Member(rrFailReport, "Status")) == "Red",
+                "RtLogTriage marks OtterRR split refusal log as Red");
+            var rrFailFindings = (System.Collections.IList)Member(rrFailReport, "Findings");
+            bool sawRrFallback = false, sawRrSplit = false, sawRrHealthy = false;
+            if (rrFailFindings != null)
+            {
+                foreach (var f in rrFailFindings)
+                {
+                    var code = (string)Member(f, "Code");
+                    if (code == "OPENRR_D3D12_FALLBACK") sawRrFallback = true;
+                    else if (code == "OPENRR_SPLIT_FAILED") sawRrSplit = Convert.ToString(Member(f, "Severity")) == "Red";
+                    else if (code == "OPENRR_HEALTHY") sawRrHealthy = true;
+                }
+            }
+            Check(sawRrFallback && sawRrSplit && !sawRrHealthy,
+                "RtLogTriage emits OPENRR_D3D12_FALLBACK and Red OPENRR_SPLIT_FAILED without OPENRR_HEALTHY");
         }
         finally
         {

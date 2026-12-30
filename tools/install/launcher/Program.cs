@@ -27,9 +27,20 @@ namespace OptScalerNR.Launcher
             return ver != null ? ver.ToString() : "0.0.0";
         }
 
+        static void EnableLongPaths()
+        {
+            try
+            {
+                AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling", false);
+                AppContext.SetSwitch("Switch.System.IO.BlockLongPaths", false);
+            }
+            catch { }
+        }
+
         [STAThread]
         public static int Main(string[] args)
         {
+            EnableLongPaths();
             StartedUtc = DateTime.UtcNow;
             if (args != null && args.Length == 1 &&
                 (string.Equals(args[0], "--version", StringComparison.OrdinalIgnoreCase) ||

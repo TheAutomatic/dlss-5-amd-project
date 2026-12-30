@@ -84,6 +84,8 @@ $escapedRedRtVersion = $redRtVersion.Replace('\', '\\').Replace('"', '\"')
 $verInfoCs = Join-Path $obj 'AssemblyVersionInfo.cs'
 @(
     'using System.Reflection;'
+    'using System.Runtime.Versioning;'
+    '[assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]'
     "[assembly: AssemblyVersion(`"$numericVersion`")]"
     "[assembly: AssemblyFileVersion(`"$numericVersion`")]"
     "[assembly: AssemblyInformationalVersion(`"$escapedInfoVersion`")]"

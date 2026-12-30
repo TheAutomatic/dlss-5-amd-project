@@ -879,6 +879,31 @@ namespace OptScalerNR.Launcher
                     });
                 }
 
+                if (low.Contains("d3d12 backend off, vulkan from now on"))
+                {
+                    hadIssue = true;
+                    outList.Add(new RtTriageFinding {
+                        Severity = RtTriageSeverity.Yellow, Category = "openrr", Code = "OPENRR_D3D12_FALLBACK",
+                        TitleZh = "OtterRR D3D12 直写核构建失败，已回退至 Vulkan 桥接",
+                        TitleEn = "OtterRR D3D12 Direct kernel build failed; fell back to Vulkan bridge",
+                        DetailZh = "至少一个 D3D12 内核未通过构建/校验，运行时已切换至 Vulkan 桥接路径；请查看 evidence 中的具体内核与报错。",
+                        DetailEn = "A D3D12 Direct kernel failed to build or validate, triggering fallback to the Vulkan bridge; inspect evidence for the kernel and reason.",
+                        Evidence = FirstMatchingLine(text, "d3d12 backend off, vulkan from now on", f.Name)
+                    });
+                }
+                if (low.Contains("cannot split command list"))
+                {
+                    hadIssue = true;
+                    outList.Add(new RtTriageFinding {
+                        Severity = RtTriageSeverity.Red, Category = "openrr", Code = "OPENRR_SPLIT_FAILED",
+                        TitleZh = "OtterRR Vulkan 桥接无法拆分命令列表，光线重建每帧失败",
+                        TitleEn = "OtterRR Vulkan bridge cannot split command list (RR fails every frame)",
+                        DetailZh = "Vulkan 桥接未能拆分 D3D12 命令列表，光线重建评估将每帧返回失败（0xbad00000）。请确认是否存在 dlssnr-amd 共存限制或更新 OtterRR。",
+                        DetailEn = "The Vulkan interop bridge could not split the D3D12 command list, causing Ray Reconstruction evaluation to fail every frame (0xbad00000). Check coexistence rules or update OtterRR.",
+                        Evidence = FirstMatchingLine(text, "cannot split command list", f.Name)
+                    });
+                }
+
                 if (!hadIssue && (low.Contains("otterrr") || low.Contains("openrr") || low.Contains("fp8") || low.Contains("wmma") || low.Contains("fmt=")))
                 {
                     outList.Add(new RtTriageFinding {
@@ -892,6 +917,19 @@ namespace OptScalerNR.Launcher
                 }
             }
             return outList;
+        }
+
+        static string FirstMatchingLine(string text, string needle, string fileName)
+        {
+            foreach (var line in Regex.Split(text, @"\r\n|\r|\n"))
+            {
+                if (line.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    var tr = line.Trim();
+                    return fileName + ": " + (tr.Length > 220 ? tr.Substring(0, 220) : tr);
+                }
+            }
+            return fileName;
         }
 
         static List<RtTriageFinding> AnalyzeDredDumps(List<FileInfo> files)

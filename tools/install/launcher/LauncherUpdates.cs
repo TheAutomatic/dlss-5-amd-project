@@ -436,6 +436,12 @@ namespace OptScalerNR.Launcher
         {
             try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; }
             catch { }
+            try
+            {
+                AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling", false);
+                AppContext.SetSwitch("Switch.System.IO.BlockLongPaths", false);
+            }
+            catch { }
         }
 
         readonly object _gate = new object();
@@ -1546,14 +1552,48 @@ namespace OptScalerNR.Launcher
             return IsValidPe(data, true, true, MaxBinaryBytes);
         }
 
+        static readonly bool IsWindows = Path.DirectorySeparatorChar == '\\';
+
+        static string StripLongPathPrefix(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return path;
+            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+                return @"\\" + path.Substring(8);
+            if (path.StartsWith(@"\\?\", StringComparison.Ordinal))
+                return path.Substring(4);
+            return path;
+        }
+
+        internal static string ToLongPath(string path)
+        {
+            if (!IsWindows || string.IsNullOrEmpty(path)) return path;
+            if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
+                return path;
+            var full = Path.GetFullPath(path);
+            return full.StartsWith(@"\\", StringComparison.Ordinal)
+                ? @"\\?\UNC\" + full.Substring(2)
+                : @"\\?\" + full;
+        }
+
+        static void TryDeleteTree(string dir)
+        {
+            try
+            {
+                string unused;
+                SafeDeleteDirectory(dir, out unused);
+            }
+            catch { }
+        }
+
         static bool IsValidPeFile(string path, bool expect64, bool expectDll, int maxBytes)
         {
             try
             {
-                if (!File.Exists(path) || IsReparsePoint(path)) return false;
-                var fi = new FileInfo(path);
+                var ioPath = ToLongPath(path);
+                if (!File.Exists(ioPath) || IsReparsePoint(ioPath)) return false;
+                var fi = new FileInfo(ioPath);
                 if (fi.Length < MinPeBytes || fi.Length > maxBytes) return false;
-                return IsValidPe(File.ReadAllBytes(path), expect64, expectDll, maxBytes);
+                return IsValidPe(File.ReadAllBytes(ioPath), expect64, expectDll, maxBytes);
             }
             catch { return false; }
         }
@@ -1562,8 +1602,9 @@ namespace OptScalerNR.Launcher
         {
             try
             {
-                if (!File.Exists(path) && !Directory.Exists(path)) return false;
-                return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+                var ioPath = ToLongPath(path);
+                if (!File.Exists(ioPath) && !Directory.Exists(ioPath)) return false;
+                return (File.GetAttributes(ioPath) & FileAttributes.ReparsePoint) != 0;
             }
             catch { return true; }
         }
@@ -1583,8 +1624,9 @@ namespace OptScalerNR.Launcher
         {
             try
             {
-                if (string.IsNullOrEmpty(path) || !File.Exists(path) || IsReparsePoint(path)) return "";
-                using (var fs = File.OpenRead(path))
+                var ioPath = ToLongPath(path);
+                if (string.IsNullOrEmpty(ioPath) || !File.Exists(ioPath) || IsReparsePoint(ioPath)) return "";
+                using (var fs = File.OpenRead(ioPath))
                 using (var sha = SHA256.Create())
                 {
                     var hash = sha.ComputeHash(fs);
@@ -1598,15 +1640,16 @@ namespace OptScalerNR.Launcher
 
         static void AtomicWriteBytes(string destPath, byte[] bytes)
         {
-            if (IsReparsePoint(destPath)) throw new IOException("Refusing to write through a symlink/reparse point.");
-            var dir = Path.GetDirectoryName(destPath);
+            var ioDest = ToLongPath(destPath);
+            if (IsReparsePoint(ioDest)) throw new IOException("Refusing to write through a symlink/reparse point.");
+            var dir = Path.GetDirectoryName(ioDest);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            var tmp = destPath + ".tmp." + Guid.NewGuid().ToString("N");
+            var tmp = ioDest + ".tmp." + Guid.NewGuid().ToString("N");
             try
             {
                 File.WriteAllBytes(tmp, bytes);
-                if (File.Exists(destPath)) File.Replace(tmp, destPath, null);
-                else File.Move(tmp, destPath);
+                if (File.Exists(ioDest)) File.Replace(tmp, ioDest, null);
+                else File.Move(tmp, ioDest);
             }
             finally
             {
@@ -1769,8 +1812,8 @@ namespace OptScalerNR.Launcher
             long maxExtractedBytes,
             int maxEntries)
         {
-            Directory.CreateDirectory(destDir);
-            var fullDest = Path.GetFullPath(destDir).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+            Directory.CreateDirectory(ToLongPath(destDir));
+            var fullDest = StripLongPathPrefix(Path.GetFullPath(StripLongPathPrefix(destDir))).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
             var written = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             long totalRead = 0;
@@ -1825,16 +1868,17 @@ namespace OptScalerNR.Launcher
                     if (!seen.Add(rel))
                         throw new InvalidDataException("Duplicate entry in archive: " + rel);
 
-                    var outPath = Path.GetFullPath(Path.Combine(destDir, rel.Replace('/', Path.DirectorySeparatorChar)));
+                    var outPath = StripLongPathPrefix(Path.GetFullPath(Path.Combine(StripLongPathPrefix(destDir), rel.Replace('/', Path.DirectorySeparatorChar))));
                     if (!outPath.StartsWith(fullDest, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Escaped destination path: " + rel);
-                    if (skipExisting && File.Exists(outPath)) continue;
+                    var ioOut = ToLongPath(outPath);
+                    if (skipExisting && File.Exists(ioOut)) continue;
 
-                    var parent = Path.GetDirectoryName(outPath);
+                    var parent = Path.GetDirectoryName(ioOut);
                     if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
 
                     using (var src = entry.Open())
-                    using (var dst = new FileStream(outPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    using (var dst = new FileStream(ioOut, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     {
                         int n;
                         while ((n = src.Read(buf, 0, buf.Length)) > 0)
@@ -1963,10 +2007,11 @@ namespace OptScalerNR.Launcher
             var tempRoot = Path.Combine(Path.GetTempPath(), "redotter-7z-" + Guid.NewGuid().ToString("N"));
             var archivePath = Path.Combine(tempRoot, "archive.7z");
             var extractDir = Path.Combine(tempRoot, "extract");
-            Directory.CreateDirectory(extractDir);
+            var ioExtract = ToLongPath(extractDir);
+            Directory.CreateDirectory(ioExtract);
             try
             {
-                File.WriteAllBytes(archivePath, archiveBytes);
+                File.WriteAllBytes(ToLongPath(archivePath), archiveBytes);
                 var args = isTar
                     ? "-xf \"" + archivePath + "\" -C \"" + extractDir + "\""
                     : "x -y -bd -o\"" + extractDir + "\" -- \"" + archivePath + "\"";
@@ -2002,8 +2047,8 @@ namespace OptScalerNR.Launcher
                 long totalBytes = 0;
                 var files = new List<string>();
                 var stack = new Stack<string>();
-                stack.Push(extractDir);
-                var fullExtract = Path.GetFullPath(extractDir).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                stack.Push(ioExtract);
+                var fullExtract = StripLongPathPrefix(Path.GetFullPath(StripLongPathPrefix(extractDir))).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
                 while (stack.Count > 0)
                 {
                     var cur = stack.Pop();
@@ -2023,7 +2068,7 @@ namespace OptScalerNR.Launcher
                         entries++;
                         if (entries > maxEntries)
                             throw new InvalidDataException("7z archive contains too many entries.");
-                        var relRaw = Path.GetFullPath(f).Substring(fullExtract.Length);
+                        var relRaw = StripLongPathPrefix(Path.GetFullPath(StripLongPathPrefix(f))).Substring(fullExtract.Length);
                         var rel = CleanZipRelPath(relRaw);
                         if (string.IsNullOrEmpty(rel)) continue;
                         var len = new FileInfo(f).Length;
@@ -2058,32 +2103,33 @@ namespace OptScalerNR.Launcher
                     }
                 }
 
-                Directory.CreateDirectory(destDir);
-                var fullDest = Path.GetFullPath(destDir).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                Directory.CreateDirectory(ToLongPath(destDir));
+                var fullDest = StripLongPathPrefix(Path.GetFullPath(StripLongPathPrefix(destDir))).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
                 var written = new List<string>(files.Count);
                 for (var i = 0; i < files.Count; i++)
                 {
                     var rel = files[i];
-                    var srcPath = Path.Combine(extractDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                    var srcPath = Path.Combine(ioExtract, rel.Replace('/', Path.DirectorySeparatorChar));
                     var dstRel = (stripPrefix.Length > 0 && rel.StartsWith(stripPrefix, StringComparison.OrdinalIgnoreCase))
                         ? rel.Substring(stripPrefix.Length)
                         : rel;
                     if (string.IsNullOrEmpty(dstRel)) continue;
-                    var outPath = Path.GetFullPath(Path.Combine(destDir, dstRel.Replace('/', Path.DirectorySeparatorChar)));
+                    var outPath = StripLongPathPrefix(Path.GetFullPath(Path.Combine(StripLongPathPrefix(destDir), dstRel.Replace('/', Path.DirectorySeparatorChar))));
                     if (!outPath.StartsWith(fullDest, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Escaped destination path: " + dstRel);
-                    var parent = Path.GetDirectoryName(outPath);
+                    var ioOut = ToLongPath(outPath);
+                    var parent = Path.GetDirectoryName(ioOut);
                     if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                    if (File.Exists(outPath))
+                    if (File.Exists(ioOut))
                         throw new InvalidDataException("Duplicate entry in 7z archive: " + dstRel);
-                    File.Move(srcPath, outPath);
+                    File.Move(srcPath, ioOut);
                     written.Add(dstRel);
                 }
                 return written;
             }
             finally
             {
-                try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true); } catch { }
+                TryDeleteTree(tempRoot);
             }
         }
 
@@ -2117,12 +2163,12 @@ namespace OptScalerNR.Launcher
         {
             try
             {
-                var ptrPath = Path.Combine(compRoot, "active.json");
+                var ptrPath = ToLongPath(Path.Combine(compRoot, "active.json"));
                 if (!File.Exists(ptrPath) || IsReparsePoint(ptrPath)) return null;
                 var ptr = JsonUtil.Read<ActiveComponentPointer>(File.ReadAllText(ptrPath, Encoding.UTF8));
                 if (ptr == null || string.IsNullOrEmpty(ptr.Dir) || string.IsNullOrEmpty(ptr.Version) || string.IsNullOrEmpty(ptr.Sha256)) return null;
                 if (!Sha12Regex.IsMatch(ptr.Dir) || !Sha256Regex.IsMatch(ptr.Sha256.ToLowerInvariant())) return null;
-                var dir = Path.Combine(compRoot, ptr.Dir);
+                var dir = ToLongPath(Path.Combine(compRoot, ptr.Dir));
                 if (!Directory.Exists(dir) || IsReparsePoint(dir)) return null;
                 return ptr;
             }
@@ -2135,9 +2181,9 @@ namespace OptScalerNR.Launcher
             shadersDir = null;
             detectedSchema = 0;
             var v2Asi = Path.Combine(root, "OptiScaler", "plugins", "OtterRR.asi");
-            if (!File.Exists(v2Asi)) v2Asi = Path.Combine(root, "OtterRR.asi");
+            if (!File.Exists(ToLongPath(v2Asi))) v2Asi = Path.Combine(root, "OtterRR.asi");
             var v2Shaders = Path.Combine(root, "OtterRR", "shaders");
-            if (IsValidPeFile(v2Asi, true, true, 32 * 1024 * 1024) && Directory.Exists(v2Shaders))
+            if (IsValidPeFile(v2Asi, true, true, 32 * 1024 * 1024) && Directory.Exists(ToLongPath(v2Shaders)))
             {
                 asiPath = v2Asi;
                 shadersDir = v2Shaders;
@@ -2145,9 +2191,9 @@ namespace OptScalerNR.Launcher
                 return true;
             }
             var v1Asi = Path.Combine(root, "OptiScaler", "plugins", "openrr-amd.asi");
-            if (!File.Exists(v1Asi)) v1Asi = Path.Combine(root, "openrr-amd.asi");
+            if (!File.Exists(ToLongPath(v1Asi))) v1Asi = Path.Combine(root, "openrr-amd.asi");
             var v1Shaders = Path.Combine(root, "openrr-amd", "shaders");
-            if (IsValidPeFile(v1Asi, true, true, 32 * 1024 * 1024) && Directory.Exists(v1Shaders))
+            if (IsValidPeFile(v1Asi, true, true, 32 * 1024 * 1024) && Directory.Exists(ToLongPath(v1Shaders)))
             {
                 asiPath = v1Asi;
                 shadersDir = v1Shaders;
@@ -2178,9 +2224,9 @@ namespace OptScalerNR.Launcher
             if (cmp.HasValue && cmp.Value <= 0) return null;
             var root = Path.Combine(_openSrRoot, ptr.Dir);
             var asi = Path.Combine(root, "OptiScaler", "plugins", "opensr-amd.asi");
-            if (!File.Exists(asi)) asi = Path.Combine(root, "opensr-amd.asi");
+            if (!File.Exists(ToLongPath(asi))) asi = Path.Combine(root, "opensr-amd.asi");
             if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024)) return null;
-            if (!Directory.Exists(Path.Combine(root, "opensr-amd", "shaders"))) return null;
+            if (!Directory.Exists(ToLongPath(Path.Combine(root, "opensr-amd", "shaders")))) return null;
             return ptr;
         }
 
@@ -2191,7 +2237,7 @@ namespace OptScalerNR.Launcher
             if (IsSupersededByBundled("cameraFilters", ptr, null)) return null;
             var root = Path.Combine(_cameraFiltersRoot, ptr.Dir);
             var asi = Path.Combine(root, "OptiScaler", "plugins", "CameraFilters.asi");
-            if (!File.Exists(asi)) asi = Path.Combine(root, "CameraFilters.asi");
+            if (!File.Exists(ToLongPath(asi))) asi = Path.Combine(root, "CameraFilters.asi");
             if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024)) return null;
             try
             {
@@ -2210,10 +2256,10 @@ namespace OptScalerNR.Launcher
             if (IsSupersededByBundled("dlssnr", ptr, null)) return null;
             var root = Path.Combine(_dlssnrRoot, ptr.Dir);
             var asi = Path.Combine(root, "OptiScaler", "plugins", "dlssnr-amd.asi");
-            if (!File.Exists(asi)) asi = Path.Combine(root, "dlssnr-amd.asi");
+            if (!File.Exists(ToLongPath(asi))) asi = Path.Combine(root, "dlssnr-amd.asi");
             if (!IsValidPeFile(asi, true, true, 64 * 1024 * 1024)) return null;
-            if (!Directory.Exists(Path.Combine(root, "dlssnr-amd", "shaders")) ||
-                !Directory.Exists(Path.Combine(root, "dlssnr-amd", "aco")))
+            if (!Directory.Exists(ToLongPath(Path.Combine(root, "dlssnr-amd", "shaders"))) ||
+                !Directory.Exists(ToLongPath(Path.Combine(root, "dlssnr-amd", "aco"))))
                 return null;
             return ptr;
         }
@@ -2226,7 +2272,7 @@ namespace OptScalerNR.Launcher
             if (cmp.HasValue && cmp.Value <= 0) return null;
             var root = Path.Combine(_rtxMcRoot, ptr.Dir);
             var dll = Path.Combine(root, "remixbridge.dll");
-            if (!File.Exists(dll)) dll = Path.Combine(root, "rtx-remix-mc", "remixbridge.dll");
+            if (!File.Exists(ToLongPath(dll))) dll = Path.Combine(root, "rtx-remix-mc", "remixbridge.dll");
             if (!IsValidPeFile(dll, true, true, 32 * 1024 * 1024)) return null;
             return ptr;
         }
@@ -2234,11 +2280,12 @@ namespace OptScalerNR.Launcher
         static string FindStagedRedRtPayloadDir(string root)
         {
             if (string.IsNullOrWhiteSpace(root)) return "";
-            if (RedRtDiagnostics.HasLayerSourceFiles(root)) return root;
-            var dist = Path.Combine(root, "dist-win64");
-            if (RedRtDiagnostics.HasLayerSourceFiles(dist)) return dist;
-            var sub = Path.Combine(root, "redrt");
-            if (RedRtDiagnostics.HasLayerSourceFiles(sub)) return sub;
+            var ioRoot = ToLongPath(root);
+            if (RedRtDiagnostics.HasLayerSourceFiles(ioRoot)) return StripLongPathPrefix(ioRoot);
+            var dist = Path.Combine(ioRoot, "dist-win64");
+            if (RedRtDiagnostics.HasLayerSourceFiles(dist)) return StripLongPathPrefix(dist);
+            var sub = Path.Combine(ioRoot, "redrt");
+            if (RedRtDiagnostics.HasLayerSourceFiles(sub)) return StripLongPathPrefix(sub);
             return "";
         }
 
@@ -2282,7 +2329,7 @@ namespace OptScalerNR.Launcher
                     if (ptr == null) return null;
                     var root = Path.Combine(_dlssnrRoot, ptr.Dir);
                     var asi = Path.Combine(root, "OptiScaler", "plugins", "dlssnr-amd.asi");
-                    return File.Exists(asi) ? asi : Path.Combine(root, "dlssnr-amd.asi");
+                    return File.Exists(ToLongPath(asi)) ? asi : Path.Combine(root, "dlssnr-amd.asi");
                 }
                 if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase))
                 {
@@ -2299,7 +2346,7 @@ namespace OptScalerNR.Launcher
                     if (ptr == null) return null;
                     var root = Path.Combine(_openSrRoot, ptr.Dir);
                     var asi = Path.Combine(root, "OptiScaler", "plugins", "opensr-amd.asi");
-                    return File.Exists(asi) ? asi : Path.Combine(root, "opensr-amd.asi");
+                    return File.Exists(ToLongPath(asi)) ? asi : Path.Combine(root, "opensr-amd.asi");
                 }
                 if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase))
                 {
@@ -2307,7 +2354,7 @@ namespace OptScalerNR.Launcher
                     if (ptr == null) return null;
                     var root = Path.Combine(_cameraFiltersRoot, ptr.Dir);
                     var asi = Path.Combine(root, "OptiScaler", "plugins", "CameraFilters.asi");
-                    return File.Exists(asi) ? asi : Path.Combine(root, "CameraFilters.asi");
+                    return File.Exists(ToLongPath(asi)) ? asi : Path.Combine(root, "CameraFilters.asi");
                 }
                 if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase))
                 {
@@ -2315,7 +2362,7 @@ namespace OptScalerNR.Launcher
                     if (ptr == null) return null;
                     var root = Path.Combine(_rtxMcRoot, ptr.Dir);
                     var dll = Path.Combine(root, "remixbridge.dll");
-                    return File.Exists(dll) ? dll : Path.Combine(root, "rtx-remix-mc", "remixbridge.dll");
+                    return File.Exists(ToLongPath(dll)) ? dll : Path.Combine(root, "rtx-remix-mc", "remixbridge.dll");
                 }
                 if (string.Equals(component, "redrt", StringComparison.OrdinalIgnoreCase))
                 {
@@ -2414,7 +2461,8 @@ namespace OptScalerNR.Launcher
                 var ptr = ResolveActiveDlssnr();
                 if (ptr == null) return null;
                 var dir = Path.Combine(_dlssnrRoot, ptr.Dir);
-                return Directory.Exists(dir) && !IsReparsePoint(dir) ? dir : null;
+                var ioDir = ToLongPath(dir);
+                return Directory.Exists(ioDir) && !IsReparsePoint(ioDir) ? dir : null;
             }
             catch { return null; }
         }
@@ -2435,10 +2483,11 @@ namespace OptScalerNR.Launcher
 
                 var ptr = ResolveActiveDlssnr();
                 if (ptr == null) return null;
-                var baseDir = Path.GetFullPath(Path.Combine(_dlssnrRoot, ptr.Dir)).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
-                var full = Path.GetFullPath(Path.Combine(baseDir, string.Join(Path.DirectorySeparatorChar.ToString(), segs)));
+                var baseDir = StripLongPathPrefix(Path.GetFullPath(StripLongPathPrefix(Path.Combine(_dlssnrRoot, ptr.Dir)))).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                var full = StripLongPathPrefix(Path.GetFullPath(Path.Combine(baseDir, string.Join(Path.DirectorySeparatorChar.ToString(), segs))));
                 if (!full.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase)) return null;
-                return File.Exists(full) && !IsReparsePoint(full) ? full : null;
+                var ioFull = ToLongPath(full);
+                return File.Exists(ioFull) && !IsReparsePoint(ioFull) ? full : null;
             }
             catch { return null; }
         }
@@ -4170,12 +4219,12 @@ namespace OptScalerNR.Launcher
         static void ActivateComponentStage(string root, string stage, string dir, ActiveComponentPointer pointer)
         {
             var finalDir = Path.Combine(root, dir);
-            if (Directory.Exists(finalDir))
+            if (Directory.Exists(ToLongPath(finalDir)))
             {
                 dir = Guid.NewGuid().ToString("N").Substring(0, 12);
                 finalDir = Path.Combine(root, dir);
             }
-            Directory.Move(stage, finalDir);
+            Directory.Move(ToLongPath(stage), ToLongPath(finalDir));
             pointer.Dir = dir;
             AtomicWriteBytes(Path.Combine(root, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(pointer)));
             PruneOldComponentDirs(root, dir);
@@ -4185,13 +4234,14 @@ namespace OptScalerNR.Launcher
         {
             try
             {
-                if (!Directory.Exists(compRoot)) return;
-                foreach (var dir in Directory.GetDirectories(compRoot))
+                var ioRoot = ToLongPath(compRoot);
+                if (!Directory.Exists(ioRoot)) return;
+                foreach (var dir in Directory.GetDirectories(ioRoot))
                 {
                     var name = Path.GetFileName(dir);
                     if (!Sha12Regex.IsMatch(name)) continue;
                     if (string.Equals(name, keepDir, StringComparison.OrdinalIgnoreCase)) continue;
-                    try { Directory.Delete(dir, true); } catch { }
+                    TryDeleteTree(dir);
                 }
             }
             catch { }
@@ -4199,18 +4249,21 @@ namespace OptScalerNR.Launcher
 
         static void CopyDirMissingOnly(string srcDir, string dstDir)
         {
-            if (string.IsNullOrEmpty(srcDir) || !Directory.Exists(srcDir) || IsReparsePoint(srcDir)) return;
-            Directory.CreateDirectory(dstDir);
-            foreach (var file in Directory.GetFiles(srcDir))
+            if (string.IsNullOrEmpty(srcDir)) return;
+            var ioSrc = ToLongPath(srcDir);
+            if (!Directory.Exists(ioSrc) || IsReparsePoint(ioSrc)) return;
+            var ioDst = ToLongPath(dstDir);
+            Directory.CreateDirectory(ioDst);
+            foreach (var file in Directory.GetFiles(ioSrc))
             {
                 if (IsReparsePoint(file)) continue;
-                var dst = Path.Combine(dstDir, Path.GetFileName(file));
+                var dst = Path.Combine(ioDst, Path.GetFileName(file));
                 if (!File.Exists(dst)) File.Copy(file, dst, false);
             }
-            foreach (var sub in Directory.GetDirectories(srcDir))
+            foreach (var sub in Directory.GetDirectories(ioSrc))
             {
                 if (IsReparsePoint(sub)) continue;
-                CopyDirMissingOnly(sub, Path.Combine(dstDir, Path.GetFileName(sub)));
+                CopyDirMissingOnly(sub, Path.Combine(ioDst, Path.GetFileName(sub)));
             }
         }
 
@@ -4582,16 +4635,17 @@ namespace OptScalerNR.Launcher
                 };
                 for (var i = 0; i < cfCandidates.Length; i++)
                 {
-                    if (File.Exists(cfCandidates[i]) || IsReparsePoint(cfCandidates[i]))
+                    var ioCand = ToLongPath(cfCandidates[i]);
+                    if (File.Exists(ioCand) || IsReparsePoint(ioCand))
                     {
-                        path = cfCandidates[i];
+                        path = ioCand;
                         break;
                     }
                 }
             }
             else
             {
-                var rootCompat = Path.Combine(stageDir, "compat.json");
+                var rootCompat = ToLongPath(Path.Combine(stageDir, "compat.json"));
                 if (File.Exists(rootCompat) || IsReparsePoint(rootCompat))
                 {
                     path = rootCompat;
@@ -4605,8 +4659,12 @@ namespace OptScalerNR.Launcher
                         subPath = Path.Combine(stageDir, "OtterRR", "compat.json");
                     else if (string.Equals(component, "dlssnr", StringComparison.OrdinalIgnoreCase))
                         subPath = Path.Combine(stageDir, "components", "dlssnr", "compat.json");
-                    if (subPath != null && (File.Exists(subPath) || IsReparsePoint(subPath)))
-                        path = subPath;
+                    if (subPath != null)
+                    {
+                        var ioSub = ToLongPath(subPath);
+                        if (File.Exists(ioSub) || IsReparsePoint(ioSub))
+                            path = ioSub;
+                    }
                 }
             }
             if (path == null)
@@ -4641,8 +4699,8 @@ namespace OptScalerNR.Launcher
         bool StageOpenRrZip(byte[] zipBytes, string version, string sha256Hex, string updated, Action beforeCommit)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
-            Directory.CreateDirectory(_openRrRoot);
-            var stage = Path.Combine(_openRrRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(ToLongPath(_openRrRoot));
+            var stage = Path.Combine(_openRrRoot, ".s-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
@@ -4669,7 +4727,7 @@ namespace OptScalerNR.Launcher
             }
             catch
             {
-                try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
+                TryDeleteTree(stage);
                 throw;
             }
         }
@@ -4682,24 +4740,24 @@ namespace OptScalerNR.Launcher
         bool StageOpenSrZip(byte[] zipBytes, string version, string sha256Hex, string updated, Action beforeCommit)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
-            Directory.CreateDirectory(_openSrRoot);
-            var stage = Path.Combine(_openSrRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(ToLongPath(_openSrRoot));
+            var stage = Path.Combine(_openSrRoot, ".s-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
                 var compatSchema = VerifyArchiveCompatJson(stage, "opensr");
                 var asi = Path.Combine(stage, "OptiScaler", "plugins", "opensr-amd.asi");
-                if (!File.Exists(asi)) asi = Path.Combine(stage, "opensr-amd.asi");
+                if (!File.Exists(ToLongPath(asi))) asi = Path.Combine(stage, "opensr-amd.asi");
                 if (!IsValidPeFile(asi, true, true, 32 * 1024 * 1024))
                     throw new InvalidDataException("OpenSR archive missing valid 64-bit opensr-amd.asi.");
-                if (!Directory.Exists(Path.Combine(stage, "opensr-amd", "shaders")))
+                if (!Directory.Exists(ToLongPath(Path.Combine(stage, "opensr-amd", "shaders"))))
                     throw new InvalidDataException("OpenSR archive missing opensr-amd/shaders.");
                 if (compatSchema >= 2)
                 {
                     var acoTargets = new[] { "gfx1200", "gfx1201" };
                     for (var i = 0; i < acoTargets.Length; i++)
                     {
-                        var acoDir = Path.Combine(stage, "opensr-amd", "aco", acoTargets[i]);
+                        var acoDir = ToLongPath(Path.Combine(stage, "opensr-amd", "aco", acoTargets[i]));
                         if (!Directory.Exists(acoDir) || Directory.GetFiles(acoDir, "*.osra").Length == 0)
                             throw new InvalidDataException("OpenSR layoutSchema 2 archive missing opensr-amd/aco/" + acoTargets[i] + "/*.osra.");
                     }
@@ -4720,7 +4778,7 @@ namespace OptScalerNR.Launcher
             }
             catch
             {
-                try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
+                TryDeleteTree(stage);
                 throw;
             }
         }
@@ -4738,7 +4796,7 @@ namespace OptScalerNR.Launcher
         static bool HasNonEmptyRegularFile(string dir)
         {
             var stack = new Stack<string>();
-            stack.Push(dir);
+            stack.Push(ToLongPath(dir));
             while (stack.Count > 0)
             {
                 var cur = stack.Pop();
@@ -4769,10 +4827,11 @@ namespace OptScalerNR.Launcher
             for (var i = 0; i < candidates.Length; i++)
             {
                 var dir = candidates[i];
-                if (!Directory.Exists(dir) || IsReparsePoint(dir)) continue;
+                var ioDir = ToLongPath(dir);
+                if (!Directory.Exists(ioDir) || IsReparsePoint(ioDir)) continue;
                 try
                 {
-                    if (HasNonEmptyRegularFile(dir)) return dir;
+                    if (HasNonEmptyRegularFile(ioDir)) return dir;
                 }
                 catch { }
             }
@@ -4787,8 +4846,8 @@ namespace OptScalerNR.Launcher
         bool StageCameraFiltersArchive(byte[] archiveBytes, bool is7z, string version, string sha256Hex, string updated, string source, Action beforeCommit, int expectedLayoutSchema = 0)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
-            Directory.CreateDirectory(_cameraFiltersRoot);
-            var stage = Path.Combine(_cameraFiltersRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(ToLongPath(_cameraFiltersRoot));
+            var stage = Path.Combine(_cameraFiltersRoot, ".s-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
                 if (is7z)
@@ -4808,10 +4867,16 @@ namespace OptScalerNR.Launcher
                     var normalizedDataDir = Path.Combine(stage, "OptiScaler", "plugins", "CameraFilters");
                     if (!string.Equals(Path.GetFullPath(dataDir).TrimEnd('\\', '/'), Path.GetFullPath(normalizedDataDir).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
                     {
-                        if (Directory.Exists(normalizedDataDir)) Directory.Delete(normalizedDataDir, true);
-                        var parentDir = Path.GetDirectoryName(normalizedDataDir);
+                        var ioNormalized = ToLongPath(normalizedDataDir);
+                        if (Directory.Exists(ioNormalized))
+                        {
+                            string delErr;
+                            if (!SafeDeleteDirectory(normalizedDataDir, out delErr))
+                                throw new IOException("Unable to replace CameraFilters data directory: " + delErr);
+                        }
+                        var parentDir = Path.GetDirectoryName(ioNormalized);
                         if (!string.IsNullOrEmpty(parentDir)) Directory.CreateDirectory(parentDir);
-                        Directory.Move(dataDir, normalizedDataDir);
+                        Directory.Move(ToLongPath(dataDir), ioNormalized);
                     }
                 }
                 lock (_gate)
@@ -4833,7 +4898,7 @@ namespace OptScalerNR.Launcher
             }
             catch
             {
-                try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
+                TryDeleteTree(stage);
                 throw;
             }
         }
@@ -4841,16 +4906,17 @@ namespace OptScalerNR.Launcher
         static void CopyNormalizedFirst(string srcRoot, string dstRoot, string[] srcCandidates, string dstRel, bool overwrite)
         {
             var dstPath = Path.Combine(dstRoot, dstRel.Replace('/', Path.DirectorySeparatorChar));
-            if (!overwrite && File.Exists(dstPath)) return;
-            if (File.Exists(dstPath) && IsReparsePoint(dstPath))
+            var ioDst = ToLongPath(dstPath);
+            if (!overwrite && File.Exists(ioDst)) return;
+            if (File.Exists(ioDst) && IsReparsePoint(ioDst))
                 throw new InvalidDataException("Refusing to overwrite symlink/reparse point: " + dstPath);
             for (var i = 0; i < srcCandidates.Length; i++)
             {
-                var srcPath = Path.Combine(srcRoot, srcCandidates[i].Replace('/', Path.DirectorySeparatorChar));
-                if (!File.Exists(srcPath) || IsReparsePoint(srcPath)) continue;
-                var parent = Path.GetDirectoryName(dstPath);
+                var ioSrc = ToLongPath(Path.Combine(srcRoot, srcCandidates[i].Replace('/', Path.DirectorySeparatorChar)));
+                if (!File.Exists(ioSrc) || IsReparsePoint(ioSrc)) continue;
+                var parent = Path.GetDirectoryName(ioDst);
                 if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                File.Copy(srcPath, dstPath, true);
+                File.Copy(ioSrc, ioDst, true);
                 return;
             }
         }
@@ -4960,9 +5026,9 @@ namespace OptScalerNR.Launcher
         bool StageDlssnrZips(byte[] zip64Bytes, byte[] zip32Bytes, string version, string sha256Hex, string updated, string packageRoot, string source, Action beforeCommit)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
-            Directory.CreateDirectory(_dlssnrRoot);
-            var stage = Path.Combine(_dlssnrRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            var stage32 = Path.Combine(_dlssnrRoot, ".stage32-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(ToLongPath(_dlssnrRoot));
+            var stage = Path.Combine(_dlssnrRoot, ".s-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var stage32 = Path.Combine(_dlssnrRoot, ".s32-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
                 SafeExtractZip(zip64Bytes, stage, null, false, MaxDlssnrExtractedBytes, MaxDlssnrEntries);
@@ -4991,23 +5057,23 @@ namespace OptScalerNR.Launcher
                     }
                     finally
                     {
-                        try { if (Directory.Exists(stage32)) Directory.Delete(stage32, true); } catch { }
+                        TryDeleteTree(stage32);
                     }
                 }
 
                 var asi = Path.Combine(stage, "OptiScaler", "plugins", "dlssnr-amd.asi");
-                if (!File.Exists(asi)) asi = Path.Combine(stage, "dlssnr-amd.asi");
+                if (!File.Exists(ToLongPath(asi))) asi = Path.Combine(stage, "dlssnr-amd.asi");
                 if (!IsValidPeFile(asi, true, true, 64 * 1024 * 1024))
                     throw new InvalidDataException("DLSSNR-AMD archive missing valid 64-bit dlssnr-amd.asi.");
                 var shadersDir = Path.Combine(stage, "dlssnr-amd", "shaders");
                 var acoDir = Path.Combine(stage, "dlssnr-amd", "aco");
-                if (!Directory.Exists(shadersDir) || !Directory.Exists(acoDir))
+                if (!Directory.Exists(ToLongPath(shadersDir)) || !Directory.Exists(ToLongPath(acoDir)))
                     throw new InvalidDataException("DLSSNR-AMD archive missing shaders or aco directory.");
-                var hasRdna4V2 = File.Exists(Path.Combine(acoDir, "rdna4", "d3d12_outer.nra"));
-                var hasRdna4V1 = File.Exists(Path.Combine(acoDir, "d3d12_outer.nra"));
+                var hasRdna4V2 = File.Exists(ToLongPath(Path.Combine(acoDir, "rdna4", "d3d12_outer.nra")));
+                var hasRdna4V1 = File.Exists(ToLongPath(Path.Combine(acoDir, "d3d12_outer.nra")));
                 if (layoutSchema >= 2)
                 {
-                    if (!hasRdna4V2 || !File.Exists(Path.Combine(acoDir, "rdna3", "d3d12_outer.nra")))
+                    if (!hasRdna4V2 || !File.Exists(ToLongPath(Path.Combine(acoDir, "rdna3", "d3d12_outer.nra"))))
                         throw new InvalidDataException("DLSSNR-AMD layoutSchema " + layoutSchema.ToString(CultureInfo.InvariantCulture) + " archive missing aco/rdna4 or aco/rdna3 d3d12_outer.nra.");
                     if (hasRdna4V1)
                         throw new InvalidDataException("DLSSNR-AMD layoutSchema " + layoutSchema.ToString(CultureInfo.InvariantCulture) + " archive contains legacy aco/d3d12_outer.nra alongside aco/rdna4.");
@@ -5018,7 +5084,7 @@ namespace OptScalerNR.Launcher
                 }
                 if (layoutSchema >= 3)
                 {
-                    var gpuIdsPath = Path.Combine(stage, "model-tools", "gpu-ids.txt");
+                    var gpuIdsPath = ToLongPath(Path.Combine(stage, "model-tools", "gpu-ids.txt"));
                     if (!File.Exists(gpuIdsPath) || new FileInfo(gpuIdsPath).Length <= 0)
                         throw new InvalidDataException("DLSSNR-AMD layoutSchema 3 archive missing model-tools/gpu-ids.txt.");
                     var reqSchema3 = new[]
@@ -5034,14 +5100,14 @@ namespace OptScalerNR.Launcher
                     };
                     for (var i = 0; i < reqSchema3.Length; i++)
                     {
-                        var rp = Path.Combine(stage, reqSchema3[i].Replace('/', Path.DirectorySeparatorChar));
+                        var rp = ToLongPath(Path.Combine(stage, reqSchema3[i].Replace('/', Path.DirectorySeparatorChar)));
                         if (!File.Exists(rp))
                             throw new InvalidDataException("DLSSNR-AMD layoutSchema 3 archive missing " + reqSchema3[i] + ".");
                     }
-                    var retiredRdna4Int4 = Path.Combine(acoDir, "rdna4", "int4");
+                    var retiredRdna4Int4 = ToLongPath(Path.Combine(acoDir, "rdna4", "int4"));
                     if (Directory.Exists(retiredRdna4Int4) || File.Exists(retiredRdna4Int4))
                         throw new InvalidDataException("DLSSNR-AMD layoutSchema 3 archive must not contain retired dlssnr-amd/aco/rdna4/int4.");
-                    var retiredSmallPerf = Path.Combine(stage, "dlssnr-amd", "CC_SMALL_FP8_OPTIMIZED-performance");
+                    var retiredSmallPerf = ToLongPath(Path.Combine(stage, "dlssnr-amd", "CC_SMALL_FP8_OPTIMIZED-performance"));
                     if (Directory.Exists(retiredSmallPerf) || File.Exists(retiredSmallPerf))
                         throw new InvalidDataException("DLSSNR-AMD layoutSchema 3 archive must not contain retired dlssnr-amd/CC_SMALL_FP8_OPTIMIZED-performance.");
                 }
@@ -5074,7 +5140,7 @@ namespace OptScalerNR.Launcher
             }
             catch
             {
-                try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
+                TryDeleteTree(stage);
                 throw;
             }
         }
@@ -5087,14 +5153,14 @@ namespace OptScalerNR.Launcher
         bool StageRtxRemixMcZip(byte[] zipBytes, string version, string sha256Hex, string updated, Action beforeCommit)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
-            Directory.CreateDirectory(_rtxMcRoot);
-            var stage = Path.Combine(_rtxMcRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(ToLongPath(_rtxMcRoot));
+            var stage = Path.Combine(_rtxMcRoot, ".s-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
                 VerifyArchiveCompatJson(stage, "rtxRemixMc");
                 var dll = Path.Combine(stage, "remixbridge.dll");
-                if (!File.Exists(dll)) dll = Path.Combine(stage, "rtx-remix-mc", "remixbridge.dll");
+                if (!File.Exists(ToLongPath(dll))) dll = Path.Combine(stage, "rtx-remix-mc", "remixbridge.dll");
                 if (!IsValidPeFile(dll, true, true, 32 * 1024 * 1024))
                     throw new InvalidDataException("RTX Remix Minecraft archive missing valid 64-bit remixbridge.dll.");
                 lock (_gate)
@@ -5113,7 +5179,7 @@ namespace OptScalerNR.Launcher
             }
             catch
             {
-                try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
+                TryDeleteTree(stage);
                 throw;
             }
         }
@@ -5126,8 +5192,8 @@ namespace OptScalerNR.Launcher
         bool StageRedRtZip(byte[] zipBytes, string version, string sha256Hex, string updated, Action beforeCommit)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
-            Directory.CreateDirectory(_redRtRoot);
-            var stage = Path.Combine(_redRtRoot, ".stage-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(ToLongPath(_redRtRoot));
+            var stage = StripLongPathPrefix(Path.GetFullPath(StripLongPathPrefix(Path.Combine(_redRtRoot, ".s-" + Guid.NewGuid().ToString("N").Substring(0, 8)))));
             var outer = "";
             try
             {
@@ -5135,12 +5201,12 @@ namespace OptScalerNR.Launcher
                 var payloadRoot = FindStagedRedRtPayloadDir(stage);
                 if (string.IsNullOrEmpty(payloadRoot))
                 {
-                    var topDirs = Directory.GetDirectories(stage);
+                    var topDirs = Directory.GetDirectories(ToLongPath(stage));
                     for (int i = 0; i < topDirs.Length; i++)
                     {
                         if (RedRtDiagnostics.HasLayerSourceFiles(topDirs[i]))
                         {
-                            payloadRoot = topDirs[i];
+                            payloadRoot = StripLongPathPrefix(topDirs[i]);
                             break;
                         }
                     }
@@ -5148,28 +5214,28 @@ namespace OptScalerNR.Launcher
                 if (string.IsNullOrEmpty(payloadRoot))
                     throw new InvalidDataException("RedRT archive missing redrt_layer.dll and Vulkan layer JSON.");
 
-                if (File.Exists(Path.Combine(stage, "compat.json")))
+                if (File.Exists(ToLongPath(Path.Combine(stage, "compat.json"))))
                     VerifyArchiveCompatJson(stage, "redrt");
                 if (!string.Equals(payloadRoot, stage, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (File.Exists(Path.Combine(payloadRoot, "compat.json")))
+                    if (File.Exists(ToLongPath(Path.Combine(payloadRoot, "compat.json"))))
                         VerifyArchiveCompatJson(payloadRoot, "redrt");
                     var auxNames = new[] { "compat.json", "LICENSE", "NOTICE", "VERSION", "redrt_triage.py" };
                     for (int i = 0; i < auxNames.Length; i++)
                     {
-                        var srcAux = Path.Combine(stage, auxNames[i]);
-                        var dstAux = Path.Combine(payloadRoot, auxNames[i]);
-                        if (File.Exists(srcAux) && !File.Exists(dstAux) && !IsReparsePoint(srcAux))
-                            File.Copy(srcAux, dstAux, false);
+                        var ioSrcAux = ToLongPath(Path.Combine(stage, auxNames[i]));
+                        var ioDstAux = ToLongPath(Path.Combine(payloadRoot, auxNames[i]));
+                        if (File.Exists(ioSrcAux) && !File.Exists(ioDstAux) && !IsReparsePoint(ioSrcAux))
+                            File.Copy(ioSrcAux, ioDstAux, false);
                     }
                 }
 
                 var dll = Path.Combine(payloadRoot, RedRtDiagnostics.LayerDllFileName);
                 if (!IsValidPeFile(dll, true, true, 32 * 1024 * 1024))
                     throw new InvalidDataException("RedRT archive missing valid 64-bit redrt_layer.dll.");
-                var jsonAuto = Path.Combine(payloadRoot, RedRtDiagnostics.LayerJsonAutostartFileName);
-                var jsonDef = Path.Combine(payloadRoot, RedRtDiagnostics.LayerJsonInstallFileName);
-                var jsonManifest = File.Exists(jsonAuto) ? jsonAuto : (File.Exists(jsonDef) ? jsonDef : "");
+                var ioJsonAuto = ToLongPath(Path.Combine(payloadRoot, RedRtDiagnostics.LayerJsonAutostartFileName));
+                var ioJsonDef = ToLongPath(Path.Combine(payloadRoot, RedRtDiagnostics.LayerJsonInstallFileName));
+                var jsonManifest = File.Exists(ioJsonAuto) ? ioJsonAuto : (File.Exists(ioJsonDef) ? ioJsonDef : "");
                 if (string.IsNullOrEmpty(jsonManifest) || IsReparsePoint(jsonManifest))
                     throw new InvalidDataException("RedRT archive missing valid Vulkan layer JSON manifest.");
                 var jsonInfo = new FileInfo(jsonManifest);
@@ -5180,16 +5246,19 @@ namespace OptScalerNR.Launcher
                     throw new InvalidDataException("RedRT Vulkan layer JSON manifest does not reference " + RedRtDiagnostics.LayerDllFileName + ".");
 
                 var probe = Path.Combine(payloadRoot, RedRtDiagnostics.ProbeFileName);
-                if (File.Exists(probe) && !IsValidPeFile(probe, true, true, 32 * 1024 * 1024))
+                if (File.Exists(ToLongPath(probe)) && !IsValidPeFile(probe, true, true, 32 * 1024 * 1024))
                     throw new InvalidDataException("RedRT archive contains invalid 64-bit redrt_dx12_probe.asi.");
 
                 if (!string.Equals(payloadRoot, stage, StringComparison.OrdinalIgnoreCase))
                 {
-                    outer = Path.Combine(_redRtRoot, ".outer-" + sha12 + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                    outer = Path.Combine(_redRtRoot, ".o-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                     var movedRel = payloadRoot.Substring(stage.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                    Directory.Move(stage, outer);
-                    Directory.Move(Path.Combine(outer, movedRel), stage);
-                    try { Directory.Delete(outer, true); outer = ""; } catch { }
+                    var ioOuter = ToLongPath(outer);
+                    var ioStage = ToLongPath(stage);
+                    Directory.Move(ioStage, ioOuter);
+                    Directory.Move(Path.Combine(ioOuter, movedRel), ioStage);
+                    TryDeleteTree(outer);
+                    outer = "";
                 }
 
                 lock (_gate)
@@ -5208,8 +5277,8 @@ namespace OptScalerNR.Launcher
             }
             catch
             {
-                try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
-                try { if (!string.IsNullOrEmpty(outer) && Directory.Exists(outer)) Directory.Delete(outer, true); } catch { }
+                TryDeleteTree(stage);
+                if (!string.IsNullOrEmpty(outer)) TryDeleteTree(outer);
                 throw;
             }
         }
@@ -5521,27 +5590,27 @@ namespace OptScalerNR.Launcher
             }
             else if (target == "openrr")
             {
-                try { if (Directory.Exists(_openRrRoot)) Directory.Delete(_openRrRoot, true); } catch { }
+                TryDeleteTree(_openRrRoot);
             }
             else if (target == "opensr")
             {
-                try { if (Directory.Exists(_openSrRoot)) Directory.Delete(_openSrRoot, true); } catch { }
+                TryDeleteTree(_openSrRoot);
             }
             else if (target == "cameraFilters")
             {
-                try { if (Directory.Exists(_cameraFiltersRoot)) Directory.Delete(_cameraFiltersRoot, true); } catch { }
+                TryDeleteTree(_cameraFiltersRoot);
             }
             else if (target == "dlssnr")
             {
-                try { if (Directory.Exists(_dlssnrRoot)) Directory.Delete(_dlssnrRoot, true); } catch { }
+                TryDeleteTree(_dlssnrRoot);
             }
             else if (target == "rtxRemixMc")
             {
-                try { if (Directory.Exists(_rtxMcRoot)) Directory.Delete(_rtxMcRoot, true); } catch { }
+                TryDeleteTree(_rtxMcRoot);
             }
             else if (target == "redrt")
             {
-                try { if (Directory.Exists(_redRtRoot)) Directory.Delete(_redRtRoot, true); } catch { }
+                TryDeleteTree(_redRtRoot);
             }
         }
 
@@ -5672,7 +5741,10 @@ namespace OptScalerNR.Launcher
         static bool IsStagingTempDirName(string name)
         {
             if (string.IsNullOrEmpty(name)) return false;
-            return name.StartsWith(".stage-", StringComparison.OrdinalIgnoreCase) ||
+            return name.StartsWith(".s-", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith(".s32-", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith(".o-", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith(".stage-", StringComparison.OrdinalIgnoreCase) ||
                 name.StartsWith(".stage32-", StringComparison.OrdinalIgnoreCase) ||
                 name.StartsWith(".outer-", StringComparison.OrdinalIgnoreCase) ||
                 name.StartsWith(".migrate-", StringComparison.OrdinalIgnoreCase);
@@ -5680,19 +5752,22 @@ namespace OptScalerNR.Launcher
 
         static void CopyDirectorySafe(string srcDir, string dstDir)
         {
-            if (string.IsNullOrEmpty(srcDir) || !Directory.Exists(srcDir) || IsReparsePoint(srcDir))
-                throw new DirectoryNotFoundException("Source directory is unavailable: " + (srcDir ?? ""));
-            Directory.CreateDirectory(dstDir);
-            foreach (var file in Directory.GetFiles(srcDir))
+            if (string.IsNullOrEmpty(srcDir))
+                throw new DirectoryNotFoundException("Source directory is unavailable: ");
+            var ioSrc = ToLongPath(srcDir);
+            if (!Directory.Exists(ioSrc) || IsReparsePoint(ioSrc))
+                throw new DirectoryNotFoundException("Source directory is unavailable: " + srcDir);
+            var ioDst = ToLongPath(dstDir);
+            Directory.CreateDirectory(ioDst);
+            foreach (var file in Directory.GetFiles(ioSrc))
             {
                 if (IsReparsePoint(file)) continue;
-                var dst = Path.Combine(dstDir, Path.GetFileName(file));
-                File.Copy(file, dst, true);
+                File.Copy(file, Path.Combine(ioDst, Path.GetFileName(file)), true);
             }
-            foreach (var sub in Directory.GetDirectories(srcDir))
+            foreach (var sub in Directory.GetDirectories(ioSrc))
             {
                 if (IsReparsePoint(sub)) continue;
-                CopyDirectorySafe(sub, Path.Combine(dstDir, Path.GetFileName(sub)));
+                CopyDirectorySafe(sub, Path.Combine(ioDst, Path.GetFileName(sub)));
             }
         }
 
@@ -5701,10 +5776,11 @@ namespace OptScalerNR.Launcher
             if (string.IsNullOrWhiteSpace(dir)) return 0;
             try
             {
-                if (!Directory.Exists(dir) || IsReparsePoint(dir)) return 0;
+                var ioDir = ToLongPath(dir);
+                if (!Directory.Exists(ioDir) || IsReparsePoint(ioDir)) return 0;
                 long total = 0;
                 var stack = new Stack<string>();
-                stack.Push(dir);
+                stack.Push(ioDir);
                 while (stack.Count > 0)
                 {
                     var cur = stack.Pop();
@@ -5805,22 +5881,23 @@ namespace OptScalerNR.Launcher
             if (string.IsNullOrWhiteSpace(dir)) return true;
             try
             {
-                var full = Path.GetFullPath(dir).TrimEnd('\\', '/');
+                var full = Path.GetFullPath(StripLongPathPrefix(dir)).TrimEnd('\\', '/');
                 var root = (Path.GetPathRoot(full) ?? "").TrimEnd('\\', '/');
                 if (string.IsNullOrEmpty(full) || string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
                 {
                     error = "Refusing to delete drive root.";
                     return false;
                 }
-                if (!Directory.Exists(full)) return true;
-                if (IsReparsePoint(full))
+                var ioFull = ToLongPath(full);
+                if (!Directory.Exists(ioFull)) return true;
+                if (IsReparsePoint(ioFull))
                 {
                     error = full;
                     return false;
                 }
                 string blocking = null;
-                if (DeleteTreeCore(full, ref blocking)) return true;
-                error = string.IsNullOrEmpty(blocking) ? full : blocking;
+                if (DeleteTreeCore(ioFull, ref blocking)) return true;
+                error = string.IsNullOrEmpty(blocking) ? full : StripLongPathPrefix(blocking);
                 return false;
             }
             catch (Exception ex)
@@ -5948,15 +6025,16 @@ namespace OptScalerNR.Launcher
                                 var finalDir = Path.Combine(spec.Root, legacyPtr.Dir);
                                 try
                                 {
-                                    Directory.CreateDirectory(spec.Root);
+                                    Directory.CreateDirectory(ToLongPath(spec.Root));
                                     CopyDirectorySafe(srcDir, stage);
-                                    if (Directory.Exists(finalDir))
+                                    var ioFinal = ToLongPath(finalDir);
+                                    if (Directory.Exists(ioFinal))
                                     {
                                         string delErr;
                                         if (!SafeDeleteDirectory(finalDir, out delErr))
                                             throw new IOException("Unable to replace existing target directory: " + delErr);
                                     }
-                                    Directory.Move(stage, finalDir);
+                                    Directory.Move(ToLongPath(stage), ioFinal);
                                     AtomicWriteBytes(Path.Combine(spec.Root, "active.json"), Encoding.UTF8.GetBytes(JsonUtil.Write(legacyPtr)));
                                     PruneOldComponentDirs(spec.Root, legacyPtr.Dir);
                                     var verified = ReadActivePointer(spec.Root);

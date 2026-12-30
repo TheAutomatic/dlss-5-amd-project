@@ -1171,6 +1171,18 @@ namespace OptScalerNR.Launcher
                 if (!_window.Dispatcher.HasShutdownStarted)
                     ShowUpdatesDirReadOnlyDialog();
             }
+            catch (PathTooLongException ex)
+            {
+                if (!_window.Dispatcher.HasShutdownStarted)
+                {
+                    _updatesInlineError = L(
+                        "更新失败：" + ex.Message + "（建议将启动器目录移动到更短的路径，例如 D:\\RedOtter）",
+                        "Update failed: " + ex.Message + " (Try moving the launcher folder to a shorter path, e.g. D:\\RedOtter.)");
+                    SetStatus(
+                        "更新失败：" + ex.Message + "（建议将启动器目录移动到更短的路径，例如 D:\\RedOtter）",
+                        "Update failed: " + ex.Message + " (Try moving the launcher folder to a shorter path, e.g. D:\\RedOtter.)");
+                }
+            }
             catch (Exception ex)
             {
                 if (!_window.Dispatcher.HasShutdownStarted)

@@ -20,9 +20,17 @@ foreach ($r in @((Join-Path $fw 'mscorlib.dll'), (Join-Path $fw 'System.dll'), (
                  (Join-Path $wpf 'WindowsBase.dll'), (Join-Path $wpf 'PresentationCore.dll'), (Join-Path $wpf 'PresentationFramework.dll'))) {
     $cscArgs += "/r:$r"
 }
+$smokeTfmCs = Join-Path $launcherDir 'obj\smoke-tfm.cs'
+[void][IO.Directory]::CreateDirectory((Split-Path -Parent $smokeTfmCs))
+Set-Content -LiteralPath $smokeTfmCs -Value '[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]' -Encoding UTF8
 $cscArgs += (Join-Path $PSScriptRoot 'launcher-smoke.cs')
-& (Join-Path $fw 'csc.exe') @cscArgs
-if ($LASTEXITCODE -ne 0) { throw "smoke harness compile failed ($LASTEXITCODE)" }
+$cscArgs += $smokeTfmCs
+try {
+    & (Join-Path $fw 'csc.exe') @cscArgs
+    if ($LASTEXITCODE -ne 0) { throw "smoke harness compile failed ($LASTEXITCODE)" }
+} finally {
+    Remove-Item -LiteralPath $smokeTfmCs -Force -ErrorAction SilentlyContinue
+}
 
 # Throw-away settings + fake library (real files so HasExecutable is true; nothing is installed).
 $work = Join-Path ([IO.Path]::GetTempPath()) ('osnr-smoke-' + [Guid]::NewGuid().ToString('N'))

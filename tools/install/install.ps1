@@ -198,18 +198,58 @@ function Assert-LmxxfUnlinkedPath([string]$Path) {
     return $full
 }
 
+function ConvertTo-LongPath([string]$Path) {
+    if ([string]::IsNullOrEmpty($Path)) { return $Path }
+    $p = $Path.Replace('/', '\')
+    if ($p.StartsWith('\\?\', [StringComparison]::Ordinal) -or $p.StartsWith('\\.\', [StringComparison]::Ordinal)) { return $p }
+    if ($p.Length -lt 240) { $p = [IO.Path]::GetFullPath($p) }
+    if ($p.StartsWith('\\', [StringComparison]::Ordinal)) { return '\\?\UNC\' + $p.Substring(2) }
+    if ($p.Length -ge 2 -and $p[1] -eq ':') { return '\\?\' + $p }
+    return $p
+}
+
+function Copy-FileLongPath([string]$Source, [string]$Destination) {
+    $srcLong = ConvertTo-LongPath $Source
+    $dstLong = ConvertTo-LongPath $Destination
+    if ([IO.File]::GetAttributes($srcLong) -band [IO.FileAttributes]::ReparsePoint) {
+        throw "Refusing linked module path (symlink/junction/reparse point): $Source"
+    }
+    $sep = $dstLong.LastIndexOf('\')
+    if ($sep -gt 0) {
+        $parent = $dstLong.Substring(0, $sep)
+        if ($parent -notmatch '^(\\\\\?\\[A-Za-z]:|\\\\\?\\UNC\\[^\\]+\\[^\\]+|[A-Za-z]:)$') {
+            [void][IO.Directory]::CreateDirectory($parent)
+        }
+    }
+    if ([IO.File]::Exists($dstLong)) {
+        $attr = [IO.File]::GetAttributes($dstLong)
+        if ($attr -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Refusing linked module path (symlink/junction/reparse point): $Destination"
+        }
+        if ($attr -band [IO.FileAttributes]::ReadOnly) {
+            [IO.File]::SetAttributes($dstLong, ($attr -band (-bnot [IO.FileAttributes]::ReadOnly)))
+        }
+    }
+    [IO.File]::Copy($srcLong, $dstLong, $true)
+}
+
 function Get-LmxxfUnlinkedFiles([string]$Directory) {
     $full = Assert-LmxxfUnlinkedPath $Directory
     if (-not (Test-Path -LiteralPath $full -PathType Container)) { throw "Missing module directory: $full" }
-    $pending = [Collections.Generic.Stack[string]]::new()
-    $pending.Push($full)
+    $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    $pending.Push([IO.DirectoryInfo]::new((ConvertTo-LongPath $full)))
     while ($pending.Count) {
-        foreach ($item in Get-ChildItem -LiteralPath $pending.Pop() -Force -ErrorAction Stop) {
+        foreach ($item in $pending.Pop().EnumerateFileSystemInfos()) {
             if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
                 throw "Refusing linked module path (symlink/junction/reparse point): $($item.FullName)"
             }
-            if ($item.PSIsContainer) { $pending.Push($item.FullName) }
-            else { $item }
+            if ($item -is [IO.DirectoryInfo]) { $pending.Push($item) }
+            else {
+                $logical = $item.FullName
+                if ($logical.StartsWith('\\?\UNC\', [StringComparison]::OrdinalIgnoreCase)) { $logical = '\\' + $logical.Substring(8) }
+                elseif ($logical.StartsWith('\\?\', [StringComparison]::Ordinal)) { $logical = $logical.Substring(4) }
+                [PSCustomObject]@{ FullName = $logical; Name = $item.Name }
+            }
         }
     }
 }
@@ -3125,9 +3165,7 @@ if ($installMochizuki) {
         if ($isRdna4Schema3 -and $topSeg -match '^CC_(SMALL_FP8|SILVER_AARDWOLD)_OPTIMIZED-') { continue }
         if ($isRdna4Schema3 -and $rel -match '^aco[\\/]rdna3[\\/]CC_(SMALL_FP8|SILVER_AARDWOLD)_OPTIMIZED') { continue }
         $target = Join-Path $game (Join-Path 'dlssnr-amd' $rel)
-        $parent = Split-Path -Parent $target
-        if ($parent) { [void][IO.Directory]::CreateDirectory($parent) }
-        Copy-Item -LiteralPath $file.FullName -Destination $target -Force
+        Copy-FileLongPath $file.FullName $target
     }
     if ($isRdna4Schema3) {
         $oldRdna3Aco = Join-Path $game 'dlssnr-amd\aco\rdna3'
