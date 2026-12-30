@@ -960,7 +960,7 @@ static class LauncherSmoke
 
             // Verify long-path DLSSNR staging/activation/cleanup (>265 chars total path).
             var toLongMethod = updType.GetMethod("ToLongPath", BindingFlags.Static | BindingFlags.NonPublic);
-            var safeDelMethod = updType.GetMethod("SafeDeleteDirectory", BindingFlags.Static | BindingFlags.Public);
+            var deepSafeDelMethod = updType.GetMethod("SafeDeleteDirectory", BindingFlags.Static | BindingFlags.Public);
             var deepBase = Path.Combine(tmpUpdRoot, "lp-test");
             var deepRoot = Path.Combine(deepBase, new string('a', 45), new string('b', 45), new string('c', 45));
             var deepSpvRel = "dlssnr-amd/aco/rdna3/CC_SILVER_AARDWOLD_OPTIMIZED-performance/shaders/temporal/temporal_post_fp32h16_grade.spv";
@@ -986,7 +986,7 @@ static class LauncherSmoke
             finally
             {
                 if (deepUpdMgr is IDisposable) ((IDisposable)deepUpdMgr).Dispose();
-                if (safeDelMethod != null) { var args = new object[] { deepBase, null }; safeDelMethod.Invoke(null, args); }
+                if (deepSafeDelMethod != null) { var args = new object[] { deepBase, null }; deepSafeDelMethod.Invoke(null, args); }
             }
 
             // Verify schema 3 validation, forbidden *_RDNA4.bin rejection, CJK lang copy from components/dlssnr/, and legacy root model migration.
@@ -2269,6 +2269,28 @@ static class LauncherSmoke
             }
             Check(sawRrFallback && sawRrSplit && !sawRrHealthy,
                 "RtLogTriage emits OPENRR_D3D12_FALLBACK and Red OPENRR_SPLIT_FAILED without OPENRR_HEALTHY");
+
+            var rrWarnDir = Path.Combine(tmpRoot, "triage-otterrr-split-transient");
+            Directory.CreateDirectory(rrWarnDir);
+            File.WriteAllText(Path.Combine(rrWarnDir, "OtterRR.log"),
+                "OtterRR 2.1.2\r\n" +
+                "[OtterRR] Vulkan bridge cannot split command list (a query is open in the command list)\r\n");
+            var rrWarnReport = analyzeMethod.Invoke(null, new object[] { rrWarnDir, stubExe });
+            Check(rrWarnReport != null && Convert.ToString(Member(rrWarnReport, "Status")) == "Yellow",
+                "RtLogTriage marks transient OtterRR split failure log as Yellow");
+            var rrWarnFindings = (System.Collections.IList)Member(rrWarnReport, "Findings");
+            bool sawRrWarnSplit = false, sawRrWarnHealthy = false;
+            if (rrWarnFindings != null)
+            {
+                foreach (var f in rrWarnFindings)
+                {
+                    var code = (string)Member(f, "Code");
+                    if (code == "OPENRR_SPLIT_FAILED") sawRrWarnSplit = Convert.ToString(Member(f, "Severity")) == "Yellow";
+                    else if (code == "OPENRR_HEALTHY") sawRrWarnHealthy = true;
+                }
+            }
+            Check(sawRrWarnSplit && !sawRrWarnHealthy,
+                "RtLogTriage emits Yellow OPENRR_SPLIT_FAILED for transient split refusal without OPENRR_HEALTHY");
         }
         finally
         {

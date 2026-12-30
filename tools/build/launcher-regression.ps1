@@ -1,4 +1,4 @@
-﻿# Windows PowerShell 5.1. Uses only disposable fixtures, not installed games.
+# Windows PowerShell 5.1. Uses only disposable fixtures, not installed games.
 $ErrorActionPreference = 'Stop'
 $install = Join-Path $PSScriptRoot '..\install'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('nr-regression-' + [guid]::NewGuid().ToString('N'))
@@ -520,7 +520,7 @@ try {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path "$install\install.ps1"), [ref]$null, [ref]$errors)
     Assert (-not $errors) "Installer parse failure: $errors"
     foreach ($fn in $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and
-        $n.Name -in 'Reset-ModelResourceTree','Remove-OwnedTreeSafe','Clear-OptiScalerOwnedDeps','Assert-LmxxfUnlinkedPath'}, $false)) {
+        $n.Name -in 'Reset-ModelResourceTree','Remove-OwnedTreeSafe','Clear-OptiScalerOwnedDeps','Assert-LmxxfUnlinkedPath','ConvertTo-LongPath','Copy-FileLongPath','Get-LmxxfUnlinkedFiles'}, $false)) {
         . ([scriptblock]::Create($fn.Extent.Text))
     }
     # Overwrite pre-clean must remove only OptiScaler-owned deps, preserving custom/streamline/plugins and user files.
@@ -554,6 +554,38 @@ try {
     Assert ([IO.File]::ReadAllText("$optiGame\plugins\UserMod.asi") -ceq 'user-mod') 'Pre-clean wiped OptiScaler\plugins'
     Assert ([IO.File]::ReadAllText("$optiGame\amdxc64.dll") -ceq 'user-amdxc') 'Pre-clean wiped user root DLL inside OptiScaler'
     Write-Host 'PASS Clear-OptiScalerOwnedDeps preserves custom, streamline, plugins and user files.'
+
+    # Verify OtterRR long-path asset enumeration and Copy-FileLongPath (>260 chars source & destination).
+    $lpBase = Join-Path $work 'otterrr-lp'
+    $lpSrcRoot = Join-Path $lpBase ('s\' + ('a' * 55) + '\' + ('b' * 55) + '\OtterRR')
+    $lpSubRel = 'aco\gfx1100\' + ('c' * 55) + '\' + ('d' * 55) + '\shader_long_name.spv'
+    $lpSrcFile = Join-Path $lpSrcRoot $lpSubRel
+    $lpSrcLong = ConvertTo-LongPath $lpSrcFile
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($lpSrcLong))
+    [IO.File]::WriteAllText($lpSrcLong, 'otterrr-lp-payload')
+    Assert ($lpSrcFile.Length -gt 260) "Expected >260 char OtterRR source path, got $($lpSrcFile.Length)"
+    $lpDstShort = Join-Path $lpBase 'dst-short'
+    $lpDstLong = Join-Path $lpBase ('dst-long\' + ('e' * 55) + '\' + ('f' * 55) + '\OtterRR')
+    $lpPrefix = [IO.Path]::GetFullPath($lpSrcRoot).TrimEnd('\', '/')
+    $lpEnumerated = @(Get-LmxxfUnlinkedFiles $lpSrcRoot)
+    Assert ($lpEnumerated.Count -eq 1) "Expected 1 enumerated OtterRR long-path file, got $($lpEnumerated.Count)"
+    foreach ($file in $lpEnumerated) {
+        $subRel = $file.FullName.Substring($lpPrefix.Length).TrimStart('\', '/')
+        $dstS = Join-Path $lpDstShort $subRel
+        $dstL = Join-Path $lpDstLong $subRel
+        Copy-FileLongPath $file.FullName $dstS
+        Copy-FileLongPath $file.FullName $dstL
+        Assert ($dstL.Length -gt 265) "Expected >265 char OtterRR destination path, got $($dstL.Length)"
+        Assert ([IO.File]::ReadAllText((ConvertTo-LongPath $dstS)) -ceq 'otterrr-lp-payload') 'Short-dest OtterRR long-path copy mismatch'
+        Assert ([IO.File]::ReadAllText((ConvertTo-LongPath $dstL)) -ceq 'otterrr-lp-payload') 'Long-dest OtterRR long-path copy mismatch'
+    }
+    Remove-OwnedTreeSafe $lpBase
+    $installText = [IO.File]::ReadAllText((Resolve-Path "$install\install.ps1"))
+    Assert ($installText -match '(?s)foreach\s*\(\$file\s+in\s+@\(Get-LmxxfUnlinkedFiles\s+\$openRrAssetsSrc\)\)\s*\{(.*?)\}\s*else\s*\{') 'Could not locate OtterRR asset copy block in install.ps1'
+    $rrCopyBlock = $Matches[1]
+    Assert ($rrCopyBlock -match 'Copy-FileLongPath\s+\$file\.FullName\s+\$dst') 'install.ps1 OtterRR asset copy does not call Copy-FileLongPath'
+    Assert ($rrCopyBlock -notmatch '\bCopy-Item\b') 'install.ps1 OtterRR asset copy still invokes Copy-Item'
+    Write-Host 'PASS OtterRR long-path asset copy regression.'
     foreach ($locked in 'second.bin','stale.dat') {
         $parent = Join-Path $work $locked
         $tree = Join-Path $parent 'dlssnr-amd'

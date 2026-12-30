@@ -73,8 +73,7 @@ function Pause-Exit([int]$code) {
                 [IO.Path]::GetFileName($full) -notmatch '^\.amd-presr-source-[0-9a-f]{32}$') {
                 throw "Unexpected installer source staging path: $full"
             }
-            $null = @(Get-LmxxfUnlinkedFiles $full)
-            Remove-Item -LiteralPath $full -Recurse -Force -ErrorAction Stop
+            Remove-OwnedTreeSafe $full
         } catch { Write-Warning "Installer source cleanup failed: $($_.Exception.Message)" }
     }
     if (-not $NonInteractive -and -not $NoPause) {
@@ -522,14 +521,14 @@ function Save-ReinstallSource([string]$Path) {
     }
     $dest = Join-Path $script:setupSourceStage $full.Substring($prefix.Length)
     if (Test-Path -LiteralPath $full -PathType Container) {
-        $null = @(Get-LmxxfUnlinkedFiles $full)
-        [void][IO.Directory]::CreateDirectory($dest)
-        Get-ChildItem -LiteralPath $full -Force | ForEach-Object {
-            Copy-Item -LiteralPath $_.FullName -Destination $dest -Recurse -Force -ErrorAction Stop
+        $dirPrefix = $full.TrimEnd('\', '/')
+        [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $dest))
+        foreach ($file in @(Get-LmxxfUnlinkedFiles $full)) {
+            $subRel = $file.FullName.Substring($dirPrefix.Length).TrimStart('\', '/')
+            Copy-FileLongPath $file.FullName (Join-Path $dest $subRel)
         }
     } else {
-        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
-        Copy-Item -LiteralPath $full -Destination $dest -Force -ErrorAction Stop
+        Copy-FileLongPath $full $dest
     }
     return $dest
 }
@@ -4187,7 +4186,7 @@ if ($wantOpenRr) {
             if (Test-Path -LiteralPath $legacyOpenRrManifest -PathType Leaf) {
                 Remove-Item -LiteralPath $legacyOpenRrManifest -Force -ErrorAction SilentlyContinue
             }
-            [void][IO.Directory]::CreateDirectory($rrDir)
+            [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $rrDir))
             if ($openRrAssetsSrc -and (Test-Path -LiteralPath $openRrAssetsSrc -PathType Container)) {
                 $assetsPrefix = [IO.Path]::GetFullPath($openRrAssetsSrc).TrimEnd('\', '/')
                 foreach ($file in @(Get-LmxxfUnlinkedFiles $openRrAssetsSrc)) {
@@ -4195,31 +4194,27 @@ if ($wantOpenRr) {
                     if ($keep.ContainsKey($file.Name)) { continue }
                     $subRel = $file.FullName.Substring($assetsPrefix.Length).TrimStart('\', '/')
                     $dst = Join-Path $rrDir $subRel
-                    $dstParent = Split-Path -Parent $dst
-                    if ($dstParent) { [void][IO.Directory]::CreateDirectory($dstParent) }
-                    Copy-Item -LiteralPath $file.FullName -Destination $dst -Force
+                    Copy-FileLongPath $file.FullName $dst
                 }
             } else {
                 foreach ($source in @(@{ Path = $openRrShadersSrc; Name = 'shaders' }, @{ Path = $openRrShadersGfx11Src; Name = 'shaders-gfx11' })) {
                     if (-not $source.Path) { continue }
                     $dstDir = Join-Path $rrDir $source.Name
-                    [void][IO.Directory]::CreateDirectory($dstDir)
-                    foreach ($file in Get-ChildItem -LiteralPath $source.Path -Filter '*.spv' -File) {
+                    [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $dstDir))
+                    foreach ($file in [IO.DirectoryInfo]::new((ConvertTo-LongPath $source.Path)).EnumerateFiles('*.spv')) {
                         if ($keep.ContainsKey($file.Name)) { continue }
-                        Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $dstDir $file.Name) -Force
+                        Copy-FileLongPath $file.FullName (Join-Path $dstDir $file.Name)
                     }
                 }
             }
             $rrCjkFontDst = Join-Path $rrDir 'lang\fonts\NotoSansCJKsc-Regular.ttf'
-            if (-not (Test-Path -LiteralPath $rrCjkFontDst -PathType Leaf)) {
+            if (-not [IO.File]::Exists((ConvertTo-LongPath $rrCjkFontDst))) {
                 $sharedCjkFontSrc = Find-DlssnrPkgFile 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'
                 if (-not $sharedCjkFontSrc) {
                     $sharedCjkFontSrc = Find-FirstFile @((Join-Path $game 'dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf'))
                 }
                 if ($sharedCjkFontSrc) {
-                    $rrCjkFontDir = Split-Path -Parent $rrCjkFontDst
-                    if ($rrCjkFontDir) { [void][IO.Directory]::CreateDirectory($rrCjkFontDir) }
-                    Copy-Item -LiteralPath $sharedCjkFontSrc -Destination $rrCjkFontDst -Force
+                    Copy-FileLongPath $sharedCjkFontSrc $rrCjkFontDst
                 }
             }
             if ($gameHasRootDlssd31091) {

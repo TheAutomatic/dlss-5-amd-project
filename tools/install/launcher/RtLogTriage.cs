@@ -894,14 +894,43 @@ namespace OptScalerNR.Launcher
                 if (low.Contains("cannot split command list"))
                 {
                     hadIssue = true;
-                    outList.Add(new RtTriageFinding {
-                        Severity = RtTriageSeverity.Red, Category = "openrr", Code = "OPENRR_SPLIT_FAILED",
-                        TitleZh = "OtterRR Vulkan 桥接无法拆分命令列表，光线重建每帧失败",
-                        TitleEn = "OtterRR Vulkan bridge cannot split command list (RR fails every frame)",
-                        DetailZh = "Vulkan 桥接未能拆分 D3D12 命令列表，光线重建评估将每帧返回失败（0xbad00000）。请确认是否存在 dlssnr-amd 共存限制或更新 OtterRR。",
-                        DetailEn = "The Vulkan interop bridge could not split the D3D12 command list, causing Ray Reconstruction evaluation to fail every frame (0xbad00000). Check coexistence rules or update OtterRR.",
-                        Evidence = FirstMatchingLine(text, "cannot split command list", f.Name)
-                    });
+                    string splitEvidence = null;
+                    bool persistentSplit = false;
+                    foreach (var line in Regex.Split(text, @"\r\n|\r|\n"))
+                    {
+                        if (line.IndexOf("cannot split command list", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        var trimmed = line.Trim();
+                        var formatted = f.Name + ": " + (trimmed.Length > 220 ? trimmed.Substring(0, 220) : trimmed);
+                        if (splitEvidence == null) splitEvidence = formatted;
+                        if (IsPersistentSplitRefusal(trimmed.ToLowerInvariant()))
+                        {
+                            persistentSplit = true;
+                            splitEvidence = formatted;
+                            break;
+                        }
+                    }
+                    if (persistentSplit)
+                    {
+                        outList.Add(new RtTriageFinding {
+                            Severity = RtTriageSeverity.Red, Category = "openrr", Code = "OPENRR_SPLIT_FAILED",
+                            TitleZh = "OtterRR Vulkan 桥接无法拆分命令列表，光线重建每帧失败",
+                            TitleEn = "OtterRR Vulkan bridge cannot split command list (RR fails every frame)",
+                            DetailZh = "Vulkan 桥接未能拆分 D3D12 命令列表，光线重建评估将持续失败（0xbad00000）。请确认是否存在 dlssnr-amd 共存限制或更新 OtterRR。",
+                            DetailEn = "The Vulkan interop bridge could not split the D3D12 command list, causing Ray Reconstruction evaluation to fail persistently (0xbad00000). Check coexistence rules or update OtterRR.",
+                            Evidence = splitEvidence ?? f.Name
+                        });
+                    }
+                    else
+                    {
+                        outList.Add(new RtTriageFinding {
+                            Severity = RtTriageSeverity.Yellow, Category = "openrr", Code = "OPENRR_SPLIT_FAILED",
+                            TitleZh = "OtterRR Vulkan 桥接曾出现命令列表拆分失败",
+                            TitleEn = "OtterRR Vulkan bridge reported a command-list split failure",
+                            DetailZh = "日志记录了一次命令列表拆分失败（可能仅影响单帧，例如存在未关闭的 Query、Render Pass 或 Split Barrier，也可能是持续限制）；请结合 evidence 确认。",
+                            DetailEn = "A command-list split failure was logged (may affect only individual frames, such as an open query, render pass, or split barrier, or persist). Inspect evidence for the exact reason.",
+                            Evidence = splitEvidence ?? f.Name
+                        });
+                    }
                 }
 
                 if (!hadIssue && (low.Contains("otterrr") || low.Contains("openrr") || low.Contains("fp8") || low.Contains("wmma") || low.Contains("fmt=")))
@@ -917,6 +946,22 @@ namespace OptScalerNR.Launcher
                 }
             }
             return outList;
+        }
+
+        static bool IsPersistentSplitRefusal(string lowerLine)
+        {
+            return lowerLine.Contains("disabled by coexistence rule") ||
+                   lowerLine.Contains("already hooked by another module") ||
+                   lowerLine.Contains("could not be written") ||
+                   lowerLine.Contains("too many command list classes") ||
+                   lowerLine.Contains("too many command list vtables") ||
+                   lowerLine.Contains("too many device classes") ||
+                   lowerLine.Contains("too many command queue classes") ||
+                   lowerLine.Contains("x86-64 only") ||
+                   lowerLine.Contains("device was removed") ||
+                   lowerLine.Contains("no memory for the command list stubs") ||
+                   lowerLine.Contains("could not create a probe command queue") ||
+                   lowerLine.Contains("waiting for the command list's next reset");
         }
 
         static string FirstMatchingLine(string text, string needle, string fileName)
