@@ -1,4 +1,4 @@
-# Windows PowerShell 5.1. Uses only disposable fixtures, not installed games.
+﻿# Windows PowerShell 5.1. Uses only disposable fixtures, not installed games.
 $ErrorActionPreference = 'Stop'
 $install = Join-Path $PSScriptRoot '..\install'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('nr-regression-' + [guid]::NewGuid().ToString('N'))
