@@ -749,7 +749,7 @@
 
             <!-- ===== ASI plugins ===== -->
             <Border x:Name="BackendSection" Background="Transparent" Margin="0,28,0,0">
-              <StackPanel>
+              <StackPanel Grid.IsSharedSizeScope="True">
                 <DockPanel Margin="2,0,0,10">
                   <Button x:Name="RefreshBackendsButton" DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Width="30" Height="28" Foreground="{DynamicResource ThemeMuted}"
                           local:DialogTheme.Icon="M 13.25 8 A 5.25 5.25 0 1 1 11.71 4.29 M 12.25 1.75 V 4.75 H 9.25"/>
@@ -757,7 +757,7 @@
                 </DockPanel>
                 <Grid>
                   <Border x:Name="MochiCard" Style="{StaticResource Card}">
-                    <Grid Grid.IsSharedSizeScope="True">
+                    <Grid>
                       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                       <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,0,0,0">
@@ -883,33 +883,27 @@
                   </StackPanel>
                 </Border>
                 <Border x:Name="CameraFiltersCard" Style="{StaticResource Card}" Margin="0,8,0,0">
-                  <Grid Grid.IsSharedSizeScope="True">
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel>
                     <DockPanel>
-                      <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="CfRightCol"/></Grid.ColumnDefinitions>
-                        <Button x:Name="CfFeedbackButton" Style="{DynamicResource CardAction}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                local:DialogTheme.Icon="M 4 1.75 H 9.5 L 12.5 4.75 V 14.25 H 4 Z M 9.5 1.75 V 4.75 H 12.5 M 6 8 H 10.5 M 6 10.5 H 10.5"/>
-                      </Grid>
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,0,0,0">
+                        <Button x:Name="CfFeedbackButton" Style="{DynamicResource CardAction}" Margin="0,0,8,0"/>
+                        <Grid>
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="MochiRightCol"/></Grid.ColumnDefinitions>
+                          <Button x:Name="CfPresetButton" Style="{DynamicResource CardAction}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+                        </Grid>
+                      </StackPanel>
                       <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <CheckBox x:Name="CameraFiltersToggle" Style="{DynamicResource ToggleSwitch}" Content="CameraFilters" IsChecked="False" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"/>
                         <Button x:Name="CameraFiltersUpdatePill" Style="{StaticResource InlineUpdatePill}" Margin="8,0,0,0" Visibility="Collapsed"/>
                       </WrapPanel>
                     </DockPanel>
-                    <TextBlock x:Name="CameraFiltersDescription" Grid.Row="1" Style="{StaticResource Caption}" Margin="52,6,0,0"/>
-                    <DockPanel Grid.Row="2" Margin="52,10,0,0">
-                      <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="CfRightCol"/></Grid.ColumnDefinitions>
-                        <Button x:Name="CfPresetButton" Style="{DynamicResource CardAction}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                local:DialogTheme.Icon="M 2.5 4.5 H 13.5 M 2.5 8 H 13.5 M 2.5 11.5 H 13.5 M 5.5 3 V 6 M 10.5 6.5 V 9.5 M 7 10 V 13"/>
-                      </Grid>
-                      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border x:Name="CameraFiltersBadge" Style="{StaticResource Badge}" HorizontalAlignment="Left" VerticalAlignment="Center">
-                          <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Margin="0,0,5,0" Fill="{Binding Foreground, ElementName=CameraFiltersStatusText}"/><TextBlock x:Name="CameraFiltersStatusText" FontSize="11" Foreground="{DynamicResource ThemeMuted}"/></StackPanel>
-                        </Border>
-                      </StackPanel>
-                    </DockPanel>
-                  </Grid>
+                    <TextBlock x:Name="CameraFiltersDescription" Style="{StaticResource Caption}" Margin="52,6,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="52,10,0,0">
+                      <Border x:Name="CameraFiltersBadge" Style="{StaticResource Badge}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Margin="0,0,5,0" Fill="{Binding Foreground, ElementName=CameraFiltersStatusText}"/><TextBlock x:Name="CameraFiltersStatusText" FontSize="11" Foreground="{DynamicResource ThemeMuted}"/></StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </StackPanel>
                 </Border>
                 <Border x:Name="BeforeInstallChecklist" Margin="0,24,0,0" Visibility="Collapsed">
                   <StackPanel>

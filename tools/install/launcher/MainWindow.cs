@@ -818,12 +818,18 @@ namespace OptScalerNR.Launcher
                 SetLabel("OpenSrExperimentalTag", "实验性", "Experimental");
                 RefreshOpenSrCard();
                 if (_openSrToggle != null) _openSrToggle.ToolTip = L("勾选时部署 opensr-amd.asi 与 opensr-amd/（RDNA 4 / RDNA 3 着色器与语言包），自动设置 Dx12Upscaler=OpenSR。运行时自动加载游戏自带或 opensr-amd/ 内的 nvngx_dlss.dll（Preset K/L/M 需 310.5.3+）。取消勾选时移除 opensr-amd.asi。", "Installs opensr-amd.asi and opensr-amd/ (RDNA 4 / RDNA 3 shaders and languages) and sets Dx12Upscaler=OpenSR. Automatically loads nvngx_dlss.dll from opensr-amd/ or the game directory at runtime (310.5.3+ for Preset K/L/M). Uncheck to remove opensr-amd.asi.");
-                SetLabel("CfFeedbackButton", "反馈分析", "Report analysis");
-                SetLabel("CfPresetButton", "基础预设库", "Basic presets");
                 var cfFeedbackBtn = _window.FindName("CfFeedbackButton") as Button;
-                if (cfFeedbackBtn != null) cfFeedbackBtn.ToolTip = L("在本地解析 CameraFilters 60 秒反馈 TXT，支持对照 RenoDX HLSL 着色器 CRC", "Analyze CameraFilters 60-second feedback TXT locally with optional RenoDX HLSL CRC comparison");
+                if (cfFeedbackBtn != null)
+                {
+                    cfFeedbackBtn.Content = CfFeedbackLabel(L("反馈分析", "Feedback"));
+                    cfFeedbackBtn.ToolTip = L("在本地解析 CameraFilters 60 秒反馈 TXT，支持对照 RenoDX HLSL 着色器 CRC", "Analyze CameraFilters 60-second feedback TXT locally with optional RenoDX HLSL CRC comparison");
+                }
                 var cfPresetBtn = _window.FindName("CfPresetButton") as Button;
-                if (cfPresetBtn != null) cfPresetBtn.ToolTip = L("导入或导出游戏内 Insert 菜单的 14 项基础调色快切预设（全局 presets.ini，不影响 HDR 等高级设置）", "Import or export 14-slider basic color quick-switch presets for the in-game Insert menu (global presets.ini; leaves HDR and advanced settings intact)");
+                if (cfPresetBtn != null)
+                {
+                    cfPresetBtn.Content = CfPresetsLabel(L("基础预设", "Presets"));
+                    cfPresetBtn.ToolTip = L("导入或导出游戏内 Insert 菜单的 14 项基础调色快切预设（全局 presets.ini，不影响 HDR 等高级设置）", "Import or export 14-slider basic color quick-switch presets for the in-game Insert menu (global presets.ini; leaves HDR and advanced settings intact)");
+                }
                 SetLabel("CameraFiltersToggle", "CameraFilters " + CurrentBundledVersion("cameraFilters"), "CameraFilters " + CurrentBundledVersion("cameraFilters"));
                 RefreshCameraFiltersCard();
                 if (_cameraFiltersToggle != null) _cameraFiltersToggle.ToolTip = L("勾选时部署 OptiScaler\\plugins\\CameraFilters.asi（集成到 OptiScaler 菜单 Insert → PLUGINS → Camera Filters，支持调色、CAS 锐化、去色带、泛光、景深、LUT 与 HDR）并启用 LoadAsiPlugins=true。取消勾选时移除 CameraFilters.asi（保留用户 CameraFilters.ini 配置）。", "Installs OptiScaler\\plugins\\CameraFilters.asi (OptiScaler menu: Insert → PLUGINS → Camera Filters; color grading, CAS sharpen, deband, bloom, DoF, LUT & HDR) and enables LoadAsiPlugins=true. Uncheck to remove CameraFilters.asi (preserves CameraFilters.ini).");

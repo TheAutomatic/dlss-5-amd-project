@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace OptScalerNR.Launcher
@@ -200,6 +201,61 @@ namespace OptScalerNR.Launcher
             var presets = _window.FindName("CfPresetButton") as Button;
             if (feedback != null) feedback.Click += delegate { ShowFilterTool(true); };
             if (presets != null) presets.Click += delegate { ShowFilterTool(false); };
+        }
+
+        static object CfFeedbackLabel(string text)
+        {
+            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            var icon = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 1,10 L 11,10 M 3,10 L 3,6.2 M 6,10 L 6,2 M 9,10 L 9,4.4"),
+                StrokeThickness = 1.15,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+                Width = 12,
+                Height = 10.5,
+                Stretch = Stretch.Uniform,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 4, 0)
+            };
+            icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "ThemeInk");
+            panel.Children.Add(icon);
+            panel.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+            return panel;
+        }
+
+        static object CfPresetsLabel(string text)
+        {
+            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            var glyph = new Grid
+            {
+                Width = 11.5,
+                Height = 11.5,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 5, 0)
+            };
+            var tracks = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 0.8,2.0 H 10.7 M 0.8,5.75 H 10.7 M 0.8,9.5 H 10.7"),
+                StrokeThickness = 1.15,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                Stretch = Stretch.None,
+                Opacity = 0.6
+            };
+            tracks.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "ThemeMuted");
+            var knobs = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 1.95,2.0 A 1.65,1.65 0 1 0 5.25,2.0 A 1.65,1.65 0 1 0 1.95,2.0 Z M 6.45,5.75 A 1.65,1.65 0 1 0 9.75,5.75 A 1.65,1.65 0 1 0 6.45,5.75 Z M 3.15,9.5 A 1.65,1.65 0 1 0 6.45,9.5 A 1.65,1.65 0 1 0 3.15,9.5 Z"),
+                Stretch = Stretch.None
+            };
+            knobs.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ThemeUpdateDot");
+            glyph.Children.Add(tracks);
+            glyph.Children.Add(knobs);
+            panel.Children.Add(glyph);
+            panel.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+            return panel;
         }
 
         void ShowFilterTool(bool feedback)

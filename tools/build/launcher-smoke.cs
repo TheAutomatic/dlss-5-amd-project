@@ -573,7 +573,7 @@ static class LauncherSmoke
             Check(((FrameworkElement)Find("StatusLed")).IsVisible, "specific status retains dot");
             Call("SetStatus", "", "");
             Check(!((FrameworkElement)Find("ModeStandaloneTag")).IsVisible && !((FrameworkElement)Find("ModeReShadeTag")).IsVisible, "redundant mode badges removed");
-            foreach (var name in new[] { "MochiHotkeysButton", "MochiShareCodeButton", "UnlockOpenRrBtn" }) {
+            foreach (var name in new[] { "MochiHotkeysButton", "MochiShareCodeButton", "CfFeedbackButton", "CfPresetButton", "UnlockOpenRrBtn" }) {
                 var button = (Button)Find(name);
                 Check(button.BorderThickness == new Thickness(0) && ((SolidColorBrush)button.Background).Color.A == 0, "secondary action is borderless: " + name);
             }
@@ -3564,15 +3564,23 @@ static class LauncherSmoke
         Call("SetIniStatus", "", "");
         Check((string)((Button)Find("IniExportButton")).Content == (language == "zh" ? "导出…" : "Export…"), "OptiScaler export label: " + language);
 
-        // CameraFilters card right-side 1A alignment and shortened description.
+        // CameraFilters card right-side row-0 alignment with MochiCard and shortened description.
         var cfFb = (Button)Find("CfFeedbackButton");
         var cfPr = (Button)Find("CfPresetButton");
         var cfDesc = (TextBlock)Find("CameraFiltersDescription");
+        var cfToggle = (CheckBox)Find("CameraFiltersToggle");
+        var mochiPr = (Button)Find("MochiShareCodeButton");
         Check(cfFb.IsVisible && cfFb.IsEnabled && cfPr.IsVisible && cfPr.IsEnabled, "CF right-side tool buttons visible and enabled: " + language);
+        Check(cfFb.Content is StackPanel && cfPr.Content is StackPanel, "CF right-side buttons use styled StackPanel vector icons: " + language);
+        Check(PanelLabelText(cfFb.Content) == (language == "zh" ? "反馈分析" : "Feedback"), "CF feedback label matches: " + language);
+        Check(PanelLabelText(cfPr.Content) == (language == "zh" ? "基础预设" : "Presets"), "CF presets label matches: " + language);
         var cfFbPt = cfFb.TranslatePoint(new Point(), root);
         var cfPrPt = cfPr.TranslatePoint(new Point(), root);
-        Check(Math.Abs(cfFbPt.X - cfPrPt.X) < 1, "CF right-side buttons align left edge: " + language);
-        Check(cfFbPt.Y < cfPrPt.Y, "CF feedback button sits above basic presets button: " + language);
+        var mochiPrPt = mochiPr.TranslatePoint(new Point(), root);
+        Check(Math.Abs(cfFbPt.Y - cfPrPt.Y) < 1, "CF right-side buttons share row 0: " + language);
+        Check(cfFbPt.X + cfFb.ActualWidth + 4 <= cfPrPt.X, "CF feedback button sits left of presets button: " + language);
+        Check(cfToggle.TranslatePoint(new Point(cfToggle.ActualWidth, 0), root).X + 4 < cfFbPt.X, "CF toggle does not overlap right-side buttons: " + language);
+        Check(Math.Abs(cfPrPt.X - mochiPrPt.X) < 1 && Math.Abs(cfPr.ActualWidth - mochiPr.ActualWidth) < 1, "CF presets column aligns with Mochizuki curated column: " + language);
         Check(cfDesc.Text.IndexOf("PLUGINS", StringComparison.OrdinalIgnoreCase) < 0, "CF description removes Insert -> PLUGINS hint: " + language);
     }
 
