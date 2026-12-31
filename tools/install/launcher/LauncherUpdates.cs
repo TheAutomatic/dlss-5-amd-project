@@ -4398,11 +4398,11 @@ namespace OptScalerNR.Launcher
                 if (target == "openrr")
                 {
                     var spec = manifest.OpenRr;
-                    if (spec == null) throw new InvalidOperationException("No OpenRR entry in manifest.");
+                    if (spec == null) throw new InvalidOperationException("No OtterRR entry in manifest.");
                     if (!MeetsMinVersion(spec.MinLauncherVersion)) throw new InvalidOperationException("Requires newer launcher: " + spec.MinLauncherVersion);
-                    if (!IsLayoutSchemaSupported("openrr", spec.LayoutSchema)) throw new InvalidOperationException("OpenRR layoutSchema " + spec.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
+                    if (!IsLayoutSchemaSupported("openrr", spec.LayoutSchema)) throw new InvalidOperationException("OtterRR layoutSchema " + spec.LayoutSchema.ToString(CultureInfo.InvariantCulture) + " is not supported by this launcher.");
                     if (!IsAllowedManifestTargetUrl("openrr", spec.Url, manifestUrl) || !Sha256Regex.IsMatch(spec.Sha256))
-                        throw new InvalidOperationException("Invalid OpenRR manifest entry.");
+                        throw new InvalidOperationException("Invalid OtterRR manifest entry.");
                     var cur = ResolveActiveOpenRr();
                     var curVer = cur != null ? cur.Version : GetBundledVersion("openrr", packageRoot);
                     var cmp = CompareComponentVersions(spec.Version, curVer);
@@ -4411,7 +4411,7 @@ namespace OptScalerNR.Launcher
                     var zip = DownloadWithFallback(spec.Url, MaxComponentArchiveBytes, 0, cleanMirror, cleanProxy, isCustomManifest, false, onProgress, cancellation);
                     var actual = Sha256Hex(zip);
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("OpenRR archive SHA-256 mismatch.");
+                        throw new InvalidDataException("OtterRR archive SHA-256 mismatch.");
                     cancellation.ThrowIfCancellationRequested();
                     return StageOpenRrZip(zip, spec.Version, actual, spec.Updated ?? "", beforeCommit);
                 }

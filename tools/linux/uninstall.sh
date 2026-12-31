@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# OptiScaler NR - uninstall helper (Linux).
+# RedOtter - uninstall helper (Linux).
 #
-#   bash uninstall.sh "<game folder>"     remove OptiScaler NR / DLSSNR-AMD from one game
+#   bash uninstall.sh "<game folder>"     remove RedOtter / DLSSNR-AMD from one game
 #                                         (runs this package's install.sh "<game folder>" remove)
 #   bash uninstall.sh --all               remove it from every game the launcher installed into
 #   bash uninstall.sh --purge-settings    delete the launcher's settings and cache

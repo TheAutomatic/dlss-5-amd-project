@@ -1943,7 +1943,7 @@ $wantAmdSpoofing = $isOptiMode -and (-not $isRtxRemixMc) -and $launcherDecisions
 $openRrExplicit = $isOptiMode -and $launcherDecisions -and $launcherDecisions.PSObject.Properties['openRr'] -and ([string]$launcherDecisions.openRr -eq 'install')
 if ($wantOpenRr -and (-not $launcherDecisions) -and (-not (Test-GameHasNativeDlssd $game))) {
     $wantOpenRr = $false
-    Write-Host 'Skipping OpenRR ASI plugin (no native nvngx_dlssd.dll found in game folder; game may not support DLSS Ray Reconstruction).' -ForegroundColor Cyan
+    Write-Host 'Skipping OtterRR ASI plugin (no native nvngx_dlssd.dll found in game folder; game may not support DLSS Ray Reconstruction).' -ForegroundColor Cyan
 }
 function Test-SupportedOpenRrDlssdVersion([string]$Path) {
     if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
@@ -2623,9 +2623,9 @@ function Set-OpenRrSpoof([string]$iniPath, [string]$mode, [string]$gameDir = $nu
         'VulkanExtensionSpoofing' = $vkExtVal
     })
     if ($exemptExe) {
-        Write-Host "Set [Spoofing] Dxgi=$dxgiVal, Vulkan=$vkVal, VulkanExtensionSpoofing=$vkExtVal in OptiScaler.ini (OpenRR; CheckQuirks Vulkan exemption matched $exemptExe)." -ForegroundColor Green
+        Write-Host "Set [Spoofing] Dxgi=$dxgiVal, Vulkan=$vkVal, VulkanExtensionSpoofing=$vkExtVal in OptiScaler.ini (OtterRR; CheckQuirks Vulkan exemption matched $exemptExe)." -ForegroundColor Green
     } else {
-        Write-Host "Set [Spoofing] Dxgi=$dxgiVal, Vulkan=$vkVal, VulkanExtensionSpoofing=$vkExtVal in OptiScaler.ini (OpenRR)." -ForegroundColor Green
+        Write-Host "Set [Spoofing] Dxgi=$dxgiVal, Vulkan=$vkVal, VulkanExtensionSpoofing=$vkExtVal in OptiScaler.ini (OtterRR)." -ForegroundColor Green
     }
 }
 

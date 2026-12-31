@@ -4687,7 +4687,9 @@ class TestV250Parity(unittest.TestCase):
 
             # Diagnostic ZIP scrubbing
             zp = diagnostics.pack_diagnostic_zip(g, base / "out", hw_bad)
-            self.assertTrue(zp.is_file() and zp.name.startswith("redotter-diag-"))
+            self.assertTrue(zp.is_file() and zp.name.startswith("RedOtter-logs-"))
+            zp_zh = diagnostics.pack_diagnostic_zip(g, base / "out", hw_bad, lang="zh")
+            self.assertTrue(zp_zh.is_file() and zp_zh.name.startswith("红水獭日志包-"))
             with zipfile.ZipFile(zp, "r") as zf:
                 log_txt = zf.read("logs/OptiScaler.log").decode("utf-8")
                 self.assertIn("/home/<user_redacted>", log_txt)

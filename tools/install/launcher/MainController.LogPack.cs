@@ -34,7 +34,7 @@ namespace OptScalerNR.Launcher
             try
             {
                 var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-                tempDir = Path.Combine(Path.GetTempPath(), "optscalernr-logs-" + stamp);
+                tempDir = Path.Combine(Path.GetTempPath(), "redotter-logs-" + stamp);
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
                 Directory.CreateDirectory(tempDir);
 
@@ -72,7 +72,8 @@ namespace OptScalerNR.Launcher
                 File.WriteAllText(Path.Combine(tempDir, "rt-triage-report.json"), triage.FormatJson(), new UTF8Encoding(false));
 
                 var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                var zip = Path.Combine(desktop, "OptiScalerNR-logs-" + stamp + ".zip");
+                var zipPrefix = _language == "zh" ? "红水獭日志包-" : "RedOtter-logs-";
+                var zip = Path.Combine(desktop, zipPrefix + stamp + ".zip");
                 if (File.Exists(zip)) File.Delete(zip);
                 ZipFile.CreateFromDirectory(tempDir, zip, System.IO.Compression.CompressionLevel.Optimal, false);
 

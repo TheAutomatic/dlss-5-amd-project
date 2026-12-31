@@ -3332,13 +3332,13 @@ class UpdateManager:
             url = str(spec.get("url") or "")
             expected_sha = str(spec.get("sha256") or "").lower()
             if not _is_allowed_manifest_target_url("openrr", url, manifest_url) or not _SHA256_RE.match(expected_sha):
-                raise ValueError("Invalid OpenRR manifest entry.")
+                raise ValueError("Invalid OtterRR manifest entry.")
             data = download(
                 url, MAX_COMPONENT_ARCHIVE_BYTES, None, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
-                raise ValueError("OpenRR archive SHA-256 mismatch.")
+                raise ValueError("OtterRR archive SHA-256 mismatch.")
             return self._stage_openrr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), transfer=transfer)
 
         if item_key == "opensr":
