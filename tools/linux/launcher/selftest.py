@@ -3744,6 +3744,11 @@ def fixture_model_and_delta(pkg: Path, family: str, marker: int) -> tuple[bytes,
     replace_file(delta, raw, 0o644)
     sidecar = delta.parent / (opt + ".bin.sha256")
     replace_file(sidecar, (hashlib.sha256(optimized).hexdigest() + "  " + opt + ".bin\n").encode("ascii"), 0o644)
+    rdna3_delta = pkg / opt / "rdna3" / (opt + ".delta")
+    if rdna3_delta.is_file():
+        replace_file(rdna3_delta, raw, 0o644)
+        rdna3_sidecar = rdna3_delta.parent / (opt + ".bin.sha256")
+        replace_file(rdna3_sidecar, (hashlib.sha256(optimized).hexdigest() + "  " + opt + ".bin\n").encode("ascii"), 0o644)
     return base, optimized
 
 
@@ -3958,7 +3963,7 @@ class E2E(unittest.TestCase):
             original_delta_hashes = {
                 file: hashlib.sha256(file.read_bytes()).hexdigest()
                 for family in families
-                for file in (src / (family + "_OPTIMIZED")).glob("*")
+                for file in (src / (family + "_OPTIMIZED")).rglob("*")
                 if file.is_file()
             }
             dummy_aard, expected_aard = fixture_model_and_delta(pkg, families[0], 0x11)
