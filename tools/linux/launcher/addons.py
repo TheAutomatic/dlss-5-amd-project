@@ -732,8 +732,26 @@ def cleanup_openrr_snapshot(snap_dir: Optional[Path]) -> None:
         shutil.rmtree(snap_dir, ignore_errors=True)
 
 
-def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, str], None]) -> int:
+_ALLOWED_PROXIES = frozenset({
+    "dxgi.dll", "d3d12.dll", "winmm.dll", "winhttp.dll", "wininet.dll", "dbghelp.dll", "version.dll",
+})
+
+
+def normalize_proxy_name(proxy: Optional[str]) -> str:
+    val = (proxy or "dxgi.dll").strip().lower()
+    if val not in _ALLOWED_PROXIES:
+        raise ValueError("Unsupported OptiScaler proxy DLL: %s" % val)
+    return val
+
+
+def install_optiscaler_only(
+    pkg: Package,
+    game_dir: Path,
+    log: Callable[[str, str], None],
+    proxy: str = "dxgi.dll",
+) -> int:
     """Install OptiScaler (without Mochizuki NR) into ``game_dir`` using the same manifest format as upstream ``install.sh``."""
+    proxy = normalize_proxy_name(proxy)
     root = pkg.root
     if not root or not pkg.has_optiscaler:
         log("err", "OptiScaler payload is missing from this package.")
@@ -760,7 +778,7 @@ def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, st
     manifest_written = False
 
     try:
-        _put_file(game, rel / "OptiScaler.dll", "dxgi.dll", entries, owned, owned_dirs)
+        _put_file(game, rel / "OptiScaler.dll", proxy, entries, owned, owned_dirs)
         _put_file(game, rel / "OptiScaler.ini", "OptiScaler.ini", entries, owned, owned_dirs)
         skip_plugins = {
             "OptiScaler/plugins/dlssnr-amd.asi",
@@ -799,8 +817,8 @@ def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, st
         _record_logs(game, ("OptiScaler.log", "OptiScaler.dred"), entries, owned)
         manifest.write_text("\n".join(entries) + "\n", encoding="utf-8")
         manifest_written = True
-        log("out", "Installed the optiscaler route into: %s" % game)
-        log("out", 'Steam launch options: WINEDLLOVERRIDES="dxgi=n,b" %command%')
+        log("out", "Installed the optiscaler route into: %s (proxy: %s)" % (game, proxy))
+        log("out", 'Steam launch options: WINEDLLOVERRIDES="%s=n,b" %%command%%' % proxy[:-4])
         return 0
     finally:
         # Persist partial manifest on mid-install failure so normal uninstall can clean up
@@ -824,6 +842,96 @@ def read_opensr_user_dll(game_dir: Path) -> Optional[bytes | Path]:
     return None
 
 
+def _relocate_optiscaler_proxy(
+    game: Path,
+    proxy: str,
+    owned: set[str],
+    log: Callable[[str, str], None],
+) -> None:
+    """Relocate OptiScaler's dxgi.dll deployed by upstream install.sh to a custom proxy DLL."""
+    import tempfile
+    src = game / "dxgi.dll"
+    if proxy == "dxgi.dll" or "dxgi.dll" not in owned or not src.is_file() or src.is_symlink():
+        return
+    manifest = game / MANIFEST
+    lines = manifest.read_text(encoding="utf-8", errors="replace").splitlines() if manifest.is_file() else []
+    extra_entries: list[str] = []
+    dest = game / proxy
+    bak_proxy = game / BACKUP_DIR / proxy
+    bak_dxgi = game / BACKUP_DIR / "dxgi.dll"
+    backed_up_proxy = False
+    moved_src_to_dest = False
+    restored_orig_dxgi = False
+    tmp_path: Optional[Path] = None
+
+    try:
+        existed_proxy = dest.exists() or dest.is_symlink()
+        _save_existing(game, proxy, extra_entries, owned)
+        backed_up_proxy = existed_proxy and (bak_proxy.exists() or bak_proxy.is_symlink())
+        os.replace(src, dest)
+        moved_src_to_dest = True
+
+        new_lines: list[str] = []
+        replaced_entry = False
+        for raw in lines:
+            s = raw.lstrip("\ufeff").strip()
+            if s in ("F dxgi.dll", "dxgi.dll"):
+                if not replaced_entry:
+                    new_lines.append("F " + proxy)
+                    replaced_entry = True
+                continue
+            if s == "B dxgi.dll":
+                if (bak_dxgi.exists() or bak_dxgi.is_symlink()) and not src.exists() and not src.is_symlink():
+                    shutil.move(str(bak_dxgi), str(src))
+                    restored_orig_dxgi = True
+                continue
+            new_lines.append(raw)
+        if not replaced_entry:
+            new_lines.append("F " + proxy)
+        for ent in extra_entries:
+            if ent not in new_lines:
+                new_lines.append(ent)
+
+        fd, tmp_name = tempfile.mkstemp(dir=str(game), prefix=f".{manifest.name}.", suffix=".tmp")
+        tmp_path = Path(tmp_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("\n".join(new_lines) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, manifest)
+        tmp_path = None
+    except BaseException:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+        if restored_orig_dxgi and (src.exists() or src.is_symlink()):
+            try:
+                bak_dxgi.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(src), str(bak_dxgi))
+            except OSError:
+                pass
+        if moved_src_to_dest and (dest.exists() or dest.is_symlink()):
+            try:
+                os.replace(dest, src)
+            except OSError:
+                pass
+        if backed_up_proxy and (bak_proxy.exists() or bak_proxy.is_symlink()):
+            try:
+                shutil.move(str(bak_proxy), str(dest))
+            except OSError:
+                pass
+        raise
+
+    owned.discard("dxgi.dll")
+    owned.add(proxy)
+    if restored_orig_dxgi:
+        log("out", "Restored original game dxgi.dll from backup.")
+    log("out", "Relocated OptiScaler proxy: dxgi.dll -> %s." % proxy)
+    log("out", 'Steam launch options: WINEDLLOVERRIDES="%s=n,b" %%command%%' % proxy[:-4])
+
+
 def apply_optiscaler_addons(
     pkg: Package,
     game_dir: Path,
@@ -842,8 +950,10 @@ def apply_optiscaler_addons(
     want_opensr: bool = False,
     opensr_override: Optional[dict] = None,
     preserved_opensr_dll: Optional[bytes | Path] = None,
+    proxy: str = "dxgi.dll",
 ) -> int:
     """Overlay optional plugins onto an installed OptiScaler game folder."""
+    proxy = normalize_proxy_name(proxy)
     root = pkg.root
     if not root:
         log("err", "Package root not found.")
@@ -1115,6 +1225,8 @@ def apply_optiscaler_addons(
 
         _append_manifest(game, new_entries)
         manifest_appended = True
+        if proxy != "dxgi.dll":
+            _relocate_optiscaler_proxy(game, proxy, owned, log)
 
         ini_path = game / "OptiScaler.ini"
         if ini_path.is_file():
@@ -1182,7 +1294,7 @@ def install_rtx_remix_mc(
             return 1
 
         rtx_src = (rtx_mc_override or {}).get("dllPath") or (root / "rtx-remix-mc" / "remixbridge.dll")
-        rtx_ver = (rtx_mc_override or {}).get("version") or pkg.rtx_remix_mc_version or "0.1.1-amd.3"
+        rtx_ver = (rtx_mc_override or {}).get("version") or pkg.rtx_remix_mc_version or "0.2.0-amd.1"
         if not Path(rtx_src).is_file() or not is_pe64_file(Path(rtx_src)):
             log("err", "Patched remixbridge.dll is missing or invalid: %s" % rtx_src)
             return 1

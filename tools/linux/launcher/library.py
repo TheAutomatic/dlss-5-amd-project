@@ -613,11 +613,17 @@ def detect_install(folder) -> dict:
     entries = read_manifest(folder)
     has = lambda n: (folder / n).exists()  # noqa: E731
     route = None
+    installed_proxy = None
+    proxy_names = ("dxgi.dll", "d3d12.dll", "winmm.dll", "winhttp.dll", "wininet.dll", "dbghelp.dll", "version.dll")
     if entries:
         names = {e.rstrip("/") for e in entries}
+        for pname in proxy_names:
+            if pname in names and has(pname):
+                installed_proxy = pname
+                break
         if is_rtx_remix_mc_sdk(folder) and ("OptiScaler.dll" in names or "remixbridge.dll" in names):
             route = "rtx-remix-mc"
-        elif "OptiScaler.ini" in names or (has("dxgi.dll") and has("OptiScaler.ini") and "dxgi.dll" in names):
+        elif "OptiScaler.ini" in names or (installed_proxy and has("OptiScaler.ini")):
             route = "optiscaler"
         elif "winevulkan.dll" in names or ("vulkan-1.dll" in names and has("winevulkan.dll")):
             route = "reshade-feeder-vulkan"
@@ -631,7 +637,7 @@ def detect_install(folder) -> dict:
             route = "reshade-feeder"
     foreign = None
     if not entries:
-        for name in ("dxgi.dll", "d3d11.dll", "d3d12.dll", "dinput8.dll", "winmm.dll", "version.dll", "vulkan-1.dll"):
+        for name in ("dxgi.dll", "d3d11.dll", "d3d12.dll", "dinput8.dll", "winmm.dll", "winhttp.dll", "wininet.dll", "dbghelp.dll", "version.dll", "vulkan-1.dll"):
             if has(name):
                 foreign = name
                 break
@@ -667,6 +673,7 @@ def detect_install(folder) -> dict:
     return {
         "installed": bool(entries),
         "route": route,
+        "proxy": installed_proxy,
         "entries": len(entries),
         "foreign": foreign,
         "model": model,

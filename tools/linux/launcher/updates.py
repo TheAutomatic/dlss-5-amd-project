@@ -1109,6 +1109,7 @@ def _request_via_proxy_tunnel(
     timeout: float,
     proxy: dict,
     watchdog: Optional[_DownloadWatchdog] = None,
+    body: Optional[bytes] = None,
 ):
     parsed = urllib.parse.urlsplit(url)
     target_host = parsed.hostname or ""
@@ -1172,12 +1173,17 @@ def _request_via_proxy_tunnel(
             "Accept-Encoding: identity",
             "Connection: close",
         ]
+        has_cl = False
         for k, v in req_headers.items():
             if any(ch in k or ch in str(v) for ch in ("\r", "\n")):
                 continue
+            if k.lower() == "content-length":
+                has_cl = True
             lines.append(f"{k}: {v}")
+        if body is not None and not has_cl:
+            lines.append(f"Content-Length: {len(body)}")
         req_bytes = ("\r\n".join(lines) + "\r\n\r\n").encode("ascii")
-        stream.sendall(req_bytes)
+        stream.sendall(req_bytes + body if body is not None else req_bytes)
         return _read_http_response(stream, method, max_bytes, watchdog=watchdog)
     finally:
         if stream is not None:
@@ -1231,6 +1237,7 @@ def _open_https_once(
     initial_host: str = "",
     hop: int = 0,
     watchdog: Optional[_DownloadWatchdog] = None,
+    body: Optional[bytes] = None,
 ):
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme.lower() != "https":
@@ -1262,9 +1269,9 @@ def _open_https_once(
         sock_timeout = min(sock_timeout, watchdog.remaining())
 
     if use_tunnel:
-        return _request_via_proxy_tunnel(url, method, headers, max_bytes, sock_timeout, eff_proxy, watchdog=watchdog)
+        return _request_via_proxy_tunnel(url, method, headers, max_bytes, sock_timeout, eff_proxy, watchdog=watchdog, body=body)
 
-    req = urllib.request.Request(url, method=method, headers=headers)
+    req = urllib.request.Request(url, data=body, method=method, headers=headers)
     handlers = [_NoRedirect]
     if watchdog is not None:
         handlers.append(_WatchedHTTPSHandler(watchdog))
@@ -2336,6 +2343,20 @@ class UpdateManager:
                     "sha256": sha,
                     "minLauncherVersion": str(rtx.get("minLauncherVersion") or ""),
                 }
+
+        # Community presets (Style Workshop) manifest block
+        cp = doc.get("communityPresets")
+        if isinstance(cp, dict) and cp.get("schema") == 1:
+            idx_urls = [str(u).strip() for u in (cp.get("indexUrls") or ()) if isinstance(u, str) and u.strip().startswith("https://")]
+            out["communityPresets"] = {
+                "schema": 1,
+                "enabled": bool(cp.get("enabled", False)),
+                "indexUrls": idx_urls,
+                "tagsUrl": str(cp.get("tagsUrl") or "").strip(),
+                "aliasesUrl": str(cp.get("aliasesUrl") or "").strip(),
+                "relayEndpoint": str(cp.get("relayEndpoint") or "").strip(),
+                "minLauncherVersion": str(cp.get("minLauncherVersion") or "").strip(),
+            }
 
         # DLSSNR-AMD (mochizuki) component
         dnr = doc.get("dlssnr")

@@ -43,7 +43,22 @@ from unittest.mock import Mock, patch
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from launcher import addons, app as launcher_app, desktop, jobs, library, presets, updates  # noqa: E402
+from launcher import (  # noqa: E402
+    addons,
+    app as launcher_app,
+    cf_tools,
+    community,
+    desktop,
+    diagnostics,
+    hotkeys,
+    jobs,
+    library,
+    presets,
+    profiles,
+    proxy_wiki,
+    sharecode,
+    updates,
+)
 from launcher.package import Package, find_package, is_package_root  # noqa: E402
 from launcher.server import App, make_server  # noqa: E402
 from launcher.state import State  # noqa: E402
@@ -293,7 +308,7 @@ class TestDetection(unittest.TestCase):
         self.assertEqual((s["installed"], s["foreign"]), (False, "dxgi.dll"))
         d = self.mk("clean", None, ["Game.exe"])
         self.assertEqual(library.detect_install(d), {
-            "installed": False, "route": None, "entries": 0, "foreign": None,
+            "installed": False, "route": None, "proxy": None, "entries": 0, "foreign": None,
             "model": None, "style": None, "nr": False, "openrr": False, "cameraFilters": False,
             "opensr": False,
             "optipatcher": False, "openrrSpoof": "auto",
@@ -4180,6 +4195,779 @@ class TestAntiCheatDetector(unittest.TestCase):
             make_pe(multi / "Game.exe", 64)
             entry = library.enrich({"id": "manual:ac", "source": "manual", "name": "AC Game", "installDir": str(multi), "art": {}})
             self.assertEqual(entry["antiCheat"], ["Easy Anti-Cheat", "BattlEye"])
+
+
+class TestV250Parity(unittest.TestCase):
+    @staticmethod
+    def _make_remixbridge_pe64(path: Path, exports: list[str], extra: bytes = b"") -> Path:
+        buf = bytearray(0x600)
+        buf[0:2] = b"MZ"
+        pe_off = 0x80
+        struct.pack_into("<I", buf, 0x3C, pe_off)
+        buf[pe_off:pe_off + 4] = b"PE\x00\x00"
+        struct.pack_into("<HH", buf, pe_off + 4, 0x8664, 1)
+        struct.pack_into("<H", buf, pe_off + 20, 0xF0)
+        opt_off = pe_off + 24
+        struct.pack_into("<H", buf, opt_off, 0x020B)
+        struct.pack_into("<I", buf, opt_off + 108, 16)
+        struct.pack_into("<II", buf, opt_off + 112, 0x1000, 0x200)
+        sec_off = opt_off + 0xF0
+        buf[sec_off:sec_off + 8] = b".rdata\x00\x00"
+        struct.pack_into("<IIII", buf, sec_off + 8, 0x400, 0x1000, 0x400, 0x200)
+        exp_off = 0x200
+        struct.pack_into("<I", buf, exp_off + 24, len(exports))
+        struct.pack_into("<I", buf, exp_off + 32, 0x1040)
+        names_table_off = 0x240
+        str_off = 0x280
+        for idx, name in enumerate(exports):
+            encoded = name.encode("ascii") + b"\x00"
+            rva = 0x1000 + (str_off - 0x200)
+            struct.pack_into("<I", buf, names_table_off + idx * 4, rva)
+            buf[str_off:str_off + len(encoded)] = encoded
+            str_off += len(encoded)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(bytes(buf) + extra)
+        return path
+
+    @staticmethod
+    def _make_mc_jar(mods_dir: Path, filename: str, version: str) -> Path:
+        mods_dir.mkdir(parents=True, exist_ok=True)
+        jar = mods_dir / filename
+        with zipfile.ZipFile(jar, "w") as zf:
+            zf.writestr("fabric.mod.json", json.dumps({"schemaVersion": 1, "id": "rtx-remix-renderer", "version": version}))
+        return jar
+
+    @staticmethod
+    def _make_stub_pkg(root: Path, rtx_mc_ver: str = "0.2.0-amd.1") -> Path:
+        write(root / "VERSION", "2.5.0\n")
+        write(root / "install.sh", "#!/usr/bin/env bash\nexit 0\n")
+        (root / "install.sh").chmod(0o755)
+        write(root / "dlssnr-amd" / "readme.txt", "stub\n")
+        make_pe(root / "optiscaler" / "release" / "OptiScaler.dll", 64)
+        write(root / "optiscaler" / "release" / "OptiScaler.ini", "[Plugins]\nLoadAsiPlugins = true\n[Menu]\nShortcutKey = auto\n")
+        (root / "optiscaler" / "release" / "OptiScaler" / "plugins").mkdir(parents=True, exist_ok=True)
+        make_pe(root / "optiscaler" / "asi" / "dlssnr-amd.asi", 64)
+        make_pe(root / "optiscaler" / "asi" / "OtterRR.asi", 64)
+        write(root / "OtterRR" / "shaders" / "ae.spv", "SPV")
+        make_pe(root / "optiscaler" / "asi" / "CameraFilters.asi", 64)
+        write(root / "CameraFilters" / "readme.txt", "cf")
+        make_pe(root / "rtx-remix-mc" / "remixbridge.dll", 64)
+        write(root / "rtx-remix-mc" / "VERSION", rtx_mc_ver + "\n")
+        write(root / "ini" / "dlssnr-amd-optiscaler.ini", "[NRControl]\nMenuKey = End\n[RenoDX]\nNRToggleKey = F6\nNRScreenshotKey = F5\n[Network]\nHotkey = Ctrl+F11\n[Preprocess]\nHotkey = Ctrl+F10\n")
+        return root
+
+    def test_rtx_remix_mc_version_inspection(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            # 1) marker 0.1.0 -> legacy_01x
+            mc1 = base / "mc1"
+            sdk1 = mc1 / "remix-sdk"
+            sdk1.mkdir(parents=True)
+            write(mc1 / ".rtx-remix-version", "0.1.0|abc123\n")
+            r1 = library.inspect_rtx_remix_mc_version(sdk1, "0.2.0-amd.1")
+            self.assertEqual((r1["warningKind"], r1["detectedVersion"]), ("legacy_01x", "0.1.0"))
+
+            # 2) JAR 0.1.1 without marker -> legacy_01x
+            mc2 = base / "mc2"
+            sdk2 = mc2 / "remix-sdk"
+            sdk2.mkdir(parents=True)
+            self._make_mc_jar(mc2 / "mods", "rtx-remix-renderer-0.1.1.jar", "0.1.1")
+            r2 = library.inspect_rtx_remix_mc_version(sdk2, "0.2.0-amd.1")
+            self.assertEqual((r2["warningKind"], r2["detectedVersion"]), ("legacy_01x", "0.1.1"))
+
+            # 3) PE64 legacy 0.1.x fallback (no marker, no jar)
+            mc3 = base / "mc3"
+            sdk3 = mc3 / "remix-sdk"
+            self._make_remixbridge_pe64(sdk3 / "remixbridge.dll", ["Java_com_nvidia_rtxremix_RemixBridge_initialize"])
+            r3 = library.inspect_rtx_remix_mc_version(sdk3, "0.2.0-amd.1")
+            self.assertTrue(r3["peLegacy01x"])
+            self.assertEqual((r3["warningKind"], r3["detectedVersion"]), ("legacy_01x", "0.1.x"))
+
+            # 4) Patched PE64 containing OptiScaler.dll is skipped (not flagged as legacy)
+            mc4 = base / "mc4"
+            sdk4 = mc4 / "remix-sdk"
+            self._make_remixbridge_pe64(
+                sdk4 / "remixbridge.dll",
+                ["Java_com_nvidia_rtxremix_RemixBridge_initialize"],
+                extra=b"OptiScaler.dll",
+            )
+            r4 = library.inspect_rtx_remix_mc_version(sdk4, "0.2.0-amd.1")
+            self.assertFalse(r4["peLegacy01x"])
+            self.assertEqual(r4["warningKind"], "")
+
+            # 5) Unlaunched upgrade: 0.2.0 over 0.1.1, and 0.2.1 over 0.2.0
+            mc5 = base / "mc5"
+            sdk5 = mc5 / "remix-sdk"
+            sdk5.mkdir(parents=True)
+            write(mc5 / ".rtx-remix-version", "0.1.1\n")
+            self._make_mc_jar(mc5 / "mods", "rtx-remix-renderer-0.2.0.jar", "0.2.0")
+            r5 = library.inspect_rtx_remix_mc_version(sdk5, "0.2.0-amd.1")
+            self.assertEqual((r5["warningKind"], r5["modVersion"], r5["markerVersion"]), ("unlaunched_upgrade", "0.2.0", "0.1.1"))
+
+            mc6 = base / "mc6"
+            sdk6 = mc6 / "remix-sdk"
+            sdk6.mkdir(parents=True)
+            write(mc6 / ".rtx-remix-version", "0.2.0\n")
+            self._make_mc_jar(mc6 / "mods", "rtx-remix-renderer-0.2.1.jar", "0.2.1")
+            r6 = library.inspect_rtx_remix_mc_version(sdk6, "0.2.0-amd.1")
+            self.assertEqual(r6["warningKind"], "unlaunched_upgrade")
+
+            # 6) Matching 0.2.0 / 0.2.1 / 0.3.0 -> clean
+            for ver in ("0.2.0", "0.2.1", "0.3.0"):
+                mc_ok = base / f"mc_ok_{ver}"
+                sdk_ok = mc_ok / "remix-sdk"
+                sdk_ok.mkdir(parents=True)
+                write(mc_ok / ".rtx-remix-version", ver + "\n")
+                self._make_mc_jar(mc_ok / "mods", f"rtx-remix-renderer-{ver}.jar", ver)
+                self.assertEqual(library.inspect_rtx_remix_mc_version(sdk_ok, "0.2.0-amd.1")["warningKind"], "")
+
+            # 7) Fail-open when marker missing on 0.3.0
+            mc_fo = base / "mc_fo"
+            sdk_fo = mc_fo / "remix-sdk"
+            sdk_fo.mkdir(parents=True)
+            self._make_mc_jar(mc_fo / "mods", "rtx-remix-renderer-0.3.0.jar", "0.3.0")
+            self.assertEqual(library.inspect_rtx_remix_mc_version(sdk_fo, "0.2.0-amd.1")["warningKind"], "")
+
+    def test_sharecode_roundtrip_and_real_presets(self):
+        nr_ini = (
+            "[Network]\nModel = CC_SMALL_FP8_OPTIMIZED\n"
+            "[RenoDX]\nEnabled = 1\nStrength = 0.75\n"
+            "[Layer0]\nEnabled = 1\nBlend = 0.5\n"
+        ).encode("utf-8")
+        cf_ini = (
+            "[CameraFilters]\nExposure = 0.25\nContrast = 1.1\nSaturation = 1.05\n"
+        ).encode("utf-8")
+
+        # NR only (MZ5/MZ6), CF only (MZ6), NR + CF combined (MZ6)
+        c_nr = sharecode.encode(nr_ini, None, game="Cyberpunk2077", note="NR test")
+        d_nr = sharecode.decode(c_nr)
+        self.assertTrue(d_nr.has_dlssnr)
+        self.assertFalse(d_nr.has_camera_filters)
+        self.assertEqual(d_nr.note, "NR test")
+
+        c_cf = sharecode.encode(None, cf_ini, game="Cyberpunk2077", note="CF only")
+        d_cf = sharecode.decode(c_cf)
+        self.assertEqual(d_cf.version, 6)
+        self.assertFalse(d_cf.has_dlssnr)
+        self.assertTrue(d_cf.has_camera_filters)
+        self.assertEqual(d_cf.community_kind, "camerafilters-mz6")
+
+        c_both = sharecode.encode(nr_ini, cf_ini, game="Cyberpunk2077", note="Both")
+        d_both = sharecode.decode(c_both)
+        self.assertEqual(d_both.version, 6)
+        self.assertTrue(d_both.has_dlssnr and d_both.has_camera_filters)
+        self.assertEqual(d_both.community_kind, "dlssnr-cf-mz6")
+        self.assertIn("Exposure", sharecode.build_cf_ini_text(d_both))
+        self.assertTrue(sharecode.summary(d_both, zh=True))
+        self.assertTrue(sharecode.summary(d_both, zh=False))
+
+        # CRC corruption rejected
+        bad_crc = c_both[:-1] + ("0" if c_both[-1] != "0" else "1")
+        with self.assertRaises(sharecode.CodeError):
+            sharecode.decode(bad_crc)
+
+        # Legacy MZ1-MZ3 rejected
+        for legacy in ("MZ1:AAAA-0000", "MZ2:AAAA-0000", "MZ3:AAAA-0000"):
+            with self.assertRaises(sharecode.CodeError):
+                sharecode.decode(legacy)
+
+        # Decode every real preset in assets/community/presets.json and check kind match
+        repo_root = Path(__file__).resolve().parents[3]
+        presets_doc = json.loads((repo_root / "assets" / "community" / "presets.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(presets_doc["presets"]), 1)
+        for p in presets_doc["presets"]:
+            dec = sharecode.decode(p["code"])
+            self.assertTrue(
+                community._matches_kind_and_code(p["kind"], dec),
+                f"preset id={p.get('id')} kind={p.get('kind')} failed kind match",
+            )
+
+    def test_community_catalog_overrides_and_validation(self):
+        with tempfile.TemporaryDirectory() as td:
+            cache_dir = Path(td) / "cache"
+            with patch.object(updates, "_http_get_bytes", side_effect=OSError("offline")):
+                cat = community.load_catalog(cache_dir, manifest=None, force=True)
+            self.assertTrue(cat["enabled"])
+            self.assertGreaterEqual(len(cat["presets"]), 18)
+
+            target = next((p for p in cat["presets"] if p.get("id") == "9"), None)
+            self.assertIsNotNone(target)
+            self.assertEqual(target["canonicalGame"], "wuwa")
+            self.assertEqual(target["gameNameZh"], "鸣潮")
+            self.assertEqual(target["gameNameEn"], "Wuthering Waves")
+
+            by_q = community.filter_presets(cat["presets"], query="鸣潮", zh=True)
+            self.assertTrue(any(p["id"] == target["id"] for p in by_q))
+            by_kind = community.filter_presets(cat["presets"], kind=target["kind"], zh=False)
+            self.assertTrue(all(p["kind"] == target["kind"] for p in by_kind))
+            by_exe = community.filter_presets(cat["presets"], game_exe=target["exe"], zh=False)
+            self.assertTrue(any(p["id"] == target["id"] for p in by_exe))
+            if target["tags"]:
+                by_tag = community.filter_presets(cat["presets"], tag=target["tags"][0], zh=False)
+                self.assertTrue(all(target["tags"][0] in p["tags"] for p in by_tag))
+
+            self.assertIsNotNone(community.find_duplicate(cat["presets"], target["fingerprint"], target["exe"]))
+            self.assertIsNone(community.find_duplicate(cat["presets"], "00000000deadbeef", "nonexistent"))
+
+            self.assertEqual(community.validate_https_url("https://nr.klang.top", relay=True), "https://nr.klang.top")
+            self.assertIsNone(community.validate_https_url("http://nr.klang.top", relay=True))
+            self.assertIsNone(community.validate_https_url("https://user:pass@nr.klang.top", relay=False))
+            self.assertIsNone(community.validate_https_url("https://nr.klang.top:8443", relay=True))
+            self.assertIsNone(community.validate_https_url("https://nr.klang.top?x=1", relay=True))
+            self.assertIsNone(community.validate_https_url("https://nr.klang.top#frag", relay=False))
+
+    def test_profiles_crud_validation_and_optiscaler_repair(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            store = profiles.ProfileStore(base / "state")
+            game = base / "game"
+            game.mkdir()
+            valid_font = game / "dlssnr-amd" / "lang" / "fonts" / "NotoSansCJKsc-Regular.ttf"
+            valid_font.parent.mkdir(parents=True)
+            valid_font.write_bytes(b"TTF")
+            valid_wine = addons._to_wine_path(valid_font)
+
+            nr_txt = "[Network]\nModel = CC_SMALL_FP8_OPTIMIZED\n[RenoDX]\nEnabled = 1\n"
+            cf_txt = "[CameraFilters]\nExposure = 0.2\n"
+            opti_txt = (
+                "[Plugins]\nLoadAsiPlugins = false\n"
+                "[Menu]\nTTFFontPath = Z:\\nonexistent\\missing.ttf\n"
+                "[Upscalers]\nDx12Upscaler = auto\n"
+            )
+            write(game / "dlssnr-amd.ini", nr_txt)
+            write(game / "CameraFilters.ini", cf_txt)
+            write(game / "OptiScaler.ini", opti_txt)
+
+            # CRUD for all 3 kinds
+            for kind, raw in (("dlssnr", nr_txt), ("camerafilters", cf_txt), ("optiscaler", opti_txt)):
+                saved = store.save_from_game(kind, game, "base")
+                self.assertIn(saved, store.list_profiles(kind))
+                self.assertEqual(store.read_profile(kind, saved).decode("utf-8"), raw)
+                imp = store.import_bytes(kind, raw.encode("utf-8"), "imported")
+                self.assertIn(imp, store.list_profiles(kind))
+                renamed = store.rename_profile(kind, imp, "renamed")
+                self.assertIn(renamed, store.list_profiles(kind))
+                self.assertNotIn(imp, store.list_profiles(kind))
+                store.delete_profile(kind, renamed)
+                self.assertNotIn(renamed, store.list_profiles(kind))
+
+            # Cross-kind, [Preset], and oversized rejections
+            with self.assertRaises(profiles.ProfileError) as cm1:
+                store.import_bytes("dlssnr", cf_txt.encode("utf-8"), "wrong")
+            self.assertEqual(cm1.exception.code, "wrongkind")
+            with self.assertRaises(profiles.ProfileError) as cm2:
+                store.import_bytes("camerafilters", b"[Preset]\nName=Warm\nExposure=0.5\n", "preset")
+            self.assertEqual(cm2.exception.code, "wrongkind")
+            with self.assertRaises(profiles.ProfileError) as cm3:
+                store.import_bytes("dlssnr", b"[Network]\n" + b"a" * profiles.MAX_INI_BYTES, "huge")
+            self.assertEqual(cm3.exception.code, "size")
+
+            # Apply repairs LoadAsiPlugins=true, repairs dangling TTFFontPath, and creates .bak-*
+            res = store.apply_profile("optiscaler", game, "base")
+            self.assertTrue(res["backup"].startswith("OptiScaler.ini.bak-"))
+            self.assertTrue((game / res["backup"]).is_file())
+            patched = (game / "OptiScaler.ini").read_text(encoding="utf-8")
+            self.assertIn("LoadAsiPlugins = true", patched)
+            self.assertIn(f"TTFFontPath = {valid_wine}", patched)
+
+            # Preserves valid Wine Z:\ font path
+            keep_txt = f"[Plugins]\nLoadAsiPlugins = true\n[Menu]\nTTFFontPath = {valid_wine}\n"
+            store.import_bytes("optiscaler", keep_txt.encode("utf-8"), "keepfont")
+            store.apply_profile("optiscaler", game, "keepfont")
+            self.assertIn(f"TTFFontPath = {valid_wine}", (game / "OptiScaler.ini").read_text(encoding="utf-8"))
+
+    def test_hotkeys_canonicalize_and_update(self):
+        self.assertEqual(hotkeys.canonicalize_hotkey("control + shift + f10"), "Ctrl+Shift+F10")
+        self.assertEqual(hotkeys.canonicalize_hotkey("alt+end"), "Alt+End")
+        self.assertIsNone(hotkeys.canonicalize_hotkey("Ctrl+Shift"))
+        self.assertIsNone(hotkeys.canonicalize_hotkey("Ctrl+A+B"))
+
+        orig = "; header comment\n[RenoDX]\n; keep me\nNRToggleKey = F6\n"
+        updated = hotkeys.update_ini_text(orig, {"RenoDX|NRToggleKey": "F7", "Network|Hotkey": "Ctrl+F12"})
+        self.assertIn("; header comment", updated)
+        self.assertIn("; keep me", updated)
+        self.assertIn("NRToggleKey = F7", updated)
+        self.assertIn("[Network]\nHotkey = Ctrl+F12", updated)
+
+        with tempfile.TemporaryDirectory() as td:
+            g = Path(td)
+            write(g / "OptiScaler.ini", "[Menu]\nShortcutKey = 0x24\n")
+            self.assertEqual(hotkeys.read_optiscaler_menu_key(g), "Home")
+            write(g / "OptiScaler.ini", "[Menu]\nShortcutKey = auto\n")
+            self.assertEqual(hotkeys.read_optiscaler_menu_key(g), "Insert")
+            write(g / "OptiScaler.ini", "[Menu]\nShortcutKey = false\n")
+            self.assertEqual(hotkeys.read_optiscaler_menu_key(g), "")
+
+    def test_cf_tools_feedback_and_presets_ini(self):
+        known = cf_tools.extract_hlsl_crcs(["tonemap_0xdeadbeef.hlsl", "bloom_0x12345678.hlsl"])
+        report = "\n".join([
+            "CameraFilters 5.1.1 feedback-v1",
+            "begin backend_state=ok",
+            "00000001 draw DEADBEEF 1 1 0 42",
+            "00000002 dispatch 0000AAAA 1 1 0 10",
+            "created_ps CAFEBABE 1",
+            "end backend_state=ok rows=2 presents=12 unknown=0 dropped=0 created_ps_dropped=0 reason=0",
+        ])
+        res = cf_tools.analyze_feedback(report, zh=True, known_crcs=known)
+        self.assertEqual(res["totalCalls"], 52)
+        self.assertEqual(res["createdOnly"], 1)
+        self.assertEqual(res["matchedCrcs"], 1)
+        self.assertEqual(res["unseenCrcs"], 1)
+        self.assertFalse(res["incomplete"])
+        self.assertTrue(res["topCrcs"][0]["matched"])
+
+        with self.assertRaises(ValueError):
+            cf_tools.analyze_feedback("not a feedback report")
+        with self.assertRaises(ValueError):
+            cf_tools.analyze_feedback("CameraFilters 5.1.1 feedback-v1\n" + "x" * (cf_tools.MAX_FEEDBACK_BYTES + 1))
+
+        ini_text = "[Preset]\nName=Cinema\nExposure=0.5\nContrast=1.2\n"
+        rows = cf_tools.parse_presets_ini(ini_text)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["Name"], "Cinema")
+        with self.assertRaises(ValueError):
+            cf_tools.parse_presets_ini("[Preset]\nName=Bad\nExposure=9.9\n")
+        with self.assertRaises(ValueError):
+            cf_tools.parse_presets_ini("[Preset]\nName=Bad\nUnknownSlider=1\n")
+
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "presets.ini"
+            p.write_text(ini_text, encoding="utf-8")
+            next_rows = cf_tools.append_preset(p, ini_text, {"Name": "Warm", "Temperature": "0.3"})
+            self.assertEqual([r["Name"] for r in next_rows], ["Cinema", "Warm"])
+            self.assertTrue((Path(td) / "presets.ini.bak").is_file())
+            self.assertEqual((Path(td) / "presets.ini.bak").read_text(encoding="utf-8"), ini_text)
+
+    def test_proxy_wiki_relocation_and_detection(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            pkg_root = self._make_stub_pkg(base / "pkg")
+            compat_dir = base / "pkg"
+            write(compat_dir / "proxy-profiles.json", json.dumps({
+                "schema": 1, "revision": 10, "reviewed": "2026-12-01",
+                "proxies": list(proxy_wiki.PROXY_NAMES),
+                "profiles": [{
+                    "id": "cyberpunk-2077",
+                    "names": ["Cyberpunk 2077"],
+                    "pathSegments": ["Cyberpunk2077"],
+                    "preferred": "winmm.dll",
+                    "alternatives": ["version.dll"],
+                    "notesEn": "Wiki says winmm",
+                    "notesZh": "Wiki 建议 winmm",
+                    "optiPatcher": True,
+                    "sourceFormat": "wiki",
+                }],
+            }))
+            write(compat_dir / "launcher-overrides.json", json.dumps({
+                "schema": 1, "revision": 1, "reviewed": "2026-12-02",
+                "profiles": [{
+                    "id": "cp-override",
+                    "names": ["Cyberpunk 2077"],
+                    "preferred": "dbghelp.dll",
+                    "alternatives": ["winmm.dll"],
+                    "notesEn": "Override dbghelp",
+                    "notesZh": "覆盖为 dbghelp",
+                }],
+            }))
+            advisor = proxy_wiki.ProxyAdvisor(base / "cache", pkg_root=pkg_root)
+            rec = advisor.recommend({"name": "Cyberpunk 2077", "folder": "/g/Cyberpunk 2077", "exe": "Cyberpunk2077.exe"})
+            self.assertTrue(rec["matched"])
+            self.assertTrue(rec["isOverride"])
+            self.assertEqual(rec["preferred"], "dbghelp.dll")
+            self.assertTrue(rec["optiPatcher"])  # inherited from wiki match
+
+            # parse_wiki_markdown parses table rows and drop-guard rejects drastic shrinkage
+            md = "\n".join([
+                "| Game | Compat | OptiPatcher | Notes |",
+                "| --- | --- | --- | --- |",
+                "| [Alpha](https://github.com/optiscaler/OptiScaler/wiki/Alpha) | \u2705 | \u2728 | Use winmm.dll; do not use dxgi.dll. |",
+                "| Beta | \u274C | | Broken |",
+            ])
+            parsed = proxy_wiki.parse_wiki_markdown(md, seed_doc={"revision": 5, "profiles": []})
+            self.assertEqual(len(parsed["profiles"]), 1)
+            self.assertEqual(parsed["profiles"][0]["preferred"], "winmm.dll")
+            self.assertTrue(parsed["profiles"][0]["optiPatcher"])
+            with self.assertRaises(ValueError):
+                proxy_wiki.parse_wiki_markdown(
+                    md,
+                    seed_doc={
+                        "revision": 5,
+                        "profiles": [{"id": f"w{i}", "sourceFormat": "wiki"} for i in range(10)],
+                    },
+                )
+
+            # install_optiscaler_only with non-dxgi proxy
+            pkg = Package(pkg_root)
+            g_only = base / "g_only"
+            g_only.mkdir()
+            logs_only: list[tuple[str, str]] = []
+            rc = addons.install_optiscaler_only(pkg, g_only, lambda k, m: logs_only.append((k, m)), proxy="winmm.dll")
+            self.assertEqual(rc, 0)
+            self.assertTrue((g_only / "winmm.dll").is_file())
+            self.assertFalse((g_only / "dxgi.dll").exists())
+            self.assertTrue(any('WINEDLLOVERRIDES="winmm=n,b" %command%' in m for _, m in logs_only))
+            self.assertEqual(library.detect_install(g_only)["proxy"], "winmm.dll")
+
+            # apply_optiscaler_addons relocation restores backed-up original dxgi.dll and updates manifest atomically
+            g_reloc = base / "g_reloc"
+            g_reloc.mkdir()
+            (g_reloc / "OptiScaler" / "plugins").mkdir(parents=True)
+            write(g_reloc / "OptiScaler.ini", "[Plugins]\nLoadAsiPlugins = true\n")
+            write(g_reloc / "dxgi.dll", "OPTISCALER_DLL")
+            write(g_reloc / addons.BACKUP_DIR / "dxgi.dll", "ORIG_GAME_DXGI")
+            write(g_reloc / library.MANIFEST, "\n".join([
+                "# format=v2-per-file",
+                "F " + library.MANIFEST,
+                "B dxgi.dll",
+                "F dxgi.dll",
+                "F OptiScaler.ini",
+                "M OptiScaler",
+            ]) + "\n")
+            logs_reloc: list[tuple[str, str]] = []
+            rc2 = addons.apply_optiscaler_addons(
+                pkg, g_reloc, want_nr=False, want_openrr=False, openrr_spoof="auto",
+                want_optipatcher=False, dlssd_path=None,
+                log=lambda k, m: logs_reloc.append((k, m)),
+                proxy="winmm.dll",
+            )
+            self.assertEqual(rc2, 0)
+            self.assertEqual((g_reloc / "dxgi.dll").read_text(encoding="utf-8"), "ORIG_GAME_DXGI")
+            self.assertEqual((g_reloc / "winmm.dll").read_text(encoding="utf-8"), "OPTISCALER_DLL")
+            mf_lines = (g_reloc / library.MANIFEST).read_text(encoding="utf-8").splitlines()
+            self.assertIn("F winmm.dll", mf_lines)
+            self.assertNotIn("F dxgi.dll", mf_lines)
+            self.assertNotIn("B dxgi.dll", mf_lines)
+            self.assertTrue(any('WINEDLLOVERRIDES="winmm=n,b" %command%' in m for _, m in logs_reloc))
+            self.assertEqual(library.detect_install(g_reloc)["proxy"], "winmm.dll")
+
+            # Foreign winhttp.dll detection
+            g_for = base / "g_for"
+            make_pe(g_for / "Game.exe", 64)
+            write(g_for / "winhttp.dll", "OTHER_MOD")
+            self.assertEqual(library.detect_install(g_for)["foreign"], "winhttp.dll")
+
+    def test_diagnostics_classify_triage_and_pack(self):
+        self.assertEqual(diagnostics.classify_amd_pci("0x7550"), "rdna4")
+        self.assertEqual(diagnostics.classify_amd_pci("0x744c"), "rdna3")
+        self.assertEqual(diagnostics.classify_amd_pci("0x73bf"), "rdna2")
+        self.assertEqual(diagnostics.classify_gpu_name("AMD Radeon RX 9070 XT"), "rdna4")
+        self.assertEqual(diagnostics.classify_gpu_name("AMD Radeon RX 7900 XTX"), "rdna3")
+        self.assertEqual(diagnostics.classify_gpu_name("AMD Radeon RX 6800 XT"), "rdna2")
+        self.assertEqual(diagnostics.parse_mesa_version("Mesa 26.3.1 (git-abc)"), ("26.3.1", (26, 3, 1)))
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            g = base / "mc_game"
+            (g / "OptiScaler" / "plugins").mkdir(parents=True)
+            write(g / "OptiScaler" / "plugins" / "OtterRR.asi", "asi")
+            write(g / "d3d9.dll", "d3d9")
+            write(g / "remixbridge.dll", "rb")
+            write(g / "OptiScaler.ini", "[Plugins]\nLoadAsiPlugins = false\n[Spoofing]\nVulkanExtensionSpoofing = false\n")
+            home_str = str(Path.home())
+            write(g / "OptiScaler.log", f"INFO path={home_str}/Games/mc\n")
+
+            hw_bad = {"cpu": "Ryzen", "memoryGb": 32, "primaryGpu": "RX 6800", "arch": "rdna2", "mesaVersion": "25.2.0", "mesaMeetsOpenRr": False}
+            tri = diagnostics.triage_game_logs(g, hw_bad)
+            codes = {f["code"] for f in tri["findings"]}
+            for expected in ("rdna2_unsupported", "mesa_too_old", "missing_dlssd", "load_asi_disabled", "mc_vulkan_spoof_missing"):
+                self.assertIn(expected, codes)
+
+            # Healthy game
+            g_ok = base / "ok_game"
+            (g_ok / "OptiScaler" / "plugins").mkdir(parents=True)
+            write(g_ok / "OptiScaler.ini", "[Plugins]\nLoadAsiPlugins = true\n")
+            hw_ok = {"cpu": "Ryzen", "memoryGb": 32, "primaryGpu": "RX 9070 XT", "arch": "rdna4", "mesaVersion": "26.3.0", "mesaMeetsOpenRr": True}
+            self.assertEqual([f["code"] for f in diagnostics.triage_game_logs(g_ok, hw_ok)["findings"]], ["healthy"])
+
+            # Diagnostic ZIP scrubbing
+            zp = diagnostics.pack_diagnostic_zip(g, base / "out", hw_bad)
+            self.assertTrue(zp.is_file() and zp.name.startswith("redotter-diag-"))
+            with zipfile.ZipFile(zp, "r") as zf:
+                log_txt = zf.read("logs/OptiScaler.log").decode("utf-8")
+                self.assertIn("/home/<user_redacted>", log_txt)
+                if home_str != "/":
+                    self.assertNotIn(home_str, log_txt)
+
+    def test_app_js_cf_mc_and_fg_notice_copy(self):
+        app_js = (HERE / "web" / "app.js").read_text(encoding="utf-8")
+        m = re.search(r"const defCameraFilters = ([^;]+);", app_js)
+        self.assertIsNotNone(m)
+        self.assertNotIn("!isRtxMc", m.group(1))
+        self.assertIn("XeFG（近期社区推荐）：", app_js)
+        self.assertIn("XeFG (community picks):", app_js)
+        self.assertIn("因原生 DLSSG 帧生成自身质量问题，相关项目不做推荐。", app_js)
+        self.assertIn("https://github.com/FakeMichau/dlssg-to-xefg", app_js)
+        self.assertIn("https://github.com/Overclockers/XeFG-Native-ACO", app_js)
+
+    def test_v250_http_routes(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            pkg_root = self._make_stub_pkg(base / "pkg")
+            home = base / "home"
+            home.mkdir()
+            (home / "Downloads").mkdir()
+            fx = ServerFixture(pkg_root, home, base / "state.json")
+            try:
+                c = fx.client
+                # Add a normal OptiScaler game
+                game = home / "Games" / "Demo"
+                make_pe(game / "Demo.exe", 64)
+                write(game / "dlssnr-amd.ini", "[Network]\nModel = CC_SMALL_FP8_OPTIMIZED\n[RenoDX]\nEnabled = 1\n")
+                write(game / "CameraFilters.ini", "[CameraFilters]\nExposure = 0.3\n")
+                write(game / "OptiScaler.ini", "[Plugins]\nLoadAsiPlugins = true\n[Menu]\nShortcutKey = auto\n")
+                st, r = c.call("/api/library/add", {"path": str(game)})
+                self.assertEqual(st, 200, r)
+                gid = r["id"]
+
+                # Sharecode export / preview / apply
+                st, exp = c.call("/api/sharecode/export", {"id": gid, "includeNr": True, "includeCf": True, "note": "route"})
+                self.assertEqual((st, exp["ok"], exp["kind"]), (200, True, "dlssnr-cf-mz6"))
+                st, prev = c.call("/api/sharecode/preview", {"id": gid, "code": exp["code"]})
+                self.assertEqual((st, prev["ok"], prev["version"]), (200, True, 6))
+                st, app_sc = c.call("/api/sharecode/apply", {"id": gid, "code": exp["code"]})
+                self.assertEqual((st, app_sc["ok"]), (200, True))
+
+                # Profiles CRUD + export
+                st, ps = c.call("/api/profiles/save", {"id": gid, "kind": "dlssnr", "name": "p1"})
+                self.assertEqual((st, ps["ok"]), (200, True))
+                st, pl = c.call(f"/api/profiles?id={urllib.parse.quote(gid)}")
+                self.assertEqual(st, 200)
+                self.assertIn("p1", pl["profiles"]["dlssnr"])
+                st, raw_exp = c.call("/api/profiles/export?kind=dlssnr&name=p1", raw=True)
+                self.assertEqual(st, 200)
+                self.assertIn(b"[Network]", raw_exp)
+                st, pr = c.call("/api/profiles/rename", {"kind": "dlssnr", "name": "p1", "newName": "p2"})
+                self.assertEqual((st, pr["name"]), (200, "p2"))
+                st, pa = c.call("/api/profiles/apply", {"id": gid, "kind": "dlssnr", "name": "p2"})
+                self.assertEqual((st, pa["ok"]), (200, True))
+                st, pi = c.call("/api/profiles/import", {"kind": "camerafilters", "name": "cf1", "content": "[CameraFilters]\nExposure = 0.1\n"})
+                self.assertEqual((st, pi["ok"]), (200, True))
+                st, pd = c.call("/api/profiles/delete", {"kind": "dlssnr", "name": "p2"})
+                self.assertEqual((st, pd["ok"]), (200, True))
+
+                # Hotkeys GET / POST
+                st, hk = c.call(f"/api/hotkeys?id={urllib.parse.quote(gid)}")
+                self.assertEqual((st, hk["ok"], hk["optiMenuKey"]), (200, True, "Insert"))
+                st, hks = c.call("/api/hotkeys", {"id": gid, "updates": {"RenoDX|NRToggleKey": "F7"}})
+                self.assertEqual((st, hks["ok"]), (200, True))
+
+                # CF feedback & presets GET / import / export
+                fb_txt = "CameraFilters 5.1.1 feedback-v1\nbegin backend_state=ok\n00000001 draw DEADBEEF 1 1 0 5\nend backend_state=ok rows=1 presents=1 unknown=0 dropped=0 created_ps_dropped=0 reason=0\n"
+                st, fb = c.call("/api/cf/feedback", {"text": fb_txt, "lang": "zh"})
+                self.assertEqual((st, fb["ok"], fb["totalCalls"]), (200, True, 5))
+                presets_file = home / "wine" / "presets.ini"
+                presets_file.parent.mkdir(parents=True)
+                init_snap = "[Preset]\nName=Base\nExposure=0\n"
+                presets_file.write_text(init_snap, encoding="utf-8")
+                st, cg = c.call(f"/api/cf/presets?id={urllib.parse.quote(gid)}&path={urllib.parse.quote(str(presets_file))}")
+                self.assertEqual((st, cg["ok"], len(cg["presets"])), (200, True, 1))
+                st, ci = c.call("/api/cf/presets/import", {
+                    "path": str(presets_file),
+                    "snapshot": cg["snapshot"],
+                    "text": "[Preset]\nName=Added\nContrast=1.1\n",
+                })
+                self.assertEqual((st, ci["ok"], len(ci["presets"])), (200, True, 2))
+                st, ce = c.call(f"/api/cf/presets/export?path={urllib.parse.quote(str(presets_file))}&name=Added", raw=True)
+                self.assertEqual(st, 200)
+                self.assertIn(b"Name=Added", ce)
+
+                # Proxy recommend & diagnostics triage / pack
+                st, prc = c.call(f"/api/proxy/recommend?id={urllib.parse.quote(gid)}")
+                self.assertEqual((st, prc["ok"]), (200, True))
+                self.assertIn("winmm.dll", prc["proxyNames"])
+                st, tri = c.call(f"/api/diagnostics/triage?id={urllib.parse.quote(gid)}")
+                self.assertEqual((st, tri["ok"]), (200, True))
+                st, pk = c.call("/api/diagnostics/pack", {"id": gid})
+                self.assertEqual((st, pk["ok"]), (200, True))
+                self.assertTrue(Path(pk["path"]).is_file())
+
+                # RTX Remix MC 409 legacy_01x and unlaunched_upgrade + forceRtxMcVersion
+                mc_legacy = home / "mc_legacy"
+                (mc_legacy / "remix-sdk").mkdir(parents=True)
+                make_pe(mc_legacy / "remix-sdk" / "d3d9.dll", 64)
+                make_pe(mc_legacy / "remix-sdk" / "remixbridge.dll", 64)
+                write(mc_legacy / ".rtx-remix-version", "0.1.1\n")
+                st, r_leg = c.call("/api/library/add", {"path": str(mc_legacy / "remix-sdk")})
+                self.assertEqual(st, 200, r_leg)
+                leg_id = r_leg["id"]
+                st, err_leg = c.call("/api/install", {"id": leg_id, "route": "rtx-remix-mc"})
+                self.assertEqual((st, err_leg["error"]), (409, "rtx_mc_legacy_version"))
+                st, ok_leg = c.call("/api/install", {"id": leg_id, "route": "rtx-remix-mc", "forceRtxMcVersion": True})
+                self.assertEqual(st, 200, ok_leg)
+                job_leg = c.wait_job(ok_leg["job"]["id"])
+                self.assertEqual(job_leg["exitCode"], 0, job_leg)
+
+                mc_unl = home / "mc_unl"
+                (mc_unl / "remix-sdk").mkdir(parents=True)
+                make_pe(mc_unl / "remix-sdk" / "d3d9.dll", 64)
+                make_pe(mc_unl / "remix-sdk" / "remixbridge.dll", 64)
+                write(mc_unl / ".rtx-remix-version", "0.1.1\n")
+                self._make_mc_jar(mc_unl / "mods", "rtx-remix-renderer-0.2.0.jar", "0.2.0")
+                st, r_unl = c.call("/api/library/add", {"path": str(mc_unl / "remix-sdk")})
+                self.assertEqual(st, 200, r_unl)
+                unl_id = r_unl["id"]
+                st, err_unl = c.call("/api/install", {"id": unl_id, "route": "rtx-remix-mc"})
+                self.assertEqual((st, err_unl["error"]), (409, "rtx_mc_unlaunched_upgrade"))
+                st, ok_unl = c.call("/api/install", {"id": unl_id, "route": "rtx-remix-mc", "forceRtxMcVersion": True})
+                self.assertEqual(st, 200, ok_unl)
+                job_unl = c.wait_job(ok_unl["job"]["id"])
+                self.assertEqual(job_unl["exitCode"], 0, job_unl)
+            finally:
+                fx.close()
+
+    def test_review_regressions(self):
+        # 1) community.load_catalog & proxy_wiki.refresh_from_wiki unpack (status, body, headers) correctly
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            nr_ini = b"[Network]\nModel = CC_SMALL_FP8_OPTIMIZED\n[RenoDX]\nEnabled = 1\n"
+            code = sharecode.encode(nr_ini, None, game="TestGame", note="ok")
+            remote_presets = {
+                "schema": 1,
+                "presets": [
+                    {
+                        "id": "1",
+                        "kind": sharecode.decode(code).community_kind,
+                        "exe": "TestGame",
+                        "game": "TestGame",
+                        "gameName": "TestGame",
+                        "code": code,
+                        "tags": "not-a-list",
+                        "useCount": "invalid",
+                    }
+                ],
+            }
+            def fake_get(url, *args, **kwargs):
+                if url.endswith("presets.json"):
+                    return 200, json.dumps(remote_presets).encode("utf-8"), {"Content-Type": "application/json"}
+                return 200, b"{}", {}
+            with patch.object(updates, "_http_get_bytes", side_effect=fake_get):
+                cat = community.load_catalog(base / "cache", manifest=None, force=True)
+            self.assertEqual(len(cat["presets"]), 1)
+            self.assertEqual(cat["presets"][0]["tags"], [])
+            self.assertEqual(cat["presets"][0]["useCount"], 0)
+
+            md = "| Game | Compat | OptiPatcher | Notes |\n| --- | --- | --- | --- |\n| Gamma | \u2705 | \u2728 | Use version.dll |\n"
+            advisor = proxy_wiki.ProxyAdvisor(base / "wiki_cache", pkg_root=None)
+            advisor._doc = {"schema": 1, "revision": 1, "reviewed": "2026-12-01", "proxies": list(proxy_wiki.PROXY_NAMES), "profiles": []}
+            with patch.object(updates, "_http_get_bytes", return_value=(200, md.encode("utf-8"), {"Content-Type": "text/plain"})):
+                ref = advisor.refresh_from_wiki()
+            self.assertTrue(ref["ok"])
+            self.assertEqual(advisor.recommend({"name": "Gamma"})["preferred"], "version.dll")
+
+            # 2) community.publish_preset works against real updates._open_https_once signature + sends POST body
+            captured = {}
+            class _FakeResp:
+                status = 200
+                headers = {"Content-Type": "application/json"}
+                def __init__(self):
+                    self._buf = io.BytesIO(json.dumps({"status": "accepted", "relayId": "rid-123"}).encode("utf-8"))
+                def read1(self, n):
+                    return self._buf.read(n)
+                def close(self):
+                    pass
+            class _FakeOpener:
+                def open(self, req, timeout=None):
+                    captured["url"] = req.full_url
+                    captured["method"] = req.get_method()
+                    captured["data"] = req.data
+                    return _FakeResp()
+            with patch.object(updates.urllib.request, "build_opener", return_value=_FakeOpener()), \
+                 patch.object(updates, "_host_is_private_or_internal", return_value=False):
+                rid = community.publish_preset(
+                    "https://nr.klang.top",
+                    sharecode.decode(code).community_kind,
+                    "TestGame",
+                    "TestGame",
+                    code,
+                    {"cpu": "Ryzen", "gpu": "RX 9070 XT", "memoryGb": 32},
+                    ["balanced"],
+                    {"launcher": "2.5.0", "dlssnr": "0.1.2m7", "cameraFilters": "5.1.1"},
+                )
+            self.assertEqual(rid, "rid-123")
+            self.assertEqual(captured["method"], "POST")
+            self.assertEqual(captured["url"], "https://nr.klang.top/api/presets")
+            self.assertIsInstance(captured["data"], bytes)
+            self.assertIn(b'"code"', captured["data"])
+
+            # 3) _request_via_proxy_tunnel includes Content-Length + body bytes
+            sent = bytearray()
+            class _FakeSock:
+                def settimeout(self, t):
+                    pass
+                def close(self):
+                    pass
+                def sendall(self, data):
+                    sent.extend(data)
+                def recv(self, n):
+                    return b""
+            class _TlsSock(_FakeSock):
+                def do_handshake(self):
+                    pass
+            class _TlsCtx:
+                minimum_version = None
+                def wrap_socket(self, sock, server_hostname=None, do_handshake_on_connect=False):
+                    return _TlsSock()
+            with patch.object(updates.socket, "create_connection", return_value=_FakeSock()), \
+                 patch.object(updates.ssl, "create_default_context", return_value=_TlsCtx()), \
+                 patch.object(updates, "_http_connect_handshake"), \
+                 patch.object(updates, "_read_http_response", return_value=(200, {}, b"ok")):
+                updates._request_via_proxy_tunnel(
+                    "https://nr.klang.top/api/presets", "POST", {"Content-Type": "application/json"},
+                    1024, 5.0, {"mode": "http", "host": "127.0.0.1", "port": 8080}, body=b'{"a":1}',
+                )
+            self.assertIn(b"Content-Length: 7\r\n", bytes(sent))
+            self.assertTrue(bytes(sent).endswith(b'\r\n\r\n{"a":1}'))
+
+            # 4) diagnostics PCI classification fixes & REMIXAPI non-error line not flagged
+            self.assertEqual(diagnostics.classify_amd_pci("0x164D"), "rdna2")
+            self.assertEqual(diagnostics.classify_amd_pci("0x1681"), "rdna2")
+            self.assertEqual(diagnostics.classify_amd_pci("0x7420"), "rdna2")
+            g_ok = base / "mc_ok"
+            g_ok.mkdir()
+            write(g_ok / "OptiScaler.log", "INFO REMIXAPI initialized OK\nINFO remixbridge version 0.2.0 loaded\n")
+            hw_ok = {"arch": "rdna4", "mesaMeetsOpenRr": True}
+            self.assertEqual([f["code"] for f in diagnostics.triage_game_logs(g_ok, hw_ok)["findings"]], ["healthy"])
+
+            # 5) ProfileStore case-only rename collision check on case-sensitive POSIX
+            store = profiles.ProfileStore(base / "pstate")
+            store.import_bytes("dlssnr", nr_ini, "MyProf")
+            store.import_bytes("dlssnr", nr_ini, "myprof")
+            has_both = (store._dir("dlssnr") / "MyProf.ini").exists() and (store._dir("dlssnr") / "myprof.ini").exists()
+            if has_both:
+                with self.assertRaises(profiles.ProfileError) as cm:
+                    store.rename_profile("dlssnr", "MyProf", "myprof")
+                self.assertEqual(cm.exception.code, "exists")
+
+            # 6) rtxRemixMc schema 2 archive missing compat.json is rejected
+            pkg_root = self._make_stub_pkg(base / "rtx_pkg")
+            mgr = updates.UpdateManager(base / "ucache", Package(pkg_root))
+            pe64 = (pkg_root / "rtx-remix-mc" / "remixbridge.dll").read_bytes()
+            zbuf = io.BytesIO()
+            with zipfile.ZipFile(zbuf, "w") as zf:
+                zf.writestr("remixbridge.dll", pe64)
+            zbytes = zbuf.getvalue()
+            with self.assertRaises(ValueError):
+                mgr._stage_rtx_mc_archive(
+                    zbytes, "0.2.0-amd.2", hashlib.sha256(zbytes).hexdigest(), "2026-12-31", expected_layout_schema=2,
+                )
+
+            # 7) /api/cf/feedback accepts > 1 MB JSON body
+            home = base / "fb_home"
+            home.mkdir()
+            fx = ServerFixture(pkg_root, home, base / "fb_state.json")
+            try:
+                filler = "\n".join(["# " + ("x" * 3800)] * 320)  # ~1.2 MB, each line < 4096 chars
+                big_report = (
+                    "CameraFilters 5.1.1 feedback-v1\nbegin backend_state=ok\n"
+                    "00000001 draw DEADBEEF 1 1 0 1\n"
+                    + filler
+                    + "\nend backend_state=ok rows=1 presents=10 unknown=0 dropped=0 created_ps_dropped=0 reason=0\n"
+                )
+                self.assertGreater(len(big_report.encode("utf-8")), 1 << 20)
+                st, fb = fx.client.call("/api/cf/feedback", {"text": big_report, "lang": "en"})
+                self.assertEqual((st, fb["ok"], fb["rows"]), (200, True, 1))
+            finally:
+                fx.close()
 
 
 def main() -> int:

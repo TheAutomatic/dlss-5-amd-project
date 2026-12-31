@@ -25,7 +25,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import addons, desktop, library, presets, state as state_mod, updates
+from . import (
+    addons,
+    cf_tools,
+    community,
+    desktop,
+    diagnostics,
+    hotkeys,
+    library,
+    presets,
+    profiles,
+    proxy_wiki,
+    sharecode,
+    state as state_mod,
+    updates,
+)
 from .jobs import JobRunner, build_command, path_ok_for_dll
 from .package import MODELS, Package
 from .state import State
@@ -35,6 +49,7 @@ STATIC = {"/app.js": "app.js", "/app.css": "app.css", "/icon.svg": "icon.svg", "
 IDLE_TIMEOUT = 45.0       # seconds without event stream / heartbeat before exiting
 STARTUP_GRACE = 120.0     # seconds to wait for the window to connect the first time
 MAX_BODY = 1 << 20
+MAX_FEEDBACK_BODY = 6 << 20
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
        "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -88,6 +103,10 @@ class App:
         self.update_transfer = None
         self.cache_dir = state_mod.cache_dir() if state.path == state_mod.state_file() else (state.path.parent / "cache")
         self.updates = updates.UpdateManager(self.cache_dir, pkg)
+        self.profiles = profiles.ProfileStore(self.state.path.parent)
+        self.proxy_advisor = proxy_wiki.ProxyAdvisor(self.cache_dir, self.pkg.root if self.pkg.ok else None)
+        self._hardware = None
+        self._hardware_lock = threading.Lock()
         init_s = state.snapshot().get("settings") or {}
         try:
             self.configure_update_sources(init_s)
@@ -100,6 +119,12 @@ class App:
         self._streams_lock = threading.Lock()
         self.quit = threading.Event()
         self.httpd = None
+
+    def hardware(self) -> dict:
+        with self._hardware_lock:
+            if self._hardware is None:
+                self._hardware = diagnostics.detect_linux_hardware()
+            return self._hardware
 
     def configure_update_sources(self, settings: dict) -> None:
         try:
@@ -160,6 +185,9 @@ class App:
             (folder or exe_name) and addons.find_openrr_full_spoof_exe(folder, pkg_root, exe_name=exe_name)
         ) else "auto"
         out["hasDlssnrIni"] = bool(folder and (folder / "dlssnr-amd.ini").is_file())
+        out["hasCameraFiltersIni"] = bool(folder and (folder / "CameraFilters.ini").is_file())
+        out["hasOptiScalerIni"] = bool(folder and (folder / "OptiScaler.ini").is_file())
+        out["proxyRec"] = self.proxy_advisor.recommend(g)
         out["presetCategory"] = presets.detect_category(g, overlay_path=self.updates.active_presets_overlay_path())
         out["dlssnrModels"] = [
             name for name in ("CC_SMALL_FP8.bin", "CC_SMALL_FP8_OPTIMIZED.bin",
@@ -263,6 +291,13 @@ class App:
         want_camera_filters = bool(body.get("cameraFilters"))
         want_optipatcher = bool(body.get("optipatcher"))
         openrr_spoof = "full" if body.get("openrrSpoof") == "full" else "auto"
+        raw_proxy = str(body.get("proxy") or "dxgi.dll").strip().lower()
+        try:
+            proxy = addons.normalize_proxy_name(raw_proxy)
+        except ValueError as exc:
+            raise ApiError(400, "bad_proxy_dll", str(exc))
+        if route != "optiscaler":
+            proxy = "dxgi.dll"
         if want_openrr:
             if not is_opti_like or not self.pkg.has_openrr:
                 raise ApiError(400, "openrr_unavailable",
@@ -358,7 +393,7 @@ class App:
                 self.pkg, folder, "install", route, model, style, lumenite, dll,
                 install_sh_override=install_sh_ov,
             ) if want_nr else None
-            runner = None if want_nr else (lambda log: addons.install_optiscaler_only(self.pkg, Path(folder), log))
+            runner = None if want_nr else (lambda log: addons.install_optiscaler_only(self.pkg, Path(folder), log, proxy=proxy))
             if route == "optiscaler":
                 op_override = self.updates.active_optipatcher_path() if want_optipatcher else None
                 orr_override = self.updates.active_openrr_override() if want_openrr else None
@@ -369,7 +404,7 @@ class App:
                     lang=active_lang, optipatcher_override=op_override, openrr_override=orr_override,
                     want_camera_filters=want_camera_filters, camera_filters_override=cf_override,
                     want_opensr=want_opensr, opensr_override=osr_override, preserved_opensr_dll=opensr_dll,
-                    preserved_openrr=openrr_snap,
+                    preserved_openrr=openrr_snap, proxy=proxy,
                 )
             elif active_lang == "zh" and want_nr:
                 def _apply_zh(log):
@@ -382,12 +417,12 @@ class App:
             "model": (model or "CC_SMALL_FP8") if want_nr else None,
             "style": style, "lumenite": lumenite, "withDll": bool(dll),
             "nr": want_nr, "openrr": want_openrr, "opensr": want_opensr, "cameraFilters": want_camera_filters,
-            "openrrSpoof": openrr_spoof, "optipatcher": want_optipatcher,
+            "openrrSpoof": openrr_spoof, "optipatcher": want_optipatcher, "proxy": proxy,
         }
         choices = {
             "route": route, "model": model or "CC_SMALL_FP8", "style": style, "lumenite": lumenite,
             "nr": want_nr, "openrr": want_openrr, "opensr": want_opensr, "cameraFilters": want_camera_filters,
-            "openrrSpoof": openrr_spoof, "optipatcher": want_optipatcher,
+            "openrrSpoof": openrr_spoof, "optipatcher": want_optipatcher, "proxy": proxy,
         }
         self.state.update(lambda d: d["choices"].__setitem__(g["id"], choices))
 
@@ -399,7 +434,7 @@ class App:
                     rec = {
                         "route": route, "model": meta["model"], "style": style, "lumenite": lumenite,
                         "nr": want_nr, "openrr": want_openrr, "opensr": want_opensr, "cameraFilters": want_camera_filters,
-                        "openrrSpoof": openrr_spoof, "optipatcher": want_optipatcher,
+                        "openrrSpoof": openrr_spoof, "optipatcher": want_optipatcher, "proxy": proxy,
                         "launch": job.result.get("launch"), "launchAlt": job.result.get("launchAlt"),
                         "gameId": g["id"], "name": g["name"], "time": int(time.time()),
                         "package": str(self.pkg.root), "arch": self.pkg.arch,
@@ -522,6 +557,8 @@ class App:
             "defaultLang": default_lang(),
             "desktopInstalled": d_path.exists(),
             "busy": self.jobs.busy(),
+            "hardware": self.hardware(),
+            "proxyNames": list(proxy_wiki.PROXY_NAMES),
             "home": str(self.home),
             "stateFile": str(self.state.path),
         }
@@ -580,12 +617,12 @@ class Handler(BaseHTTPRequestHandler):
             payload.update(extra)
         self._json(payload, status)
 
-    def _body(self) -> dict:
+    def _body(self, max_body: int = MAX_BODY) -> dict:
         ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if ctype != "application/json":
             raise ApiError(415, "bad_content_type", "JSON body required")
         length = int(self.headers.get("Content-Length") or 0)
-        if length < 0 or length > MAX_BODY:
+        if length < 0 or length > max_body:
             raise ApiError(413, "too_large", "body too large")
         raw = self.rfile.read(length) if length else b"{}"
         try:
@@ -623,7 +660,8 @@ class Handler(BaseHTTPRequestHandler):
             fn = ROUTES.get((method, url.path))
             if fn is None:
                 return self._error(404, "not_found", "no such endpoint")
-            body = self._body() if method == "POST" else {}
+            body_limit = MAX_FEEDBACK_BODY if url.path == "/api/cf/feedback" else MAX_BODY
+            body = self._body(max_body=body_limit) if method == "POST" else {}
             result = fn(self, query, body)
             if result is not None:
                 self._json(result)
@@ -1038,7 +1076,7 @@ class Handler(BaseHTTPRequestHandler):
             path = self.app.pkg.root
         elif target == "logs":
             p = Path(str(b.get("path") or ""))
-            if not (p.is_file() and p.name.startswith("dlssnr-amd-logs-")):
+            if not (p.is_file() and p.name.startswith(("dlssnr-amd-logs-", "redotter-diag-"))):
                 raise ApiError(400, "bad_path", "not a log archive")
             path = p.parent
         else:
@@ -1046,6 +1084,428 @@ class Handler(BaseHTTPRequestHandler):
         if not path or not Path(path).is_dir():
             raise ApiError(400, "bad_path", "folder not found")
         return {"ok": desktop.open_path(str(path))}
+
+    # -- v2.5.0 parity endpoints --------------------------------------------------------------------
+    def _active_manifest(self) -> dict:
+        with self.app.updates._lock:
+            mf = self.app.updates._state.get("manifest")
+            return dict(mf) if isinstance(mf, dict) else {}
+
+    def _net_opts(self) -> tuple[dict, str]:
+        s = self.app.state.snapshot().get("settings") or {}
+        return self.app.proxy_config(s), str(s.get("githubMirror") or "")
+
+    def _validate_cf_presets_path(self, raw_path: str) -> Path:
+        raw = os.path.expanduser(str(raw_path or "").strip())
+        if not raw:
+            raise ApiError(400, "bad_path", "presets.ini path is required.")
+        p = Path(raw)
+        if p.name.lower() != "presets.ini":
+            raise ApiError(400, "bad_path", "Only CameraFilters presets.ini files are allowed.")
+        if p.is_symlink():
+            raise ApiError(400, "bad_path", "Refusing symlinked presets.ini.")
+        return p
+
+    def _apply_sharecode_body(self, b: dict) -> dict:
+        g = self.app.game(str(b.get("id") or ""))
+        folder = Path(g["folder"])
+        if not folder.is_dir():
+            raise ApiError(400, "folder_missing", "The game folder does not exist: %s" % folder)
+        extracted = sharecode.extract_code(str(b.get("code") or ""))
+        if not extracted:
+            raise ApiError(400, "invalid_code", "No valid MZ share code found.")
+        try:
+            with self.app.operation():
+                with self.app.jobs.exclusive():
+                    res = sharecode.apply_share_code_to_game(folder, extracted)
+        except RuntimeError as exc:
+            if str(exc) == "busy":
+                raise ApiError(409, "busy", "Another operation is still running.") from exc
+            raise
+        except sharecode.CodeError as exc:
+            raise ApiError(400, exc.reason or "invalid_code", str(exc)) from exc
+        except (FileNotFoundError, ValueError, OSError) as exc:
+            raise ApiError(400, "apply_failed", str(exc)) from exc
+        self.app.refresh_game(g["id"])
+        return {
+            "ok": True,
+            "kind": res["kind"],
+            "backups": res["backups"],
+            "updated": res["updated"],
+            "hasCameraFiltersPlugin": res["hasCameraFiltersPlugin"],
+            "game": self.app.public_game(self.app.game(g["id"])),
+        }
+
+    def api_sharecode_export(self, q, b):
+        g = self.app.game(str(b.get("id") or ""))
+        folder = Path(g["folder"])
+        inc_nr = bool(b.get("includeNr", True))
+        inc_cf = bool(b.get("includeCf", False))
+        note = str(b.get("note") or "")
+        if not inc_nr and not inc_cf:
+            raise ApiError(400, "empty", "Select at least DLSSNR or CameraFilters to export.")
+        nr_bytes = None
+        cf_bytes = None
+        if inc_nr:
+            p_nr = folder / "dlssnr-amd.ini"
+            if p_nr.is_file() and not p_nr.is_symlink():
+                nr_bytes = p_nr.read_bytes()
+            elif not inc_cf:
+                raise ApiError(400, "no_dlssnr_ini", "dlssnr-amd.ini was not found in %s." % folder)
+        if inc_cf:
+            p_cf = folder / "CameraFilters.ini"
+            if p_cf.is_file() and not p_cf.is_symlink():
+                cf_bytes = p_cf.read_bytes()
+            elif not inc_nr:
+                raise ApiError(400, "no_cf_ini", "CameraFilters.ini was not found in %s." % folder)
+        game_tag = Path(g.get("exe") or folder.name).stem
+        try:
+            code = sharecode.encode(nr_bytes, cf_bytes, game=game_tag, note=note)
+            dec = sharecode.decode(code)
+        except sharecode.CodeError as exc:
+            raise ApiError(400, exc.reason or "encode_failed", str(exc)) from exc
+        return {
+            "ok": True,
+            "code": code,
+            "kind": dec.community_kind,
+            "summaryZh": sharecode.summary(dec, zh=True),
+            "summaryEn": sharecode.summary(dec, zh=False),
+            "nrCount": len(dec.entries),
+            "cfCount": len(dec.cf_entries),
+            "fingerprint": sharecode.content_fingerprint(dec),
+        }
+
+    def api_sharecode_preview(self, q, b):
+        extracted = sharecode.extract_code(str(b.get("code") or ""))
+        if not extracted:
+            raise ApiError(400, "invalid_code", "No valid MZ share code found.")
+        try:
+            dec = sharecode.decode(extracted)
+        except sharecode.CodeError as exc:
+            raise ApiError(400, exc.reason or "invalid_code", str(exc)) from exc
+        changes: list[dict] = []
+        gid = str(b.get("id") or "").strip()
+        if gid:
+            g = self.app.game(gid)
+            folder = Path(g["folder"])
+            if dec.has_dlssnr and (folder / "dlssnr-amd.ini").is_file() and not (folder / "dlssnr-amd.ini").is_symlink():
+                try:
+                    changes.extend(sharecode.changed_entries((folder / "dlssnr-amd.ini").read_bytes(), dec))
+                except sharecode.CodeError:
+                    pass
+            if dec.has_camera_filters:
+                p_cf = folder / "CameraFilters.ini"
+                cf_raw = p_cf.read_bytes() if (p_cf.is_file() and not p_cf.is_symlink()) else None
+                changes.extend(sharecode.changed_cf_entries(cf_raw, dec))
+        return {
+            "ok": True,
+            "code": extracted,
+            "version": dec.version,
+            "kind": dec.community_kind,
+            "gameTag": dec.game_tag,
+            "note": dec.note,
+            "hasDlssnr": dec.has_dlssnr,
+            "hasCameraFilters": dec.has_camera_filters,
+            "nrCount": len(dec.entries),
+            "cfCount": len(dec.cf_entries),
+            "summaryZh": sharecode.summary(dec, zh=True),
+            "summaryEn": sharecode.summary(dec, zh=False),
+            "fingerprint": sharecode.content_fingerprint(dec),
+            "changes": changes[:200],
+        }
+
+    def api_sharecode_apply(self, q, b):
+        return self._apply_sharecode_body(b)
+
+    def api_community_presets(self, q, b):
+        proxy, mirror = self._net_opts()
+        force = (q.get("force") or ["0"])[0] == "1"
+        cat = community.load_catalog(
+            self.app.cache_dir, manifest=self._active_manifest(), proxy=proxy, mirror=mirror, force=force,
+        )
+        active_lang = (self.app.state.snapshot().get("settings", {}).get("lang") or default_lang())
+        filtered = community.filter_presets(
+            cat["presets"],
+            query=(q.get("q") or [""])[0],
+            kind=(q.get("kind") or [""])[0],
+            tag=(q.get("tag") or [""])[0],
+            game_exe=(q.get("exe") or [""])[0],
+            zh=(active_lang == "zh"),
+        )
+        return {
+            "ok": True,
+            "enabled": cat["enabled"],
+            "relayAvailable": cat["relayAvailable"],
+            "tags": cat["tags"],
+            "presets": filtered,
+            "total": len(cat["presets"]),
+        }
+
+    def api_community_apply(self, q, b):
+        return self._apply_sharecode_body(b)
+
+    def api_community_publish(self, q, b):
+        g = self.app.game(str(b.get("id") or ""))
+        extracted = sharecode.extract_code(str(b.get("code") or ""))
+        if not extracted:
+            raise ApiError(400, "invalid_code", "No valid MZ share code found.")
+        try:
+            dec = sharecode.decode(extracted)
+        except sharecode.CodeError as exc:
+            raise ApiError(400, exc.reason or "invalid_code", str(exc)) from exc
+        kind = str(b.get("kind") or dec.community_kind).strip()
+        proxy, mirror = self._net_opts()
+        cat = community.load_catalog(
+            self.app.cache_dir, manifest=self._active_manifest(), proxy=proxy, mirror=mirror, force=False,
+        )
+        if not cat["relayAvailable"]:
+            raise ApiError(400, "relay_unavailable", "Community preset relay is unavailable.")
+        game_tag = Path(g.get("exe") or g["folder"]).stem or g["name"]
+        if not b.get("forceDuplicate"):
+            dup = community.find_duplicate(cat["presets"], sharecode.content_fingerprint(dec), game_tag)
+            if dup is not None:
+                raise ApiError(409, "duplicate", "A preset with identical parameters already exists.", extra={"duplicate": dup})
+        hw = self.app.hardware()
+        st = self.app.updates.status(include_prerelease=self.app.include_prerelease())
+        items = st.get("items") or {}
+        versions = {
+            "launcher": self.app.pkg.version,
+            "dlssnr": (items.get("dlssnr") or {}).get("activeVersion") or self.app.pkg.upstream_version,
+            "cameraFilters": (items.get("cameraFilters") or {}).get("activeVersion") or self.app.pkg.camera_filters_version,
+        }
+        tags = [str(t) for t in (b.get("tags") or ()) if isinstance(t, str)]
+        try:
+            relay_id = community.publish_preset(
+                cat["relayEndpoint"],
+                kind=kind,
+                game=game_tag,
+                game_name=str(b.get("gameName") or g["name"]),
+                code=extracted,
+                hardware=hw,
+                tags=tags,
+                versions=versions,
+                proxy=proxy,
+            )
+        except ValueError as exc:
+            raise ApiError(400, "publish_invalid", str(exc)) from exc
+        except Exception as exc:
+            raise ApiError(502, "publish_failed", str(exc)) from exc
+        return {"ok": True, "relayId": relay_id}
+
+    def api_profiles_list(self, q, b):
+        gid = (q.get("id") or [""])[0].strip()
+        game_key = ""
+        if gid:
+            g = self.app.game(gid)
+            game_key = g["folder"]
+        res = {k: self.app.profiles.list_profiles(k) for k in profiles.KIND_FILES}
+        sels = {k: (self.app.profiles.get_selection(k, game_key) if game_key else "") for k in profiles.KIND_FILES}
+        return {"ok": True, "profiles": res, "selections": sels}
+
+    def api_profiles_save(self, q, b):
+        kind = str(b.get("kind") or "").strip().lower()
+        g = self.app.game(str(b.get("id") or ""))
+        name = str(b.get("name") or "").strip()
+        try:
+            saved = self.app.profiles.save_from_game(kind, Path(g["folder"]), name)
+            self.app.profiles.set_selection(kind, g["folder"], saved)
+        except profiles.ProfileError as exc:
+            raise ApiError(400, exc.code, str(exc)) from exc
+        return {"ok": True, "name": saved, "profiles": self.app.profiles.list_profiles(kind)}
+
+    def api_profiles_import(self, q, b):
+        import base64
+        kind = str(b.get("kind") or "").strip().lower()
+        name = str(b.get("name") or "").strip()
+        content = b.get("content")
+        if not isinstance(content, str):
+            raise ApiError(400, "bad_content", "Profile content string required.")
+        try:
+            if b.get("encoding") == "base64":
+                raw = base64.b64decode(content, validate=True)
+            else:
+                raw = content.encode("utf-8")
+            saved = self.app.profiles.import_bytes(kind, raw, name)
+        except (ValueError, profiles.ProfileError) as exc:
+            code = exc.code if isinstance(exc, profiles.ProfileError) else "bad_content"
+            raise ApiError(400, code, str(exc)) from exc
+        return {"ok": True, "name": saved, "profiles": self.app.profiles.list_profiles(kind)}
+
+    def api_profiles_export(self, q, b):
+        import re
+        kind = (q.get("kind") or [""])[0].strip().lower()
+        name = (q.get("name") or [""])[0].strip()
+        try:
+            data = self.app.profiles.read_profile(kind, name)
+        except profiles.ProfileError as exc:
+            raise ApiError(400, exc.code, str(exc)) from exc
+        safe_fn = re.sub(r"[^a-zA-Z0-9._-]+", "_", name).strip("_") or "profile"
+        self._send(200, data, "text/plain; charset=utf-8", {"Content-Disposition": 'attachment; filename="%s.ini"' % safe_fn})
+        return None
+
+    def api_profiles_apply(self, q, b):
+        kind = str(b.get("kind") or "").strip().lower()
+        name = str(b.get("name") or "").strip()
+        g = self.app.game(str(b.get("id") or ""))
+        try:
+            with self.app.operation():
+                with self.app.jobs.exclusive():
+                    res = self.app.profiles.apply_profile(kind, Path(g["folder"]), name)
+            self.app.profiles.set_selection(kind, g["folder"], name)
+        except RuntimeError as exc:
+            if str(exc) == "busy":
+                raise ApiError(409, "busy", "Another operation is still running.") from exc
+            raise
+        except profiles.ProfileError as exc:
+            raise ApiError(400, exc.code, str(exc)) from exc
+        self.app.refresh_game(g["id"])
+        return {"ok": True, "file": res["file"], "backup": res["backup"], "game": self.app.public_game(self.app.game(g["id"]))}
+
+    def api_profiles_rename(self, q, b):
+        kind = str(b.get("kind") or "").strip().lower()
+        old = str(b.get("name") or "").strip()
+        new = str(b.get("newName") or "").strip()
+        try:
+            renamed = self.app.profiles.rename_profile(kind, old, new)
+        except profiles.ProfileError as exc:
+            raise ApiError(400, exc.code, str(exc)) from exc
+        return {"ok": True, "name": renamed, "profiles": self.app.profiles.list_profiles(kind)}
+
+    def api_profiles_delete(self, q, b):
+        kind = str(b.get("kind") or "").strip().lower()
+        name = str(b.get("name") or "").strip()
+        try:
+            self.app.profiles.delete_profile(kind, name)
+        except profiles.ProfileError as exc:
+            raise ApiError(400, exc.code, str(exc)) from exc
+        return {"ok": True, "profiles": self.app.profiles.list_profiles(kind)}
+
+    def api_hotkeys_get(self, q, b):
+        gid = (q.get("id") or [""])[0].strip()
+        game_dir = Path(self.app.game(gid)["folder"]) if gid else None
+        pkg_root = self.app.pkg.root if self.app.pkg.ok else None
+        data = hotkeys.read_hotkeys(game_dir, pkg_root)
+        return {"ok": True, **data}
+
+    def api_hotkeys_save(self, q, b):
+        gid = str(b.get("id") or "").strip()
+        game_dir = Path(self.app.game(gid)["folder"]) if gid else None
+        pkg_root = self.app.pkg.root if self.app.pkg.ok else None
+        updates_map = b.get("updates")
+        if not isinstance(updates_map, dict):
+            raise ApiError(400, "bad_updates", "updates object required.")
+        apply_tpl = bool(b.get("applyToTemplates", False))
+        try:
+            with self.app.operation():
+                with self.app.jobs.exclusive():
+                    res = hotkeys.save_hotkeys(game_dir, pkg_root, updates_map, apply_to_templates=apply_tpl)
+        except RuntimeError as exc:
+            if str(exc) == "busy":
+                raise ApiError(409, "busy", "Another operation is still running.") from exc
+            raise
+        except (ValueError, FileNotFoundError, OSError) as exc:
+            raise ApiError(400, "hotkeys_invalid", str(exc)) from exc
+        return {"ok": True, **res}
+
+    def api_cf_feedback(self, q, b):
+        text = b.get("text")
+        if not isinstance(text, str):
+            raise ApiError(400, "bad_text", "Feedback report text required.")
+        hlsl_names = b.get("hlslNames")
+        known = cf_tools.extract_hlsl_crcs(hlsl_names) if isinstance(hlsl_names, list) and hlsl_names else None
+        lang = str(b.get("lang") or (self.app.state.snapshot().get("settings", {}).get("lang") or default_lang()))
+        try:
+            res = cf_tools.analyze_feedback(text, zh=(lang == "zh"), known_crcs=known)
+        except ValueError as exc:
+            raise ApiError(400, "bad_feedback", str(exc)) from exc
+        return {"ok": True, **res}
+
+    def api_cf_presets_get(self, q, b):
+        gid = (q.get("id") or [""])[0].strip()
+        game_dir = Path(self.app.game(gid)["folder"]) if gid else None
+        candidates = [str(p) for p in cf_tools.discover_cf_presets_ini(game_dir, self.app.home)]
+        raw_path = (q.get("path") or [""])[0].strip()
+        chosen = self._validate_cf_presets_path(raw_path) if raw_path else (Path(candidates[0]) if candidates else None)
+        snapshot = ""
+        rows: list[dict[str, str]] = []
+        if chosen is not None and chosen.is_file():
+            try:
+                snapshot = cf_tools.read_utf8_limited(chosen, cf_tools.MAX_PRESETS_BYTES)
+                rows = cf_tools.parse_presets_ini(snapshot)
+            except (ValueError, UnicodeDecodeError, OSError) as exc:
+                raise ApiError(400, "bad_presets", str(exc)) from exc
+        return {
+            "ok": True,
+            "path": str(chosen) if chosen is not None else "",
+            "candidates": candidates,
+            "presets": rows,
+            "snapshot": snapshot,
+        }
+
+    def api_cf_presets_import(self, q, b):
+        target = self._validate_cf_presets_path(str(b.get("path") or ""))
+        snapshot = b.get("snapshot")
+        text = b.get("text")
+        if not isinstance(snapshot, str) or not isinstance(text, str):
+            raise ApiError(400, "bad_payload", "snapshot and text strings required.")
+        try:
+            imported = cf_tools.parse_presets_ini(text)
+            if len(imported) != 1:
+                raise ValueError("Import file must contain exactly one [Preset] entry.")
+            rows = cf_tools.append_preset(target, snapshot, imported[0])
+            new_snap = cf_tools.read_utf8_limited(target, cf_tools.MAX_PRESETS_BYTES)
+        except (ValueError, UnicodeDecodeError, OSError) as exc:
+            raise ApiError(400, "import_failed", str(exc)) from exc
+        return {"ok": True, "path": str(target), "presets": rows, "snapshot": new_snap}
+
+    def api_cf_presets_export(self, q, b):
+        target = self._validate_cf_presets_path((q.get("path") or [""])[0])
+        name = (q.get("name") or [""])[0].strip()
+        if not target.is_file():
+            raise ApiError(404, "missing", "presets.ini not found.")
+        try:
+            snap = cf_tools.read_utf8_limited(target, cf_tools.MAX_PRESETS_BYTES)
+            rows = cf_tools.parse_presets_ini(snap)
+        except (ValueError, UnicodeDecodeError, OSError) as exc:
+            raise ApiError(400, "bad_presets", str(exc)) from exc
+        row = next((r for r in rows if r["Name"].casefold() == name.casefold()), None)
+        if row is None:
+            raise ApiError(404, "missing", "Preset not found.")
+        data = cf_tools.encode_preset(row).encode("utf-8")
+        self._send(200, data, "text/plain; charset=utf-8", {"Content-Disposition": 'attachment; filename="CameraFilters-Preset.ini"'})
+        return None
+
+    def api_proxy_recommend(self, q, b):
+        g = self.app.game((q.get("id") or [""])[0])
+        return {
+            "ok": True,
+            "recommendation": self.app.proxy_advisor.recommend(g),
+            "proxyNames": list(proxy_wiki.PROXY_NAMES),
+        }
+
+    def api_proxy_refresh(self, q, b):
+        proxy, mirror = self._net_opts()
+        try:
+            res = self.app.proxy_advisor.refresh_from_wiki(proxy=proxy, mirror=mirror)
+        except Exception as exc:
+            raise ApiError(502, "wiki_refresh_failed", str(exc)) from exc
+        return res
+
+    def api_diagnostics_triage(self, q, b):
+        g = self.app.game((q.get("id") or [""])[0])
+        res = diagnostics.triage_game_logs(Path(g["folder"]), self.app.hardware())
+        return {"ok": True, **res}
+
+    def api_diagnostics_pack(self, q, b):
+        g = self.app.game(str(b.get("id") or ""))
+        out_dir = self.app.home / "Downloads"
+        if not out_dir.is_dir():
+            out_dir = self.app.home
+        try:
+            zip_path = diagnostics.pack_diagnostic_zip(Path(g["folder"]), out_dir, self.app.hardware())
+        except OSError as exc:
+            raise ApiError(500, "pack_failed", str(exc)) from exc
+        return {"ok": True, "path": str(zip_path)}
 
     def api_desktop(self, q, b):
         if b.get("action") == "remove":
@@ -1126,6 +1586,14 @@ ROUTES = {
     ("GET", "/api/art"): Handler.api_art,
     ("GET", "/api/browse"): Handler.api_browse,
     ("GET", "/api/preset/export"): Handler.api_preset_export,
+    ("GET", "/api/community/presets"): Handler.api_community_presets,
+    ("GET", "/api/profiles"): Handler.api_profiles_list,
+    ("GET", "/api/profiles/export"): Handler.api_profiles_export,
+    ("GET", "/api/hotkeys"): Handler.api_hotkeys_get,
+    ("GET", "/api/cf/presets"): Handler.api_cf_presets_get,
+    ("GET", "/api/cf/presets/export"): Handler.api_cf_presets_export,
+    ("GET", "/api/proxy/recommend"): Handler.api_proxy_recommend,
+    ("GET", "/api/diagnostics/triage"): Handler.api_diagnostics_triage,
     ("GET", "/api/job"): Handler.api_job,
     ("GET", "/api/events"): Handler.api_events,
     ("POST", "/api/settings"): Handler.api_settings,
@@ -1141,6 +1609,21 @@ ROUTES = {
     ("POST", "/api/uninstall"): Handler.api_uninstall,
     ("POST", "/api/logs"): Handler.api_logs,
     ("POST", "/api/preset/apply"): Handler.api_preset_apply,
+    ("POST", "/api/sharecode/export"): Handler.api_sharecode_export,
+    ("POST", "/api/sharecode/preview"): Handler.api_sharecode_preview,
+    ("POST", "/api/sharecode/apply"): Handler.api_sharecode_apply,
+    ("POST", "/api/community/apply"): Handler.api_community_apply,
+    ("POST", "/api/community/publish"): Handler.api_community_publish,
+    ("POST", "/api/profiles/save"): Handler.api_profiles_save,
+    ("POST", "/api/profiles/import"): Handler.api_profiles_import,
+    ("POST", "/api/profiles/apply"): Handler.api_profiles_apply,
+    ("POST", "/api/profiles/rename"): Handler.api_profiles_rename,
+    ("POST", "/api/profiles/delete"): Handler.api_profiles_delete,
+    ("POST", "/api/hotkeys"): Handler.api_hotkeys_save,
+    ("POST", "/api/cf/feedback"): Handler.api_cf_feedback,
+    ("POST", "/api/cf/presets/import"): Handler.api_cf_presets_import,
+    ("POST", "/api/proxy/refresh"): Handler.api_proxy_refresh,
+    ("POST", "/api/diagnostics/pack"): Handler.api_diagnostics_pack,
     ("POST", "/api/open"): Handler.api_open,
     ("POST", "/api/desktop"): Handler.api_desktop,
     ("POST", "/api/heartbeat"): Handler.api_heartbeat,

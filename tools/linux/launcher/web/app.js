@@ -394,6 +394,106 @@ const STR = {
     e_readonly_dir: '安装包目录只读，请手动前往下载更新。',
   },
 };
+Object.assign(STR.en, {
+  hk_btn: 'Hotkeys', preset_short: 'Curated', ws_btn: 'Workshop', cf_fb_btn: 'Report', cf_pr_btn: 'Presets',
+  fg_summary: 'Frame Generation (FG / MFG): Not bundled; install a XeFG project separately if needed',
+  fg_expand: 'Details ▾', fg_collapse: 'Hide ▴',
+  fg_intro: 'Multiple FG/MFG projects exist with varied install methods, so none are bundled. Install separately if needed:',
+  fg_xefg_lbl: 'XeFG (community picks):',
+  fg_repo1_desc: '(General XeFG)',
+  fg_repo2_desc: '(AMD ACO fork, RDNA 4 / experimental RDNA 3)',
+  fg_fsr: 'FSR MFG: Please look up relevant projects separately.',
+  fg_dlssg: "DLSSG: Not recommended due to native DLSSG's own frame-generation quality.",
+  sec_proxy: 'Injection proxy', proxy_rec_lbl: 'Recommended', proxy_use_rec: 'Use recommended',
+  proxy_refresh: 'Refresh Wiki', proxy_refreshed: 'Updated {n} compatibility entries',
+  proxy_none: 'No specific override matched; dxgi.dll is the default.', proxy_op_hint: 'OptiPatcher supported',
+  proxy_override_tag: 'Launcher override', proxy_wiki_tag: 'Wiki',
+  sec_style_cfg: 'Look & config', sc_btn: 'Share code',
+  prof_dlssnr: 'DLSSNR config', prof_cf: 'CameraFilters config', prof_opti: 'OptiScaler config',
+  prof_apply: 'Apply', prof_save: 'Save', prof_import: 'Import', prof_export: 'Export',
+  prof_rename: 'Rename', prof_delete: 'Delete', prof_none: 'No saved profiles',
+  prof_saved: 'Profile saved', prof_applied: 'Profile applied (backup created)',
+  prof_renamed: 'Profile renamed', prof_deleted: 'Profile deleted',
+  prof_name_prompt: 'Enter profile name:', prof_rename_prompt: 'Enter new profile name:',
+  prof_del_cf: 'Delete profile "{name}"?',
+  diag_btn: 'Diagnostics', diag_title: 'Diagnostics & Log Triage',
+  diag_pack: 'Pack Diagnostic ZIP', diag_packed: 'Diagnostic ZIP saved',
+  diag_refresh: 'Re-run triage', diag_no_game: 'Select a game first.',
+  sc_title: 'Visual Style Share Code', sc_tab_imp: 'Import / Preview', sc_tab_exp: 'Export',
+  sc_ph: 'Paste MZ4 / MZ5 / MZ6 share code (or message containing it)…',
+  sc_preview: 'Preview', sc_apply: 'Apply to game', sc_applied: 'Share code applied',
+  sc_inc_nr: 'Include dlssnr-amd.ini', sc_inc_cf: 'Include CameraFilters.ini',
+  sc_note_ph: 'Optional note (up to 60 chars)', sc_generate: 'Generate code',
+  ws_title: 'Style Workshop (Community Presets)', ws_search_ph: 'Search game, #ID, tag, note…',
+  ws_all_kinds: 'All types', ws_all_tags: 'All tags', ws_cur_game: 'Current game only',
+  ws_refresh: 'Refresh', ws_apply: 'Apply', ws_copy_code: 'Copy code',
+  ws_empty: 'No matching community presets.', ws_tab_browse: 'Browse', ws_tab_pub: 'Publish',
+  ws_pub_btn: 'Submit to relay', ws_pub_ok: 'Submitted (relay ID: {id})',
+  ws_pub_unavail: 'Community relay is currently unavailable.',
+  ws_pub_dup: 'A preset with identical parameters already exists (#{id}). Submit anyway?',
+  hk_title: 'Mochizuki Hotkeys', hk_opti_ro: 'OptiScaler Menu Key (read-only)',
+  hk_hint: 'Click an input and press a key combo (e.g. Ctrl+F11), or type directly. Leave blank to unbind.',
+  hk_reset: 'Reset defaults', hk_save: 'Save to game', hk_save_tpl: 'Save + defaults',
+  hk_saved: 'Hotkeys saved',
+  cf_fb_title: 'CameraFilters · Report analysis',
+  cf_fb_hint: 'Select or paste the 60-second CameraFilters-Feedback-*.txt report. Local analysis only; CRC matches cannot verify HDR output.',
+  cf_fb_pick: 'Load TXT…', cf_fb_hlsl: 'Compare HLSL…', cf_fb_analyze: 'Analyze', cf_fb_ph: 'Paste CameraFilters feedback-v1 text…',
+  cf_pr_title: 'CameraFilters · Basic presets',
+  cf_pr_hint: 'Manages the 14-slider basic color quick-switch presets in global presets.ini (does not alter HDR / Bloom).',
+  cf_pr_import: 'Import preset…', cf_pr_export: 'Export selected', cf_pr_refresh: 'Refresh',
+  cf_pr_empty: 'No custom presets yet. Save one in game or import a single [Preset] .ini.',
+  cf_pr_imported: 'Preset added to presets.ini', cf_pr_confirm: 'Add "{name}" to CameraFilters presets.ini? Existing file is backed up.',
+});
+Object.assign(STR.zh, {
+  hk_btn: '快捷键', preset_short: '推荐预设', ws_btn: '调色工坊', cf_fb_btn: '反馈分析', cf_pr_btn: '基础预设',
+  fg_summary: '关于帧生成（FG / MFG）：多帧生成暂不内置，推荐按需自行安装 XeFG 方案',
+  fg_expand: '展开说明 ▾', fg_collapse: '收起 ▴',
+  fg_intro: '多帧生成项目较多且安装方式各异，暂不内置，建议按需自行安装：',
+  fg_xefg_lbl: 'XeFG（近期社区推荐）：',
+  fg_repo1_desc: '（通用 XeFG）',
+  fg_repo2_desc: '（AMD ACO 优化分支，RDNA 4 / 实验性 RDNA 3）',
+  fg_fsr: 'FSR MFG：相关项目请自行查找。',
+  fg_dlssg: 'DLSSG：因原生 DLSSG 帧生成自身质量问题，相关项目不做推荐。',
+  sec_proxy: '注入代理', proxy_rec_lbl: '推荐', proxy_use_rec: '应用推荐',
+  proxy_refresh: '刷新 Wiki', proxy_refreshed: '已更新 {n} 条兼容记录',
+  proxy_none: '未匹配到特定覆盖项，默认使用 dxgi.dll。', proxy_op_hint: '支持 OptiPatcher',
+  proxy_override_tag: '启动器优先推荐', proxy_wiki_tag: 'Wiki',
+  sec_style_cfg: '画面风格与配置', sc_btn: '分享码',
+  prof_dlssnr: 'DLSSNR 配置', prof_cf: 'CameraFilters 配置', prof_opti: 'OptiScaler 配置',
+  prof_apply: '应用', prof_save: '保存', prof_import: '导入', prof_export: '导出',
+  prof_rename: '重命名', prof_delete: '删除', prof_none: '暂无保存的配置',
+  prof_saved: '配置已保存', prof_applied: '配置已应用（原文件已自动备份）',
+  prof_renamed: '配置已重命名', prof_deleted: '配置已删除',
+  prof_name_prompt: '请输入配置名称：', prof_rename_prompt: '请输入新名称：',
+  prof_del_cf: '确定删除配置「{name}」吗？',
+  diag_btn: '诊断', diag_title: '诊断与日志排查',
+  diag_pack: '打包诊断 ZIP', diag_packed: '已保存诊断 ZIP',
+  diag_refresh: '重新检测', diag_no_game: '请先选择游戏。',
+  sc_title: '画面风格分享码', sc_tab_imp: '导入 / 预览', sc_tab_exp: '导出',
+  sc_ph: '粘贴 MZ4 / MZ5 / MZ6 分享码（或包含分享码的文本）…',
+  sc_preview: '预览差异', sc_apply: '应用到当前游戏', sc_applied: '分享码已应用',
+  sc_inc_nr: '包含 dlssnr-amd.ini', sc_inc_cf: '包含 CameraFilters.ini',
+  sc_note_ph: '可选备注（最多 60 字）', sc_generate: '生成分享码',
+  ws_title: '调色工坊（社区预设）', ws_search_ph: '搜索游戏、#编号、标签、备注…',
+  ws_all_kinds: '全部类型', ws_all_tags: '全部标签', ws_cur_game: '仅看当前游戏',
+  ws_refresh: '刷新', ws_apply: '应用', ws_copy_code: '复制分享码',
+  ws_empty: '暂无匹配的社区预设。', ws_tab_browse: '浏览', ws_tab_pub: '投稿发布',
+  ws_pub_btn: '提交投稿', ws_pub_ok: '投稿成功（编号：{id}）',
+  ws_pub_unavail: '社区中转服务暂不可用。',
+  ws_pub_dup: '已存在参数完全相同的预设（#{id}），仍要继续投稿吗？',
+  hk_title: 'Mochizuki 快捷键', hk_opti_ro: 'OptiScaler 菜单键（只读）',
+  hk_hint: '点击输入框后直接按下组合键（如 Ctrl+F11），也可手动输入；留空表示禁用。',
+  hk_reset: '恢复默认', hk_save: '保存到当前游戏', hk_save_tpl: '保存并更新模板',
+  hk_saved: '快捷键已保存',
+  cf_fb_title: 'CameraFilters · 反馈分析',
+  cf_fb_hint: '选择或粘贴 60 秒反馈 TXT。仅在本地分析，CRC 命中不能证明 HDR 生效。',
+  cf_fb_pick: '加载 TXT…', cf_fb_hlsl: '对照 HLSL…', cf_fb_analyze: '分析', cf_fb_ph: '粘贴 CameraFilters feedback-v1 文本…',
+  cf_pr_title: 'CameraFilters · 基础预设库',
+  cf_pr_hint: '仅管理游戏内 Insert 菜单的 14 项基础调色快切预设（全局 presets.ini，不影响 HDR / Bloom 等设置）。',
+  cf_pr_import: '导入预设…', cf_pr_export: '导出所选', cf_pr_refresh: '刷新',
+  cf_pr_empty: '暂无自定义预设。请在游戏中保存或导入单个 [Preset] .ini。',
+  cf_pr_imported: '已加入预设库 presets.ini', cf_pr_confirm: '确认将「{name}」加入 CameraFilters presets.ini？原文件会自动备份。',
+});
 const ROUTE_KEY = { 'optiscaler': 'optiscaler', 'rtx-remix-mc': 'rtxmc', 'reshade-feeder': 'reshade', 'reshade-feeder-vulkan': 'vulkan', 'reshade-feeder-dx9': 'dx9' };
 const ROUTES = ['optiscaler', 'reshade-feeder', 'reshade-feeder-vulkan', 'reshade-feeder-dx9'];
 const MODELS = ['CC_SMALL_FP8', 'CC_SMALL_FP8_OPTIMIZED', 'CC_SILVER_AARDWOLD', 'CC_SILVER_AARDWOLD_OPTIMIZED'];
@@ -449,6 +549,8 @@ const S = {
   updates: null, updChecking: false, updBusy: '', updTransfer: null, alertsOpen: false, netOpen: false, mirrorDraft: '',
   proxyModeDraft: 'system', proxyHostDraft: '', proxyPortDraft: '',
   sourcesOpen: false, manifestDraft: '', dnrSrcModeDraft: '', dnrSrcCustomDraft: '', cfSrcModeDraft: '', cfSrcCustomDraft: '',
+  profiles: { dlssnr: [], camerafilters: [], optiscaler: [] }, profileSels: { dlssnr: '', camerafilters: '', optiscaler: '' },
+  profilesForId: null, fgNoticeOpen: false,
 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -545,8 +647,10 @@ function formFor(g) {
       ? !!c.nr
       : (st.installed && (st.route === 'optiscaler' || st.route === 'rtx-remix-mc') ? !!st.nr : !isRtxMc);
     const presets = presetsList();
+    const recProxy = (g.proxyRec && g.proxyRec.matched && g.proxyRec.preferred) ? g.proxyRec.preferred : 'dxgi.dll';
     S.forms[g.id] = {
       route,
+      proxy: c.proxy || st.proxy || recProxy,
       model: c.model || st.model || 'CC_SMALL_FP8_OPTIMIZED',
       style: c.style || st.style || 'renodx',
       lumenite: !!c.lumenite,
@@ -565,11 +669,13 @@ function formFor(g) {
   return S.forms[g.id];
 }
 
-function inferredLaunch(route) {
+function inferredLaunch(route, proxy) {
   if (!route || route === 'rtx-remix-mc') return null;
-  return route === 'reshade-feeder-vulkan' || route === 'reshade-feeder-dx9'
-    ? 'WINEDLLOVERRIDES="winevulkan=n,b;vulkan-1=n,b" %command%'
-    : 'WINEDLLOVERRIDES="dxgi=n,b" %command%';
+  if (route === 'reshade-feeder-vulkan' || route === 'reshade-feeder-dx9') {
+    return 'WINEDLLOVERRIDES="winevulkan=n,b;vulkan-1=n,b" %command%';
+  }
+  const stem = (route === 'optiscaler' && proxy && proxy.endsWith('.dll')) ? proxy.slice(0, -4) : 'dxgi';
+  return `WINEDLLOVERRIDES="${stem}=n,b" %command%`;
 }
 
 function fmtRelativeTime(ts) {
@@ -820,18 +926,79 @@ function renderDetail() {
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.opensr}" data-act="toggle-opensr"><span class="lbl">${esc(f.opensr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button><span class="experimental-badge">${esc(t('opensr_tag'))}</span></div></div>` : '';
     const cameraFiltersRow = (opti && hasCameraFilters) ? `
         <div class="row">${icon('wand')}<div><div class="t t-flex"><span>${esc(t('p_cf', { ver: cfVer }))}</span>${cfPill}</div><div class="d">${esc(t('p_cf_d'))}</div></div>
-          <div class="ctl"><button class="switch" role="switch" aria-checked="${f.cameraFilters}" data-act="toggle-cf"><span class="lbl">${esc(f.cameraFilters ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>` : '';
+          <div class="ctl plugin-ctl-group">
+            <button class="plugin-chip-btn" data-act="open-cf-feedback" title="${esc(t('cf_fb_btn'))}">${esc(t('cf_fb_btn'))}</button>
+            <button class="plugin-chip-btn" data-act="open-cf-presets" title="${esc(t('cf_pr_btn'))}">${esc(t('cf_pr_btn'))}</button>
+            <button class="switch" role="switch" aria-checked="${f.cameraFilters}" data-act="toggle-cf"><span class="lbl">${esc(f.cameraFilters ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button>
+          </div></div>` : '';
     const patcherRow = hasOptiPatcher ? `
       <div class="row">${icon('wand')}<div><div class="t t-flex"><span>${esc(t('p_optipatcher'))}</span>${opPill}</div><div class="d">${esc(t('p_optipatcher_d'))}</div></div>
         <div class="ctl"><button class="switch" role="switch" aria-checked="${wantOptiPatcher}" data-act="optipatcher"><span class="lbl">${esc(wantOptiPatcher ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>` : '';
+    const fgNoticeHtml = (f.route === 'optiscaler') ? `
+      <div class="fg-notice" id="fg-notice-bar">
+        <div class="fg-notice-head">
+          <span class="fg-notice-summary">${icon('info', 'sm')}<span>${esc(t('fg_summary'))}</span></span>
+          <button class="fg-notice-toggle" data-act="toggle-fg-notice" aria-expanded="${S.fgNoticeOpen ? 'true' : 'false'}">${esc(S.fgNoticeOpen ? t('fg_collapse') : t('fg_expand'))}</button>
+        </div>
+        ${S.fgNoticeOpen ? `
+          <div class="fg-notice-detail">
+            <div>${esc(t('fg_intro'))}</div>
+            <div class="fg-lbl">${esc(t('fg_xefg_lbl'))}</div>
+            <div class="fg-repo-row">
+              <a class="fg-link-chip" href="https://github.com/FakeMichau/dlssg-to-xefg" target="_blank" rel="noopener noreferrer">FakeMichau/dlssg-to-xefg ↗</a>
+              <span>${esc(t('fg_repo1_desc'))}</span>
+            </div>
+            <div class="fg-repo-row">
+              <a class="fg-link-chip" href="https://github.com/Overclockers/XeFG-Native-ACO" target="_blank" rel="noopener noreferrer">Overclockers/XeFG-Native-ACO ↗</a>
+              <span>${esc(t('fg_repo2_desc'))}</span>
+            </div>
+            <div class="fg-notice-sep"></div>
+            <div>${esc(t('fg_fsr'))}</div>
+            <div>${esc(t('fg_dlssg'))}</div>
+          </div>` : ''}
+      </div>` : '';
     pluginsSec = `<section class="section"><div class="section-head"><h3>${esc(t('sec_plugins'))}</h3></div>
       <div class="card">
         <div class="row">${icon('chip')}<div><div class="t t-flex"><span>${esc(t('p_nr', { ver: dnrVer }))}</span>${dnrPill}</div><div class="d">${esc(t('p_nr_d'))}</div></div>
-          <div class="ctl"><button class="switch" role="switch" aria-checked="${f.nr}" data-act="toggle-nr"><span class="lbl">${esc(f.nr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
+          <div class="ctl plugin-ctl-group">
+            <button class="plugin-chip-btn" data-act="open-hotkeys" title="${esc(t('hk_btn'))}">${esc(t('hk_btn'))}</button>
+            ${presetsList().length ? `<button class="plugin-chip-btn" data-act="open-preset-lib" ${running ? 'disabled' : ''}>${esc(t('preset_short'))}</button>` : ''}
+            <button class="plugin-chip-btn" data-act="open-workshop">${esc(t('ws_btn'))}</button>
+            <button class="switch" role="switch" aria-checked="${f.nr}" data-act="toggle-nr"><span class="lbl">${esc(f.nr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button>
+          </div></div>
         ${openRrRows}
         ${opensrRow}
         ${cameraFiltersRow}
         ${patcherRow}
+      </div>${fgNoticeHtml}</section>`;
+  }
+
+  // injection proxy card (OptiScaler route only)
+  let proxySec = '';
+  if (f.route === 'optiscaler') {
+    const proxyNames = (S.info && Array.isArray(S.info.proxyNames) && S.info.proxyNames.length)
+      ? S.info.proxyNames
+      : ['dxgi.dll', 'd3d12.dll', 'winmm.dll', 'winhttp.dll', 'wininet.dll', 'dbghelp.dll', 'version.dll'];
+    const rec = g.proxyRec || { matched: false, preferred: 'dxgi.dll', notesZh: '', notesEn: '' };
+    const curProxy = proxyNames.includes(f.proxy) ? f.proxy : (rec.preferred || 'dxgi.dll');
+    f.proxy = curProxy;
+    const pillsHtml = proxyNames.map((pn) => {
+      const isRec = rec.matched && rec.preferred === pn;
+      return `<button class="proxy-pill${curProxy === pn ? ' sel' : ''}" data-act="proxy-pick" data-proxy="${esc(pn)}" title="${esc(isRec ? t('proxy_rec_lbl') : pn)}">${isRec ? '<span class="rec-dot" aria-hidden="true"></span>' : ''}${esc(pn)}</button>`;
+    }).join('');
+    const noteText = rec.matched ? (S.lang === 'zh' ? (rec.notesZh || rec.notesEn) : (rec.notesEn || rec.notesZh)) : t('proxy_none');
+    const srcTag = rec.matched ? `<span class="tag">${esc(rec.isOverride ? t('proxy_override_tag') : t('proxy_wiki_tag'))}</span>` : '';
+    const opTag = rec.optiPatcher ? `<span class="tag">${esc(t('proxy_op_hint'))}</span>` : '';
+    proxySec = `<section class="section"><div class="section-head"><h3>${esc(t('sec_proxy'))}</h3><span class="aside">${rec.reviewed ? esc(rec.reviewed + (rec.profileCount ? ' · ' + rec.profileCount : '')) : ''}</span></div>
+      <div class="card proxy-card">
+        <div class="proxy-pills">${pillsHtml}</div>
+        <div class="proxy-rec-box">
+          <div class="notes">${rec.matched ? `<strong>${esc(t('proxy_rec_lbl'))}: ${esc(rec.preferred)}</strong> ` : ''}${srcTag} ${opTag}<div style="margin-top:3px">${esc(noteText)}</div></div>
+          <div class="proxy-rec-actions">
+            ${rec.matched && curProxy !== rec.preferred ? `<button class="btn sm primary" data-act="proxy-use-rec">${esc(t('proxy_use_rec'))}</button>` : ''}
+            <button class="btn sm" data-act="proxy-refresh">${esc(t('proxy_refresh'))}</button>
+          </div>
+        </div>
       </div></section>`;
   }
 
@@ -846,10 +1013,10 @@ function renderDetail() {
         <div class="ctl"><button class="switch" role="switch" aria-checked="${!opti && f.lumenite}" data-act="lumenite" ${opti ? 'disabled' : ''}><span class="lbl">${esc(!opti && f.lumenite ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
     </div>`;
 
-  // built-in presets (dlssnr-amd.ini) — Option A: clean Preset Library button opening categorized modal
+  // look & config: Curated presets + Style Workshop + Share Code + 3-kind INI profiles
   const presets = presetCards();
   let presetsSec = '';
-  if (presets.length && (wantNr || g.hasDlssnrIni)) {
+  {
     const isZh = S.lang === 'zh';
     const cats = presetCategories();
     const matchedCat = g.presetCategory ? cats.find((c) => c.id === g.presetCategory && c.id !== 'all' && c.id !== 'universal') : null;
@@ -861,10 +1028,43 @@ function renderDetail() {
       : t('preset_lib_btn', { n: presets.length });
     const presetDesc = g.hasDlssnrIni ? t('preset_row_d', { n: presets.length }) : t('preset_need_ini');
     const prPill = updInlineBtn('presetsOverlay', t('upd_inline_preset'));
-    presetsSec = `<section class="section"><div class="section-head"><h3>${esc(t('sec_presets'))}</h3></div>
-      <div class="card"><div class="row">${icon('wand')}<div><div class="t t-flex"><span>${esc(t('preset_row_t'))}</span>${prPill}</div><div class="d">${esc(presetDesc)}</div></div>
-        <div class="ctl"><button class="btn primary" data-act="open-preset-lib" ${running ? 'disabled' : ''}>${esc(libBtnLabel)}</button></div>
-      </div></div></section>`;
+    const profDefs = [
+      { kind: 'dlssnr', label: t('prof_dlssnr'), file: 'dlssnr-amd.ini', canSave: !!g.hasDlssnrIni },
+      ...(opti ? [
+        { kind: 'camerafilters', label: t('prof_cf'), file: 'CameraFilters.ini', canSave: !!g.hasCameraFiltersIni },
+        { kind: 'optiscaler', label: t('prof_opti'), file: 'OptiScaler.ini', canSave: !!g.hasOptiScalerIni },
+      ] : []),
+    ];
+    const profRowsHtml = profDefs.map((pd) => {
+      const list = (S.profiles && Array.isArray(S.profiles[pd.kind])) ? S.profiles[pd.kind] : [];
+      const curSel = (S.profileSels && S.profileSels[pd.kind]) || (list[0] || '');
+      const opts = list.length
+        ? list.map((nm) => `<option value="${esc(nm)}" ${nm === curSel ? 'selected' : ''}>${esc(nm)}</option>`).join('')
+        : `<option value="">${esc(t('prof_none'))}</option>`;
+      return `<div class="prof-row">
+        <div><div class="pname">${esc(pd.label)}</div><div class="pfile">${esc(pd.file)}</div></div>
+        <select class="select" data-prof-sel="${esc(pd.kind)}" ${list.length ? '' : 'disabled'}>${opts}</select>
+        <div class="prof-btns">
+          <button class="btn sm" data-act="prof-apply" data-kind="${esc(pd.kind)}" ${list.length && !running ? '' : 'disabled'}>${esc(t('prof_apply'))}</button>
+          <button class="btn sm" data-act="prof-save" data-kind="${esc(pd.kind)}" ${pd.canSave ? '' : 'disabled'}>${esc(t('prof_save'))}</button>
+          <button class="btn sm" data-act="prof-import" data-kind="${esc(pd.kind)}">${esc(t('prof_import'))}</button>
+          <button class="btn sm" data-act="prof-export" data-kind="${esc(pd.kind)}" ${list.length ? '' : 'disabled'}>${esc(t('prof_export'))}</button>
+          <button class="btn sm subtle" data-act="prof-rename" data-kind="${esc(pd.kind)}" ${list.length ? '' : 'disabled'}>${esc(t('prof_rename'))}</button>
+          <button class="btn sm subtle danger-text" data-act="prof-delete" data-kind="${esc(pd.kind)}" ${list.length ? '' : 'disabled'}>${esc(t('prof_delete'))}</button>
+        </div>
+      </div>`;
+    }).join('');
+    presetsSec = `<section class="section"><div class="section-head"><h3>${esc(t('sec_style_cfg'))}</h3></div>
+      <div class="card">
+        <div class="row">${icon('wand')}<div><div class="t t-flex"><span>${esc(t('preset_row_t'))}</span>${prPill}</div><div class="d">${esc(presetDesc)}</div></div>
+          <div class="ctl style-actions-row">
+            ${presets.length ? `<button class="btn primary" data-act="open-preset-lib" ${running ? 'disabled' : ''}>${esc(libBtnLabel)}</button>` : ''}
+            <button class="btn" data-act="open-workshop">${esc(t('ws_btn'))}</button>
+            <button class="btn" data-act="open-sharecode">${esc(t('sc_btn'))}</button>
+          </div>
+        </div>
+        <div class="prof-rows">${profRowsHtml}</div>
+      </div></section>`;
   }
 
   // model (Mochizuki NR model; only required when NR is enabled)
@@ -888,7 +1088,7 @@ function renderDetail() {
   let launchSec = '';
   if (installed) {
     const rec = g.record || {};
-    const main = rec.launch || inferredLaunch(g.status.route);
+    const main = rec.launch || inferredLaunch(g.status.route, g.status.proxy || rec.proxy);
     if (main) {
       const block = (label, val, guess) => `<div class="launch-block"><div class="lbl">${esc(label)}${guess ? ` <span class="tag">${esc(t('launch_guess'))}</span>` : ''}</div>
         <div class="code"><code>${esc(val)}</code><button class="btn sm" data-act="copy" data-text="${esc(val)}">${icon('copy', 'sm')}${esc(t('copy'))}</button></div></div>`;
@@ -935,6 +1135,7 @@ function renderDetail() {
       ${launchSec}
       ${routeSectionHtml}
       ${pluginsSec}
+      ${proxySec}
       <section class="section"><div class="section-head"><h3>${esc(t('sec_options'))}</h3></div>${options}</section>
       ${presetsSec}
       ${modelSec}
@@ -943,6 +1144,7 @@ function renderDetail() {
     <div class="actionbar"><div class="actionbar-inner">
       <div class="summary">${summary}</div>
       ${installed ? `<button class="btn danger-text" data-act="uninstall" ${running ? 'disabled' : ''}>${icon('trash', 'sm')}${esc(t('uninstall'))}</button><span class="sep"></span>` : ''}
+      <button class="btn" data-act="open-diagnostics" ${g.missing ? 'disabled' : ''}>${icon('shield', 'sm')}${esc(t('diag_btn'))}</button>
       <button class="btn" data-act="logs" ${running || g.missing || !p.ok ? 'disabled' : ''}>${icon('box', 'sm')}${esc(t('packLogs'))}</button>
       <button class="btn primary" data-act="install" ${canInstall ? '' : 'disabled'}>${primaryBusy ? '<span class="spinner"></span>' : icon('download', 'sm')}${esc(installed ? t('reinstall') : t('install'))}</button>
     </div></div>`;
@@ -951,7 +1153,7 @@ function renderDetail() {
 }
 
 function lineHtml(l) {
-  const cls = l.s === 'err' ? 'err' : l.s === 'sys' ? 'sys' : /^(Installed the|Steam launch options|Uninstalled from|Logs packed|OtterRR |OpenRR |OpenSR |CameraFilters |OptiPatcher)/.test(l.t) ? 'hl' : '';
+  const cls = l.s === 'err' ? 'err' : l.s === 'sys' ? 'sys' : /^(Installed the|Steam launch options|Uninstalled from|Logs packed|OtterRR |OpenRR |OpenSR |CameraFilters |OptiPatcher|Relocated OptiScaler proxy)/.test(l.t) ? 'hl' : '';
   return `<span class="${cls}">${esc(l.t)}</span>\n`;
 }
 function scrollConsole() { const c = $('#console'); if (c) c.scrollTop = c.scrollHeight; }
@@ -960,17 +1162,26 @@ function renderStatus() {
   const el = $('#status-left');
   if (!el) return;
   const p = pkg();
+  const hw = (S.info && S.info.hardware) || null;
+  let hwChip = '';
+  if (hw && (hw.primaryGpu || hw.mesaVersion)) {
+    const parts = [];
+    if (hw.primaryGpu) parts.push(hw.primaryGpu);
+    if (hw.mesaVersion) parts.push('Mesa ' + hw.mesaVersion);
+    const cls = (hw.arch === 'rdna2' || hw.mesaMeetsOpenRr === false) ? 'warn' : (hw.mesaMeetsOpenRr === true ? 'ok' : '');
+    hwChip = ` <span class="hw-chip ${cls}" title="${esc(parts.join(' · '))}">${esc(parts.join(' · '))}</span>`;
+  }
   if (busy()) {
-    el.innerHTML = `<span class="spinner"></span><span>${esc(t('j_' + S.job.kind))} · ${esc(S.job.meta.name || '')}</span>`;
+    el.innerHTML = `<span class="spinner"></span><span>${esc(t('j_' + S.job.kind))} · ${esc(S.job.meta.name || '')}</span>${hwChip}`;
   } else if (!S.connected) {
-    el.innerHTML = `<span style="color:var(--warning)">${icon('warn', 'sm')}</span><span>${esc(t('lost'))}</span>`;
+    el.innerHTML = `<span style="color:var(--warning)">${icon('warn', 'sm')}</span><span>${esc(t('lost'))}</span>${hwChip}`;
   } else if (!S.loaded) {
-    el.innerHTML = `<span class="spinner"></span><span>${esc(t('scanning'))}</span>`;
+    el.innerHTML = `<span class="spinner"></span><span>${esc(t('scanning'))}</span>${hwChip}`;
   } else {
     const inst = S.games.filter((g) => g.status.installed).length;
     const orr = p.openrr && p.openrr.available ? ` · OtterRR ${p.openrr.version || '1.0.0-beta1'}` : '';
     const cf = p.cameraFilters && p.cameraFilters.available ? ` · CameraFilters ${p.cameraFilters.version || '2.0.0'}` : '';
-    el.innerHTML = `<span class="dot ok" style="opacity:${p.ok ? 1 : 0}"></span><span>${esc(t('ready'))} · ${esc(t('games_n', { n: S.games.length }))}${inst ? ` · ${esc(t('inst_n', { n: inst }))}` : ''}${p.upstreamVersion ? ` · DLSSNR-AMD ${esc(p.upstreamVersion)}` : ''}${esc(orr)}${esc(cf)}</span>`;
+    el.innerHTML = `<span class="dot ok" style="opacity:${p.ok ? 1 : 0}"></span><span>${esc(t('ready'))} · ${esc(t('games_n', { n: S.games.length }))}${inst ? ` · ${esc(t('inst_n', { n: inst }))}` : ''}${p.upstreamVersion ? ` · DLSSNR-AMD ${esc(p.upstreamVersion)}` : ''}${esc(orr)}${esc(cf)}</span>${hwChip}`;
   }
 }
 
@@ -981,19 +1192,18 @@ function renderDialog() {
   const root = $('#overlay-root');
   const d = S.dialog;
   if (!d) { root.innerHTML = ''; root._dlg = null; return; }
-  // Build the overlay + dialog shell only when a dialog opens, so the open animation plays once;
-  // later refreshes (live info, browse results, language/theme switches) just swap the contents.
   let box = root.querySelector('.dialog');
   const fresh = !box || root._dlg !== d;
   if (fresh) {
-    const extraCls = d.type === 'browse' ? ' wide' : (d.type === 'preset' ? ' plib' : '');
+    const widerTypes = ['sharecode', 'workshop', 'hotkeys', 'cf-feedback', 'cf-presets', 'diagnostics'];
+    const extraCls = d.type === 'browse' ? ' wide' : (d.type === 'preset' ? ' plib' : (widerTypes.includes(d.type) ? ' wider' : ''));
     root.innerHTML = `<div class="overlay" data-act="backdrop"><div class="dialog${extraCls}" role="dialog" aria-modal="true" tabindex="-1"></div></div>`;
     box = root.querySelector('.dialog');
     root._dlg = d;
   }
-  const scrollers = fresh ? [] : [...box.querySelectorAll('.dialog-body, .fb-list, .plib-list, .plib-detail')].map((el) => el.scrollTop);
+  const scrollers = fresh ? [] : [...box.querySelectorAll('.dialog-body, .fb-list, .plib-list, .plib-detail, .ws-list')].map((el) => el.scrollTop);
   if (d.type === 'confirm') {
-    const linkHtml = d.linkUrl ? `<p style="margin-top:10px"><a href="${esc(d.linkUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text)">${esc(d.linkLabel || d.linkUrl)}</a></p>` : '';
+    const linkHtml = (d.linkUrl && /^https:\/\//i.test(d.linkUrl)) ? `<p style="margin-top:10px"><a href="${esc(d.linkUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text)">${esc(d.linkLabel || d.linkUrl)}</a></p>` : '';
     const cancelBtn = `<button class="btn ${esc(d.cancelClass || '')}" data-act="dlg-cancel">${esc(d.cancel || t('cancel'))}</button>`;
     const okBtn = `<button class="btn ${esc(d.okClass || 'danger')}" data-act="dlg-ok">${esc(d.ok)}</button>`;
     box.innerHTML = `<div class="dialog-head"><h2>${esc(d.title)}</h2></div>
@@ -1005,9 +1215,20 @@ function renderDialog() {
     box.innerHTML = settingsHtml();
   } else if (d.type === 'browse') {
     box.innerHTML = browseHtml(d);
+  } else if (d.type === 'sharecode') {
+    box.innerHTML = shareCodeHtml(d);
+  } else if (d.type === 'workshop') {
+    box.innerHTML = workshopHtml(d);
+  } else if (d.type === 'hotkeys') {
+    box.innerHTML = hotkeysHtml(d);
+  } else if (d.type === 'cf-feedback') {
+    box.innerHTML = cfFeedbackHtml(d);
+  } else if (d.type === 'cf-presets') {
+    box.innerHTML = cfPresetsHtml(d);
+  } else if (d.type === 'diagnostics') {
+    box.innerHTML = diagnosticsHtml(d);
   }
-  if (scrollers.length) box.querySelectorAll('.dialog-body, .fb-list, .plib-list, .plib-detail').forEach((el, i) => { el.scrollTop = scrollers[i] || 0; });
-  // Focus the dialog itself (keeps keyboard Tab/Esc inside it without a heavy ring on a button).
+  if (scrollers.length) box.querySelectorAll('.dialog-body, .fb-list, .plib-list, .plib-detail, .ws-list').forEach((el, i) => { el.scrollTop = scrollers[i] || 0; });
   if (fresh) setTimeout(() => { if (root._dlg === d) box.focus({ preventScroll: true }); }, 0);
 }
 
@@ -1472,7 +1693,7 @@ function settingsHtml() {
         ${hasOpenRr ? `<dt>${esc(t('set_openrr'))}</dt><dd>${esc(p.openrr.version || '0.1.7.1plus6')}${p.optipatcher ? ' · OptiPatcher' : ''}</dd>` : ''}
         ${hasOpenSr ? `<dt>${esc(t('upd_opensr_title'))}</dt><dd>${esc(p.opensr.version || '—')}</dd>` : ''}
         ${hasCameraFilters ? `<dt>${esc(t('set_cf'))}</dt><dd>${esc(p.cameraFilters.version || '2.0.0')}</dd>` : ''}
-        ${hasRtxMc ? `<dt>${esc(t('set_rtx_mc'))}</dt><dd>${esc(p.rtxRemixMc.version || '0.1.1-amd.3')}</dd>` : ''}
+        ${hasRtxMc ? `<dt>${esc(t('set_rtx_mc'))}</dt><dd>${esc(p.rtxRemixMc.version || '0.2.0-amd.1')}</dd>` : ''}
         <dt>${esc(t('set_path'))}</dt><dd title="${esc(p.root || '')}">${esc(p.root || '—')}</dd>
         <dt>${esc(t('set_model'))}</dt><dd class="wrap">${mc('small')}${mc('aardwold')}${dc}</dd>
       </dl></div></div>
@@ -1486,6 +1707,248 @@ function settingsHtml() {
       </div></div>
     </div>
     <div class="dialog-foot"><span class="grow fb-foot-path">${esc(t('notice'))}</span><button class="btn" data-act="dlg-cancel">${esc(t('close'))}</button></div>`;
+}
+
+async function loadProfiles(gid) {
+  try {
+    const r = await api('/api/profiles' + (gid ? '?id=' + encodeURIComponent(gid) : ''));
+    if (r && r.profiles) {
+      S.profiles = r.profiles;
+      S.profileSels = r.selections || { dlssnr: '', camerafilters: '', optiscaler: '' };
+      S.profilesForId = gid || null;
+      renderDetail();
+    }
+  } catch (e) { /* keep old */ }
+}
+
+async function fetchDownload(url, fallbackName) {
+  const res = await fetch(url, { headers: { 'X-NR-Token': TOKEN }, cache: 'no-store' });
+  if (!res.ok) {
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* empty */ }
+    throw new ApiError((data && data.error) || 'http', (data && data.message) || res.statusText, res.status, data);
+  }
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  const objUrl = URL.createObjectURL(blob);
+  a.href = objUrl;
+  a.download = fallbackName;
+  document.body.appendChild(a);
+  try { a.click(); } finally { a.remove(); setTimeout(() => URL.revokeObjectURL(objUrl), 2000); }
+}
+
+function shareCodeHtml(d) {
+  const tab = d.tab || 'import';
+  const g = d.game;
+  const pv = d.preview;
+  let body = '';
+  if (tab === 'import') {
+    const changesHtml = (pv && Array.isArray(pv.changes) && pv.changes.length)
+      ? `<pre class="sc-pre">${esc(pv.changes.slice(0, 60).map((c) => `${c.scope} · ${c.section}.${c.key}: ${c.old || '(unset)'} → ${c.new}`).join('\n'))}</pre>`
+      : '';
+    body = `
+      <textarea class="sc-textarea" id="sc-input" placeholder="${esc(t('sc_ph'))}">${esc(d.input || '')}</textarea>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn" data-act="sc-preview">${esc(t('sc_preview'))}</button>
+        <button class="btn primary" data-act="sc-apply" ${pv && g ? '' : 'disabled'}>${esc(t('sc_apply'))}</button>
+      </div>
+      ${pv ? `<div class="sc-preview-card">
+        <div><b>${esc(pv.kind || '')}</b>${pv.gameTag ? ' · ' + esc(pv.gameTag) : ''}${pv.note ? ' · ' + esc(pv.note) : ''}</div>
+        <div style="color:var(--muted);margin-top:4px">${esc(S.lang === 'zh' ? pv.summaryZh : pv.summaryEn)}</div>
+        ${changesHtml}
+      </div>` : ''}`;
+  } else {
+    body = `
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <label class="check"><input type="checkbox" id="sc-inc-nr" ${d.incNr ? 'checked' : ''} ${g && g.hasDlssnrIni ? '' : 'disabled'}>${esc(t('sc_inc_nr'))}</label>
+        <label class="check"><input type="checkbox" id="sc-inc-cf" ${d.incCf ? 'checked' : ''} ${g && g.hasCameraFiltersIni ? '' : 'disabled'}>${esc(t('sc_inc_cf'))}</label>
+        <input class="input" id="sc-note" maxlength="60" placeholder="${esc(t('sc_note_ph'))}" value="${esc(d.note || '')}">
+        <div style="display:flex;gap:8px">
+          <button class="btn primary" data-act="sc-generate" ${g ? '' : 'disabled'}>${esc(t('sc_generate'))}</button>
+          ${d.exported ? `<button class="btn" data-act="copy" data-text="${esc(d.exported)}">${esc(t('copy'))}</button>` : ''}
+        </div>
+        ${d.exported ? `<textarea class="sc-textarea" readonly>${esc(d.exported)}</textarea>` : ''}
+      </div>`;
+  }
+  return `<div class="dialog-head"><h2>${esc(t('sc_title'))}</h2><button class="icon-btn sm" data-act="dlg-cancel" aria-label="${esc(t('close'))}">${icon('x')}</button></div>
+    <div class="dialog-body">
+      <div class="modal-tabs">
+        <button class="modal-tab ${tab === 'import' ? 'on' : ''}" data-act="sc-tab" data-tab="import">${esc(t('sc_tab_imp'))}</button>
+        <button class="modal-tab ${tab === 'export' ? 'on' : ''}" data-act="sc-tab" data-tab="export">${esc(t('sc_tab_exp'))}</button>
+      </div>
+      ${body}
+    </div>
+    <div class="dialog-foot"><button class="btn" data-act="dlg-cancel">${esc(t('close'))}</button></div>`;
+}
+
+function workshopHtml(d) {
+  const tab = d.tab || 'browse';
+  const g = d.game;
+  const zh = S.lang === 'zh';
+  const items = Array.isArray(d.presets) ? d.presets : [];
+  const tagGroups = (d.tagsDoc && Array.isArray(d.tagsDoc.groups)) ? d.tagsDoc.groups : [];
+  const tagOpts = tagGroups.flatMap((grp) => grp.tags || []).map((tg) =>
+    `<option value="${esc(tg.id)}" ${d.tag === tg.id ? 'selected' : ''}>${esc(zh ? tg.labelZh : tg.labelEn)}</option>`
+  ).join('');
+  let body = '';
+  if (tab === 'browse') {
+    const listHtml = d.loading
+      ? '<div class="fb-empty"><span class="spinner" style="display:inline-block"></span></div>'
+      : (!items.length ? `<div class="fb-empty">${esc(t('ws_empty'))}</div>` : items.map((p) => {
+          const disp = zh ? (p.gameNameZh || p.gameName || p.exe) : (p.gameNameEn || p.gameName || p.exe);
+          const badge = zh ? p.scopeBadgeZh : p.scopeBadgeEn;
+          const sum = zh ? p.summaryZh : p.summaryEn;
+          const tagsHtml = (p.tags || []).map((tg) => `<span class="ws-tag">${esc(tg)}</span>`).join('');
+          return `<div class="ws-item">
+            <div class="ws-meta">
+              <div class="ws-title"><span>#${esc(p.id)} · ${esc(disp)}</span>${badge ? `<span class="ws-badge">${esc(badge)}</span>` : ''}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ''}</div>
+              <div class="ws-sub">${esc(sum)}</div>
+              <div class="ws-tags">${tagsHtml}${p.hardware && p.hardware.gpu ? `<span class="ws-tag">${esc(p.hardware.gpu)}</span>` : ''}</div>
+            </div>
+            <div class="ws-actions">
+              <button class="btn sm primary" data-act="ws-apply" data-code="${esc(p.code)}" ${g && !busy() ? '' : 'disabled'}>${esc(t('ws_apply'))}</button>
+              <button class="btn sm" data-act="copy" data-text="${esc(p.code)}">${esc(t('ws_copy_code'))}</button>
+            </div>
+          </div>`;
+        }).join(''));
+    body = `<div class="ws-toolbar">
+        <input class="input" id="ws-q" placeholder="${esc(t('ws_search_ph'))}" value="${esc(d.q || '')}">
+        <select class="select" id="ws-kind">
+          <option value="">${esc(t('ws_all_kinds'))}</option>
+          <option value="dlssnr-mz5" ${d.kind === 'dlssnr-mz5' ? 'selected' : ''}>MZ5 (NR)</option>
+          <option value="dlssnr-mz6" ${d.kind === 'dlssnr-mz6' ? 'selected' : ''}>MZ6 (NR)</option>
+          <option value="dlssnr-cf-mz6" ${d.kind === 'dlssnr-cf-mz6' ? 'selected' : ''}>MZ6 (NR+CF)</option>
+          <option value="camerafilters-mz6" ${d.kind === 'camerafilters-mz6' ? 'selected' : ''}>MZ6 (CF)</option>
+        </select>
+        <select class="select" id="ws-tag"><option value="">${esc(t('ws_all_tags'))}</option>${tagOpts}</select>
+        <label class="check"><input type="checkbox" id="ws-cur-game" ${d.curOnly ? 'checked' : ''} ${g ? '' : 'disabled'}>${esc(t('ws_cur_game'))}</label>
+        <button class="btn sm" data-act="ws-refresh">${esc(t('ws_refresh'))}</button>
+      </div>
+      <div class="ws-list">${listHtml}</div>`;
+  } else {
+    body = d.relayAvailable
+      ? `<div style="display:flex;flex-direction:column;gap:8px">
+          <textarea class="sc-textarea" id="ws-pub-code" placeholder="${esc(t('sc_ph'))}">${esc(d.pubCode || '')}</textarea>
+          <input class="input" id="ws-pub-name" placeholder="${esc(g ? g.name : '')}" value="${esc(d.pubName || (g ? g.name : ''))}">
+          <select class="select" id="ws-pub-tag"><option value="">${esc(t('ws_all_tags'))}</option>${tagOpts}</select>
+          <div style="display:flex;gap:8px">
+            <button class="btn primary" data-act="ws-publish" ${g ? '' : 'disabled'}>${esc(t('ws_pub_btn'))}</button>
+          </div>
+        </div>`
+      : `<div class="fb-empty">${esc(t('ws_pub_unavail'))}</div>`;
+  }
+  return `<div class="dialog-head"><h2>${esc(t('ws_title'))}</h2><button class="icon-btn sm" data-act="dlg-cancel" aria-label="${esc(t('close'))}">${icon('x')}</button></div>
+    <div class="dialog-body">
+      <div class="modal-tabs">
+        <button class="modal-tab ${tab === 'browse' ? 'on' : ''}" data-act="ws-tab" data-tab="browse">${esc(t('ws_tab_browse'))}</button>
+        <button class="modal-tab ${tab === 'publish' ? 'on' : ''}" data-act="ws-tab" data-tab="publish">${esc(t('ws_tab_pub'))}</button>
+      </div>
+      ${body}
+    </div>
+    <div class="dialog-foot"><span class="grow fb-foot-path">${esc(items.length + (d.total ? ' / ' + d.total : ''))}</span><button class="btn" data-act="dlg-cancel">${esc(t('close'))}</button></div>`;
+}
+
+function hotkeysHtml(d) {
+  const zh = S.lang === 'zh';
+  const specs = Array.isArray(d.specs) ? d.specs : [];
+  const vals = d.values || {};
+  const rows = specs.map((sp) => {
+    const mk = sp.section + '|' + sp.key;
+    return `<div class="hk-row">
+      <div><div class="ht">${esc(zh ? sp.titleZh : sp.titleEn)}</div><div class="hd">${esc(zh ? sp.descZh : sp.descEn)}</div></div>
+      <input class="input hk-input" data-hk-key="${esc(mk)}" value="${esc(vals[mk] != null ? vals[mk] : sp.default)}" autocomplete="off" spellcheck="false">
+    </div>`;
+  }).join('');
+  return `<div class="dialog-head"><h2>${esc(t('hk_title'))}</h2><button class="icon-btn sm" data-act="dlg-cancel" aria-label="${esc(t('close'))}">${icon('x')}</button></div>
+    <div class="dialog-body">
+      <p style="font-size:12px;color:var(--muted);margin:0 0 10px">${esc(t('hk_hint'))}</p>
+      <div class="hk-list">
+        <div class="hk-row"><div><div class="ht">${esc(t('hk_opti_ro'))}</div><div class="hd">[Menu] ShortcutKey · OptiScaler.ini</div></div>
+          <input class="input hk-input" readonly value="${esc(d.optiMenuKey || 'Insert')}"></div>
+        ${rows}
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn" data-act="hk-reset">${esc(t('hk_reset'))}</button>
+      <span class="grow"></span>
+      <button class="btn" data-act="dlg-cancel">${esc(t('cancel'))}</button>
+      <button class="btn" data-act="hk-save" data-tpl="1">${esc(t('hk_save_tpl'))}</button>
+      <button class="btn primary" data-act="hk-save" data-tpl="0" ${d.hasGameIni ? '' : 'disabled'}>${esc(t('hk_save'))}</button>
+    </div>`;
+}
+
+function cfFeedbackHtml(d) {
+  return `<div class="dialog-head"><h2>${esc(t('cf_fb_title'))}</h2><button class="icon-btn sm" data-act="dlg-cancel" aria-label="${esc(t('close'))}">${icon('x')}</button></div>
+    <div class="dialog-body">
+      <p style="font-size:12px;color:var(--muted);margin:0 0 10px">${esc(t('cf_fb_hint'))}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <label class="btn sm">${esc(t('cf_fb_pick'))}<input type="file" id="cf-fb-file" accept=".txt" hidden></label>
+        <label class="btn sm">${esc(t('cf_fb_hlsl'))}<input type="file" id="cf-hlsl-files" accept=".hlsl" multiple hidden></label>
+        <button class="btn sm primary" data-act="cf-fb-run">${esc(t('cf_fb_analyze'))}</button>
+        ${d.summary ? `<button class="btn sm" data-act="copy" data-text="${esc(d.summary)}">${esc(t('copy'))}</button>` : ''}
+      </div>
+      ${d.hlslNames && d.hlslNames.length ? `<div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">HLSL: ${esc(d.hlslNames.length)} file(s)</div>` : ''}
+      <textarea class="sc-textarea" id="cf-fb-text" placeholder="${esc(t('cf_fb_ph'))}">${esc(d.text || '')}</textarea>
+      ${d.summary ? `<pre class="sc-pre">${esc(d.summary)}</pre>` : ''}
+    </div>
+    <div class="dialog-foot"><button class="btn" data-act="dlg-cancel">${esc(t('close'))}</button></div>`;
+}
+
+function cfPresetsHtml(d) {
+  const cands = Array.isArray(d.candidates) ? d.candidates : [];
+  const rows = Array.isArray(d.presets) ? d.presets : [];
+  const selRow = rows[d.selIdx || 0] || null;
+  const preview = selRow
+    ? '[Preset]\nName=' + selRow.Name + '\n' + Object.keys(selRow).filter((k) => k !== 'Name').map((k) => k + '=' + selRow[k]).join('\n')
+    : t('cf_pr_empty');
+  return `<div class="dialog-head"><h2>${esc(t('cf_pr_title'))}</h2><button class="icon-btn sm" data-act="dlg-cancel" aria-label="${esc(t('close'))}">${icon('x')}</button></div>
+    <div class="dialog-body">
+      <p style="font-size:12px;color:var(--muted);margin:0 0 8px">${esc(t('cf_pr_hint'))}</p>
+      <div class="cf-preset-row">
+        <input class="input mono" id="cf-pr-path" value="${esc(d.path || '')}" placeholder="/path/to/CameraFilters/presets.ini" style="flex:1">
+        <button class="btn sm" data-act="cf-pr-refresh">${esc(t('cf_pr_refresh'))}</button>
+      </div>
+      ${cands.length > 1 ? `<div style="font-size:11px;color:var(--muted);margin-bottom:6px">${cands.map((c) => `<button class="upd-link" data-act="cf-pr-pick-path" data-path="${esc(c)}">${esc(c)}</button>`).join(' ')}</div>` : ''}
+      <div class="cf-preset-row">
+        <select class="select" id="cf-pr-sel" ${rows.length ? '' : 'disabled'}>
+          ${rows.length ? rows.map((r, i) => `<option value="${i}" ${i === (d.selIdx || 0) ? 'selected' : ''}>${esc(r.Name)}</option>`).join('') : `<option value="">${esc(t('cf_pr_empty'))}</option>`}
+        </select>
+        <label class="btn sm primary">${esc(t('cf_pr_import'))}<input type="file" id="cf-pr-file" accept=".ini" hidden></label>
+        <button class="btn sm" data-act="cf-pr-export" ${selRow ? '' : 'disabled'}>${esc(t('cf_pr_export'))}</button>
+      </div>
+      <pre class="sc-pre">${esc(preview)}</pre>
+    </div>
+    <div class="dialog-foot"><button class="btn" data-act="dlg-cancel">${esc(t('close'))}</button></div>`;
+}
+
+function diagnosticsHtml(d) {
+  const zh = S.lang === 'zh';
+  const hw = d.hardware || (S.info && S.info.hardware) || {};
+  const findings = Array.isArray(d.findings) ? d.findings : [];
+  const itemsHtml = d.loading
+    ? '<div class="fb-empty"><span class="spinner" style="display:inline-block"></span></div>'
+    : findings.map((f) => `<div class="diag-item ${esc(f.severity || 'info')}">
+        <div class="dt">${esc(zh ? f.titleZh : f.titleEn)}</div>
+        <div class="dd">${esc(zh ? f.detailZh : f.detailEn)}</div>
+        ${f.evidence ? `<pre class="diag-ev">${esc(f.evidence)}</pre>` : ''}
+      </div>`).join('');
+  return `<div class="dialog-head"><h2>${esc(t('diag_title'))}</h2><button class="icon-btn sm" data-act="dlg-cancel" aria-label="${esc(t('close'))}">${icon('x')}</button></div>
+    <div class="dialog-body">
+      <div class="diag-hw">
+        <span><b>GPU:</b> ${esc(hw.primaryGpu || 'unknown')} (${esc(hw.arch || 'unknown')})</span>
+        <span><b>Mesa:</b> ${esc(hw.mesaVersion || 'unknown')}</span>
+        <span><b>CPU:</b> ${esc(hw.cpu || 'unknown')}</span>
+        <span><b>RAM:</b> ${esc((hw.memoryGb || 0) + ' GB')}</span>
+      </div>
+      <div class="diag-list">${itemsHtml}</div>
+      ${d.packedPath ? `<div class="sc-preview-card"><b>${esc(t('diag_packed'))}:</b> ${esc(d.packedPath)} <button class="btn sm" style="margin-left:8px" data-act="open-logs" data-path="${esc(d.packedPath)}">${esc(t('open_logs'))}</button></div>` : ''}
+    </div>
+    <div class="dialog-foot">
+      <button class="btn" data-act="diag-refresh">${esc(t('diag_refresh'))}</button>
+      <span class="grow"></span>
+      <button class="btn primary" data-act="diag-pack" ${d.game ? '' : 'disabled'}>${esc(t('diag_pack'))}</button>
+      <button class="btn" data-act="dlg-cancel">${esc(t('close'))}</button>
+    </div>`;
 }
 
 function browseHtml(d) {
@@ -1594,6 +2057,7 @@ async function loadGames(refresh) {
     S.scanning = false; const b2 = $('#btn-rescan'); if (b2) b2.classList.remove('spin');
   }
   renderLibrary(); renderDetail(); renderStatus();
+  if (S.selId) loadProfiles(S.selId);
 }
 async function refreshGame(id) {
   try {
@@ -1601,6 +2065,7 @@ async function refreshGame(id) {
     const i = S.games.findIndex((g) => g.id === id);
     if (i >= 0) S.games[i] = r.game;
   } catch (e) { /* keep the old entry */ }
+  if (id && id === S.selId) loadProfiles(id);
 }
 async function saveSettings(patch) { try { await api('/api/settings', patch); } catch (e) { /* not fatal */ } }
 
@@ -1764,7 +2229,7 @@ function endUpdateTransfer(restarting = false) {
 }
 
 const ACT = {
-  async select(el) { S.selId = el.dataset.id; renderLibrary(); renderDetail(); $('#detail').scrollTop = 0; },
+  async select(el) { S.selId = el.dataset.id; renderLibrary(); renderDetail(); $('#detail').scrollTop = 0; loadProfiles(S.selId); },
   async rescan() { await loadGames(true); },
   async lang() { S.lang = S.lang === 'zh' ? 'en' : 'zh'; saveSettings({ lang: S.lang }); renderShell(); renderDialog(); },
   async theme() { const order = ['light', 'dark', 'system']; S.themePref = order[(order.indexOf(S.themePref) + 1) % 3]; applyTheme(); saveSettings({ theme: S.themePref }); renderShell(); toast(`${t('theme')}: ${t(S.themePref)}`); },
@@ -2051,7 +2516,8 @@ const ACT = {
     const wantOptiPatcher = opti && !!p.optipatcher && f.optipatcher;
     const wantOpenSr = hasOpenSr && f.opensr;
     const install = () => startJob('/api/install', {
-      id: g.id, route: f.route, model: f.model, style: f.style,
+      id: g.id, route: f.route, proxy: f.route === 'optiscaler' ? (f.proxy || 'dxgi.dll') : 'dxgi.dll',
+      model: f.model, style: f.style,
       lumenite: !opti && f.lumenite,
       nr: wantNr, openrr: wantOpenRr, opensr: wantOpenSr, cameraFilters: wantCameraFilters, openrrSpoof: f.openrrSpoof, optipatcher: wantOptiPatcher,
       dll: wantNr ? (f.dll.trim() || null) : null,
@@ -2064,6 +2530,258 @@ const ACT = {
     } else {
       install();
     }
+  },
+  'toggle-fg-notice'() { S.fgNoticeOpen = !S.fgNoticeOpen; renderDetail(); },
+  'proxy-pick'(el) { const g = selected(); if (!g) return; formFor(g).proxy = el.dataset.proxy || 'dxgi.dll'; renderDetail(); },
+  'proxy-use-rec'() {
+    const g = selected(); if (!g || !g.proxyRec || !g.proxyRec.preferred) return;
+    formFor(g).proxy = g.proxyRec.preferred; renderDetail();
+  },
+  async 'proxy-refresh'() {
+    try {
+      const r = await api('/api/proxy/refresh', {});
+      toast(t('proxy_refreshed', { n: r.profileCount || 0 }));
+      await loadGames(true);
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'prof-apply'(el) {
+    const g = selected(); if (!g) return;
+    const kind = el.dataset.kind;
+    const sel = document.querySelector(`[data-prof-sel="${kind}"]`);
+    const name = sel ? sel.value : '';
+    if (!name) return;
+    try {
+      const r = await api('/api/profiles/apply', { kind, id: g.id, name });
+      if (r.game) { const i = S.games.findIndex((x) => x.id === g.id); if (i >= 0) S.games[i] = r.game; }
+      S.profileSels[kind] = name;
+      renderDetail(); toast(t('prof_applied'));
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'prof-save'(el) {
+    const g = selected(); if (!g) return;
+    const kind = el.dataset.kind;
+    const name = window.prompt(t('prof_name_prompt'), g.name || 'profile');
+    if (!name || !name.trim()) return;
+    try {
+      const r = await api('/api/profiles/save', { kind, id: g.id, name: name.trim() });
+      S.profiles[kind] = r.profiles || [];
+      S.profileSels[kind] = r.name || name.trim();
+      renderDetail(); toast(t('prof_saved'));
+    } catch (e) { toast(errText(e), true); }
+  },
+  'prof-import'(el) {
+    const kind = el.dataset.kind;
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.ini';
+    inp.onchange = async () => {
+      const file = inp.files && inp.files[0]; if (!file) return;
+      if (file.size > 1024 * 1024) { toast(t('e_too_large') || 'File exceeds 1 MB limit.', true); return; }
+      const base = file.name.replace(/\.ini$/i, '').trim() || 'imported';
+      const name = window.prompt(t('prof_name_prompt'), base);
+      if (!name || !name.trim()) return;
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        }
+        const r = await api('/api/profiles/import', { kind, name: name.trim(), content: btoa(bin), encoding: 'base64' });
+        S.profiles[kind] = r.profiles || [];
+        S.profileSels[kind] = r.name || name.trim();
+        renderDetail(); toast(t('prof_saved'));
+      } catch (e) { toast(errText(e), true); }
+    };
+    inp.click();
+  },
+  async 'prof-export'(el) {
+    const kind = el.dataset.kind;
+    const sel = document.querySelector(`[data-prof-sel="${kind}"]`);
+    const name = sel ? sel.value : '';
+    if (!name) return;
+    try {
+      await fetchDownload(`/api/profiles/export?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}`, name + '.ini');
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'prof-rename'(el) {
+    const kind = el.dataset.kind;
+    const sel = document.querySelector(`[data-prof-sel="${kind}"]`);
+    const name = sel ? sel.value : '';
+    if (!name) return;
+    const newName = window.prompt(t('prof_rename_prompt'), name);
+    if (!newName || !newName.trim() || newName.trim() === name) return;
+    try {
+      const r = await api('/api/profiles/rename', { kind, name, newName: newName.trim() });
+      S.profiles[kind] = r.profiles || [];
+      S.profileSels[kind] = r.name || newName.trim();
+      renderDetail(); toast(t('prof_renamed'));
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'prof-delete'(el) {
+    const kind = el.dataset.kind;
+    const sel = document.querySelector(`[data-prof-sel="${kind}"]`);
+    const name = sel ? sel.value : '';
+    if (!name) return;
+    if (!window.confirm(t('prof_del_cf', { name }))) return;
+    try {
+      const r = await api('/api/profiles/delete', { kind, name });
+      S.profiles[kind] = r.profiles || [];
+      if (S.profileSels[kind] === name) S.profileSels[kind] = '';
+      renderDetail(); toast(t('prof_deleted'));
+    } catch (e) { toast(errText(e), true); }
+  },
+  'open-sharecode'() {
+    const g = selected();
+    openDialog({ type: 'sharecode', game: g, tab: 'import', input: '', preview: null, incNr: !!(g && g.hasDlssnrIni), incCf: !!(g && g.hasCameraFiltersIni), note: '', exported: '' });
+  },
+  'sc-tab'(el) { if (S.dialog && S.dialog.type === 'sharecode') { S.dialog.tab = el.dataset.tab; renderDialog(); } },
+  async 'sc-preview'() {
+    const d = S.dialog; if (!d || d.type !== 'sharecode') return;
+    d.input = ($('#sc-input') && $('#sc-input').value) || d.input || '';
+    try {
+      d.preview = await api('/api/sharecode/preview', { code: d.input, id: d.game ? d.game.id : '' });
+      renderDialog();
+    } catch (e) { d.preview = null; renderDialog(); toast(errText(e), true); }
+  },
+  async 'sc-apply'() {
+    const d = S.dialog; if (!d || d.type !== 'sharecode' || !d.game) return;
+    const code = (d.preview && d.preview.code) || ($('#sc-input') && $('#sc-input').value) || d.input;
+    try {
+      const r = await api('/api/sharecode/apply', { id: d.game.id, code });
+      if (r.game) { const i = S.games.findIndex((x) => x.id === d.game.id); if (i >= 0) S.games[i] = r.game; }
+      renderLibrary(); renderDetail(); closeDialog(); toast(t('sc_applied'));
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'sc-generate'() {
+    const d = S.dialog; if (!d || d.type !== 'sharecode' || !d.game) return;
+    d.incNr = !!($('#sc-inc-nr') && $('#sc-inc-nr').checked);
+    d.incCf = !!($('#sc-inc-cf') && $('#sc-inc-cf').checked);
+    d.note = ($('#sc-note') && $('#sc-note').value) || '';
+    try {
+      const r = await api('/api/sharecode/export', { id: d.game.id, includeNr: d.incNr, includeCf: d.incCf, note: d.note });
+      d.exported = r.code || '';
+      renderDialog();
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'open-workshop'() {
+    const g = selected();
+    const d = { type: 'workshop', game: g, tab: 'browse', q: '', kind: '', tag: '', curOnly: false, loading: true, presets: [], tagsDoc: null, total: 0, relayAvailable: false, pubCode: '', pubName: g ? g.name : '', pubTag: '' };
+    openDialog(d);
+    await loadWorkshop(d, false);
+  },
+  'ws-tab'(el) { if (S.dialog && S.dialog.type === 'workshop') { S.dialog.tab = el.dataset.tab; renderDialog(); } },
+  async 'ws-refresh'() { if (S.dialog && S.dialog.type === 'workshop') await loadWorkshop(S.dialog, true); },
+  async 'ws-apply'(el) {
+    const d = S.dialog; if (!d || !d.game) return;
+    try {
+      const r = await api('/api/community/apply', { id: d.game.id, code: el.dataset.code || '' });
+      if (r.game) { const i = S.games.findIndex((x) => x.id === d.game.id); if (i >= 0) S.games[i] = r.game; }
+      renderLibrary(); renderDetail(); closeDialog(); toast(t('sc_applied'));
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'ws-publish'() {
+    const d = S.dialog; if (!d || d.type !== 'workshop' || !d.game) return;
+    const code = ($('#ws-pub-code') && $('#ws-pub-code').value.trim()) || d.pubCode || '';
+    const gameName = ($('#ws-pub-name') && $('#ws-pub-name').value.trim()) || d.game.name;
+    const tag = ($('#ws-pub-tag') && $('#ws-pub-tag').value) || '';
+    const submit = async (forceDuplicate) => {
+      const r = await api('/api/community/publish', { id: d.game.id, code, gameName, tags: tag ? [tag] : [], forceDuplicate: !!forceDuplicate });
+      toast(t('ws_pub_ok', { id: r.relayId || '' }));
+      d.pubCode = ''; d.pubTag = '';
+      d.tab = 'browse'; renderDialog();
+      loadWorkshop(d, true);
+    };
+    try { await submit(false); }
+    catch (e) {
+      if (e && e.code === 'duplicate' && e.data && e.data.duplicate && e.data.duplicate.preset) {
+        if (window.confirm(t('ws_pub_dup', { id: e.data.duplicate.preset.id || '' }))) {
+          try { await submit(true); } catch (e2) { toast(errText(e2), true); }
+        }
+        return;
+      }
+      toast(errText(e), true);
+    }
+  },
+  async 'open-hotkeys'() {
+    const g = selected();
+    try {
+      const r = await api('/api/hotkeys' + (g ? '?id=' + encodeURIComponent(g.id) : ''));
+      openDialog({ type: 'hotkeys', game: g, specs: r.specs || [], values: Object.assign({}, r.values || {}), optiMenuKey: r.optiMenuKey || 'Insert', hasGameIni: !!r.hasGameIni });
+    } catch (e) { toast(errText(e), true); }
+  },
+  'hk-reset'() {
+    const d = S.dialog; if (!d || d.type !== 'hotkeys') return;
+    const next = {};
+    for (const sp of d.specs || []) next[sp.section + '|' + sp.key] = sp.default;
+    d.values = next; renderDialog();
+  },
+  async 'hk-save'(el) {
+    const d = S.dialog; if (!d || d.type !== 'hotkeys') return;
+    const updates = {};
+    document.querySelectorAll('[data-hk-key]').forEach((inp) => { updates[inp.dataset.hkKey] = inp.value.trim(); });
+    const applyToTemplates = el.dataset.tpl === '1';
+    try {
+      await api('/api/hotkeys', { id: d.game ? d.game.id : '', updates, applyToTemplates });
+      closeDialog(); toast(t('hk_saved'));
+    } catch (e) { toast(errText(e), true); }
+  },
+  'open-cf-feedback'() { openDialog({ type: 'cf-feedback', text: '', hlslNames: [], summary: '' }); },
+  async 'cf-fb-run'() {
+    const d = S.dialog; if (!d || d.type !== 'cf-feedback') return;
+    d.text = ($('#cf-fb-text') && $('#cf-fb-text').value) || d.text || '';
+    try {
+      const r = await api('/api/cf/feedback', { text: d.text, hlslNames: d.hlslNames || [], lang: S.lang });
+      d.summary = r.summary || '';
+      renderDialog();
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'open-cf-presets'() {
+    const g = selected();
+    const d = { type: 'cf-presets', game: g, path: '', candidates: [], presets: [], snapshot: '', selIdx: 0 };
+    openDialog(d);
+    await loadCfPresets(d, '');
+  },
+  async 'cf-pr-refresh'() {
+    const d = S.dialog; if (!d || d.type !== 'cf-presets') return;
+    const p = ($('#cf-pr-path') && $('#cf-pr-path').value.trim()) || '';
+    await loadCfPresets(d, p);
+  },
+  async 'cf-pr-pick-path'(el) {
+    const d = S.dialog; if (!d || d.type !== 'cf-presets') return;
+    await loadCfPresets(d, el.dataset.path || '');
+  },
+  async 'cf-pr-export'() {
+    const d = S.dialog; if (!d || d.type !== 'cf-presets') return;
+    const row = (d.presets || [])[d.selIdx || 0]; if (!row || !d.path) return;
+    try {
+      await fetchDownload(`/api/cf/presets/export?path=${encodeURIComponent(d.path)}&name=${encodeURIComponent(row.Name)}`, 'CameraFilters-Preset.ini');
+    } catch (e) { toast(errText(e), true); }
+  },
+  async 'open-diagnostics'() {
+    const g = selected(); if (!g) { toast(t('diag_no_game'), true); return; }
+    const d = { type: 'diagnostics', game: g, loading: true, findings: [], hardware: null, packedPath: '' };
+    openDialog(d);
+    try {
+      const r = await api('/api/diagnostics/triage?id=' + encodeURIComponent(g.id));
+      d.findings = r.findings || []; d.hardware = r.hardware || null;
+    } catch (e) { toast(errText(e), true); }
+    finally { d.loading = false; if (S.dialog === d) renderDialog(); }
+  },
+  async 'diag-refresh'() {
+    const d = S.dialog; if (!d || d.type !== 'diagnostics' || !d.game) return;
+    d.loading = true; renderDialog();
+    try {
+      const r = await api('/api/diagnostics/triage?id=' + encodeURIComponent(d.game.id));
+      d.findings = r.findings || []; d.hardware = r.hardware || null;
+    } catch (e) { toast(errText(e), true); }
+    finally { d.loading = false; if (S.dialog === d) renderDialog(); }
+  },
+  async 'diag-pack'() {
+    const d = S.dialog; if (!d || d.type !== 'diagnostics' || !d.game) return;
+    try {
+      const r = await api('/api/diagnostics/pack', { id: d.game.id });
+      d.packedPath = r.path || '';
+      renderDialog(); toast(t('diag_packed'));
+    } catch (e) { toast(errText(e), true); }
   },
   async uninstall() {
     const g = selected();
@@ -2188,6 +2906,41 @@ const ACT = {
   },
 };
 
+async function loadWorkshop(d, force) {
+  d.loading = true; if (S.dialog === d) renderDialog();
+  try {
+    const params = new URLSearchParams();
+    if (d.q) params.set('q', d.q);
+    if (d.kind) params.set('kind', d.kind);
+    if (d.tag) params.set('tag', d.tag);
+    if (d.curOnly && d.game && d.game.exe) params.set('exe', d.game.exe);
+    if (force) params.set('force', '1');
+    const r = await api('/api/community/presets' + (params.toString() ? '?' + params.toString() : ''));
+    d.presets = r.presets || [];
+    d.tagsDoc = r.tags || null;
+    d.total = r.total || d.presets.length;
+    d.relayAvailable = !!r.relayAvailable;
+  } catch (e) { toast(errText(e), true); }
+  finally { d.loading = false; if (S.dialog === d) renderDialog(); }
+}
+
+async function loadCfPresets(d, rawPath) {
+  try {
+    const params = new URLSearchParams();
+    if (d.game) params.set('id', d.game.id);
+    if (rawPath) params.set('path', rawPath);
+    const r = await api('/api/cf/presets' + (params.toString() ? '?' + params.toString() : ''));
+    d.path = r.path || rawPath || '';
+    d.candidates = r.candidates || [];
+    d.presets = r.presets || [];
+    d.snapshot = r.snapshot || '';
+    d.selIdx = d.presets.length ? Math.min(d.selIdx || 0, d.presets.length - 1) : 0;
+  } catch (e) { toast(errText(e), true); }
+  if (S.dialog === d) renderDialog();
+}
+
+let _wsSearchTimer = null;
+
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
   if (!el || el.disabled) return;
@@ -2197,6 +2950,19 @@ document.addEventListener('click', (ev) => {
 document.addEventListener('input', (ev) => {
   const id = ev.target.id;
   if (id === 'search') { S.search = ev.target.value; renderLibrary(); }
+  else if (id === 'sc-input' && S.dialog && S.dialog.type === 'sharecode') { S.dialog.input = ev.target.value; }
+  else if (id === 'sc-note' && S.dialog && S.dialog.type === 'sharecode') { S.dialog.note = ev.target.value; }
+  else if (id === 'cf-fb-text' && S.dialog && S.dialog.type === 'cf-feedback') { S.dialog.text = ev.target.value; }
+  else if (id === 'ws-pub-code' && S.dialog && S.dialog.type === 'workshop') { S.dialog.pubCode = ev.target.value; }
+  else if (id === 'ws-pub-name' && S.dialog && S.dialog.type === 'workshop') { S.dialog.pubName = ev.target.value; }
+  else if (id === 'ws-q' && S.dialog && S.dialog.type === 'workshop') {
+    const d = S.dialog; d.q = ev.target.value;
+    clearTimeout(_wsSearchTimer);
+    _wsSearchTimer = setTimeout(() => { if (S.dialog === d) loadWorkshop(d, false); }, 250);
+  }
+  else if (ev.target.dataset && ev.target.dataset.hkKey && S.dialog && S.dialog.type === 'hotkeys') {
+    S.dialog.values[ev.target.dataset.hkKey] = ev.target.value;
+  }
   else if (id === 'upd-mirror') { S.mirrorDraft = ev.target.value; }
   else if (id === 'upd-proxy-host') { S.proxyHostDraft = ev.target.value; }
   else if (id === 'upd-proxy-port') { S.proxyPortDraft = ev.target.value; }
@@ -2218,7 +2984,56 @@ document.addEventListener('input', (ev) => {
   }
 });
 document.addEventListener('change', async (ev) => {
-  if (ev.target.id === 'plib-tier' || ev.target.id === 'plib-effect') {
+  if (ev.target.dataset && ev.target.dataset.profSel) {
+    S.profileSels[ev.target.dataset.profSel] = ev.target.value;
+  }
+  else if ((ev.target.id === 'ws-kind' || ev.target.id === 'ws-tag' || ev.target.id === 'ws-cur-game') && S.dialog && S.dialog.type === 'workshop') {
+    const d = S.dialog;
+    if (ev.target.id === 'ws-kind') d.kind = ev.target.value;
+    else if (ev.target.id === 'ws-tag') d.tag = ev.target.value;
+    else d.curOnly = !!ev.target.checked;
+    await loadWorkshop(d, false);
+  }
+  else if (ev.target.id === 'cf-fb-file' && S.dialog && S.dialog.type === 'cf-feedback') {
+    const f = ev.target.files && ev.target.files[0]; if (!f) return;
+    if (f.size > 4 * 1024 * 1024) { ev.target.value = ''; toast('Feedback file exceeds 4 MB limit.', true); return; }
+    const d = S.dialog; d.text = await f.text();
+    try {
+      const r = await api('/api/cf/feedback', { text: d.text, hlslNames: d.hlslNames || [], lang: S.lang });
+      d.summary = r.summary || '';
+    } catch (e) { toast(errText(e), true); }
+    ev.target.value = '';
+    renderDialog();
+  }
+  else if (ev.target.id === 'cf-hlsl-files' && S.dialog && S.dialog.type === 'cf-feedback') {
+    const d = S.dialog; d.hlslNames = Array.from(ev.target.files || []).map((f) => f.name);
+    if (d.text) {
+      try {
+        const r = await api('/api/cf/feedback', { text: d.text, hlslNames: d.hlslNames, lang: S.lang });
+        d.summary = r.summary || '';
+      } catch (e) { toast(errText(e), true); }
+    }
+    renderDialog();
+  }
+  else if (ev.target.id === 'cf-pr-sel' && S.dialog && S.dialog.type === 'cf-presets') {
+    S.dialog.selIdx = Number(ev.target.value) || 0; renderDialog();
+  }
+  else if (ev.target.id === 'cf-pr-file' && S.dialog && S.dialog.type === 'cf-presets') {
+    const f = ev.target.files && ev.target.files[0]; if (!f) return;
+    const d = S.dialog;
+    if (!d.path) { ev.target.value = ''; toast(t('cf_pr_hint'), true); return; }
+    const text = await f.text();
+    const nm = (text.match(/^\s*Name\s*=\s*(.+)$/m) || [])[1] || f.name;
+    if (!window.confirm(t('cf_pr_confirm', { name: nm.trim() }))) { ev.target.value = ''; return; }
+    try {
+      const r = await api('/api/cf/presets/import', { path: d.path, snapshot: d.snapshot || '', text });
+      d.presets = r.presets || []; d.snapshot = r.snapshot || '';
+      d.selIdx = Math.max(0, d.presets.length - 1);
+      renderDialog(); toast(t('cf_pr_imported'));
+    } catch (e) { toast(errText(e), true); }
+    ev.target.value = '';
+  }
+  else if (ev.target.id === 'plib-tier' || ev.target.id === 'plib-effect') {
     const d = S.dialog;
     if (!d || d.type !== 'preset') return;
     if (ev.target.id === 'plib-tier') { d.tier = ev.target.value; d.effectId = ''; }
@@ -2251,6 +3066,30 @@ document.addEventListener('change', async (ev) => {
   }
 });
 document.addEventListener('keydown', (ev) => {
+  if (ev.target && ev.target.dataset && ev.target.dataset.hkKey && S.dialog && S.dialog.type === 'hotkeys') {
+    if (ev.key === 'Tab') return;
+    if (ev.key === 'Escape') { closeDialog(); return; }
+    if (ev.key === 'Backspace' || ev.key === 'Delete') {
+      ev.preventDefault();
+      ev.target.value = ev.key === 'Delete' ? 'Delete' : '';
+      S.dialog.values[ev.target.dataset.hkKey] = ev.target.value;
+      return;
+    }
+    if (['Control', 'Shift', 'Alt', 'Meta'].includes(ev.key)) return;
+    const mods = [];
+    if (ev.ctrlKey) mods.push('Ctrl');
+    if (ev.shiftKey) mods.push('Shift');
+    if (ev.altKey) mods.push('Alt');
+    const keyMap = { ArrowUp: '', ArrowDown: '', ArrowLeft: '', ArrowRight: '', ' ': '' };
+    const k = ev.key.length === 1 ? ev.key.toUpperCase() : (keyMap[ev.key] !== undefined ? keyMap[ev.key] : ev.key);
+    if (/^(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4])|Insert|Delete|Home|End|PageUp|PageDown|Pause|ScrollLock)$/.test(k)) {
+      ev.preventDefault();
+      const val = mods.concat([k]).join('+');
+      ev.target.value = val;
+      S.dialog.values[ev.target.dataset.hkKey] = val;
+    }
+    return;
+  }
   if (ev.key === 'Escape' && S.dialog) { closeDialog(); return; }
   if (ev.key === 'Enter' && ev.target.id === 'upd-mirror') { ACT['upd-mirror-save'](); return; }
   if (ev.key === 'Enter' && (ev.target.id === 'upd-proxy-host' || ev.target.id === 'upd-proxy-port')) { ACT['upd-proxy-save'](); return; }
@@ -2262,7 +3101,7 @@ document.addEventListener('keydown', (ev) => {
     const list = filteredGames(); if (!list.length) return;
     let i = list.findIndex((g) => g.id === S.selId);
     i = Math.max(0, Math.min(list.length - 1, i + (ev.key === 'ArrowDown' ? 1 : -1)));
-    S.selId = list[i].id; ev.preventDefault(); renderLibrary(); renderDetail();
+    S.selId = list[i].id; ev.preventDefault(); renderLibrary(); renderDetail(); loadProfiles(S.selId);
     const item = document.querySelector('.item.sel'); if (item) item.scrollIntoView({ block: 'nearest' });
   }
 });

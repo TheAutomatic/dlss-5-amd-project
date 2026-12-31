@@ -664,6 +664,7 @@ PY
     cp -- "$repo/tools/linux/OptiScalerNR-Launcher.sh" "$repo/tools/linux/uninstall.sh" "$stage/"
     cp -- "$repo/tools/linux/README-Linux.md" "$stage/README-Linux.md"
     cp -- "$repo/assets/compatibility/launcher-overrides.json" "$stage/launcher-overrides.json"
+    cp -- "$repo/assets/compatibility/proxy-profiles.json" "$stage/proxy-profiles.json"
     cp -- "$repo/LICENSE" "$repo/NOTICE" "$stage/"
     mkdir -p -- "$stage/licenses"
     cp -- "$repo/assets/licenses/Mochizuki_MIT.txt" "$stage/licenses/Mochizuki_MIT.txt"
@@ -735,8 +736,10 @@ if compat_schema >= 2:
                 sys.exit(f"Linux layoutSchema 2+ x86_64 package missing {req_delta}")
 required = [
     "install.sh", "README.txt", "OptiScalerNR-Launcher.sh", "uninstall.sh", "README-Linux.md",
-    "launcher-overrides.json", "LICENSE", "NOTICE", "VERSION", "OptiScaler-NR-package.json", "licenses/Mochizuki_MIT.txt",
+    "launcher-overrides.json", "proxy-profiles.json", "LICENSE", "NOTICE", "VERSION", "OptiScaler-NR-package.json", "licenses/Mochizuki_MIT.txt",
     "launcher/__main__.py", "launcher/server.py", "launcher/addons.py", "launcher/presets.py", "launcher/updates.py",
+    "launcher/sharecode.py", "launcher/community.py", "launcher/profiles.py", "launcher/hotkeys.py",
+    "launcher/cf_tools.py", "launcher/proxy_wiki.py", "launcher/diagnostics.py",
     "launcher/web/index.html", "launcher/web/app.js", "launcher/web/app.css",
     "dlssnr-amd/lang/zh-CN.txt", "dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf",
     "reshade/ReShade.ini", "vulkan/winevulkan.dll", "ini/dlssnr-amd-addon.ini", "model-tools/extract_model.sh",
