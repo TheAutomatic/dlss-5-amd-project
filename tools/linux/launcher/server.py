@@ -1222,6 +1222,7 @@ class Handler(BaseHTTPRequestHandler):
         force = (q.get("force") or ["0"])[0] == "1"
         cat = community.load_catalog(
             self.app.cache_dir, manifest=self._active_manifest(), proxy=proxy, mirror=mirror, force=force,
+            pkg_root=self.app.pkg.root,
         )
         active_lang = (self.app.state.snapshot().get("settings", {}).get("lang") or default_lang())
         filtered = community.filter_presets(
@@ -1257,6 +1258,7 @@ class Handler(BaseHTTPRequestHandler):
         proxy, mirror = self._net_opts()
         cat = community.load_catalog(
             self.app.cache_dir, manifest=self._active_manifest(), proxy=proxy, mirror=mirror, force=False,
+            pkg_root=self.app.pkg.root,
         )
         if not cat["relayAvailable"]:
             raise ApiError(400, "relay_unavailable", "Community preset relay is unavailable.")

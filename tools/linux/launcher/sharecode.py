@@ -5,6 +5,7 @@ import base64
 import hashlib
 import os
 import re
+import tempfile
 import time
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
@@ -928,30 +929,13 @@ def changed_cf_entries(existing_cf_bytes: Optional[bytes], decoded: DecodedCode)
     return changes
 
 
-def _atomic_write_with_backup(path: Path, data: bytes) -> Optional[str]:
-    if path.is_symlink():
-        raise OSError(f"Refusing to write symlink: {path}")
-    backup_name: Optional[str] = None
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    tmp = path.with_name(f"{path.name}.stage-{os.getpid()}-{time.monotonic_ns()}")
-    try:
-        tmp.write_bytes(data)
-        if path.is_file():
-            bak = path.with_name(f"{path.name}.bak-{stamp}")
-            idx = 2
-            while bak.exists():
-                bak = path.with_name(f"{path.name}.bak-{stamp}-{idx}")
-                idx += 1
-            bak.write_bytes(path.read_bytes())
-            backup_name = bak.name
-        os.replace(tmp, path)
-    finally:
-        if tmp.exists():
-            try:
-                tmp.unlink()
-            except OSError:
-                pass
-    return backup_name
+def _unique_backup_path(path: Path, stamp: str) -> Path:
+    bak = path.with_name(f"{path.name}.bak-{stamp}")
+    idx = 2
+    while bak.exists():
+        bak = path.with_name(f"{path.name}.bak-{stamp}-{idx}")
+        idx += 1
+    return bak
 
 
 def apply_share_code_to_game(game_dir: Path, code: str) -> dict:
@@ -959,23 +943,107 @@ def apply_share_code_to_game(game_dir: Path, code: str) -> dict:
     game = Path(game_dir)
     if not game.is_dir():
         raise FileNotFoundError(f"Game folder not found: {game}")
-    result: dict = {"kind": decoded.community_kind, "backups": {}, "updated": []}
+
+    # Phase 1: validate targets and compute all updated payloads in memory before touching disk.
+    nr_path: Optional[Path] = None
+    nr_orig: Optional[bytes] = None
+    nr_new: Optional[bytes] = None
     if decoded.has_dlssnr:
         nr_path = game / "dlssnr-amd.ini"
+        if nr_path.is_symlink():
+            raise OSError(f"Refusing to write symlink: {nr_path}")
         if not nr_path.is_file():
             raise FileNotFoundError("dlssnr-amd.ini not found in game folder; install Mochizuki NR first.")
-        new_bytes = apply_dlssnr(nr_path.read_bytes(), code)
-        bak = _atomic_write_with_backup(nr_path, new_bytes)
-        result["updated"].append("dlssnr-amd.ini")
-        if bak:
-            result["backups"]["dlssnr-amd.ini"] = bak
+        nr_orig = nr_path.read_bytes()
+        nr_new = apply_dlssnr(nr_orig, code)
+
+    cf_path: Optional[Path] = None
+    cf_orig: Optional[bytes] = None
+    cf_new: Optional[bytes] = None
     if decoded.has_camera_filters:
         cf_path = game / "CameraFilters.ini"
-        existing = cf_path.read_bytes() if cf_path.is_file() else None
-        new_cf = apply_camera_filters(existing, code)
-        bak = _atomic_write_with_backup(cf_path, new_cf)
-        result["updated"].append("CameraFilters.ini")
-        if bak:
-            result["backups"]["CameraFilters.ini"] = bak
+        if cf_path.is_symlink():
+            raise OSError(f"Refusing to write symlink: {cf_path}")
+        cf_orig = cf_path.read_bytes() if cf_path.is_file() else None
+        cf_new = apply_camera_filters(cf_orig, code)
+
+    def _write_temp(prefix: str, data: bytes) -> Path:
+        fd, tmp_name = tempfile.mkstemp(dir=str(game), prefix=prefix, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            return Path(tmp_name)
+        except BaseException:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    tmp_nr_bak: Optional[Path] = None
+    tmp_cf_bak: Optional[Path] = None
+    tmp_nr: Optional[Path] = None
+    tmp_cf: Optional[Path] = None
+    rb_tmp: Optional[Path] = None
+    nr_bak_path: Optional[Path] = None
+    cf_bak_path: Optional[Path] = None
+    nr_committed = False
+    result: dict = {"kind": decoded.community_kind, "backups": {}, "updated": []}
+
+    try:
+        # Phase 2: write backups and stage all target temp files before replacing either target.
+        if nr_path is not None and nr_orig is not None and nr_new is not None:
+            nr_bak_path = _unique_backup_path(nr_path, stamp)
+            tmp_nr_bak = _write_temp(".dlssnr-bak-", nr_orig)
+            tmp_nr = _write_temp(".dlssnr-stage-", nr_new)
+        if cf_path is not None and cf_new is not None:
+            if cf_orig is not None:
+                cf_bak_path = _unique_backup_path(cf_path, stamp)
+                tmp_cf_bak = _write_temp(".cf-bak-", cf_orig)
+            tmp_cf = _write_temp(".cf-stage-", cf_new)
+
+        if tmp_nr_bak is not None and nr_bak_path is not None:
+            os.replace(tmp_nr_bak, nr_bak_path)
+            tmp_nr_bak = None
+        if tmp_cf_bak is not None and cf_bak_path is not None:
+            os.replace(tmp_cf_bak, cf_bak_path)
+            tmp_cf_bak = None
+
+        # Phase 3: commit NR, then CF; roll back NR if CF replacement fails.
+        if tmp_nr is not None and nr_path is not None:
+            os.replace(tmp_nr, nr_path)
+            tmp_nr = None
+            nr_committed = True
+            result["updated"].append("dlssnr-amd.ini")
+            if nr_bak_path is not None:
+                result["backups"]["dlssnr-amd.ini"] = nr_bak_path.name
+        if tmp_cf is not None and cf_path is not None:
+            try:
+                os.replace(tmp_cf, cf_path)
+                tmp_cf = None
+            except Exception as cf_exc:
+                if nr_committed and nr_path is not None and nr_orig is not None:
+                    try:
+                        rb_tmp = _write_temp(".dlssnr-rollback-", nr_orig)
+                        os.replace(rb_tmp, nr_path)
+                        rb_tmp = None
+                    except Exception as rb_exc:
+                        bak_hint = nr_bak_path.name if nr_bak_path is not None else "none"
+                        raise OSError(
+                            f"CameraFilters.ini update failed and dlssnr-amd.ini rollback failed (backup: {bak_hint})"
+                        ) from rb_exc
+                raise cf_exc
+            result["updated"].append("CameraFilters.ini")
+            if cf_bak_path is not None:
+                result["backups"]["CameraFilters.ini"] = cf_bak_path.name
+    finally:
+        for leftover in (tmp_nr_bak, tmp_cf_bak, tmp_nr, tmp_cf, rb_tmp):
+            if leftover is not None:
+                try:
+                    leftover.unlink()
+                except OSError:
+                    pass
+
     result["hasCameraFiltersPlugin"] = (game / "OptiScaler" / "plugins" / "CameraFilters.asi").is_file()
     return result

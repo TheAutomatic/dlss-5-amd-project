@@ -3248,7 +3248,7 @@ namespace OptScalerNR.Launcher
             if (string.IsNullOrEmpty(patchVer))
                 patchVer = CurrentBundledVersion("rtxRemixMc");
 
-            var verInfo = GamePaths.InspectRtxRemixMcVersion(sdkDir, patchVer);
+            var verInfo = PeProbe.InspectRtxRemixMcVersion(sdkDir, patchVer);
             if (verInfo == null || string.IsNullOrEmpty(verInfo.WarningKind))
                 return true;
 

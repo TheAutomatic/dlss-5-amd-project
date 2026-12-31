@@ -3838,7 +3838,7 @@ static class LauncherSmoke
 
     static void CheckRtxRemixMcVersionDetection(Assembly asm)
     {
-        var gp = asm.GetType("OptScalerNR.Launcher.GamePaths", true);
+        var gp = asm.GetType("OptScalerNR.Launcher.PeProbe", true);
         var inspect = gp.GetMethod("InspectRtxRemixMcVersion", BindingFlags.Static | BindingFlags.Public);
         Func<string, string, string, string> warnOf = delegate(string sdk, string patch, string field)
         {

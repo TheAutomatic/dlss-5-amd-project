@@ -88,11 +88,18 @@ def _norm_key(value: Optional[str]) -> str:
     return re.sub(r"[\s_\-:./\\]+", "", (value or "").lower())
 
 
-def _repo_community_dir() -> Optional[Path]:
+def bundled_community_dir(pkg_root: Optional[Path] = None) -> Optional[Path]:
+    """Locate offline community presets data in pkg_root, release package layout, or source tree."""
     here = Path(__file__).resolve()
+    candidates: list[Path] = []
+    if pkg_root:
+        candidates.append(Path(pkg_root) / "community")
+    if len(here.parents) > 1:
+        candidates.append(here.parents[1] / "community")
     if len(here.parents) > 3:
-        cand = here.parents[3] / "assets" / "community"
-        if cand.is_dir():
+        candidates.append(here.parents[3] / "assets" / "community")
+    for cand in candidates:
+        if (cand / "presets.json").is_file():
             return cand
     return None
 
@@ -310,10 +317,11 @@ def load_catalog(
     proxy: Optional[dict] = None,
     mirror: str = "",
     force: bool = False,
+    pkg_root: Optional[Path] = None,
 ) -> dict:
     cfg = _read_config(manifest)
     cdir = Path(cache_dir) / "community"
-    repo_dir = _repo_community_dir()
+    repo_dir = bundled_community_dir(pkg_root)
     idx_doc = _load_json_with_cache(
         cfg["indexUrls"],
         cdir / "presets.json",
@@ -443,7 +451,7 @@ def publish_preset(
         "code": code,
         "hardware": {
             "cpu": display_text((hardware or {}).get("cpu"), 80),
-            "gpu": display_text((hardware or {}).get("gpu"), 80),
+            "gpu": display_text((hardware or {}).get("gpu") or (hardware or {}).get("primaryGpu"), 80),
             "memoryGb": int((hardware or {}).get("memoryGb") or 0),
         },
         "tags": clean_tags,

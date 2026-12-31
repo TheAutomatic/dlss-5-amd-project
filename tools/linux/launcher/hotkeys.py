@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Optional
+
+from . import profiles
 
 TEMPLATE_FILES = (
     "dlssnr-amd-optiscaler.ini",
@@ -118,7 +121,8 @@ def read_optiscaler_menu_key(game_dir: Path) -> str:
     if not ini_path.is_file():
         return "Insert"
     try:
-        raw = read_ini_key(ini_path.read_text(encoding="utf-8", errors="replace"), "Menu", "ShortcutKey")
+        ini_text, _, _ = profiles.decode_ini_bytes(ini_path.read_bytes())
+        raw = read_ini_key(ini_text, "Menu", "ShortcutKey")
         if not raw:
             return "Insert"
         t = raw.strip()
@@ -219,15 +223,21 @@ def read_hotkeys(game_dir: Optional[Path], pkg_root: Optional[Path]) -> dict:
     text = ""
     source = "default"
     if ini_path and ini_path.is_file():
-        text = ini_path.read_text(encoding="utf-8", errors="replace")
-        source = "game"
+        try:
+            text, _, _ = profiles.decode_ini_bytes(ini_path.read_bytes())
+            source = "game"
+        except (OSError, ValueError):
+            text = ""
     elif pkg_root:
         for name in TEMPLATE_FILES:
             cand = Path(pkg_root) / "ini" / name
             if cand.is_file():
-                text = cand.read_text(encoding="utf-8", errors="replace")
-                source = "template"
-                break
+                try:
+                    text, _, _ = profiles.decode_ini_bytes(cand.read_bytes())
+                    source = "template"
+                    break
+                except (OSError, ValueError):
+                    continue
     values: dict[str, str] = {}
     for spec in HOTKEY_SPECS:
         mk = f"{spec['section']}|{spec['key']}"
@@ -255,14 +265,11 @@ def save_hotkeys(game_dir: Optional[Path], pkg_root: Optional[Path], updates_map
     if not clean:
         raise ValueError("No valid hotkey fields provided.")
 
-    import tempfile
-    written: list[str] = []
-
-    def _atomic_write_text(target: Path, text: str) -> None:
+    def _atomic_write_bytes(target: Path, data: bytes) -> None:
         fd, tmp_name = tempfile.mkstemp(dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp")
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(text)
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
             os.replace(tmp_name, target)
         except BaseException:
             try:
@@ -271,22 +278,25 @@ def save_hotkeys(game_dir: Optional[Path], pkg_root: Optional[Path], updates_map
                 pass
             raise
 
+    targets: list[tuple[Path, bytes]] = []
     if game_dir:
         ini_path = Path(game_dir) / "dlssnr-amd.ini"
         if ini_path.is_file() and not ini_path.is_symlink():
-            orig = ini_path.read_text(encoding="utf-8", errors="replace")
+            orig, enc, pre = profiles.decode_ini_bytes(ini_path.read_bytes())
             updated = update_ini_text(orig, clean, only_existing_sections=False, skip_nr_control_when_missing=False)
-            _atomic_write_text(ini_path, updated)
-            written.append(str(ini_path))
+            targets.append((ini_path, pre + updated.encode(enc)))
     if apply_to_templates and pkg_root:
         for name in TEMPLATE_FILES:
             cand = Path(pkg_root) / "ini" / name
             if cand.is_file() and not cand.is_symlink():
-                orig = cand.read_text(encoding="utf-8", errors="replace")
+                orig, enc, pre = profiles.decode_ini_bytes(cand.read_bytes())
                 skip_nrc = "addon" in name
                 updated = update_ini_text(orig, clean, only_existing_sections=False, skip_nr_control_when_missing=skip_nrc)
-                _atomic_write_text(cand, updated)
-                written.append(str(cand))
-    if not written:
+                targets.append((cand, pre + updated.encode(enc)))
+    if not targets:
         raise FileNotFoundError("No dlssnr-amd.ini found to update.")
+    written: list[str] = []
+    for target, data in targets:
+        _atomic_write_bytes(target, data)
+        written.append(str(target))
     return {"written": written, "values": clean}

@@ -4371,9 +4371,10 @@ class TestV250Parity(unittest.TestCase):
             with self.assertRaises(sharecode.CodeError):
                 sharecode.decode(legacy)
 
-        # Decode every real preset in assets/community/presets.json and check kind match
-        repo_root = Path(__file__).resolve().parents[3]
-        presets_doc = json.loads((repo_root / "assets" / "community" / "presets.json").read_text(encoding="utf-8"))
+        # Decode every real preset in bundled community presets.json and check kind match
+        comm_dir = community.bundled_community_dir()
+        self.assertIsNotNone(comm_dir)
+        presets_doc = json.loads((comm_dir / "presets.json").read_text(encoding="utf-8"))
         self.assertGreaterEqual(len(presets_doc["presets"]), 1)
         for p in presets_doc["presets"]:
             dec = sharecode.decode(p["code"])
@@ -4968,6 +4969,92 @@ class TestV250Parity(unittest.TestCase):
                 self.assertEqual((st, fb["ok"], fb["rows"]), (200, True, 1))
             finally:
                 fx.close()
+
+    def test_v250_release_blockers_and_config_safety(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+
+            # 1) UTF-16LE BOM hotkeys round-trip + invalid encoding refused without modifying file
+            g_hk = base / "hk_game"
+            g_hk.mkdir()
+            nr_text = "; 注释\r\n[RenoDX]\r\nNRToggleKey = F6\r\n[Network]\r\nModel = CC_SMALL_FP8_OPTIMIZED\r\n"
+            nr_utf16 = b"\xff\xfe" + nr_text.encode("utf-16-le")
+            (g_hk / "dlssnr-amd.ini").write_bytes(nr_utf16)
+            (g_hk / "OptiScaler.ini").write_bytes(b"\xff\xfe" + "[Menu]\r\nShortcutKey = 0x24\r\n".encode("utf-16-le"))
+
+            hk_info = hotkeys.read_hotkeys(g_hk, None)
+            self.assertEqual(hk_info["values"]["RenoDX|NRToggleKey"], "F6")
+            self.assertEqual(hk_info["optiMenuKey"], "Home")
+
+            hotkeys.save_hotkeys(g_hk, None, {"RenoDX|NRToggleKey": "F7"})
+            saved_bytes = (g_hk / "dlssnr-amd.ini").read_bytes()
+            self.assertTrue(saved_bytes.startswith(b"\xff\xfe"))
+            saved_text = saved_bytes[2:].decode("utf-16-le")
+            self.assertNotIn("\ufffd", saved_text)
+            self.assertIn("NRToggleKey = F7", saved_text)
+            self.assertIn("Model = CC_SMALL_FP8_OPTIMIZED", saved_text)
+            self.assertIn("; 注释", saved_text)
+
+            bad_bytes = b"\x80\x81\xff"
+            (g_hk / "dlssnr-amd.ini").write_bytes(bad_bytes)
+            with self.assertRaises(ValueError):
+                hotkeys.save_hotkeys(g_hk, None, {"RenoDX|NRToggleKey": "F8"})
+            self.assertEqual((g_hk / "dlssnr-amd.ini").read_bytes(), bad_bytes)
+
+            # 2) NR + CF combined sharecode rolls back dlssnr-amd.ini if CameraFilters.ini replace fails
+            g_sc = base / "sc_game"
+            g_sc.mkdir()
+            nr_orig = b"[Network]\nModel = CC_SMALL_FP8_OPTIMIZED\n[RenoDX]\nEnabled = 1\nStrength = 0.5\n"
+            cf_orig = b"[CameraFilters]\nExposure = 0.1\n"
+            nr_new_src = b"[Network]\nModel = CC_SMALL_FP8_OPTIMIZED\n[RenoDX]\nEnabled = 1\nStrength = 0.9\n"
+            cf_new_src = b"[CameraFilters]\nExposure = 0.8\n"
+            combo_code = sharecode.encode(nr_new_src, cf_new_src, game="Combo", note="rb")
+            (g_sc / "dlssnr-amd.ini").write_bytes(nr_orig)
+            (g_sc / "CameraFilters.ini").write_bytes(cf_orig)
+
+            real_replace = os.replace
+            def fail_cf_replace(src, dst):
+                if Path(dst).name == "CameraFilters.ini":
+                    raise PermissionError("simulated CF lock")
+                return real_replace(src, dst)
+
+            with patch.object(sharecode.os, "replace", side_effect=fail_cf_replace):
+                with self.assertRaises(PermissionError):
+                    sharecode.apply_share_code_to_game(g_sc, combo_code)
+            self.assertEqual((g_sc / "dlssnr-amd.ini").read_bytes(), nr_orig)
+            self.assertEqual((g_sc / "CameraFilters.ini").read_bytes(), cf_orig)
+            self.assertFalse(any(p.name.endswith(".tmp") for p in g_sc.iterdir()))
+
+            # 3) publish_preset accepts detect_linux_hardware() primaryGpu key
+            captured = {}
+            class _FakeResp:
+                status = 200
+                headers = {"Content-Type": "application/json"}
+                def __init__(self):
+                    self._buf = io.BytesIO(json.dumps({"status": "accepted", "relayId": "rid-gpu"}).encode("utf-8"))
+                def read1(self, n):
+                    return self._buf.read(n)
+                def close(self):
+                    pass
+            class _FakeOpener:
+                def open(self, req, timeout=None):
+                    captured["payload"] = json.loads(req.data.decode("utf-8"))
+                    return _FakeResp()
+            nr_code = sharecode.encode(nr_orig, None, game="GpuGame", note="gpu")
+            with patch.object(updates.urllib.request, "build_opener", return_value=_FakeOpener()), \
+                 patch.object(updates, "_host_is_private_or_internal", return_value=False):
+                rid = community.publish_preset(
+                    "https://nr.klang.top",
+                    sharecode.decode(nr_code).community_kind,
+                    "GpuGame",
+                    "GpuGame",
+                    nr_code,
+                    {"cpu": "Ryzen 7", "primaryGpu": "AMD Radeon RX 9070 XT", "memoryGb": 32},
+                    ["balanced"],
+                    {"launcher": "2.5.0", "dlssnr": "0.1.2m7", "cameraFilters": "5.1.1"},
+                )
+            self.assertEqual(rid, "rid-gpu")
+            self.assertEqual(captured["payload"]["hardware"]["gpu"], "AMD Radeon RX 9070 XT")
 
 
 def main() -> int:

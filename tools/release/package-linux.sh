@@ -665,6 +665,8 @@ PY
     cp -- "$repo/tools/linux/README-Linux.md" "$stage/README-Linux.md"
     cp -- "$repo/assets/compatibility/launcher-overrides.json" "$stage/launcher-overrides.json"
     cp -- "$repo/assets/compatibility/proxy-profiles.json" "$stage/proxy-profiles.json"
+    mkdir -p -- "$stage/community"
+    cp -- "$repo/assets/community/presets.json" "$repo/assets/community/tags.json" "$repo/assets/community/game-aliases.json" "$stage/community/"
     cp -- "$repo/LICENSE" "$repo/NOTICE" "$stage/"
     mkdir -p -- "$stage/licenses"
     cp -- "$repo/assets/licenses/Mochizuki_MIT.txt" "$stage/licenses/Mochizuki_MIT.txt"
@@ -736,7 +738,9 @@ if compat_schema >= 2:
                 sys.exit(f"Linux layoutSchema 2+ x86_64 package missing {req_delta}")
 required = [
     "install.sh", "README.txt", "OptiScalerNR-Launcher.sh", "uninstall.sh", "README-Linux.md",
-    "launcher-overrides.json", "proxy-profiles.json", "LICENSE", "NOTICE", "VERSION", "OptiScaler-NR-package.json", "licenses/Mochizuki_MIT.txt",
+    "launcher-overrides.json", "proxy-profiles.json",
+    "community/presets.json", "community/tags.json", "community/game-aliases.json",
+    "LICENSE", "NOTICE", "VERSION", "OptiScaler-NR-package.json", "licenses/Mochizuki_MIT.txt",
     "launcher/__main__.py", "launcher/server.py", "launcher/addons.py", "launcher/presets.py", "launcher/updates.py",
     "launcher/sharecode.py", "launcher/community.py", "launcher/profiles.py", "launcher/hotkeys.py",
     "launcher/cf_tools.py", "launcher/proxy_wiki.py", "launcher/diagnostics.py",

@@ -394,7 +394,7 @@ def _is_pe64_legacy_remixbridge_01x(dll_path: Path) -> bool:
 
 
 def inspect_rtx_remix_mc_version(sdk_dir: Path | str, patch_version: str = "") -> dict:
-    """3-layer RTX Remix MC version check matching Windows GamePaths.InspectRtxRemixMcVersion."""
+    """3-layer RTX Remix MC version check matching Windows PeProbe.InspectRtxRemixMcVersion."""
     info = {
         "markerVersion": "",
         "modVersion": "",
