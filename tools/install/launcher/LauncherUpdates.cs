@@ -4557,7 +4557,7 @@ namespace OptScalerNR.Launcher
                     if (!string.Equals(actual, spec.Sha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("RTX Remix Minecraft archive SHA-256 mismatch.");
                     cancellation.ThrowIfCancellationRequested();
-                    return StageRtxRemixMcZip(zip, spec.Version, actual, spec.Updated ?? "", beforeCommit);
+                    return StageRtxRemixMcZip(zip, spec.Version, actual, spec.Updated ?? "", beforeCommit, spec.LayoutSchema);
                 }
                 if (target == "redrt")
                 {
@@ -4614,7 +4614,7 @@ namespace OptScalerNR.Launcher
             if (string.Equals(component, "openrr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
             if (string.Equals(component, "opensr", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
             if (string.Equals(component, "cameraFilters", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
-            if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase)) return eff == 1;
+            if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase)) return eff == 1 || eff == 2;
             if (string.Equals(component, "redrt", StringComparison.OrdinalIgnoreCase)) return eff == 1;
             return true;
         }
@@ -4668,7 +4668,11 @@ namespace OptScalerNR.Launcher
                 }
             }
             if (path == null)
+            {
+                if (string.Equals(component, "rtxRemixMc", StringComparison.OrdinalIgnoreCase) && expectedLayoutSchema >= 2)
+                    throw new InvalidDataException("rtxRemixMc archive missing required compat.json for layoutSchema >= 2.");
                 return expectedLayoutSchema > 0 ? Math.Max(1, expectedLayoutSchema) : 1;
+            }
             if (IsReparsePoint(path)) throw new InvalidDataException(component + " archive contains symlinked compat.json.");
             var info = new FileInfo(path);
             if (info.Length <= 0 || info.Length > 16384)
@@ -5150,7 +5154,7 @@ namespace OptScalerNR.Launcher
             return StageRtxRemixMcZip(zipBytes, version, sha256Hex, updated, null);
         }
 
-        bool StageRtxRemixMcZip(byte[] zipBytes, string version, string sha256Hex, string updated, Action beforeCommit)
+        bool StageRtxRemixMcZip(byte[] zipBytes, string version, string sha256Hex, string updated, Action beforeCommit, int expectedLayoutSchema = 0)
         {
             var sha12 = sha256Hex.Substring(0, 12).ToLowerInvariant();
             Directory.CreateDirectory(ToLongPath(_rtxMcRoot));
@@ -5158,7 +5162,7 @@ namespace OptScalerNR.Launcher
             try
             {
                 SafeExtractZip(zipBytes, stage, null, false, MaxComponentExtractedBytes, MaxComponentEntries);
-                VerifyArchiveCompatJson(stage, "rtxRemixMc");
+                VerifyArchiveCompatJson(stage, "rtxRemixMc", expectedLayoutSchema);
                 var dll = Path.Combine(stage, "remixbridge.dll");
                 if (!File.Exists(ToLongPath(dll))) dll = Path.Combine(stage, "rtx-remix-mc", "remixbridge.dll");
                 if (!IsValidPeFile(dll, true, true, 32 * 1024 * 1024))

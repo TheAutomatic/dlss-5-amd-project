@@ -1851,13 +1851,14 @@ class TestUpdates(unittest.TestCase):
             mc_buf = _io.BytesIO()
             with zipfile.ZipFile(mc_buf, "w") as zf:
                 zf.writestr("remixbridge.dll", pe64 + b"MC_AMD_4")
+                zf.writestr("compat.json", json.dumps({"component": "rtxRemixMc", "layoutSchema": 2}))
                 zf.writestr("LICENSE", b"MIT")
             mc_bytes = mc_buf.getvalue()
             mc_sha = hashlib.sha256(mc_bytes).hexdigest()
-            self.assertTrue(mgr._stage_rtx_mc_archive(mc_bytes, "0.1.1-amd.4", mc_sha, "2026-12-02"))
+            self.assertTrue(mgr._stage_rtx_mc_archive(mc_bytes, "0.2.0-amd.2", mc_sha, "2026-12-31"))
             mc_ov = mgr.active_rtx_mc_override()
             self.assertIsNotNone(mc_ov)
-            self.assertEqual(mc_ov["version"], "0.1.1-amd.4")
+            self.assertEqual(mc_ov["version"], "0.2.0-amd.2")
             self.assertTrue(mc_ov["dllPath"].is_file())
             self.assertTrue(mc_ov["dllPath"].read_bytes().endswith(b"MC_AMD_4"))
             mgr.reset("rtxRemixMc")
@@ -1866,9 +1867,9 @@ class TestUpdates(unittest.TestCase):
             bad_mc_zip = _io.BytesIO()
             with zipfile.ZipFile(bad_mc_zip, "w") as zf:
                 zf.writestr("remixbridge.dll", pe64)
-                zf.writestr("compat.json", json.dumps({"component": "rtxRemixMc", "layoutSchema": 2}))
+                zf.writestr("compat.json", json.dumps({"component": "rtxRemixMc", "layoutSchema": 3}))
             with self.assertRaises(ValueError):
-                mgr._stage_rtx_mc_archive(bad_mc_zip.getvalue(), "0.2.0", hashlib.sha256(bad_mc_zip.getvalue()).hexdigest(), "2026-12-02")
+                mgr._stage_rtx_mc_archive(bad_mc_zip.getvalue(), "0.3.0", hashlib.sha256(bad_mc_zip.getvalue()).hexdigest(), "2026-12-31")
 
             # 2b) Bidirectional layoutSchema + archive compat.json protocol
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("dlssnr", 1))
@@ -1883,9 +1884,10 @@ class TestUpdates(unittest.TestCase):
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 1))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 2))
             self.assertTrue(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 1))
+            self.assertTrue(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 2))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("openrr", 3))
             self.assertFalse(updates.UpdateManager.is_layout_schema_supported("cameraFilters", 3))
-            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 2))
+            self.assertFalse(updates.UpdateManager.is_layout_schema_supported("rtxRemixMc", 3))
 
             # Linux schema 2 archive without int4/ succeeds, while schema 2 containing int4/ is rejected.
             pkg_v238 = Package(pkg_root)

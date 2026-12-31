@@ -3229,6 +3229,135 @@ namespace OptScalerNR.Launcher
             return !string.IsNullOrEmpty(FindGameNativeDlssdPath(gameDir));
         }
 
+        bool ConfirmRtxRemixMcInstall(string sdkDir)
+        {
+            const string releasesUrl = "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases";
+            string patchVer = "";
+            if (_updates != null)
+            {
+                try
+                {
+                    var activePtr = _updates.ResolveActiveRtxRemixMc();
+                    if (activePtr != null && !string.IsNullOrEmpty(activePtr.Version))
+                        patchVer = activePtr.Version;
+                }
+                catch { }
+            }
+            if (string.IsNullOrEmpty(patchVer))
+                patchVer = CurrentBundledVersion("rtxRemixMc");
+
+            var verInfo = GamePaths.InspectRtxRemixMcVersion(sdkDir, patchVer);
+            if (verInfo == null || string.IsNullOrEmpty(verInfo.WarningKind))
+                return true;
+
+            if (verInfo.WarningKind == "legacy_01x")
+            {
+                var title = L("RTX Remix for Minecraft 版本不兼容", "Incompatible RTX Remix for Minecraft Version");
+                var dialog = DialogTheme.Create(_window, title, 560);
+                var panel = new StackPanel { Margin = new Thickness(24) };
+                var detected = string.IsNullOrEmpty(verInfo.DetectedVersion) ? "0.1.x" : verInfo.DetectedVersion;
+                var msg = L(
+                    "检测到当前实例的 RTX Remix for Minecraft 版本为 " + detected + "。\n\n" +
+                    "当前内置/更新的补丁版本（" + patchVer + "）最低适配 RTX Remix for Minecraft 0.2.0（Remix API 0.19.0）。" +
+                    "0.1.0 / 0.1.1 与新版补丁的 ABI 不兼容，混用会被运行时直接拒绝启动。\n\n" +
+                    "推荐尽快升级到官方 0.2.0（升级后先启动一次游戏并退出，再使用 RedOtter 安装），或手动下载对应旧版补丁（如 v0.1.1-amd.4）。",
+                    "Detected RTX Remix for Minecraft version " + detected + " in this instance.\n\n" +
+                    "The active patch (" + patchVer + ") requires RTX Remix for Minecraft 0.2.0 or newer (Remix API 0.19.0). " +
+                    "Mixing it with 0.1.0 / 0.1.1 causes an ABI mismatch and the runtime will refuse to launch.\n\n" +
+                    "Please upgrade to official v0.2.0 (launch once and exit before installing), or manually download a matching legacy patch (e.g. v0.1.1-amd.4).");
+                panel.Children.Add(new TextBlock
+                {
+                    Text = msg,
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = LauncherTheme.Brush("ThemeInk"),
+                    LineHeight = 20,
+                    Margin = new Thickness(0, 0, 0, 10)
+                });
+                var linkBlock = new TextBlock { Margin = new Thickness(0, 0, 0, 18), FontSize = 12.5 };
+                var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(L("前往补丁 Releases 页面下载旧版 ↗", "Open patch Releases page ↗")));
+                link.NavigateUri = new Uri(releasesUrl);
+                link.Foreground = LauncherTheme.Brush("ThemeAccentText");
+                link.Click += delegate { OpenUrl(releasesUrl); };
+                linkBlock.Inlines.Add(link);
+                panel.Children.Add(linkBlock);
+
+                bool forceInstall = false;
+                var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+                var forceBtn = new Button
+                {
+                    Content = L("强行安装", "Force install"),
+                    Style = dialog.FindResource("GhostButton") as Style,
+                    MinWidth = 96,
+                    Margin = new Thickness(0, 0, 8, 0)
+                };
+                forceBtn.Click += delegate { forceInstall = true; dialog.DialogResult = true; };
+                var cancelBtn = new Button
+                {
+                    Content = L("取消", "Cancel"),
+                    MinWidth = 96,
+                    IsDefault = true,
+                    IsCancel = true
+                };
+                DialogTheme.Primary(dialog, cancelBtn);
+                cancelBtn.Click += delegate { dialog.DialogResult = false; };
+                row.Children.Add(forceBtn);
+                row.Children.Add(cancelBtn);
+                panel.Children.Add(row);
+                DialogTheme.SetContent(dialog, panel);
+                return dialog.ShowDialog() == true && forceInstall;
+            }
+
+            if (verInfo.WarningKind == "unlaunched_upgrade")
+            {
+                var title = L("请先启动一次新版 Minecraft", "Launch Updated Minecraft Once First");
+                var dialog = DialogTheme.Create(_window, title, 540);
+                var panel = new StackPanel { Margin = new Thickness(24) };
+                var msg = L(
+                    "检测到 mods/ 中的 RTX Remix for Minecraft 模组版本为 " + verInfo.ModVersion +
+                    "，但上次启动解压的版本标记（.rtx-remix-version）仍为 " + verInfo.MarkerVersion + "。\n\n" +
+                    "首次启动新版模组时，官方解压逻辑会移走并重建整个 remix-sdk/ 目录，提前安装的补丁和插件会被清空。\n\n" +
+                    "建议先启动一次新版 Minecraft 并完全退出，然后再回到 RedOtter 安装。",
+                    "Detected RTX Remix for Minecraft mod version " + verInfo.ModVersion +
+                    " in mods/, while the last extracted marker (.rtx-remix-version) is still " + verInfo.MarkerVersion + ".\n\n" +
+                    "On first launch after a mod upgrade, the mod replaces and re-extracts remix-sdk/, wiping any plugins or patches installed beforehand.\n\n" +
+                    "Please launch the updated Minecraft once and exit completely before installing in RedOtter.");
+                panel.Children.Add(new TextBlock
+                {
+                    Text = msg,
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = LauncherTheme.Brush("ThemeInk"),
+                    LineHeight = 20,
+                    Margin = new Thickness(0, 0, 0, 18)
+                });
+                bool installAnyway = false;
+                var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+                var forceBtn = new Button
+                {
+                    Content = L("仍要安装", "Install anyway"),
+                    Style = dialog.FindResource("GhostButton") as Style,
+                    MinWidth = 96,
+                    Margin = new Thickness(0, 0, 8, 0)
+                };
+                forceBtn.Click += delegate { installAnyway = true; dialog.DialogResult = true; };
+                var cancelBtn = new Button
+                {
+                    Content = L("取消", "Cancel"),
+                    MinWidth = 96,
+                    IsDefault = true,
+                    IsCancel = true
+                };
+                DialogTheme.Primary(dialog, cancelBtn);
+                cancelBtn.Click += delegate { dialog.DialogResult = false; };
+                row.Children.Add(forceBtn);
+                row.Children.Add(cancelBtn);
+                panel.Children.Add(row);
+                DialogTheme.SetContent(dialog, panel);
+                return dialog.ShowDialog() == true && installAnyway;
+            }
+
+            return true;
+        }
+
         void ExecuteAction(string action, bool keepModelChoice = false, string compatibilityFingerprint = null)
         {
             var installing = action == "install" || action == "update";
@@ -3256,6 +3385,10 @@ namespace OptScalerNR.Launcher
             if (installing && EffectiveGameBitness() == 32 && !installMode.StartsWith("reshade", StringComparison.Ordinal))
             {
                 DialogTheme.Show(_window, L("32 位游戏仅支持 ReShade 模式。", "32-bit games support ReShade mode only."), _window.Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (installing && isRtxMc && !keepModelChoice && !ConfirmRtxRemixMcInstall(dir))
+            {
                 return;
             }
             if (!TryLockTarget(dir))

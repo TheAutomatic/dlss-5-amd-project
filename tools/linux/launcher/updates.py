@@ -3417,7 +3417,14 @@ class UpdateManager:
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
                 raise ValueError("RTX Remix Minecraft archive SHA-256 mismatch.")
-            return self._stage_rtx_mc_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), transfer=transfer)
+            return self._stage_rtx_mc_archive(
+                data,
+                remote_ver,
+                actual_sha,
+                str(spec.get("updated") or ""),
+                transfer=transfer,
+                expected_layout_schema=int(spec.get("layoutSchema") or 0),
+            )
 
         if item_key == "dlssnr":
             if not (self.pkg and self.pkg.ok):
@@ -3473,7 +3480,7 @@ class UpdateManager:
         "openrr": (1, 2),
         "opensr": (1, 2),
         "cameraFilters": (1, 2),
-        "rtxRemixMc": (1,),
+        "rtxRemixMc": (1, 2),
     }
 
     @classmethod
@@ -3514,6 +3521,8 @@ class UpdateManager:
                 if fallback is not None and (fallback.exists() or fallback.is_symlink()):
                     compat_path = fallback
         if compat_path is None:
+            if component == "rtxRemixMc" and expected_layout_schema >= 2:
+                raise ValueError("rtxRemixMc archive missing required compat.json for layoutSchema >= 2.")
             return max(1, int(expected_layout_schema)) if expected_layout_schema > 0 else 1
         if compat_path.is_symlink() or not compat_path.is_file() or compat_path.stat().st_size > 16384:
             raise ValueError(f"{component} archive contains invalid compat.json.")
@@ -3540,14 +3549,22 @@ class UpdateManager:
             )
         return max(compat_schema, int(expected_layout_schema)) if expected_layout_schema > 0 else compat_schema
 
-    def _stage_rtx_mc_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, transfer=None) -> bool:
+    def _stage_rtx_mc_archive(
+        self,
+        zip_bytes: bytes,
+        version: str,
+        sha256_hex: str,
+        updated: str,
+        transfer=None,
+        expected_layout_schema: int = 0,
+    ) -> bool:
         sha12 = sha256_hex[:12]
         self._rtx_mc_root.mkdir(parents=True, exist_ok=True)
         stage = self._rtx_mc_root / f".stage-{sha12}-{secrets.token_hex(4)}"
         final_dir = self._rtx_mc_root / sha12
         try:
             safe_extract_zip(zip_bytes, stage, strip_single_root=True)
-            self._verify_archive_compat(stage, "rtxRemixMc")
+            self._verify_archive_compat(stage, "rtxRemixMc", expected_layout_schema=expected_layout_schema)
             dll = stage / "remixbridge.dll"
             if not dll.is_file():
                 dll = stage / "rtx-remix-mc" / "remixbridge.dll"

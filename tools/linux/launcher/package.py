@@ -169,7 +169,7 @@ class Package:
     def rtx_remix_mc_version(self) -> str:
         if self.meta.get("rtxRemixMcVersion"):
             return str(self.meta["rtxRemixMcVersion"])
-        return "0.1.1-amd.3" if self.has_rtx_remix_mc else ""
+        return "0.2.0-amd.1" if self.has_rtx_remix_mc else ""
 
     @property
     def has_optipatcher(self) -> bool:

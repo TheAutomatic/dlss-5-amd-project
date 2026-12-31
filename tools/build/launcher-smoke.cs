@@ -763,9 +763,11 @@ static class LauncherSmoke
         Check((bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 1 }), "layoutSchema 1 supported for cameraFilters");
         Check((bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 2 }), "layoutSchema 2 supported for cameraFilters");
         Check((bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 1 }), "layoutSchema 1 supported for rtxRemixMc");
+        Check((bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 2 }), "layoutSchema 2 supported for rtxRemixMc");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "opensr", 3 }), "unsupported layoutSchema 3 rejected for opensr");
         Check(!(bool)schemaMethod.Invoke(null, new object[] { "cameraFilters", 3 }), "unsupported layoutSchema 3 rejected for cameraFilters");
-        Check(!(bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 2 }), "unsupported layoutSchema 2 rejected for rtxRemixMc");
+        Check(!(bool)schemaMethod.Invoke(null, new object[] { "rtxRemixMc", 3 }), "unsupported layoutSchema 3 rejected for rtxRemixMc");
+        CheckRtxRemixMcVersionDetection(asm);
 
         var iniProfilesType = asm.GetType("OptScalerNR.Launcher.IniProfiles", true);
         var detectIniKind = iniProfilesType.GetMethod("DetectIniKind", BindingFlags.Static | BindingFlags.Public);
@@ -3778,6 +3780,149 @@ static class LauncherSmoke
             Pump(50);
         }
         throw new TimeoutException("Inspection did not settle before screenshot");
+    }
+
+    static byte[] BuildSyntheticPe64WithExports(string[] exports, string extraAscii)
+    {
+        var buf = new byte[0x1000];
+        buf[0] = (byte)'M'; buf[1] = (byte)'Z';
+        BitConverter.GetBytes(0x80).CopyTo(buf, 0x3C);
+        int pe = 0x80;
+        buf[pe] = (byte)'P'; buf[pe + 1] = (byte)'E';
+        BitConverter.GetBytes((ushort)0x8664).CopyTo(buf, pe + 4);
+        BitConverter.GetBytes((ushort)1).CopyTo(buf, pe + 6);
+        BitConverter.GetBytes((ushort)0xF0).CopyTo(buf, pe + 20);
+        int opt = pe + 24;
+        BitConverter.GetBytes((ushort)0x020B).CopyTo(buf, opt);
+        BitConverter.GetBytes((uint)16).CopyTo(buf, opt + 108);
+        BitConverter.GetBytes((uint)0x1000).CopyTo(buf, opt + 112);
+        BitConverter.GetBytes((uint)0x400).CopyTo(buf, opt + 116);
+        int sec = opt + 0xF0;
+        BitConverter.GetBytes((uint)0x600).CopyTo(buf, sec + 8);
+        BitConverter.GetBytes((uint)0x1000).CopyTo(buf, sec + 12);
+        BitConverter.GetBytes((uint)0x600).CopyTo(buf, sec + 16);
+        BitConverter.GetBytes((uint)0x400).CopyTo(buf, sec + 20);
+        int expOff = 0x400;
+        BitConverter.GetBytes((uint)exports.Length).CopyTo(buf, expOff + 24);
+        BitConverter.GetBytes((uint)0x1040).CopyTo(buf, expOff + 32);
+        int namesOff = 0x440;
+        int strOff = 0x480;
+        for (int i = 0; i < exports.Length; i++)
+        {
+            BitConverter.GetBytes((uint)(0x1000 + (strOff - 0x400))).CopyTo(buf, namesOff + i * 4);
+            var nb = System.Text.Encoding.ASCII.GetBytes(exports[i]);
+            Array.Copy(nb, 0, buf, strOff, nb.Length);
+            strOff += nb.Length + 1;
+        }
+        if (!string.IsNullOrEmpty(extraAscii))
+        {
+            var eb = System.Text.Encoding.ASCII.GetBytes(extraAscii);
+            Array.Copy(eb, 0, buf, strOff, eb.Length);
+        }
+        return buf;
+    }
+
+    static void WriteSyntheticJar(string path, string entryName, string content)
+    {
+        using (var fs = File.Create(path))
+        using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+        {
+            if (!string.IsNullOrEmpty(entryName))
+            {
+                var e = zip.CreateEntry(entryName);
+                using (var sw = new StreamWriter(e.Open(), System.Text.Encoding.UTF8))
+                    sw.Write(content);
+            }
+        }
+    }
+
+    static void CheckRtxRemixMcVersionDetection(Assembly asm)
+    {
+        var gp = asm.GetType("OptScalerNR.Launcher.GamePaths", true);
+        var inspect = gp.GetMethod("InspectRtxRemixMcVersion", BindingFlags.Static | BindingFlags.Public);
+        Func<string, string, string, string> warnOf = delegate(string sdk, string patch, string field)
+        {
+            var res = inspect.Invoke(null, new object[] { sdk, patch });
+            return Convert.ToString(Member(res, field));
+        };
+        var root = Path.Combine(Path.GetTempPath(), "redotter-mc-ver-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // 1) Marker 0.1.0 -> legacy_01x on patch 0.2.0-amd.1, none on patch 0.1.1-amd.4
+            var mc1 = Path.Combine(root, "mc1");
+            var sdk1 = Path.Combine(mc1, "remix-sdk");
+            Directory.CreateDirectory(sdk1);
+            File.WriteAllText(Path.Combine(mc1, ".rtx-remix-version"), "0.1.0-202610230634-170197a|remix-sdk-win64");
+            Check(warnOf(sdk1, "0.2.0-amd.1", "WarningKind") == "legacy_01x", "MC 0.1.0 marker triggers legacy_01x");
+            Check(warnOf(sdk1, "0.2.0-amd.1", "DetectedVersion") == "0.1.0", "MC 0.1.0 detected version");
+            Check(warnOf(sdk1, "0.1.1-amd.4", "WarningKind") == "", "MC 0.1.0 allowed on 0.1.1 patch");
+
+            // 2) Mod JAR 0.1.1 -> legacy_01x
+            var mc2 = Path.Combine(root, "mc2");
+            var sdk2 = Path.Combine(mc2, "remix-sdk");
+            var mods2 = Path.Combine(mc2, "mods");
+            Directory.CreateDirectory(sdk2); Directory.CreateDirectory(mods2);
+            WriteSyntheticJar(Path.Combine(mods2, "rtx-remix-renderer-0.1.1-202611060211-7d2ba9f.jar"), "fabric.mod.json", "{\"id\":\"rtx-remix-renderer\",\"version\":\"0.1.1\"}");
+            Check(warnOf(sdk2, "0.2.0-amd.1", "WarningKind") == "legacy_01x", "MC 0.1.1 JAR triggers legacy_01x");
+            Check(warnOf(sdk2, "0.2.0-amd.1", "DetectedVersion") == "0.1.1", "MC 0.1.1 detected version");
+
+            // 3) Matching 0.2.0, 0.2.1, 0.3.0 -> no warning
+            foreach (var v in new[] { "0.2.0", "0.2.1", "0.3.0" })
+            {
+                var mc = Path.Combine(root, "ok-" + v);
+                var sdk = Path.Combine(mc, "remix-sdk");
+                var mods = Path.Combine(mc, "mods");
+                Directory.CreateDirectory(sdk); Directory.CreateDirectory(mods);
+                File.WriteAllText(Path.Combine(mc, ".rtx-remix-version"), v + "-20261227|remix-sdk-win64");
+                WriteSyntheticJar(Path.Combine(mods, "rtx-remix-renderer-" + v + "-mc1.21.1-fabric.jar"), null, null);
+                Check(warnOf(sdk, "0.2.0-amd.1", "WarningKind") == "", "MC matching " + v + " passes cleanly");
+            }
+
+            // 4) Unlaunched upgrades: 0.2.0 over 0.1.1, and 0.2.1 over 0.2.0
+            var mcUp1 = Path.Combine(root, "up1");
+            var sdkUp1 = Path.Combine(mcUp1, "remix-sdk");
+            var modsUp1 = Path.Combine(mcUp1, "mods");
+            Directory.CreateDirectory(sdkUp1); Directory.CreateDirectory(modsUp1);
+            File.WriteAllText(Path.Combine(mcUp1, ".rtx-remix-version"), "0.1.1-20261106|remix-sdk-win64");
+            WriteSyntheticJar(Path.Combine(modsUp1, "rtx-remix-renderer-0.2.0-mc1.21.1-fabric.jar"), null, null);
+            Check(warnOf(sdkUp1, "0.2.0-amd.1", "WarningKind") == "unlaunched_upgrade", "MC 0.2.0 over 0.1.1 triggers unlaunched_upgrade");
+
+            var mcUp2 = Path.Combine(root, "up2");
+            var sdkUp2 = Path.Combine(mcUp2, "remix-sdk");
+            var modsUp2 = Path.Combine(mcUp2, "mods");
+            Directory.CreateDirectory(sdkUp2); Directory.CreateDirectory(modsUp2);
+            File.WriteAllText(Path.Combine(mcUp2, ".rtx-remix-version"), "0.2.0-20261227|remix-sdk-win64");
+            WriteSyntheticJar(Path.Combine(modsUp2, "rtx-remix-renderer-0.2.1-mc1.21.1-neoforge.jar"), null, null);
+            Check(warnOf(sdkUp2, "0.2.0-amd.1", "WarningKind") == "unlaunched_upgrade", "MC 0.2.1 over 0.2.0 triggers unlaunched_upgrade");
+
+            // 5) Missing marker on 0.3.0 -> fail open (no warning)
+            var mc3 = Path.Combine(root, "mc3");
+            var sdk3 = Path.Combine(mc3, "remix-sdk");
+            var mods3 = Path.Combine(mc3, "mods");
+            Directory.CreateDirectory(sdk3); Directory.CreateDirectory(mods3);
+            WriteSyntheticJar(Path.Combine(mods3, "rtx-remix-renderer-0.3.0-mc1.21.4-fabric.jar"), null, null);
+            Check(warnOf(sdk3, "0.2.0-amd.1", "WarningKind") == "", "MC 0.3.0 missing marker fails open");
+
+            // 6) PE64 export table fallback (legacy vs v0.2.0 vs already patched)
+            var sdkPeOld = Path.Combine(root, "pe-old");
+            Directory.CreateDirectory(sdkPeOld);
+            File.WriteAllBytes(Path.Combine(sdkPeOld, "remixbridge.dll"), BuildSyntheticPe64WithExports(new[] { "Java_com_nvidia_rtxremix_RemixBridge_initialize" }, null));
+            Check(warnOf(sdkPeOld, "0.2.0-amd.1", "WarningKind") == "legacy_01x", "PE64 legacy remixbridge triggers legacy_01x");
+
+            var sdkPeNew = Path.Combine(root, "pe-new");
+            Directory.CreateDirectory(sdkPeNew);
+            File.WriteAllBytes(Path.Combine(sdkPeNew, "remixbridge.dll"), BuildSyntheticPe64WithExports(new[] { "Java_com_nvidia_rtxremix_RemixBridge_initialize", "Java_com_nvidia_rtxremix_RemixBridge_waterNormalsTextureSize" }, null));
+            Check(warnOf(sdkPeNew, "0.2.0-amd.1", "WarningKind") == "", "PE64 v0.2.0 remixbridge passes cleanly");
+
+            var sdkPePatched = Path.Combine(root, "pe-patched");
+            Directory.CreateDirectory(sdkPePatched);
+            File.WriteAllBytes(Path.Combine(sdkPePatched, "remixbridge.dll"), BuildSyntheticPe64WithExports(new[] { "Java_com_nvidia_rtxremix_RemixBridge_initialize" }, "OptiScaler.dll"));
+            Check(warnOf(sdkPePatched, "0.2.0-amd.1", "WarningKind") == "", "Patched remixbridge skipped safely");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
     }
 
     static void Pump(int ms)

@@ -456,9 +456,14 @@ def validate_camera_filters_zip(path: Path, expected_schema: int = 1) -> None:
         zf.close()
 
 
-def validate_rtx_mc_zip(path: Path) -> None:
+def validate_rtx_mc_zip(path: Path, expected_schema: int = 1) -> None:
     by_lower, zf = _zip_entries(path)
     try:
+        compat_schema = _read_compat_schema(by_lower, zf)
+        if compat_schema is not None and compat_schema != expected_schema:
+            raise ValueError(f"rtxRemixMc compat.json layoutSchema={compat_schema} != expected {expected_schema}")
+        if expected_schema >= 2 and compat_schema is None:
+            raise ValueError("rtxRemixMc layoutSchema 2 archive missing compat.json")
         dll_key = next((k for k in by_lower if k.endswith("/remixbridge.dll") or k == "remixbridge.dll"), None)
         if not dll_key or not is_valid_pe64(zf.read(by_lower[dll_key])):
             raise ValueError("rtxRemixMc zip missing valid AMD64 remixbridge.dll")
@@ -713,8 +718,8 @@ def sync_single_zip_component(
         default_min = "2.4.1" if expected_schema >= 2 else "2.2.0-alpha"
     elif comp == "rtxRemixMc":
         pat = r"^rtx-remix-minecraft-.*-amd-patch\.zip$"
-        validator = validate_rtx_mc_zip
-        default_min = "2.1.1-alpha5"
+        validator = lambda p: validate_rtx_mc_zip(p, expected_schema)
+        default_min = "2.5.0" if expected_schema >= 2 else "2.1.1-alpha5"
     elif comp == "redrt":
         pat = r"^RedRT-.*-win64\.zip$"
         validator = validate_redrt_zip

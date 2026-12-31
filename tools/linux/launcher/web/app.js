@@ -466,7 +466,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const routeName = (r, short) => t((short ? 'rs_' : 'r_') + ROUTE_KEY[r]);
 
 /* ------------------------------------------------------------------------------------------- api */
-class ApiError extends Error { constructor(code, message, status) { super(message); this.code = code; this.status = status; } }
+class ApiError extends Error { constructor(code, message, status, data) { super(message); this.code = code; this.status = status; this.data = data || null; } }
 async function api(path, body) {
   const opts = { method: body === undefined ? 'GET' : 'POST', headers: { 'X-NR-Token': TOKEN }, cache: 'no-store' };
   if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
@@ -474,7 +474,7 @@ async function api(path, body) {
   try { res = await fetch(path, opts); } catch (e) { throw new ApiError('network', String(e), 0); }
   let data = null;
   try { data = await res.json(); } catch (e) { /* empty */ }
-  if (!res.ok) throw new ApiError((data && data.error) || 'http', (data && data.message) || res.statusText, res.status);
+  if (!res.ok) throw new ApiError((data && data.error) || 'http', (data && data.message) || res.statusText, res.status, data);
   return data;
 }
 const artUrl = (id, kind) => `/api/art?id=${encodeURIComponent(id)}&kind=${kind}&t=${encodeURIComponent(TOKEN)}`;
@@ -534,7 +534,7 @@ function formFor(g) {
       c.openrr !== undefined ? !!c.openrr :
       st.installed ? !!st.openrr : (isRtxMc || !!g.hasNativeDlssd)
     );
-    const defCameraFilters = hasCameraFilters && !isRtxMc && (
+    const defCameraFilters = hasCameraFilters && (
       c.cameraFilters !== undefined ? !!c.cameraFilters :
       st.installed ? !!st.cameraFilters : false
     );
@@ -993,9 +993,12 @@ function renderDialog() {
   }
   const scrollers = fresh ? [] : [...box.querySelectorAll('.dialog-body, .fb-list, .plib-list, .plib-detail')].map((el) => el.scrollTop);
   if (d.type === 'confirm') {
+    const linkHtml = d.linkUrl ? `<p style="margin-top:10px"><a href="${esc(d.linkUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text)">${esc(d.linkLabel || d.linkUrl)}</a></p>` : '';
+    const cancelBtn = `<button class="btn ${esc(d.cancelClass || '')}" data-act="dlg-cancel">${esc(d.cancel || t('cancel'))}</button>`;
+    const okBtn = `<button class="btn ${esc(d.okClass || 'danger')}" data-act="dlg-ok">${esc(d.ok)}</button>`;
     box.innerHTML = `<div class="dialog-head"><h2>${esc(d.title)}</h2></div>
-      <div class="dialog-body"><p>${esc(d.text)}</p></div>
-      <div class="dialog-foot"><button class="btn" data-act="dlg-cancel">${esc(t('cancel'))}</button><button class="btn ${esc(d.okClass || 'danger')}" data-act="dlg-ok">${esc(d.ok)}</button></div>`;
+      <div class="dialog-body"><p style="white-space:pre-line">${esc(d.text)}</p>${linkHtml}</div>
+      <div class="dialog-foot">${d.reverseButtons ? (okBtn + cancelBtn) : (cancelBtn + okBtn)}</div>`;
   } else if (d.type === 'preset') {
     box.innerHTML = presetLibraryHtml(d);
   } else if (d.type === 'settings') {
@@ -1606,7 +1609,48 @@ async function startJob(path, body) {
   try {
     const r = await api(path, body);
     onJob(r.job, true);
-  } catch (e) { toast(errText(e), true); }
+  } catch (e) {
+    if (path === '/api/install' && e && e.code === 'rtx_mc_legacy_version' && e.data) {
+      const zh = S.lang === 'zh';
+      const det = e.data.detectedVersion || '0.1.x';
+      const pv = e.data.patchVersion || '';
+      const relUrl = e.data.releaseUrl || 'https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases';
+      openDialog({
+        type: 'confirm',
+        title: zh ? 'RTX Remix for Minecraft 版本不兼容' : 'Incompatible RTX Remix for Minecraft Version',
+        text: zh
+          ? `检测到当前实例的 RTX Remix for Minecraft 版本为 ${det}。\n\n当前补丁版本（${pv}）最低适配 RTX Remix for Minecraft 0.2.0（Remix API 0.19.0），0.1.0 / 0.1.1 与新版不兼容，混用会被运行时拒绝启动。\n\n推荐尽快升级到官方 0.2.0（升级后先启动一次游戏并退出再安装），或前往 Releases 页面手动下载对应旧版补丁（如 v0.1.1-amd.4）。`
+          : `Detected RTX Remix for Minecraft version ${det} in this instance.\n\nActive patch (${pv}) requires RTX Remix for Minecraft 0.2.0 or newer (Remix API 0.19.0). Mixing it with 0.1.0 / 0.1.1 causes an ABI mismatch and the runtime will refuse to launch.\n\nPlease upgrade to official v0.2.0 (launch once and exit before installing), or manually download a matching legacy patch (e.g. v0.1.1-amd.4).`,
+        linkUrl: relUrl,
+        linkLabel: zh ? '前往补丁 Releases 页面下载旧版 ↗' : 'Open patch Releases page ↗',
+        ok: zh ? '强行安装' : 'Force install',
+        okClass: 'danger-text',
+        cancelClass: 'primary',
+        reverseButtons: true,
+        onOk: () => startJob(path, Object.assign({}, body, { forceRtxMcVersion: true })),
+      });
+      return;
+    }
+    if (path === '/api/install' && e && e.code === 'rtx_mc_unlaunched_upgrade' && e.data) {
+      const zh = S.lang === 'zh';
+      const mv = e.data.modVersion || '';
+      const mk = e.data.markerVersion || '';
+      openDialog({
+        type: 'confirm',
+        title: zh ? '请先启动一次新版 Minecraft' : 'Launch Updated Minecraft Once First',
+        text: zh
+          ? `检测到 mods/ 中的 RTX Remix for Minecraft 模组版本为 ${mv}，但上次启动解压的版本标记（.rtx-remix-version）仍为 ${mk}。\n\n首次启动新版模组会移走并重建 remix-sdk/，提前安装的补丁和插件会被清空。\n\n建议先启动一次新版 Minecraft 并完全退出，然后再回到 RedOtter 安装。`
+          : `Detected RTX Remix for Minecraft mod version ${mv} in mods/, while .rtx-remix-version is still ${mk}.\n\nOn first launch after an upgrade, the mod replaces remix-sdk/ and wipes plugins installed beforehand.\n\nPlease launch updated Minecraft once and exit completely before installing.`,
+        ok: zh ? '仍要安装' : 'Install anyway',
+        okClass: 'danger-text',
+        cancelClass: 'primary',
+        reverseButtons: true,
+        onOk: () => startJob(path, Object.assign({}, body, { forceRtxMcVersion: true })),
+      });
+      return;
+    }
+    toast(errText(e), true);
+  }
 }
 function onJob(job, fresh) {
   if (!job) return;

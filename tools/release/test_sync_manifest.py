@@ -810,6 +810,59 @@ class TestSyncManifest(unittest.TestCase):
             self.assertNotIn("url7z", mf3["cameraFilters"])
             self.assertNotIn("sha256_7z", mf3["cameraFilters"])
 
+    def test_validate_rtx_mc_schema2_checks_compat(self):
+        pe = make_pe64(b"MC02")
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            v1_zip = tdp / "mc-v1.zip"
+            v1_zip.write_bytes(make_zip({
+                "remixbridge.dll": pe,
+                "LICENSE": b"PF",
+            }))
+            sm.validate_rtx_mc_zip(v1_zip, 1)
+            with self.assertRaises(ValueError):
+                sm.validate_rtx_mc_zip(v1_zip, 2)
+
+            v2_good = tdp / "mc-v2.zip"
+            v2_good.write_bytes(make_zip({
+                "remixbridge.dll": pe,
+                "compat.json": json.dumps({"component": "rtxRemixMc", "layoutSchema": 2}).encode(),
+                "LICENSE": b"PF",
+            }))
+            sm.validate_rtx_mc_zip(v2_good, 2)
+            with self.assertRaises(ValueError):
+                sm.validate_rtx_mc_zip(v2_good, 1)
+
+            v2_wrong_schema = tdp / "mc-v2-wrong.zip"
+            v2_wrong_schema.write_bytes(make_zip({
+                "remixbridge.dll": pe,
+                "compat.json": json.dumps({"component": "rtxRemixMc", "layoutSchema": 1}).encode(),
+            }))
+            with self.assertRaises(ValueError):
+                sm.validate_rtx_mc_zip(v2_wrong_schema, 2)
+
+            client = self._build_fixture(tdp)
+            v2_url = "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases/download/v0.2.0-amd.1/rtx-remix-minecraft-0.2.0-amd-patch.zip"
+            v2_bytes = v2_good.read_bytes()
+            client.bin_map[v2_url] = v2_bytes
+            client.json_map["https://api.github.com/repos/TheAutomatic/rtx-remix-minecraft-amd-patch/releases?per_page=10"] = [{
+                "tag_name": "v0.2.0-amd.1", "draft": False, "prerelease": False, "published_at": "2026-12-31T00:00:00Z",
+                "assets": [{
+                    "name": "rtx-remix-minecraft-0.2.0-amd-patch.zip",
+                    "browser_download_url": v2_url,
+                    "digest": "sha256:" + hashlib.sha256(v2_bytes).hexdigest(),
+                }],
+            }]
+            mf0 = base_manifest()
+            mf0["rtxRemixMc"]["layoutSchema"] = 2
+            mf0["rtxRemixMc"].pop("minLauncherVersion", None)
+            mf1, changed, errs = sm.sync_manifest(mf0, client, tdp, component="rtxRemixMc", today="2026-12-31")
+            self.assertEqual(errs, [])
+            self.assertEqual(changed, ["rtxRemixMc"])
+            self.assertEqual(mf1["rtxRemixMc"]["layoutSchema"], 2)
+            self.assertEqual(mf1["rtxRemixMc"]["minLauncherVersion"], "2.5.0")
+            self.assertEqual(mf1["components"]["rtxRemixMc"], "0.2.0-amd.1")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace OptScalerNR.Launcher
@@ -483,6 +485,308 @@ namespace OptScalerNR.Launcher
             }
             catch { }
             return null;
+        }
+
+        public sealed class RtxRemixMcVersionInfo
+        {
+            public string MarkerVersion = "";
+            public string ModVersion = "";
+            public bool PeLegacy01x;
+            public string WarningKind = "";
+            public string DetectedVersion = "";
+        }
+
+        static readonly Regex McSemverRegex = new Regex(@"^\s*v?(\d+)\.(\d+)\.(\d+)(?!\d)", RegexOptions.IgnoreCase);
+        static readonly Regex McJarMcSegmentRegex = new Regex(@"(?:^|[-_.])mc\d+\.\d+(?:\.\d+)?(?=$|[-_.])", RegexOptions.IgnoreCase);
+        static readonly Regex McJarVerRegex = new Regex(@"(?:^|[-_])(\d+\.\d+\.\d+)(?=$|[-_.])");
+        static readonly Regex FabricModIdRegex = new Regex("\"id\"\\s*:\\s*\"rtx[-_]remix[-_]renderer\"", RegexOptions.IgnoreCase);
+        static readonly Regex FabricVersionRegex = new Regex("\"version\"\\s*:\\s*\"([^\"]+)\"", RegexOptions.IgnoreCase);
+        static readonly Regex TomlModIdRegex = new Regex("modId\\s*=\\s*\"rtx[-_]remix[-_]renderer\"", RegexOptions.IgnoreCase);
+        static readonly Regex TomlVersionRegex = new Regex("version\\s*=\\s*\"([^\"]+)\"", RegexOptions.IgnoreCase);
+
+        static bool TryParseMcSemver(string text, out int major, out int minor, out int patch, out string normalized)
+        {
+            major = 0; minor = 0; patch = 0; normalized = "";
+            if (string.IsNullOrEmpty(text)) return false;
+            var m = McSemverRegex.Match(text);
+            if (!m.Success) return false;
+            if (!int.TryParse(m.Groups[1].Value, out major) ||
+                !int.TryParse(m.Groups[2].Value, out minor) ||
+                !int.TryParse(m.Groups[3].Value, out patch))
+                return false;
+            normalized = major.ToString() + "." + minor.ToString() + "." + patch.ToString();
+            return true;
+        }
+
+        static int CompareMcSemver(int aMaj, int aMin, int aPat, int bMaj, int bMin, int bPat)
+        {
+            if (aMaj != bMaj) return aMaj.CompareTo(bMaj);
+            if (aMin != bMin) return aMin.CompareTo(bMin);
+            return aPat.CompareTo(bPat);
+        }
+
+        public static bool IsVersionAtLeast(string version, int minMajor, int minMinor, int minPatch)
+        {
+            int maj, min, pat;
+            string norm;
+            if (!TryParseMcSemver(version, out maj, out min, out pat, out norm)) return false;
+            return CompareMcSemver(maj, min, pat, minMajor, minMinor, minPatch) >= 0;
+        }
+
+        static string ReadBoundedUtf8(string path, int maxBytes)
+        {
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                if (fs.Length <= 0 || fs.Length > maxBytes) return "";
+                var buf = new byte[(int)fs.Length];
+                int read = 0;
+                while (read < buf.Length)
+                {
+                    int n = fs.Read(buf, read, buf.Length - read);
+                    if (n <= 0) break;
+                    read += n;
+                }
+                return Encoding.UTF8.GetString(buf, 0, read);
+            }
+        }
+
+        static string ReadZipEntryBounded(ZipArchive archive, string entryName, int maxBytes)
+        {
+            var entry = archive.GetEntry(entryName);
+            if (entry == null || entry.Length <= 0 || entry.Length > maxBytes) return "";
+            using (var s = entry.Open())
+            using (var ms = new MemoryStream())
+            {
+                var buf = new byte[4096];
+                int total = 0;
+                int n;
+                while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                {
+                    total += n;
+                    if (total > maxBytes) return "";
+                    ms.Write(buf, 0, n);
+                }
+                return Encoding.UTF8.GetString(ms.ToArray());
+            }
+        }
+
+        static string ExtractMcModJarVersion(string jarPath)
+        {
+            try
+            {
+                var fileName = Path.GetFileNameWithoutExtension(jarPath) ?? "";
+                var stripped = McJarMcSegmentRegex.Replace(fileName, "-");
+                var match = McJarVerRegex.Match(stripped);
+                int maj, min, pat;
+                string norm;
+                if (match.Success && TryParseMcSemver(match.Groups[1].Value, out maj, out min, out pat, out norm))
+                    return norm;
+
+                using (var fs = new FileStream(jarPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var archive = new ZipArchive(fs, ZipArchiveMode.Read, false))
+                {
+                    var fabricText = ReadZipEntryBounded(archive, "fabric.mod.json", 65536);
+                    if (!string.IsNullOrEmpty(fabricText) && FabricModIdRegex.IsMatch(fabricText))
+                    {
+                        var vm = FabricVersionRegex.Match(fabricText);
+                        if (vm.Success && TryParseMcSemver(vm.Groups[1].Value, out maj, out min, out pat, out norm))
+                            return norm;
+                    }
+                    var tomlCandidates = new[] { "META-INF/neoforge.mods.toml", "META-INF/mods.toml" };
+                    for (int i = 0; i < tomlCandidates.Length; i++)
+                    {
+                        var toml = ReadZipEntryBounded(archive, tomlCandidates[i], 65536);
+                        if (!string.IsNullOrEmpty(toml) && TomlModIdRegex.IsMatch(toml))
+                        {
+                            var vm = TomlVersionRegex.Match(toml);
+                            if (vm.Success && TryParseMcSemver(vm.Groups[1].Value, out maj, out min, out pat, out norm))
+                                return norm;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        static uint RvaToFileOffset(byte[] data, int sectionTableOffset, int sectionCount, uint rva)
+        {
+            for (int i = 0; i < sectionCount; i++)
+            {
+                int off = sectionTableOffset + i * 40;
+                if (off + 40 > data.Length) return 0;
+                uint virtSize = BitConverter.ToUInt32(data, off + 8);
+                uint virtAddr = BitConverter.ToUInt32(data, off + 12);
+                uint rawSize = BitConverter.ToUInt32(data, off + 16);
+                uint rawPtr = BitConverter.ToUInt32(data, off + 20);
+                uint span = virtSize > rawSize ? virtSize : rawSize;
+                if (rva >= virtAddr && rva < virtAddr + span)
+                {
+                    uint delta = rva - virtAddr;
+                    if (delta >= rawSize) return 0;
+                    ulong fileOff = (ulong)rawPtr + delta;
+                    return fileOff < (ulong)data.Length ? (uint)fileOff : 0;
+                }
+            }
+            return 0;
+        }
+
+        static string ReadAsciiZ(byte[] data, uint offset, int maxLen)
+        {
+            if (offset == 0 || offset >= (uint)data.Length) return "";
+            int end = (int)offset;
+            int limit = Math.Min(data.Length, (int)offset + maxLen);
+            while (end < limit && data[end] != 0) end++;
+            if (end >= limit && (end >= data.Length || data[end] != 0)) return "";
+            return Encoding.ASCII.GetString(data, (int)offset, end - (int)offset);
+        }
+
+        static bool IsPe64LegacyRemixBridge01x(string dllPath)
+        {
+            try
+            {
+                var fi = new FileInfo(dllPath);
+                if (!fi.Exists || fi.Length < 0x100 || fi.Length > 32 * 1024 * 1024) return false;
+                var data = File.ReadAllBytes(dllPath);
+                if (data.Length < 0x100 || data[0] != (byte)'M' || data[1] != (byte)'Z') return false;
+                var ascii = Encoding.ASCII.GetString(data);
+                if (ascii.IndexOf("OptiScaler.dll", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+
+                int peOff = BitConverter.ToInt32(data, 0x3C);
+                if (peOff <= 0 || peOff + 24 > data.Length) return false;
+                if (data[peOff] != (byte)'P' || data[peOff + 1] != (byte)'E' || data[peOff + 2] != 0 || data[peOff + 3] != 0) return false;
+                ushort machine = BitConverter.ToUInt16(data, peOff + 4);
+                ushort sectionCount = BitConverter.ToUInt16(data, peOff + 6);
+                ushort optSize = BitConverter.ToUInt16(data, peOff + 20);
+                if (machine != 0x8664 || optSize < 120) return false;
+                int optOff = peOff + 24;
+                if (optOff + optSize > data.Length) return false;
+                ushort optMagic = BitConverter.ToUInt16(data, optOff);
+                if (optMagic != 0x020B) return false;
+                uint numRvas = BitConverter.ToUInt32(data, optOff + 108);
+                if (numRvas < 1) return false;
+                uint exportRva = BitConverter.ToUInt32(data, optOff + 112);
+                uint exportSize = BitConverter.ToUInt32(data, optOff + 116);
+                if (exportRva == 0 || exportSize < 40) return false;
+
+                int secTableOff = optOff + optSize;
+                uint expOff = RvaToFileOffset(data, secTableOff, sectionCount, exportRva);
+                if (expOff == 0 || expOff + 40 > (uint)data.Length) return false;
+                uint nameCount = BitConverter.ToUInt32(data, (int)expOff + 24);
+                uint namesRva = BitConverter.ToUInt32(data, (int)expOff + 32);
+                if (nameCount == 0 || nameCount > 16384 || namesRva == 0) return false;
+                uint namesOff = RvaToFileOffset(data, secTableOff, sectionCount, namesRva);
+                if (namesOff == 0 || (ulong)namesOff + (ulong)nameCount * 4 > (ulong)data.Length) return false;
+
+                bool hasInit = false;
+                bool hasV020 = false;
+                for (uint i = 0; i < nameCount; i++)
+                {
+                    uint nrva = BitConverter.ToUInt32(data, (int)namesOff + (int)(i * 4));
+                    uint noff = RvaToFileOffset(data, secTableOff, sectionCount, nrva);
+                    string nm = ReadAsciiZ(data, noff, 256);
+                    if (nm == "Java_com_nvidia_rtxremix_RemixBridge_initialize") hasInit = true;
+                    else if (nm == "Java_com_nvidia_rtxremix_RemixBridge_waterNormalsTextureSize" ||
+                             nm == "Java_com_nvidia_rtxremix_RemixBridge_setCrashDirectory")
+                        hasV020 = true;
+                }
+                return hasInit && !hasV020;
+            }
+            catch { return false; }
+        }
+
+        public static RtxRemixMcVersionInfo InspectRtxRemixMcVersion(string sdkDir, string patchVersion)
+        {
+            var info = new RtxRemixMcVersionInfo();
+            if (string.IsNullOrEmpty(sdkDir)) return info;
+            try
+            {
+                var fullSdk = Path.GetFullPath(sdkDir).TrimEnd('\\', '/');
+                if (!Directory.Exists(fullSdk)) return info;
+                var leaf = Path.GetFileName(fullSdk) ?? "";
+                var parent = Path.GetDirectoryName(fullSdk);
+                string mcDir = null;
+                if (!string.IsNullOrEmpty(parent) &&
+                    (string.Equals(leaf, "remix-sdk", StringComparison.OrdinalIgnoreCase) ||
+                     File.Exists(Path.Combine(parent, ".rtx-remix-version")) ||
+                     Directory.Exists(Path.Combine(parent, "mods"))))
+                {
+                    mcDir = parent;
+                }
+
+                int markMaj = 0, markMin = 0, markPat = 0;
+                bool hasMarker = false;
+                int modMaj = 0, modMin = 0, modPat = 0;
+                bool hasMod = false;
+
+                if (!string.IsNullOrEmpty(mcDir))
+                {
+                    var markerPath = Path.Combine(mcDir, ".rtx-remix-version");
+                    if (File.Exists(markerPath))
+                    {
+                        var markerText = ReadBoundedUtf8(markerPath, 4096).Trim();
+                        var pipe = markerText.IndexOf('|');
+                        var verToken = pipe >= 0 ? markerText.Substring(0, pipe) : markerText;
+                        string norm;
+                        if (TryParseMcSemver(verToken, out markMaj, out markMin, out markPat, out norm))
+                        {
+                            info.MarkerVersion = norm;
+                            hasMarker = true;
+                        }
+                    }
+
+                    var modsDir = Path.Combine(mcDir, "mods");
+                    if (Directory.Exists(modsDir))
+                    {
+                        var jars = Directory.GetFiles(modsDir, "*.jar", SearchOption.TopDirectoryOnly);
+                        for (int i = 0; i < jars.Length; i++)
+                        {
+                            var name = Path.GetFileName(jars[i]) ?? "";
+                            if (!name.StartsWith("rtx-remix-renderer-", StringComparison.OrdinalIgnoreCase)) continue;
+                            if (!name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)) continue;
+                            var ver = ExtractMcModJarVersion(jars[i]);
+                            int jMaj, jMin, jPat;
+                            string jNorm;
+                            if (TryParseMcSemver(ver, out jMaj, out jMin, out jPat, out jNorm))
+                            {
+                                if (!hasMod || CompareMcSemver(jMaj, jMin, jPat, modMaj, modMin, modPat) > 0)
+                                {
+                                    modMaj = jMaj; modMin = jMin; modPat = jPat;
+                                    info.ModVersion = jNorm;
+                                    hasMod = true;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!hasMarker && !hasMod)
+                {
+                    var backupDll = Path.Combine(Path.Combine(fullSdk, "dlssnr-amd-backup"), "remixbridge.dll");
+                    var liveDll = Path.Combine(fullSdk, "remixbridge.dll");
+                    if (File.Exists(backupDll))
+                        info.PeLegacy01x = IsPe64LegacyRemixBridge01x(backupDll);
+                    else if (File.Exists(liveDll))
+                        info.PeLegacy01x = IsPe64LegacyRemixBridge01x(liveDll);
+                }
+
+                bool patchIs020Plus = IsVersionAtLeast(patchVersion, 0, 2, 0);
+                string effective = hasMod ? info.ModVersion : (hasMarker ? info.MarkerVersion : (info.PeLegacy01x ? "0.1.x" : ""));
+                info.DetectedVersion = effective;
+
+                if (patchIs020Plus && (effective == "0.1.0" || effective == "0.1.1" || effective == "0.1.x"))
+                {
+                    info.WarningKind = "legacy_01x";
+                }
+                else if (hasMod && hasMarker &&
+                         CompareMcSemver(modMaj, modMin, modPat, markMaj, markMin, markPat) != 0 &&
+                         CompareMcSemver(modMaj, modMin, modPat, 0, 2, 0) >= 0)
+                {
+                    info.WarningKind = "unlaunched_upgrade";
+                }
+            }
+            catch { }
+            return info;
         }
 
         public static PeTargetInfo AnalyzeTarget(string exePath)

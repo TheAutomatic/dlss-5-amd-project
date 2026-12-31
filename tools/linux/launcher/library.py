@@ -248,6 +248,235 @@ def find_rtx_remix_mc_sdk(path: Path) -> Path | None:
     return None
 
 
+_MC_SEMVER_RE = re.compile(r"^\s*v?(\d+)\.(\d+)\.(\d+)(?!\d)", re.I)
+_MC_JAR_MC_SEG_RE = re.compile(r"(?:^|[-_.])mc\d+\.\d+(?:\.\d+)?(?=$|[-_.])", re.I)
+_MC_JAR_VER_RE = re.compile(r"(?:^|[-_])(\d+\.\d+\.\d+)(?=$|[-_.])")
+_MC_FABRIC_ID_RE = re.compile(r'"id"\s*:\s*"rtx[-_]remix[-_]renderer"', re.I)
+_MC_FABRIC_VER_RE = re.compile(r'"version"\s*:\s*"([^"]+)"', re.I)
+_MC_TOML_ID_RE = re.compile(r'modId\s*=\s*"rtx[-_]remix[-_]renderer"', re.I)
+_MC_TOML_VER_RE = re.compile(r'version\s*=\s*"([^"]+)"', re.I)
+
+
+def _parse_mc_semver(text: str) -> tuple[int, int, int] | None:
+    if not text:
+        return None
+    m = _MC_SEMVER_RE.match(text)
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+
+
+def _fmt_mc_semver(ver: tuple[int, int, int]) -> str:
+    return f"{ver[0]}.{ver[1]}.{ver[2]}"
+
+
+def _extract_mc_jar_version(jar_path: Path) -> tuple[int, int, int] | None:
+    import zipfile
+
+    stem = jar_path.name[:-4] if jar_path.name.lower().endswith(".jar") else jar_path.name
+    stripped = _MC_JAR_MC_SEG_RE.sub("-", stem)
+    m = _MC_JAR_VER_RE.search(stripped)
+    if m:
+        parsed = _parse_mc_semver(m.group(1))
+        if parsed is not None:
+            return parsed
+    try:
+        with zipfile.ZipFile(jar_path, "r") as zf:
+            names = set(zf.namelist())
+            if "fabric.mod.json" in names:
+                info = zf.getinfo("fabric.mod.json")
+                if 0 < info.file_size <= 65536:
+                    txt = zf.read(info).decode("utf-8", errors="replace")
+                    if _MC_FABRIC_ID_RE.search(txt):
+                        vm = _MC_FABRIC_VER_RE.search(txt)
+                        if vm:
+                            parsed = _parse_mc_semver(vm.group(1))
+                            if parsed is not None:
+                                return parsed
+            for toml_name in ("META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
+                if toml_name in names:
+                    info = zf.getinfo(toml_name)
+                    if 0 < info.file_size <= 65536:
+                        txt = zf.read(info).decode("utf-8", errors="replace")
+                        if _MC_TOML_ID_RE.search(txt):
+                            vm = _MC_TOML_VER_RE.search(txt)
+                            if vm:
+                                parsed = _parse_mc_semver(vm.group(1))
+                                if parsed is not None:
+                                    return parsed
+    except (OSError, zipfile.BadZipFile, KeyError, ValueError):
+        pass
+    return None
+
+
+def _rva_to_file_offset(data: bytes, sec_table_off: int, sec_count: int, rva: int) -> int:
+    for i in range(sec_count):
+        off = sec_table_off + i * 40
+        if off + 40 > len(data):
+            return 0
+        virt_size, virt_addr, raw_size, raw_ptr = struct.unpack_from("<IIII", data, off + 8)
+        span = virt_size if virt_size > raw_size else raw_size
+        if virt_addr <= rva < virt_addr + span:
+            delta = rva - virt_addr
+            if delta >= raw_size:
+                return 0
+            fo = raw_ptr + delta
+            return fo if fo < len(data) else 0
+    return 0
+
+
+def _read_asciiz(data: bytes, offset: int, max_len: int = 256) -> str:
+    if offset <= 0 or offset >= len(data):
+        return ""
+    limit = min(len(data), offset + max_len)
+    end = data.find(b"\x00", offset, limit)
+    if end < 0:
+        return ""
+    return data[offset:end].decode("ascii", errors="ignore")
+
+
+def _is_pe64_legacy_remixbridge_01x(dll_path: Path) -> bool:
+    try:
+        st = dll_path.stat()
+        if st.st_size < 0x100 or st.st_size > 32 * 1024 * 1024:
+            return False
+        data = dll_path.read_bytes()
+        if len(data) < 0x100 or data[:2] != b"MZ":
+            return False
+        if b"optiscaler.dll" in data.lower():
+            return False
+        (pe_off,) = struct.unpack_from("<i", data, 0x3C)
+        if pe_off <= 0 or pe_off + 24 > len(data) or data[pe_off : pe_off + 4] != b"PE\x00\x00":
+            return False
+        machine, sec_count = struct.unpack_from("<HH", data, pe_off + 4)
+        (opt_size,) = struct.unpack_from("<H", data, pe_off + 20)
+        if machine != 0x8664 or opt_size < 120:
+            return False
+        opt_off = pe_off + 24
+        if opt_off + opt_size > len(data):
+            return False
+        (opt_magic,) = struct.unpack_from("<H", data, opt_off)
+        if opt_magic != 0x020B:
+            return False
+        (num_rvas,) = struct.unpack_from("<I", data, opt_off + 108)
+        if num_rvas < 1:
+            return False
+        export_rva, export_size = struct.unpack_from("<II", data, opt_off + 112)
+        if export_rva == 0 or export_size < 40:
+            return False
+        sec_table_off = opt_off + opt_size
+        exp_off = _rva_to_file_offset(data, sec_table_off, sec_count, export_rva)
+        if exp_off == 0 or exp_off + 40 > len(data):
+            return False
+        (name_count,) = struct.unpack_from("<I", data, exp_off + 24)
+        (names_rva,) = struct.unpack_from("<I", data, exp_off + 32)
+        if name_count == 0 or name_count > 16384 or names_rva == 0:
+            return False
+        names_off = _rva_to_file_offset(data, sec_table_off, sec_count, names_rva)
+        if names_off == 0 or names_off + name_count * 4 > len(data):
+            return False
+        has_init = False
+        has_v020 = False
+        for i in range(name_count):
+            (nrva,) = struct.unpack_from("<I", data, names_off + i * 4)
+            noff = _rva_to_file_offset(data, sec_table_off, sec_count, nrva)
+            nm = _read_asciiz(data, noff, 256)
+            if nm == "Java_com_nvidia_rtxremix_RemixBridge_initialize":
+                has_init = True
+            elif nm in (
+                "Java_com_nvidia_rtxremix_RemixBridge_waterNormalsTextureSize",
+                "Java_com_nvidia_rtxremix_RemixBridge_setCrashDirectory",
+            ):
+                has_v020 = True
+        return has_init and not has_v020
+    except (OSError, struct.error, ValueError):
+        return False
+
+
+def inspect_rtx_remix_mc_version(sdk_dir: Path | str, patch_version: str = "") -> dict:
+    """3-layer RTX Remix MC version check matching Windows GamePaths.InspectRtxRemixMcVersion."""
+    info = {
+        "markerVersion": "",
+        "modVersion": "",
+        "peLegacy01x": False,
+        "warningKind": "",
+        "detectedVersion": "",
+    }
+    try:
+        sdk = Path(sdk_dir)
+        if not sdk.is_dir():
+            return info
+        parent = sdk.parent if sdk.parent != sdk else None
+        mc_dir = None
+        if parent and (
+            sdk.name.lower() == "remix-sdk"
+            or (parent / ".rtx-remix-version").is_file()
+            or (parent / "mods").is_dir()
+        ):
+            mc_dir = parent
+
+        marker_ver = None
+        mod_ver = None
+        if mc_dir is not None:
+            marker_path = mc_dir / ".rtx-remix-version"
+            if marker_path.is_file():
+                try:
+                    raw = marker_path.read_bytes()
+                    if 0 < len(raw) <= 4096:
+                        txt = raw.decode("utf-8", errors="replace").strip()
+                        token = txt.split("|", 1)[0]
+                        marker_ver = _parse_mc_semver(token)
+                        if marker_ver is not None:
+                            info["markerVersion"] = _fmt_mc_semver(marker_ver)
+                except OSError:
+                    pass
+            mods_dir = mc_dir / "mods"
+            if mods_dir.is_dir():
+                try:
+                    for entry in mods_dir.iterdir():
+                        low = entry.name.lower()
+                        if not entry.is_file():
+                            continue
+                        if not (low.startswith("rtx-remix-renderer-") and low.endswith(".jar")):
+                            continue
+                        ver = _extract_mc_jar_version(entry)
+                        if ver is not None and (mod_ver is None or ver > mod_ver):
+                            mod_ver = ver
+                            info["modVersion"] = _fmt_mc_semver(ver)
+                except OSError:
+                    pass
+
+        if marker_ver is None and mod_ver is None:
+            bak_dll = sdk / "dlssnr-amd-backup" / "remixbridge.dll"
+            live_dll = sdk / "remixbridge.dll"
+            if bak_dll.is_file():
+                info["peLegacy01x"] = _is_pe64_legacy_remixbridge_01x(bak_dll)
+            elif live_dll.is_file():
+                info["peLegacy01x"] = _is_pe64_legacy_remixbridge_01x(live_dll)
+
+        patch_ver = _parse_mc_semver(patch_version or "")
+        patch_is_020_plus = patch_ver is not None and patch_ver >= (0, 2, 0)
+        effective = (
+            info["modVersion"]
+            or info["markerVersion"]
+            or ("0.1.x" if info["peLegacy01x"] else "")
+        )
+        info["detectedVersion"] = effective
+
+        if patch_is_020_plus and effective in ("0.1.0", "0.1.1", "0.1.x"):
+            info["warningKind"] = "legacy_01x"
+        elif (
+            mod_ver is not None
+            and marker_ver is not None
+            and mod_ver != marker_ver
+            and mod_ver >= (0, 2, 0)
+        ):
+            info["warningKind"] = "unlaunched_upgrade"
+    except OSError:
+        pass
+    return info
+
+
 def resolve_game_folder(path) -> tuple:
     """(folder, exe) for a user-picked folder: RTX Remix MC remix-sdk/ first; then a real exe directly in it
     wins unless it is the top folder of an Unreal game; otherwise the game exe found below it; else whatever exe is there."""
@@ -933,6 +1162,8 @@ def enrich(g: dict, override: str | None = None) -> dict:
     g["exeBits"] = pe_bits(exe) if exe else (64 if rtx_mc else None)
     g["folderBits"] = folder_bits(folder)
     g["isRtxRemixMc"] = rtx_mc
+    if rtx_mc:
+        g["rtxMcVersion"] = inspect_rtx_remix_mc_version(folder)
     g["status"] = detect_install(folder)
     g["hasNativeDlssd"] = has_native_dlssd(folder, g.get("installDir"))
     g["antiCheat"] = detect_anti_cheats(g.get("installDir") or folder, folder)

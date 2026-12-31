@@ -41,9 +41,9 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline';
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: str, message: str):
+    def __init__(self, status: int, code: str, message: str, extra: dict | None = None):
         super().__init__(message)
-        self.status, self.code, self.message = status, code, message
+        self.status, self.code, self.message, self.extra = status, code, message, (extra or {})
 
 
 def default_lang() -> str:
@@ -314,6 +314,34 @@ class App:
             rtx_override = self.updates.active_rtx_mc_override()
             dnr_override = self.updates.active_dlssnr_override() if want_nr else None
             cf_override = self.updates.active_camera_filters_override() if want_camera_filters else None
+            active_rtx_ver = (rtx_override or {}).get("version") or self.pkg.rtx_remix_mc_version
+            if not body.get("forceRtxMcVersion"):
+                mc_ver = library.inspect_rtx_remix_mc_version(Path(folder), active_rtx_ver)
+                wk = mc_ver.get("warningKind")
+                if wk == "legacy_01x":
+                    raise ApiError(
+                        409,
+                        "rtx_mc_legacy_version",
+                        "Incompatible RTX Remix for Minecraft version detected: %s (patch %s requires >= 0.2.0)."
+                        % (mc_ver.get("detectedVersion") or "0.1.x", active_rtx_ver),
+                        extra={
+                            "detectedVersion": mc_ver.get("detectedVersion") or "0.1.x",
+                            "patchVersion": active_rtx_ver,
+                            "releaseUrl": "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases",
+                        },
+                    )
+                if wk == "unlaunched_upgrade":
+                    raise ApiError(
+                        409,
+                        "rtx_mc_unlaunched_upgrade",
+                        "RTX Remix for Minecraft mod version %s differs from extracted marker %s."
+                        % (mc_ver.get("modVersion") or "", mc_ver.get("markerVersion") or ""),
+                        extra={
+                            "modVersion": mc_ver.get("modVersion") or "",
+                            "markerVersion": mc_ver.get("markerVersion") or "",
+                            "patchVersion": active_rtx_ver,
+                        },
+                    )
             runner = lambda log: addons.install_rtx_remix_mc(  # noqa: E731
                 self.pkg, Path(folder), want_nr, want_openrr, openrr_spoof, want_optipatcher, dlssd, log,
                 lang=active_lang, optipatcher_override=op_override, openrr_override=orr_override,
@@ -546,8 +574,11 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, obj, status: int = 200):
         self._send(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
-    def _error(self, status: int, code: str, message: str):
-        self._json({"ok": False, "error": code, "message": message}, status)
+    def _error(self, status: int, code: str, message: str, extra: dict | None = None):
+        payload = {"ok": False, "error": code, "message": message}
+        if extra:
+            payload.update(extra)
+        self._json(payload, status)
 
     def _body(self) -> dict:
         ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
@@ -597,7 +628,7 @@ class Handler(BaseHTTPRequestHandler):
             if result is not None:
                 self._json(result)
         except ApiError as e:
-            self._error(e.status, e.code, e.message)
+            self._error(e.status, e.code, e.message, e.extra)
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as e:  # report, never crash the server thread silently
