@@ -777,7 +777,7 @@ if ($sevenZip) {
         $psi7 = New-Object System.Diagnostics.ProcessStartInfo
         $psi7.FileName = $sevenZip
         $psi7.WorkingDirectory = $stage
-        $psi7.Arguments = ('a -t7z -m0=lzma2 -mx=3 -md=16m -ms=64m -mqs=on -mmt={0} -bd -y -- "{1}" *' -f $Jobs, $sevenZ)
+        $psi7.Arguments = ('a -t7z -m0=lzma2 -mx=7 -ms=on -mmt={0} -bd -y -- "{1}" *' -f $Jobs, $sevenZ)
         $psi7.UseShellExecute = $false
         $psi7.RedirectStandardOutput = $true
         $psi7.RedirectStandardError = $true
