@@ -64,6 +64,13 @@
       "displayNameEn": "Neverness to Everness",
       "nicknames": ["NTE", "異環", "异幻", "NevernessToEverness"]
     },
+    "HTGame": {
+      "canonicalExe": "HT-Win64-Shipping",
+      "displayName": "Neverness to Everness",
+      "displayNameZh": "异环",
+      "displayNameEn": "Neverness to Everness",
+      "nicknames": ["NTE", "異環", "异幻", "NevernessToEverness"]
+    },
     "ForzaHorizon6": {
       "canonicalExe": "ForzaHorizon6",
       "displayName": "Forza Horizon 6",
@@ -516,6 +523,13 @@
       "displayNameZh": "最终幻想 16",
       "displayNameEn": "FINAL FANTASY XVI",
       "nicknames": ["FF16", "FFXVI", "最终幻想16", "最終幻想16"]
+    },
+    "ffxiv_dx11": {
+      "canonicalExe": "ffxiv_dx11",
+      "displayName": "FINAL FANTASY XIV Online",
+      "displayNameZh": "最终幻想 14",
+      "displayNameEn": "FINAL FANTASY XIV Online",
+      "nicknames": ["FF14", "FFXIV", "FINAL FANTASY XIV", "最终幻想14", "最終幻想14", "最终幻想XIV", "最終幻想XIV"]
     },
     "GoW": {
       "canonicalExe": "GoW",
