@@ -268,6 +268,7 @@ namespace OptScalerNR.Launcher
                 _cameraFiltersToggle.Checked += (s, e) => { RememberCameraFiltersChoice(); RefreshCameraFiltersCard(); };
                 _cameraFiltersToggle.Unchecked += (s, e) => { RememberCameraFiltersChoice(); RefreshCameraFiltersCard(); };
             }
+            InitFgNotice();
             if (_optiPatcherToggle != null)
             {
                 _optiPatcherToggle.Checked += (s, e) => { RememberOptiPatcherChoice(); RefreshOpenRrCard(); };
@@ -841,6 +842,7 @@ namespace OptScalerNR.Launcher
                 SetLabel("BackendsHeading", "画质插件", "Quality plugins");
                 SetLabel("MochiCheck", "mochizuki " + CurrentBundledVersion("dlssnr"), "mochizuki " + CurrentBundledVersion("dlssnr"));
                 RefreshGpuHints();
+                RefreshFgNoticeText();
                 SetLabel("DiagnosticsHeading", "安装选项", "Install options");
                 SetLabel("LogHeading", "安装日志", "Install log");
                 SetLabel("SettingsHeading", "设置", "Settings");
@@ -4058,6 +4060,55 @@ namespace OptScalerNR.Launcher
                 if (_updates != null) _updates.Dispose();
                 ReleaseLock();
             }
+        }
+
+        bool _fgNoticeExpanded;
+
+        void InitFgNotice()
+        {
+            var toggle = _window.FindName("FgNoticeToggleButton") as Button;
+            var details = _window.FindName("FgNoticeDetails") as FrameworkElement;
+            if (toggle != null)
+            {
+                toggle.Click += delegate
+                {
+                    _fgNoticeExpanded = !_fgNoticeExpanded;
+                    if (details != null)
+                        details.Visibility = _fgNoticeExpanded ? Visibility.Visible : Visibility.Collapsed;
+                    toggle.Content = _fgNoticeExpanded ? L("收起 ▴", "Hide ▴") : L("展开说明 ▾", "Details ▾");
+                };
+            }
+            var mainBtn = _window.FindName("FgXeFgMainButton") as Button;
+            if (mainBtn != null)
+                mainBtn.Click += delegate { OpenUrl("https://github.com/FakeMichau/dlssg-to-xefg"); };
+            var acoBtn = _window.FindName("FgXeFgAcoButton") as Button;
+            if (acoBtn != null)
+                acoBtn.Click += delegate { OpenUrl("https://github.com/Overclockers/XeFG-Native-ACO"); };
+            RefreshFgNoticeText();
+        }
+
+        void RefreshFgNoticeText()
+        {
+            SetLabel("FgNoticeSummary",
+                "关于帧生成（FG / MFG）：多帧生成暂不内置，推荐按需自行安装 XeFG 方案",
+                "Frame Generation (FG / MFG): Not bundled; install a XeFG project separately if needed");
+            var toggle = _window.FindName("FgNoticeToggleButton") as Button;
+            if (toggle != null)
+                toggle.Content = _fgNoticeExpanded ? L("收起 ▴", "Hide ▴") : L("展开说明 ▾", "Details ▾");
+            SetLabel("FgNoticeIntro",
+                "多帧生成项目较多且安装方式各异，暂不内置，建议按需自行安装：",
+                "Multiple FG/MFG projects exist with varied install methods, so none are bundled. Install separately if needed:");
+            SetLabel("FgNoticeXeFgLabel", "XeFG（近期社区推荐）：", "XeFG (community picks):");
+            SetLabel("FgXeFgMainDesc", "（通用 XeFG）", "(General XeFG)");
+            SetLabel("FgXeFgAcoDesc",
+                "（AMD ACO 优化分支，RDNA 4 / 实验性 RDNA 3）",
+                "(AMD ACO fork, RDNA 4 / experimental RDNA 3)");
+            SetLabel("FgNoticeFsrText",
+                "FSR MFG：相关项目请自行查找。",
+                "FSR MFG: Please look up relevant projects separately.");
+            SetLabel("FgNoticeDlssgText",
+                "DLSSG：因原生 DLSSG 帧生成自身质量问题，相关项目不做推荐。",
+                "DLSSG: Not recommended due to native DLSSG's own frame-generation quality.");
         }
     }
 }

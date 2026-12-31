@@ -905,6 +905,34 @@
                     </StackPanel>
                   </StackPanel>
                 </Border>
+                <Border x:Name="FgNoticeBar" Background="{DynamicResource ThemeLayer}" BorderBrush="{DynamicResource ThemeHairline}" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,8,0,0" Visibility="Collapsed">
+                  <StackPanel>
+                    <DockPanel>
+                      <Button x:Name="FgNoticeToggleButton" DockPanel.Dock="Right" Style="{DynamicResource SubtleButton}" Height="24" MinHeight="24" Padding="6,0" Margin="8,0,0,0" FontSize="11.5" VerticalAlignment="Center"/>
+                      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Width="15" Height="15" Stretch="Uniform" Stroke="{DynamicResource ThemeMuted}" StrokeThickness="1.4" Margin="0,0,8,0" VerticalAlignment="Center"
+                              Data="M 8 1.5 A 6.5 6.5 0 1 1 7.999 1.5 Z M 8 7 V 11.2 M 8 4.8 V 5.1"/>
+                        <TextBlock x:Name="FgNoticeSummary" FontSize="12" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </DockPanel>
+                    <StackPanel x:Name="FgNoticeDetails" Visibility="Collapsed" Margin="0,10,0,0">
+                      <Border Height="1" Background="{DynamicResource ThemeHairline}" Margin="0,0,0,8"/>
+                      <TextBlock x:Name="FgNoticeIntro" FontSize="12" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                      <TextBlock x:Name="FgNoticeXeFgLabel" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeInk}" Margin="0,0,0,4"/>
+                      <WrapPanel Margin="0,0,0,4">
+                        <Button x:Name="FgXeFgMainButton" Style="{DynamicResource CardAction}" Height="24" MinHeight="24" Padding="8,0" FontSize="11.5" Content="FakeMichau/dlssg-to-xefg ↗"/>
+                        <TextBlock x:Name="FgXeFgMainDesc" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
+                      </WrapPanel>
+                      <WrapPanel Margin="0,0,0,6">
+                        <Button x:Name="FgXeFgAcoButton" Style="{DynamicResource CardAction}" Height="24" MinHeight="24" Padding="8,0" FontSize="11.5" Content="Overclockers/XeFG-Native-ACO ↗"/>
+                        <TextBlock x:Name="FgXeFgAcoDesc" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
+                      </WrapPanel>
+                      <Border Height="1" Background="{DynamicResource ThemeHairline}" Margin="0,2,0,6"/>
+                      <TextBlock x:Name="FgNoticeFsrText" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                      <TextBlock x:Name="FgNoticeDlssgText" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
                 <Border x:Name="BeforeInstallChecklist" Margin="0,24,0,0" Visibility="Collapsed">
                   <StackPanel>
                     <TextBlock x:Name="BeforeInstallHeading" Style="{StaticResource SectionHeader}" Margin="2,0,0,10"/>

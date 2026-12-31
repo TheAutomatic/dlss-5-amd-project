@@ -21,7 +21,7 @@ namespace OptScalerNR.Launcher
         RadioButton _modeOptiScalerRadio, _modeStandaloneRadio, _modeReShadeRadio;
         Border _modeDetectBadge, _modeSwitchNotice, _mochiRequiredBadge, _mochiMcWarningBadge, _openRrNoDlssdWarningBadge;
         TextBlock _modeDetectText, _modeSwitchNoticeText, _mochiMcWarningText, _openRrNoDlssdWarningText;
-        FrameworkElement _mochiCard, _mochiCollapsedBar, _openRrCard, _openRrCollapsedBar, _openRrUnsupportedBar, _openSrCard, _cameraFiltersCard, _proxyCard, _standaloneModeCard, _reShadeModeCard, _modeCardsGrid, _rtxRemixMcModeCard;
+        FrameworkElement _mochiCard, _mochiCollapsedBar, _openRrCard, _openRrCollapsedBar, _openRrUnsupportedBar, _openSrCard, _cameraFiltersCard, _fgNoticeBar, _proxyCard, _standaloneModeCard, _reShadeModeCard, _modeCardsGrid, _rtxRemixMcModeCard;
         FrameworkElement _compatPanel, _optiScalerInstallExtras, _optiScalerIniButtonsLeft, _optiScalerIniProfileGroup, _cfProfileSection;
         Button _switchToOptiScalerBtn, _unlockMochiMcBtn, _relockMochiMcBtn, _unlockOpenRrBtn, _relockOpenRrBtn, _lumeniteZipBrowseBtn, _lumeniteZipClearBtn;
         RadioButton _reshadeApiDxRadio, _reshadeApiDx9Radio, _reshadeApiVulkanRadio;
@@ -63,6 +63,7 @@ namespace OptScalerNR.Launcher
             _openRrUnsupportedBar = (FrameworkElement)_window.FindName("OpenRrUnsupportedBar");
             _openSrCard = (FrameworkElement)_window.FindName("OpenSrCard");
             _cameraFiltersCard = (FrameworkElement)_window.FindName("CameraFiltersCard");
+            _fgNoticeBar = _window.FindName("FgNoticeBar") as FrameworkElement;
             _unlockOpenRrBtn = (Button)_window.FindName("UnlockOpenRrBtn");
             _relockOpenRrBtn = (Button)_window.FindName("RelockOpenRrBtn");
             _switchToOptiScalerBtn = (Button)_window.FindName("SwitchToOptiScalerBtn");
@@ -553,6 +554,7 @@ namespace OptScalerNR.Launcher
             if (_openRrCollapsedBar != null) _openRrCollapsedBar.Visibility = isOpti ? Visibility.Collapsed : Visibility.Visible;
             if (_openSrCard != null) _openSrCard.Visibility = (isOpti && !isRtxMc) ? Visibility.Visible : Visibility.Collapsed;
             if (_cameraFiltersCard != null) _cameraFiltersCard.Visibility = isOpti ? Visibility.Visible : Visibility.Collapsed;
+            if (_fgNoticeBar != null) _fgNoticeBar.Visibility = (isOpti && !isRtxMc) ? Visibility.Visible : Visibility.Collapsed;
             if (_openRrNoDlssdWarningBadge != null) _openRrNoDlssdWarningBadge.Visibility = openRrUnsupportedForceUnlocked ? Visibility.Visible : Visibility.Collapsed;
             if (_relockOpenRrBtn != null) _relockOpenRrBtn.Visibility = openRrUnsupportedForceUnlocked ? Visibility.Visible : Visibility.Collapsed;
             if (_openRrNoDlssdWarningText != null) _openRrNoDlssdWarningText.Visibility = openRrUnsupportedForceUnlocked ? Visibility.Visible : Visibility.Collapsed;
