@@ -22,7 +22,7 @@
     }
   },
   "optipatcher": {
-    "version": "v0.42-rolling",
+    "version": "v0.45-rolling",
     "updated": "2026-12-25",
     "url": "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi",
     "sha256": "7389d90a4f59ce1226973adaaffdf6d9d30081f2bdd6298d3acae6568ab3730d",
@@ -100,12 +100,12 @@
   },
   "rtxRemixMc": {
     "version": "0.2.0-amd.1",
-    "layoutSchema": 1,
+    "layoutSchema": 2,
     "updated": "2026-12-31",
     "url": "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases/download/v0.2.0-amd.1/rtx-remix-minecraft-0.2.0-amd-patch.zip",
     "sha256": "b7e74f23b5ed16d52b04ab674928ac1a75d7163a0ba3d8fe318fa2970a1dff40",
     "releaseUrl": "https://github.com/TheAutomatic/rtx-remix-minecraft-amd-patch/releases/tag/v0.2.0-amd.1",
-    "minLauncherVersion": "2.1.1-alpha5"
+    "minLauncherVersion": "2.5.0"
   },
   "redrt": {
     "version": "0.2.2",
@@ -121,7 +121,7 @@
     "openrr": "2.1.3",
     "opensr": "0.1.7.1",
     "cameraFilters": "5.2.0-rc.1",
-    "optiscaler": "v10.0.1-pre1_20261229_17fca3b9",
+    "optiscaler": "v10.0.1-pre1_20261231_248994c9",
     "rtxRemixMc": "0.2.0-amd.1",
     "redrt": "0.2.2"
   }
