@@ -455,7 +455,7 @@ def _read_capped_bytes(path: Path, limit: int, scrub: bool = False) -> bytes:
     return data
 
 
-def pack_diagnostic_zip(game_dir: Path, out_dir: Path, hardware: Optional[dict] = None, lang: str = "en") -> Path:
+def pack_diagnostic_zip(game_dir: Path, out_dir: Path, hardware: Optional[dict] = None) -> Path:
     """Pack bounded text logs, sanitized INIs, hardware summary, and triage report into a ZIP."""
     game = Path(game_dir)
     out = Path(out_dir)
@@ -465,11 +465,10 @@ def pack_diagnostic_zip(game_dir: Path, out_dir: Path, hardware: Optional[dict] 
 
     slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", game.name).strip("-")[:48] or "game"
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    prefix = "红水獭日志包" if lang == "zh" else "RedOtter-logs"
-    dest = out / f"{prefix}-{slug}-{stamp}.zip"
+    dest = out / f"RedOtter-logs-{slug}-{stamp}.zip"
     idx = 2
     while dest.exists():
-        dest = out / f"{prefix}-{slug}-{stamp}-{idx}.zip"
+        dest = out / f"RedOtter-logs-{slug}-{stamp}-{idx}.zip"
         idx += 1
 
     txt_lines = [

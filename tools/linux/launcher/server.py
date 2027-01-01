@@ -1076,7 +1076,7 @@ class Handler(BaseHTTPRequestHandler):
             path = self.app.pkg.root
         elif target == "logs":
             p = Path(str(b.get("path") or ""))
-            if not (p.is_file() and p.name.startswith(("dlssnr-amd-logs-", "redotter-diag-", "RedOtter-logs-", "红水獭日志包-"))):
+            if not (p.is_file() and p.name.startswith(("dlssnr-amd-logs-", "redotter-diag-", "RedOtter-logs-"))):
                 raise ApiError(400, "bad_path", "not a log archive")
             path = p.parent
         else:
@@ -1504,8 +1504,7 @@ class Handler(BaseHTTPRequestHandler):
         if not out_dir.is_dir():
             out_dir = self.app.home
         try:
-            lang = str(b.get("lang") or (self.app.state.snapshot().get("settings", {}).get("lang") or default_lang()))
-            zip_path = diagnostics.pack_diagnostic_zip(Path(g["folder"]), out_dir, self.app.hardware(), lang=lang)
+            zip_path = diagnostics.pack_diagnostic_zip(Path(g["folder"]), out_dir, self.app.hardware())
         except OSError as exc:
             raise ApiError(500, "pack_failed", str(exc)) from exc
         return {"ok": True, "path": str(zip_path)}

@@ -72,8 +72,7 @@ namespace OptScalerNR.Launcher
                 File.WriteAllText(Path.Combine(tempDir, "rt-triage-report.json"), triage.FormatJson(), new UTF8Encoding(false));
 
                 var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                var zipPrefix = _language == "zh" ? "红水獭日志包-" : "RedOtter-logs-";
-                var zip = Path.Combine(desktop, zipPrefix + stamp + ".zip");
+                var zip = Path.Combine(desktop, "RedOtter-logs-" + stamp + ".zip");
                 if (File.Exists(zip)) File.Delete(zip);
                 ZipFile.CreateFromDirectory(tempDir, zip, System.IO.Compression.CompressionLevel.Optimal, false);
 
