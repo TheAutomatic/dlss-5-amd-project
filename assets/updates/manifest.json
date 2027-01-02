@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2027-01-01",
+  "generated": "2027-01-02",
   "launcher": {
     "stable": {
       "version": "2.5.0",
@@ -57,16 +57,16 @@
     "minLauncherVersion": "2.3.3"
   },
   "dlssnr": {
-    "version": "0.1.2m8",
+    "version": "0.1.2m9",
     "layoutSchema": 3,
-    "updated": "2027-01-01",
-    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m8/RedOtter-dlssnr-win64-0.1.2m8.zip",
-    "win64Sha256": "d227b5426193e807978115dd31b008f5345f5ba2db5c0eed8386dd613ed7406d",
-    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m8/RedOtter-dlssnr-linux64-0.1.2m8.tar.gz",
-    "linux64Sha256": "bf4df1e2c9a4f3bd552d890b9638f321c3a5637153f18840cdda781423075a36",
-    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m8/DLSSNR-AMD-Vulkan-Linux-0.1.2m8-i686.tar.gz",
-    "linux32Sha256": "c2f5da5cadb129506a030ec14de2844dd92978f4ea1b4b43bc0bfd06080b09a3",
-    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.2m8",
+    "updated": "2027-01-02",
+    "win64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m9/RedOtter-dlssnr-win64-0.1.2m9.zip",
+    "win64Sha256": "3629bdf769b4b5856ca75d5a2a8be4f065efc8626971c06449fede77a24e2ddb",
+    "linux64Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m9/RedOtter-dlssnr-linux64-0.1.2m9.tar.gz",
+    "linux64Sha256": "168949920e44d87a9a7dcdd53308d0841ccee5aaef1b25b74aba8cce14fe780f",
+    "linux32Url": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v0.1.2m9/DLSSNR-AMD-Vulkan-Linux-0.1.2m9-i686.tar.gz",
+    "linux32Sha256": "e1d5e9d1b2993f4f61eeef3ec64901d3b295c5fed3d72569555fd005b0317b5a",
+    "releaseUrl": "https://github.com/TheAutomatic/DLSSNR-AMD/releases/tag/v0.1.2m9",
     "minLauncherVersion": "2.3.8-alpha1"
   },
   "openrr": {
@@ -117,7 +117,7 @@
     "minLauncherVersion": "2.2.0-alpha5"
   },
   "components": {
-    "dlssnr": "0.1.2m8",
+    "dlssnr": "0.1.2m9",
     "openrr": "2.1.3",
     "opensr": "0.1.7.1",
     "cameraFilters": "5.2.0-rc.1",
